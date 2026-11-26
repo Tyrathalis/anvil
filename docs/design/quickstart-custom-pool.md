@@ -442,7 +442,9 @@ reached. `pause` writes STOP to the loop's root only — a running generation fi
 stops at its iteration boundary (`--scope all` stops every watched dir, a live generation included). A
 generation or in-loop read stopped part-way (`pause --scope all`, a kill, a reboot) is resumed at the game on
 `relaunch`: finished games are kept, unfinished ones replayed, and a stopped training step restarts ([ADR-0136](../decisions/ADR-0136-m13-game-level-resume.md)). The
-loop's log stamps every phase line, and a yielding harness marks its progress line. A game that reaches the
+loop's log stamps every phase line, and a yielding harness marks its progress line. The generation line and
+the monitor row (`gen_tail`) say how long the queue waited after 95% of its games had finished and name the
+slowest game (its batch, length, and whether a clock or cap ended it). A game that reaches the
 20-minute game clock while a foreign GPU job is detected is voided: its status reads `yield_clock`, the
 learner skips it, and `yield-draws.jsonl` in the run dir lists it (ADR-0135, addendum 11-25).
 

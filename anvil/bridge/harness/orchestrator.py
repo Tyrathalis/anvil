@@ -416,6 +416,71 @@ class Run:
 # ---------- the queue ----------
 
 
+TAIL_FILE = "tail.json"
+
+
+def generation_tail(exits: "list[tuple[float, int]]", total: int, wall_s: float, frac: float = 0.95) -> dict:
+    """How long a queue waited on its last games. `exits` = (seconds into
+    the queue, games finished by then) per worker exit, in time order.
+    `at_frac_s` is when `frac` of the `total` games had finished; `tail_s`
+    is the wall after that. A queue that never reached `frac` (stopped, or
+    resumed with most games already on file) reports no tail."""
+    need = frac * total
+    done, at = 0, None
+    for t, k in exits:
+        done += k
+        if done >= need:
+            at = t
+            break
+    out = {"wall_s": round(wall_s, 1), "games": total, "frac": frac}
+    if at is not None:
+        out["at_frac_s"] = round(at, 1)
+        out["tail_s"] = round(max(wall_s - at, 0.0), 1)
+    return out
+
+
+def tail_note(tail: "dict | None") -> str:
+    """One line for a log: the wait on the last games and the slowest game."""
+    if not tail:
+        return "no tail record"
+    parts = []
+    if "tail_s" in tail:
+        parts.append(f"tail {tail['tail_s']:.0f} s after {round(tail['frac'] * 100)}% of games")
+    else:
+        parts.append("tail not measured")
+    g = tail.get("slowest")
+    if g:
+        how = ("clock draw" if g.get("draw_clock") else f"{g.get('cap')} cap" if g.get("cap") else g.get("status"))
+        parts.append(f"slowest game {g['i']} ({g.get('run')}{', Monte Carlo' if g.get('mc') else ''}): "
+                     f"{g['ms'] / 1000:.0f} s, {g.get('turns')} turns, {how}")
+    return "; ".join(parts)
+
+
+def slowest_game(runs: "list[Run]") -> "dict | None":
+    """The longest game on file across a queue's runs: its batch, index,
+    length and how it ended (the clock, the cap, a Monte Carlo opponent)."""
+    best = None
+    for r in runs:
+        for i, g in r.completed().items():
+            if best is None or g.get("ms", 0) > best["ms"]:
+                best = {"run": r.manifest.get("purpose"), "i": i, "ms": g.get("ms", 0), "status": g.get("status"),
+                        "turns": g.get("turns"), "draw_clock": bool(g.get("draw_clock")), "cap": g.get("cap"),
+                        "mc": (g.get("mc") or {}).get("mode") == "on"}
+    return best
+
+
+def read_tail(run_dirs) -> "dict | None":
+    """The tail record a queue left in its first run's dir (None if none)."""
+    for d in run_dirs:
+        f = Path(d) / TAIL_FILE
+        if f.exists():
+            try:
+                return json.loads(f.read_text())
+            except ValueError:
+                return None
+    return None
+
+
 def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[int | None] | None" = None) -> None:
     """One queue over one or more runs (M13 Build 2). Every run keeps its own
     dir, manifest, invocation numbers, skips and store; the runs share the
@@ -483,6 +548,10 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
     gpu_windows: "list[list[float]]" = []
     gpu_window = {"open": False}
     checked = [set(r.completed()) for r in runs]  # a resumed run's earlier games: their spans are unknown
+    # the generation tail (11-26): when each worker's games landed, so the
+    # closing line can say how long the queue waited on its last games
+    on_file = sum(len(c) for c in checked)
+    exits: "list[tuple[float, int]]" = [(0.0, on_file)] if on_file else []
 
     def _void_yield_draws() -> None:
         if not gpu_windows:
@@ -584,6 +653,7 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
             r = runs[j]
             done = set(r.completed()) | r.skipped()
             todo = [i for i in range(span[0], span[0] + span[1]) if i not in done]
+            exits.append((time.monotonic() - t0, span[1] - len(todo)))
             if not todo:
                 # a completed span resets the systemic-failure counter too: a
                 # reset on a PARTIAL exit alone is one a one-game span can never
@@ -635,6 +705,12 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
                     _write_yield_state(True, _manual(), yield_state["why"])
         time.sleep(POLL_S)
     _void_yield_draws()  # the games that finished after the last progress tick
+    tail = generation_tail(exits, total, time.monotonic() - t0)
+    tail["resumed"] = bool(on_file)
+    tail["yielded_s"] = round(_yielded_s(), 1)
+    tail["slowest"] = slowest_game(runs)
+    (runs[0].dir / TAIL_FILE).write_text(json.dumps(tail) + "\n")
+    print(f"[harness] {tail_note(tail)}", flush=True)
     if yield_state["on"] or yield_state["closed_s"]:
         if yield_state["on"]:  # close the live window at the run's end
             yield_state["closed_s"] += time.monotonic() - yield_state["since"]

@@ -2857,8 +2857,11 @@ def main() -> None:
             y_gen = _yielded_s(run_dirs)
             state["yielded_s"] = float(state.get("yielded_s", 0.0)) + y_gen
             ymark.write_text(json.dumps({"gen_s": round(y_gen, 1)}) + "\n")
+        from anvil.bridge.harness.orchestrator import read_tail, tail_note
+        gen_tail = read_tail(run_dirs)
         print(f"[selfplay] iteration {k}: generation {round(t_gen)} s"
               + (f" (yielded {round(y_gen)} s, excluded from the wall)" if y_gen else "")
+              + (f"; {tail_note(gen_tail)}" if gen_tail else "")
               + f"; wall used {wall_used() / 3600:.2f} h {_stamp()}")
 
         # windows-only (recipe pin): drill fork stores stay OUT
@@ -3259,6 +3262,7 @@ def main() -> None:
             "store": group,
             **({"search": search_row} if search_row else {}),
             "gen_s": round(t_gen),
+            "gen_tail": gen_tail,
             "yield_s": round(y_gen),
             "wall_used_h": round(wall_used() / 3600, 2),
             "campaign_s": round(walls["campaign"]),

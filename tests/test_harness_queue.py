@@ -71,6 +71,9 @@ def test_group_plays_every_game_of_every_run_in_its_own_dir(tmp_path, fake_worke
     assert sorted(a.completed()) == list(range(6))
     assert sorted(b.completed()) == list(range(100, 110))
     assert (a.dir / "summary.json").exists() and (b.dir / "games.jsonl").exists()
+    tail = orc.read_tail([b.dir, a.dir])  # the queue's tail record, in its first run's dir
+    assert tail["games"] == 16 and "tail_s" in tail and not tail["resumed"]
+    assert tail["slowest"]["run"] in ("a", "b") and not (b.dir / orc.TAIL_FILE).exists()
     assert fake_workers["peak"] <= 4
     assert fake_workers["peak_by_run"]["a"] == 1  # the cap held
     # the capped run did not wait for the other to finish: its work is interleaved
@@ -96,6 +99,7 @@ def test_group_resumes_minus_completed_games(tmp_path, fake_workers):
     (w / "games.jsonl").write_text("".join(json.dumps({"i": i, "status": "won", "ms": 1, "turns": 1}) + "\n" for i in (0, 1, 2)))
     orc.schedule_group([a, b], slots=2)
     assert fake_workers["order"].count("a") == 1  # only game 3 was left
+    assert orc.read_tail([a.dir])["resumed"]
     assert sorted(a.completed()) == [0, 1, 2, 3] and sorted(b.completed()) == [0, 1, 2, 3]
 
 
@@ -242,3 +246,25 @@ def test_no_yield_no_void(tmp_path, fake_workers, monkeypatch):
     orc.schedule_group([a], slots=2)
     assert not (a.dir / "yield-draws.jsonl").exists()
     assert all(json.loads(x)["status"] == "won" for x in (a.dir / "games.jsonl").read_text().splitlines())
+
+
+def test_generation_tail_measures_the_wait_on_the_last_games():
+    from anvil.bridge.harness.orchestrator import generation_tail, tail_note
+
+    # 100 games: 96 land by 950 s, the last four at 1000, 1100 and 2200 s
+    exits = [(10.0 * k, 1) for k in range(1, 96)] + [(950.0, 1), (1000.0, 2), (1100.0, 1), (2200.0, 1)]
+    t = generation_tail(exits, 100, 2205.0)
+    assert t["at_frac_s"] == 950.0 and t["tail_s"] == 1255.0
+    t["slowest"] = {"run": "m0", "i": 7, "ms": 2100361, "status": "draw", "turns": 36, "draw_clock": True,
+                    "cap": None, "mc": True}
+    note = tail_note(t)
+    assert "tail 1255 s after 95% of games" in note
+    assert "slowest game 7 (m0, Monte Carlo): 2100 s, 36 turns, clock draw" in note
+
+
+def test_generation_tail_reports_none_for_a_queue_that_stopped_short():
+    from anvil.bridge.harness.orchestrator import generation_tail, tail_note
+
+    t = generation_tail([(5.0, 10), (9.0, 20)], 100, 12.0)
+    assert "tail_s" not in t and "tail not measured" in tail_note(t)
+    assert tail_note(None) == "no tail record"
