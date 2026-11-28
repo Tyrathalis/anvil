@@ -804,6 +804,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         plan: bool = False,
         sched: bool = False,
         search: dict | None = None,
+        abilities: str | Path | None = None,
     ):
         self.stores = stores
         self.weights = weights
@@ -816,6 +817,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         self.plan = plan
         self.sched = sched
         self.search = search  # {"bar": the acting bar} or None
+        self.abilities = abilities
         # Collate WORKER-SIDE at exactly the learner's seg size.
         # Yielding per-window example dicts shipped ~20 tensors x hundreds of
         # windows x2 (masked + fv) through the DataLoader's shm+pickle path for
@@ -835,7 +837,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
 
         info = torch.utils.data.get_worker_info()
         wid, nw = (info.id, info.num_workers) if info else (0, 1)
-        feat = Featurizer(self.stem, self.methods)
+        feat = Featurizer(self.stem, self.methods, abilities=self.abilities)
         opened = [open_store(s) for s in self.stores]
         for epoch in range(self.epochs):
             rng = _random.Random(self.seed + epoch)
@@ -1567,6 +1569,9 @@ def main() -> None:
                     help="fewer positives than this in the unbiased sample keeps the previous tau")
     ap.add_argument("--alloc-sample-cap", type=int, default=4000,
                     help="reservoir cap on the unbiased windows kept for the tau pass")
+    ap.add_argument("--abilities", default=None,
+                    help="ability-table stem for cand_ak / stack_ak "
+                    "(default: checkpoint config's `abilities` when present)")
     ap.add_argument(
         "--seq-aux-weight",
         type=float,
@@ -1635,6 +1640,29 @@ def main() -> None:
         critic.load_compat(critic_ck["model"])
         critic.eval()
         critic.requires_grad_(False)
+
+    # Load ability table into net/ref/critic + Featurizer so cand_ak, stack_ak,
+    # and online surface distillation match serve-time inputs.
+    abil_stem = args.abilities or cfg.get("abilities")
+    if abil_stem:
+        abil_p = Path(abil_stem)
+        if not abil_p.is_absolute():
+            abil_p = Path(__file__).resolve().parents[2] / abil_p
+        if Path(f"{abil_p}.safetensors").exists():
+            from anvil.policy.surfaces import AbilityCache
+
+            abil_stem = str(abil_p)
+            abil_vecs = AbilityCache(abil_stem).vectors
+            net.set_ability_table(abil_vecs)
+            ref.set_ability_table(abil_vecs)
+            if critic is not None:
+                critic.set_ability_table(abil_vecs)
+            print(f"[rl] ability table {abil_stem} ({abil_vecs.shape[0]} rows)")
+        elif args.abilities:
+            raise FileNotFoundError(f"--abilities table not found: {abil_p}.safetensors")
+        else:
+            print(f"[rl] WARNING: ckpt config abilities {abil_p}.safetensors not found; proceeding without")
+            abil_stem = None
 
     # Named lr groups for fresh param families (D4 recipe pin 2 / D6 spec §2
     # — the ADR-0069 arithmetic: at trunk lr a fresh head displaces ≤~0.03
@@ -1778,8 +1806,10 @@ def main() -> None:
                 "soft_w",
                 "soft_temp",
                 "soft_clip",
+                "abilities",
             )
         },
+        **({"abilities": abil_stem} if abil_stem else {}),
         "init_step": ckpt.get("step"),
     }
     (out_dir / "config.json").write_text(json.dumps(rl_cfg, indent=2, default=str))
@@ -1801,6 +1831,7 @@ def main() -> None:
             {"bar": args.search_bar, "floor": args.alloc_floor, "soft": bool(args.soft_frac or args.soft_w)}
             if args.search else None
         ),
+        abilities=abil_stem,
     )
     loader = torch.utils.data.DataLoader(
         ds,

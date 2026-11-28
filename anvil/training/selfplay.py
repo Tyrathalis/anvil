@@ -244,6 +244,22 @@ def sched_flags(a) -> list[str]:
     return flags + extra
 
 
+def abilities_arg(a) -> "str | None":
+    """Extract the ability-table stem for the trainer: explicit `--abilities` if
+    present, else `--abilities <stem>` parsed from `--server-args` so serve and
+    train always use the same ability table."""
+    explicit = getattr(a, "abilities", None)
+    if explicit:
+        return str(explicit)
+    toks = (getattr(a, "server_args", None) or "").split()
+    for i, tok in enumerate(toks):
+        if tok == "--abilities" and i + 1 < len(toks):
+            return toks[i + 1]
+        if tok.startswith("--abilities="):
+            return tok.split("=", 1)[1]
+    return None
+
+
 PAIRED_CKPT_MAIN = "data/training/d6-run11/iter-019/train/last.pt"  # the census's generating ckpt
 
 
@@ -3179,6 +3195,7 @@ def main() -> None:
                         if args.search_recipe
                         else []
                     ),
+                    *(["--abilities", abil] if (abil := abilities_arg(args)) else []),
                     # ADR-0088 fixed-batch mechanics (subsample + warmup)
                     "--lab-k",
                     str(args.lab_k),
