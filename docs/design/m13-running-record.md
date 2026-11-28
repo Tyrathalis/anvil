@@ -277,3 +277,10 @@
   - **Routed by name, per file when a file is rewritten:** `rl.py` and `selfplay.py` with their split (the audit's Tier 2); `bridge/server.py`, the largest group at 50, with its next substantial change.
   - **Routed to the closing documentation pass:** whatever remains, or nothing if the ratchet holds the count flat.
   - **Why not a full sweep now:** it edits the files the arms import and the `audit-arms` commits touch, and most findings are None-narrowing, which means guards in running code.
+
+- **11-27 to 11-28, search off: one planned pause and one driver crash; no work lost.**
+  - **The pause (11-27 14:38 to 14:44).** The user updated and rebooted the box. The arm stopped between iterations 96 and 97 at 45.1 loop hours and was relaunched after the reboot. The kernel, the NVIDIA driver, the JDK and the system Python were unchanged; the day's 72 package upgrades touched none of the held ones.
+  - **The crash (11-28 07:18).** The loop died at the start of iteration 130, at 61.6 loop hours, on `check_ports_free`: "port 50144 already in use". Iteration 129's in-loop read had ended in the same second and its model server uses the same port. Nothing held the port minutes later and no other run was live. The cause is taken to be the read's server not yet having released the port; it is not proven beyond the timing. The same hand-over had passed 26 times.
+  - **The relaunch (07:21, on the user's word, code unchanged).** It resumed at iteration 130 from iteration 129's checkpoint.
+  - **Routed, on the user's word: before the next run,** the port check waits for a just-stopped server to release its port (a bounded retry, or a confirmed close in `_stop_server`). It lands at the arm boundary with the tail logging (`m13-tail-log`).
+  - **Also seen, to count at the close:** `kl_mu` spiked twice (0.052 near iteration 43, 0.042 near iteration 101; the control's maximum was 0.026) and fell back within three iterations each time. One training step waited 150 s on the desktop compositor's GPU use (iteration 107), the first time the quiet-card check tripped on `kwin_wayland`.
