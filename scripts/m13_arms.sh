@@ -68,7 +68,7 @@ while true; do
     --games "$GAMES" --games-per-pair 2 --workers 24 --chunk 30 --port "$PORT" --seed-base "$SEED" \
     --temperature 1.0 --replay 4 --fresh-weight 1.0 --replay-weight 0.33 --rl-workers "$RL_WORKERS" --epochs 1 --lr 1e-5 \
     --ent-weight 0.003 --ent-floor "$ENT_FLOOR" --rl-seg 128 --guard-kl 0.06 --guard-ent-mult 2.0 --guard-veto-mult "${VETO_MULT:-1.5}" \
-    --guard-casts-floor 0.8 --guard-alloc-share 0.10 --penalty 0.02 --heur-frac 0.5 --mc-frac 0.1 --value-weight 0.5 --traj-per-step 4 \
+    --guard-casts-floor 0.8 --guard-alloc-share 0.10 --penalty 0 --heur-frac 0.5 --mc-frac 0.1 --value-weight 0.5 --traj-per-step 4 \
     --arms-every "$ARMS_EVERY" --arms-pairs data/runs/d5arm-d0-s0-20260714-143546/pairs.txt --arms-games "$ARMS_GAMES" --arms-seed-base 20260710 \
     --reask --jar "$JAR" --server-args "$ABIL" "${ARM_FLAGS[@]}" \
     --distill-carry-w --alloc-carry-w --state-bank "$BANK" --guard-spearman-floor "${SPEARMAN_FLOOR:-0.30}" \
