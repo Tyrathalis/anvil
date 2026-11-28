@@ -357,10 +357,12 @@ def acted_override(
         if forced_rec is None or forced_rec.get("task") != "priority" or int(forced_rec.get("c", 0)) <= 0:
             return None, "act_no_forced"
         rec2["tgt"] = list(forced_rec.get("tgt", []))
-        rec2["x"] = int(forced_rec.get("x", 0))
         flp = forced_rec.get("lp") or {}
         lp["tgt"] = float(flp.get("tgt", 0.0))
-        lp["x"] = float(flp.get("x", 0.0))
+        if "x" in forced_rec and forced_rec["x"] is not None:
+            rec2["x"] = int(forced_rec["x"])
+            if "x" in flp:
+                lp["x"] = float(flp["x"])
     rec2["lp"] = lp
     rec2["logp"] = float(sum(lp.values()))
     rec2["ent"] = dict(rec.get("ent") or {})

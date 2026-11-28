@@ -177,6 +177,18 @@ def ability_cost(sa: str) -> str:
     return head if sep else ""
 
 
+def option_has_x(opt: dict) -> bool:
+    """Does this wire priority option carry an X cost.
+
+    A jar that knows writes `"x"` on every option, 0 or 1, and the field's
+    presence is the declaration. An option without the field came from an
+    older jar: it reads True, and X rides every cast as it did before the
+    mask. The option text cannot stand in for the flag: an X spell's text
+    names no cost ("Search your library for a creature card with mana value
+    X or less"), and the realizer vetoes an X spell whose plan carries no X."""
+    return bool(opt["x"]) if "x" in opt else True
+
+
 def board_activation_open(sa: str, ent: dict, quiet: bool) -> bool:
     """False = this board host's activation has no road back this turn."""
     cost = ability_cost(sa)
@@ -302,6 +314,7 @@ class Featurizer:
         cand_ents: list[list[int]] = [[-1] * PAY_SET_K]  # the goal's plan as an entity set
         cand_first_opt = [-1]  # per candidate: FIRST matching wire-option index
         cand_opts: list[list[int]] = [[]]  # ADR-0122: the wire options collapsed into each candidate
+        cand_has_x: list[bool] = [False]  # True iff any collapsed option of this candidate has an X cost
         ctx_row = -1
         num_lo, num_hi = 0, X_CLASSES - 1
         cmb_rows: list[int] = []
@@ -320,7 +333,10 @@ class Featurizer:
                     continue
                 key = (r, norm_sa(o.get("sa", "")))
                 if key in key_of:
-                    cand_opts[key_of[key]].append(i)
+                    ci = key_of[key]
+                    cand_opts[ci].append(i)
+                    if option_has_x(o):
+                        cand_has_x[ci] = True
                     continue
                 key_of[key] = len(cand_rows)
                 if self.abil is not None and o.get("ak"):
@@ -330,6 +346,7 @@ class Featurizer:
                 cand_kind.append(KINDS.get(o.get("kind"), KINDS["other"]))
                 cand_first_opt.append(i)
                 cand_opts.append([i])
+                cand_has_x.append(option_has_x(o))
         elif task == "pay_class":
             # M9 §3c goal options (m9-payment-surface-spec §12a / rung-3 pins).
             # Option 0 = {"auto":true} rides the PASS slot. Each goal option
@@ -488,6 +505,7 @@ class Featurizer:
         aux = {
             "cand_rows": cand_rows,
             "cand_first_opt": cand_first_opt,
+            "cand_has_x": cand_has_x,
             "row_min_id": row_min_id,
             "stack_ids": stack_ids,
             "n_players": n_players,

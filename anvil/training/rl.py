@@ -161,7 +161,8 @@ def apply_mu_labels(ex: dict, rec: dict) -> dict:
             if j <= T_MAX:  # all-slots-filled samples carry no STOP factor
                 tk[j], ti[j] = 2, 0
             ex["tgt_kind"], ex["tgt_idx"] = tk, ti
-            ex["x_val"] = torch.tensor(rec["x"], dtype=torch.int64)
+            if "x" in rec and rec["x"] is not None:
+                ex["x_val"] = torch.tensor(rec["x"], dtype=torch.int64)
     elif task in ("mull_keep", "trigger", "binary"):
         ex["bool_label"] = torch.tensor(rec["b"], dtype=torch.int64)
     elif task == "number":

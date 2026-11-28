@@ -166,7 +166,10 @@ def test_mu_roundtrip_priority(net_and_feat):
         assert abs(lp["choice"] - rec["lp"]["choice"]) < 5e-3
         if rec["c"] > 0:
             assert abs(lp["tgt"] - rec["lp"]["tgt"]) < 5e-3
-            assert abs(lp["x"] - rec["lp"]["x"]) < 5e-3
+            if "x" in rec:
+                assert abs(lp["x"] - rec["lp"]["x"]) < 5e-3
+            else:
+                assert lp["x"] == 0.0
             casts += 1
         else:
             assert lp["tgt"] == 0.0 and lp["x"] == 0.0

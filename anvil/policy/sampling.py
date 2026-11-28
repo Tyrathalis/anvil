@@ -124,11 +124,14 @@ def mu_record(g: int, s: int, task: str, ex: dict, aux: dict, out: dict) -> dict
                     break
                 picks.append(canon(pk))
             rec["tgt"] = picks
-            rec["x"] = int(out["x_cls"][0])
             lp["tgt"] = float(out["logp_tgt"][0])
-            lp["x"] = float(out["logp_x"][0])
             ent["tgt"] = float(out["ent_tgt"][0])
-            ent["x"] = float(out["ent_x"][0])
+            cand_has_x = aux.get("cand_has_x") if aux else None
+            has_x = bool(cand_has_x[c]) if (cand_has_x is not None and c < len(cand_has_x)) else True
+            if has_x:
+                rec["x"] = int(out["x_cls"][0])
+                lp["x"] = float(out["logp_x"][0])
+                ent["x"] = float(out["ent_x"][0])
     elif task == "pay_class":
         # choice-only (M9 rung 3): option 0 = auto, i>0 = goal options; the
         # tgt/x factors never record — payment answers carry no targets.

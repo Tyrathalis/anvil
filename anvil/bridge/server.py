@@ -977,12 +977,15 @@ class ModelBackend:
                 # registered index from a self-first row: from seat 1 the
                 # model's "opponent" would be itself.
                 ref.player = decode_player_ref(pick - n_ent, aux["seats"])
-        x = int(out["x_cls"][0])
-        cp.has_x = True
-        # class 17 = ">16" overflow bucket; clamp + count
-        cp.x_value = min(x, 16)
-        if x >= 17:
-            self.counts["x_overflow_clamped"] += 1
+        cand_has_x = aux.get("cand_has_x") if aux else None
+        has_x = bool(cand_has_x[choice]) if (cand_has_x is not None and choice < len(cand_has_x)) else True
+        if has_x:
+            x = int(out["x_cls"][0])
+            cp.has_x = True
+            # class 17 = ">16" overflow bucket; clamp + count
+            cp.x_value = min(x, 16)
+            if x >= 17:
+                self.counts["x_overflow_clamped"] += 1
         self.counts["cast"] += 1
         return cp
 
