@@ -878,7 +878,7 @@ class AnvilNet(nn.Module):
                 state.detach() if self.value_stopgrad else state
             ).squeeze(-1),
             "pay_gate": self.pay_gate(state).squeeze(-1),
-            "alloc": self.alloc_head(state).squeeze(-1),
+            "alloc": self.alloc_head(state.detach()).squeeze(-1),
             **self._combat_outputs(state, ent_out, batch),
         }
         # ADR-0105: surface windows carry an option set; the
