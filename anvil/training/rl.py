@@ -626,11 +626,14 @@ def game_trajectories(
             if not mu_matches(ex, rec):
                 return [], "mu_mismatch"
             if ATK_TGT_MASK and rec["task"] == "attack" and "atk_tgt_ok" in ex:
-                # ADR-0137: a game recorded before the mask may attack a row the
-                # mask removes; its label would sit on a masked logit
+                # ADR-0137: a game recorded before the mask may attack a row (or
+                # self player column 0) the mask removes; its label would sit on
+                # a masked logit
                 n_ent = ex["entities"].shape[0]
-                if any(y and t < n_ent and not bool(ex["atk_tgt_ok"][t])
-                       for y, t in zip(rec["atk"], rec["atgt"])):
+                if any(
+                    y and ((t < n_ent and not bool(ex["atk_tgt_ok"][t])) or t == n_ent)
+                    for y, t in zip(rec["atk"], rec["atgt"])
+                ):
                     return [], "atk_tgt_illegal"
             rej = rejected_events(
                 traj.decisions, len(prior), dec, rec, aux, mu=mu, grouping=penalty_grouping
