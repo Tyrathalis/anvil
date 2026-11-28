@@ -192,34 +192,78 @@ def apply_mu_labels(ex: dict, rec: dict) -> dict:
     return ex
 
 
-def composite_entropy(fwd: dict, batch: dict) -> torch.Tensor:
-    """Per-window summed entropy over the LABELED factor heads (the sampled
-    action's factors) — the exploration-collapse monitor and bonus term.
-    Masked logits carry -1e9, so exp() underflows to exact 0 there."""
+def composite_entropy_parts(fwd: dict, batch: dict) -> dict[str, torch.Tensor]:
+    """Per-window entropy broken down by factor head plus `total` — lets
+    telemetry expose dead or noisy heads (like unconditional x_head) while
+    `composite_entropy()` returns the exact summed tensor."""
 
     def cat_ent(logits, ok):
         lp = torch.log_softmax(logits.float(), dim=-1)
         return (-(lp.exp() * lp).sum(-1)) * ok.float()
 
     is_pointer = (batch["task"] == TASKS["priority"]) | (batch["task"] == TASKS["pay_class"])
-    ent = cat_ent(fwd["policy_logits"], is_pointer & (batch["label"] >= 0))
-    ent = ent + cat_ent(fwd["tgt_logits"], batch["tgt_labels"] >= 0).sum(-1)
-    ent = ent + cat_ent(fwd["x_logits"], batch["x_val"] >= 0)
+    e_choice = cat_ent(fwd["policy_logits"], is_pointer & (batch["label"] >= 0))
+    e_tgt = cat_ent(fwd["tgt_logits"], batch["tgt_labels"] >= 0).sum(-1)
+    e_x = cat_ent(fwd["x_logits"], batch["x_val"] >= 0)
 
     b = fwd["bool_logit"].float()
     p = torch.sigmoid(b)
     bent = -(p * F.logsigmoid(b) + (1 - p) * F.logsigmoid(-b))
-    ent = ent + bent * (batch["bool_label"] >= 0).float()
-    ent = ent + cat_ent(fwd["num_logits"], batch["num_label"] >= 0)
+    e_bool = bent * (batch["bool_label"] >= 0).float()
+    e_num = cat_ent(fwd["num_logits"], batch["num_label"] >= 0)
 
     a = fwd["atk_logits"].float()
     pa = torch.sigmoid(a)
     aent = -(pa * F.logsigmoid(a) + (1 - pa) * F.logsigmoid(-a))
-    ent = ent + (aent * (batch["atk_label"] >= 0).float()).sum(-1)
-    ent = ent + cat_ent(fwd["cmb_count_logits"], batch["cmb_count_label"] >= 0).sum(-1)
-    ent = ent + cat_ent(fwd["atk_tgt_logits"], batch["atk_tgt_labels"] >= 0).sum(-1)
-    ent = ent + cat_ent(fwd["blk_logits"], batch["blk_label"] >= 0).sum(-1)
-    return ent
+    e_atk = (aent * (batch["atk_label"] >= 0).float()).sum(-1)
+    e_cnt = cat_ent(fwd["cmb_count_logits"], batch["cmb_count_label"] >= 0).sum(-1)
+    e_atgt = cat_ent(fwd["atk_tgt_logits"], batch["atk_tgt_labels"] >= 0).sum(-1)
+    e_blk = cat_ent(fwd["blk_logits"], batch["blk_label"] >= 0).sum(-1)
+    total = e_choice + e_tgt + e_x + e_bool + e_num + e_atk + e_cnt + e_atgt + e_blk
+    return {
+        "total": total,
+        "choice": e_choice,
+        "tgt": e_tgt,
+        "x": e_x,
+        "bool": e_bool,
+        "num": e_num,
+        "atk": e_atk,
+        "cnt": e_cnt,
+        "atgt": e_atgt,
+        "blk": e_blk,
+    }
+
+
+def composite_entropy(fwd: dict, batch: dict) -> torch.Tensor:
+    """Per-window summed entropy over the LABELED factor heads (the sampled
+    action's factors) — the exploration-collapse monitor and bonus term.
+    Masked logits carry -1e9, so exp() underflows to exact 0 there."""
+    return composite_entropy_parts(fwd, batch)["total"]
+
+
+def path_grad_norms(net: torch.nn.Module) -> dict[str, float]:
+    """Lightweight post-backward L2 gradient norms by parameter family (zero
+    extra autograd passes) so dead/orphaned or runaway heads are visible in
+    metrics.jsonl."""
+    buckets = {
+        "cand_abil": ("cand_abil_proj",),
+        "stack": ("assemble.stack_",),
+        "surf": ("surf_", "opt_kind_emb"),
+        "alloc": ("alloc_head.",),
+        "x": ("x_head.",),
+        "tgt": ("tgt_", "slot_emb"),
+        "value": ("value_head.",),
+        "trunk": ("trunk.",),
+    }
+    sq = {k: 0.0 for k in buckets}
+    for name, param in net.named_parameters():
+        if param.grad is None:
+            continue
+        for k, prefixes in buckets.items():
+            if name.startswith(prefixes):
+                sq[k] += float(param.grad.detach().float().pow(2).sum())
+                break
+    return {f"gn_path_{k}": round(v**0.5, 6) for k, v in sq.items()}
 
 
 def vtrace_targets(
@@ -2162,7 +2206,8 @@ def main() -> None:
             tgt = vs[off : off + b].clamp(0.0, 1.0).to(dev)
             comp = composite_logp(fwd, seg)
             lp = comp["logp"]
-            ent = composite_entropy(fwd, seg)
+            ent_parts = composite_entropy_parts(fwd, seg)
+            ent = ent_parts["total"]
             if args.pay_pg_mask:
                 # M10 PG staged mask (m10-build-spec §4, route 1): payment
                 # windows contribute NO policy gradient — the advantage is
@@ -2178,6 +2223,8 @@ def main() -> None:
             )
             ent_mean = ent.sum() / t_len  # also the monitor's ent metric
             ent_pen = entropy_hinge(ent, args.ent_floor, b, t_len)
+            for ek in ("choice", "tgt", "x", "bool", "num", "atk", "cnt", "atgt", "blk"):
+                acc[f"ent_{ek}"] = acc.get(f"ent_{ek}", 0.0) + float(ent_parts[ek].detach().sum()) / t_len
             # ---- D6 plan-aux term (joint per ADR-0074): emission rows only.
             # BCE is bounded; delta targets are clamped at birth. During
             # calibration (w_plan None) the term is measured, never applied.
@@ -2624,6 +2671,8 @@ def main() -> None:
                     for k_, v_ in a_parts.items():
                         anchor_sum[k_] = anchor_sum.get(k_, 0.0) + v_
                     anchor_steps += 1
+            if args.grad_norm_every and step % args.grad_norm_every == 0:
+                gn_last.update(path_grad_norms(net))
             torch.nn.utils.clip_grad_norm_(net.parameters(), args.clip)
             opt.step()
             opt.zero_grad(set_to_none=True)

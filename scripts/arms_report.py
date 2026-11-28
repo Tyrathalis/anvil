@@ -27,7 +27,7 @@ PRIORITY = "chooseSpellAbilityToPlay"
 
 
 def aggregate(run_dirs: list[Path]) -> dict:
-    games = decisive = draw_clock = crashes = 0
+    games = decisive = draw_clock = crashes = yield_voided = 0
     model_wins = 0
     bridged_games = 0  # games from runs with a bridged seat (run.json)
     seat0_wins = 0
@@ -49,9 +49,12 @@ def aggregate(run_dirs: list[Path]) -> dict:
         reask_env = reask_env or bool(run_manifest.get("reask"))
         for line in (rd / "games.jsonl").read_text().splitlines():
             g = json.loads(line)
+            status = g.get("status", "")
+            if status == "yield_clock":
+                yield_voided += 1
+                continue
             games += 1
             turns.append(g.get("turns", 0))
-            status = g.get("status", "")
             if status == "won":
                 decisive += 1
             if status.startswith("crash"):
@@ -109,6 +112,7 @@ def aggregate(run_dirs: list[Path]) -> dict:
         "decisive": decisive,
         "draw_clock": draw_clock,
         "crashes": crashes,
+        "yield_voided": yield_voided,
         "turns_median": statistics.median(turns) if turns else None,
         "priority": dict(prio),
         "vetoes": dict(vetoes),

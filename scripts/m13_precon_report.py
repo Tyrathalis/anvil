@@ -21,6 +21,8 @@ def load(done: str) -> dict:
         seat = int(str(json.load(open(f"{rd}/run.json"))["bridge_seats"]).strip("[]"))
         for line in open(f"{rd}/games.jsonl"):
             g = json.loads(line)
+            if g.get("status") == "yield_clock":  # voided by the yield guard (ADR-0135 addendum)
+                continue
             g["win"] = 1 if (g.get("winner") or "").startswith("Anvil") else 0
             g["mine"], g["theirs"] = (os.path.basename(g["decks"][seat]), os.path.basename(g["decks"][1 - seat]))
             out[(seat, g["i"])] = g

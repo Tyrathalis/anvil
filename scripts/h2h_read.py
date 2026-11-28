@@ -44,10 +44,11 @@ from anvil.training.selfplay import (
 
 def game_score(g: dict, a_seat: int) -> float | None:
     """A's score in one game record: 1 win, 0 loss, 0.5 draw; None = the
-    game crashed and scores for neither. With every seat bridged the winner
-    string names the seat as `(n)`, one-based."""
+    game crashed or was voided by GPU yield (`yield_clock`) and scores for
+    neither. With every seat bridged the winner string names the seat as
+    `(n)`, one-based."""
     status = g.get("status", "")
-    if status.startswith("crash"):
+    if status.startswith("crash") or status == "yield_clock":
         return None
     if status != "won":
         return 0.5
@@ -63,14 +64,17 @@ def score(arms: dict[int, list[dict]]) -> dict:
     """The report from {A's seat: game records}."""
     by_index: dict[int, list[float]] = {}
     per_seat: dict[int, dict] = {}
-    tally = {"a_wins": 0, "b_wins": 0, "draws": 0, "crashes": 0}
+    tally = {"a_wins": 0, "b_wins": 0, "draws": 0, "crashes": 0, "yield_voided": 0}
     seat0_wins = decisive = 0
     for a_seat, games in sorted(arms.items()):
         got: list[float] = []
         for g in games:
             sc = game_score(g, a_seat)
             if sc is None:
-                tally["crashes"] += 1
+                if g.get("status") == "yield_clock":
+                    tally["yield_voided"] += 1
+                else:
+                    tally["crashes"] += 1
                 continue
             tally["a_wins" if sc == 1.0 else "b_wins" if sc == 0.0 else "draws"] += 1
             if sc != 0.5:

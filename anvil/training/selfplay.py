@@ -1601,6 +1601,9 @@ def _rl_summary(train_dir: Path) -> dict:
         "soft_n",
         "soft_share",
         "gn_soft",
+        "ent_choice",
+        "ent_tgt",
+        "ent_x",
     ):
         vals = [r[k] for r in rows if k in r]
         if vals:
