@@ -2159,6 +2159,8 @@ def main() -> None:
                     help="carry iteration-0's w_surf_distill for the whole run")
     ap.add_argument("--guard-surf-distill-share", type=float, default=0.0,
                     help="halt if the iteration-MEDIAN surf_distill_share exceeds this (0 = 3x --surf-distill-frac)")
+    ap.add_argument("--no-opt-state", action="store_true",
+                    help="disable carrying AdamW opt_state.pt across accepted iterations (resets moments each iter)")
     # ADR-0118: the state-ranking Spearman as a per-iteration battery row + guard
     ap.add_argument("--state-bank", default="data/runs/m12-build1",
                     help="the Build 1 state bank dir (bank-state.pt); every produced ckpt's value "
@@ -3233,6 +3235,11 @@ def main() -> None:
                         else []
                     ),
                     *(["--abilities", abil] if (abil := abilities_arg(args)) else []),
+                    *(
+                        ["--opt-state", state["opt_state"]]
+                        if (not args.no_opt_state and state.get("opt_state") and Path(state["opt_state"]).exists())
+                        else []
+                    ),
                     # ADR-0088 fixed-batch mechanics (subsample + warmup)
                     "--lab-k",
                     str(args.lab_k),
@@ -3533,6 +3540,7 @@ def main() -> None:
             print(f"[selfplay] !!! GUARD ROLLBACK iteration {k}: {guards}\n[selfplay] {msg}")
             _notify(f"anvil {args.name}: GUARD ROLLBACK iter {k}", "; ".join(guards) + " — " + msg)
             state.setdefault("guard_rollbacks", []).append(rollback_entry)
+            state.pop("opt_state", None)
             state.update(
                 iteration=k + 1, start_index=state["start_index"] + args.games,
                 wall_used_s=wall_used(), lr_mult=lr_mult_after, guard_last_rollback=k,
@@ -3572,6 +3580,9 @@ def main() -> None:
             iteration=k + 1, ckpt=str(new_ckpt), start_index=state["start_index"] + args.games,
             wall_used_s=wall_used(),
         )
+        opt_state_path = train_dir / "opt_state.pt"
+        if not args.no_opt_state and opt_state_path.exists():
+            state["opt_state"] = str(opt_state_path)
         if critic_ckpt is not None:
             state["critic"] = str(critic_ckpt)
         # w_seq recalibrates PER ITERATION by default (ADR-0057:

@@ -242,6 +242,46 @@ def composite_entropy(fwd: dict, batch: dict) -> torch.Tensor:
     return composite_entropy_parts(fwd, batch)["total"]
 
 
+def load_opt_state_compat(opt: torch.optim.Optimizer, path: str | Path, device: str) -> bool:
+    """Restore AdamW moment buffers from a previous iteration's `opt_state.pt`
+    while keeping THIS invocation's configured per-group lr / weight_decay
+    (so LR changes and rollback cuts take effect immediately). Returns True on
+    restore, False on mismatch (falls back cleanly to fresh optimizer state)."""
+    p = Path(path)
+    if not p.exists():
+        print(f"[rl] opt state not found at {p}; starting with fresh AdamW moments")
+        return False
+    saved = torch.load(p, map_location="cpu", weights_only=False)
+    cur_groups = opt.param_groups
+    sav_groups = saved.get("param_groups") or []
+    if len(sav_groups) != len(cur_groups) or any(
+        len(sg.get("params") or []) != len(cg["params"])
+        for sg, cg in zip(sav_groups, cur_groups)
+    ):
+        print(
+            f"[rl] opt state at {p} has incompatible param groups "
+            f"({[len(g.get('params') or []) for g in sav_groups]} vs "
+            f"{[len(g['params']) for g in cur_groups]}); starting fresh"
+        )
+        return False
+    saved_lrs = [(g["lr"], g.get("weight_decay")) for g in cur_groups]
+    try:
+        opt.load_state_dict(saved)
+    except Exception as e:  # noqa: BLE001
+        print(f"[rl] opt state at {p} failed to load ({e!r}); starting fresh")
+        return False
+    for g, (lr, wd) in zip(opt.param_groups, saved_lrs):
+        g["lr"] = lr
+        if wd is not None:
+            g["weight_decay"] = wd
+    for st in opt.state.values():
+        for k, v in st.items():
+            if torch.is_tensor(v):
+                st[k] = v.to(device)
+    print(f"[rl] restored AdamW optimizer state from {p}")
+    return True
+
+
 def path_grad_norms(net: torch.nn.Module) -> dict[str, float]:
     """Lightweight post-backward L2 gradient norms by parameter family (zero
     extra autograd passes) so dead/orphaned or runaway heads are visible in
@@ -1572,6 +1612,9 @@ def main() -> None:
     ap.add_argument("--abilities", default=None,
                     help="ability-table stem for cand_ak / stack_ak / surface distillation "
                     "(default: checkpoint config's `abilities` when present)")
+    ap.add_argument("--opt-state", default=None,
+                    help="path to previous iteration's opt_state.pt to restore AdamW moments "
+                    "(preserves this invocation's configured LRs; falls back cleanly on mismatch)")
     ap.add_argument("--surf-distill-frac", type=float, default=0.0,
                     help="target share of PG loss magnitude for online surface distillation from "
                     "-searchsurf sub-rows in the store(s); 0 = off")
@@ -1737,6 +1780,8 @@ def main() -> None:
             lr=args.lr,
             weight_decay=args.wd,
         )
+    if args.opt_state:
+        load_opt_state_compat(opt, args.opt_state, dev)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     rl_cfg = {
@@ -1821,6 +1866,7 @@ def main() -> None:
                 "soft_temp",
                 "soft_clip",
                 "abilities",
+                "opt_state",
                 "surf_distill_frac",
                 "surf_distill_w",
                 "surf_distill_temp",
@@ -2116,7 +2162,7 @@ def main() -> None:
     t0 = time.monotonic()
     win_count = 0
 
-    def save(tag="last"):
+    def save(tag="last", save_opt: bool = False):
         from anvil.encoder.transform import GLOBAL_FEATURES, PLAYER_TARGET_CONVENTION
 
         rl_cfg["player_target_convention"] = PLAYER_TARGET_CONVENTION  # the labels this loop trained on (ADR-0116)
@@ -2124,6 +2170,8 @@ def main() -> None:
         torch.save(
             {"step": step, "model": net.state_dict(), "config": rl_cfg}, out_dir / f"{tag}.pt"
         )
+        if save_opt:
+            torch.save(opt.state_dict(), out_dir / "opt_state.pt")
 
     # ADR-0118 / ADR-0119: the value anchor (one bank mini-batch per optimizer
     # step) and the trunk parameter list the gradient-norm row reads
@@ -2979,7 +3027,7 @@ def main() -> None:
                     )
                 acc = {}
             if step % 200 == 0:
-                save()
+                save(save_opt=True)
         if kl_aborted:
             break
 
@@ -3046,7 +3094,7 @@ def main() -> None:
         (out_dir / "search_join.json").write_text(json.dumps(
             {"counts": dict(search_counts), "match_rate": round(rate, 5), "alloc": rec}, indent=1) + "\n")
 
-    save()
+    save(save_opt=True)
     _labs_early_dump(force=True)  # short runs: dump whatever was captured
     (out_dir / "DONE").touch()  # completion marker: the loop driver skips
     # the train phase on resume iff this exists (last.pt alone is ambiguous
