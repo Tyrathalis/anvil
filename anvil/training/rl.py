@@ -1570,8 +1570,22 @@ def main() -> None:
     ap.add_argument("--alloc-sample-cap", type=int, default=4000,
                     help="reservoir cap on the unbiased windows kept for the tau pass")
     ap.add_argument("--abilities", default=None,
-                    help="ability-table stem for cand_ak / stack_ak "
+                    help="ability-table stem for cand_ak / stack_ak / surface distillation "
                     "(default: checkpoint config's `abilities` when present)")
+    ap.add_argument("--surf-distill-frac", type=float, default=0.0,
+                    help="target share of PG loss magnitude for online surface distillation from "
+                    "-searchsurf sub-rows in the store(s); 0 = off")
+    ap.add_argument("--surf-distill-w", type=float, default=0.0,
+                    help="explicit w_surf_distill (skips calibration)")
+    ap.add_argument("--surf-distill-calib-steps", type=int, default=50)
+    ap.add_argument("--surf-distill-temp", type=float, default=0.025,
+                    help="leaf-value softmax temperature for online surface distillation")
+    ap.add_argument("--surf-distill-batch", type=int, default=8,
+                    help="sub-row groups per online surface distillation step")
+    ap.add_argument("--surf-distill-every", type=int, default=1,
+                    help="apply online surface distillation every K optimizer steps")
+    ap.add_argument("--surf-distill-kinds", default="entity_one,entity_set,mode",
+                    help="csv of surface kinds for online surface distillation")
     ap.add_argument(
         "--seq-aux-weight",
         type=float,
@@ -1807,6 +1821,12 @@ def main() -> None:
                 "soft_temp",
                 "soft_clip",
                 "abilities",
+                "surf_distill_frac",
+                "surf_distill_w",
+                "surf_distill_temp",
+                "surf_distill_batch",
+                "surf_distill_every",
+                "surf_distill_kinds",
             )
         },
         **({"abilities": abil_stem} if abil_stem else {}),
@@ -2057,6 +2077,28 @@ def main() -> None:
         AuxShare("soft", args.soft_frac, args.soft_w, args.soft_calib_steps, out_dir)
         if args.search and (args.soft_frac or args.soft_w) else None
     )
+    surf_distill = None
+    surf_distill_share = None
+    if args.surf_distill_frac > 0 or args.surf_distill_w > 0:
+        from anvil.training.surface_distill import OnlineSurfaceDistill
+
+        skinds = {k.strip() for k in args.surf_distill_kinds.split(",") if k.strip()}
+        surf_distill = OnlineSurfaceDistill(
+            stores, cfg["embed"], abil_stem, kinds=skinds, temp=args.surf_distill_temp,
+            batch_groups=args.surf_distill_batch, seed=args.seed,
+        )
+        print(f"[rl] online surface distill: {surf_distill.describe()}")
+        if len(surf_distill) > 0:
+            surf_distill_share = AuxShare(
+                "surf_distill", args.surf_distill_frac, args.surf_distill_w,
+                args.surf_distill_calib_steps, out_dir,
+            )
+        else:
+            surf_distill = None
+    step_pg_acc = 0.0
+    step_pg_n = 0
+    surf_distill_sum: dict[str, float] = {}
+    surf_distill_steps = 0
     search_counts: Counter = Counter()
     alloc_pool: list = []
     alloc_seen = 0
@@ -2456,6 +2498,8 @@ def main() -> None:
                 soft.observe(traj_soft, traj_pg)
         else:
             acc["kl_mu"] = acc.get("kl_mu", 0.0) + float((mu_logp - logp_pi).mean())
+        step_pg_acc += abs(traj_pg)
+        step_pg_n += 1
         acc["reward"] = acc.get("reward", 0.0) + reward
         acc["v0"] = acc.get("v0", 0.0) + float(values[0])
         if v0_masked is not None:
@@ -2716,6 +2760,27 @@ def main() -> None:
                     acc["follow_raw"] = acc.get("follow_raw", 0.0) + raw
                     follow_share_raw += raw
                     follow_share_steps += 1
+            if surf_distill is not None and surf_distill_share is not None and step % max(1, args.surf_distill_every) == 0:
+                sb = surf_distill.next_batch(dev)
+                if sb is not None:
+                    sd_grad = surf_distill_share.active
+                    sd_loss, sd_stats = surf_distill.loss(net, sb, _amp(dev), grad=sd_grad)
+                    sd_raw = float(sd_loss.detach())
+                    surf_distill_share.observe(sd_raw, step_pg_acc / max(step_pg_n, 1))
+                    surf_distill_share.on_step()
+                    if sd_grad:
+                        sd_term = surf_distill_share.w * sd_loss
+                        if args.grad_norm_every and step % args.grad_norm_every == 0:
+                            from anvil.training.value_pretrain import trunk_grad_norm
+
+                            gn_last["gn_surf_distill"] = round(trunk_grad_norm(sd_term, trunk_params), 6)
+                        sd_term.backward()
+                    surf_distill_sum["surf_distill_raw"] = surf_distill_sum.get("surf_distill_raw", 0.0) + sd_raw
+                    surf_distill_sum["surf_distill_top1"] = surf_distill_sum.get("surf_distill_top1", 0.0) + float(sd_stats["distill_top1"])
+                    surf_distill_sum["surf_distill_groups"] = surf_distill_sum.get("surf_distill_groups", 0.0) + float(sd_stats["groups"])
+                    surf_distill_steps += 1
+            step_pg_acc = 0.0
+            step_pg_n = 0
             if anchor is not None and step % max(1, args.anchor_every) == 0:
                 # ADR-0118 item 3: one bank mini-batch per optimizer step, its
                 # gradient added to the step's own before the clip; ADR-0124:
@@ -2875,6 +2940,9 @@ def main() -> None:
                     **(distill.window() if distill is not None else {}),
                     **(alloc.window() if alloc is not None else {}),
                     **(soft.window() if soft is not None else {}),
+                    **(surf_distill_share.window() if surf_distill_share is not None else {}),
+                    **({k_: round(v_ / surf_distill_steps, 5) for k_, v_ in surf_distill_sum.items()}
+                       if surf_distill_steps else {}),
                     # the anchor's per-STEP means over the window + the last
                     # gradient-norm read (ADR-0118 / ADR-0119)
                     **({f"{k_}_step": round(v_ / anchor_steps, 5) for k_, v_ in anchor_sum.items()}
@@ -2893,6 +2961,8 @@ def main() -> None:
                 print(f"[rl] {row}")
                 anchor_sum = {}
                 anchor_steps = 0
+                surf_distill_sum = {}
+                surf_distill_steps = 0
                 if args.search and search_counts.get("rows", 0) >= 500:
                     rate = search_counts.get("row_matched", 0) / max(1, search_counts["rows"])
                     if rate < args.search_join_min:

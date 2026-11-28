@@ -1484,6 +1484,7 @@ def guard_flags(
     distill_share_max: float | None = None,
     alloc_share_max: float | None = None,
     soft_share_max: float | None = None,
+    surf_distill_share_max: float | None = None,
     state_spearman: float | None = None,
     spearman_floor: float | None = None,
     state_spearman_run: float | None = None,
@@ -1509,7 +1510,12 @@ def guard_flags(
     if kl is not None and kl > kl_max:
         flags.append(f"guard: kl_mu {kl} > {kl_max}")
     # the search-row terms' shares (the plan-share twin; ADR-0113)
-    for name, mx in (("distill", distill_share_max), ("alloc", alloc_share_max), ("soft", soft_share_max)):
+    for name, mx in (
+        ("distill", distill_share_max),
+        ("alloc", alloc_share_max),
+        ("soft", soft_share_max),
+        ("surf_distill", surf_distill_share_max),
+    ):
         v = med.get(f"{name}_share", m.get(f"{name}_share"))
         if mx is not None and v is not None and v > mx:
             flags.append(f"guard: {name}_share {v} > {mx}")
@@ -1697,6 +1703,11 @@ def _rl_summary(train_dir: Path) -> dict:
         "soft_n",
         "soft_share",
         "gn_soft",
+        "surf_distill_raw",
+        "surf_distill_top1",
+        "surf_distill_groups",
+        "surf_distill_share",
+        "gn_surf_distill",
         "ent_choice",
         "ent_tgt",
         "ent_x",
@@ -1737,6 +1748,7 @@ def _rl_summary(train_dir: Path) -> dict:
         "distill_share",
         "alloc_share",
         "soft_share",
+        "surf_distill_share",
     ):
         vals = sorted(r[k] for r in rows if k in r)
         if vals:
@@ -2134,6 +2146,19 @@ def main() -> None:
                     help="carry iteration-0's w_alloc for the whole run")
     ap.add_argument("--guard-alloc-share", type=float, default=0.06,
                     help="halt if the iteration-MEDIAN alloc_share exceeds this (3x the 0.02 target)")
+    ap.add_argument("--surf-distill-frac", type=float, default=0.0,
+                    help="target share of PG mass for online surface distillation from -searchsurf "
+                    "sub-rows (rl.py --surf-distill-frac; needs a recipe; 0 = off)")
+    ap.add_argument("--surf-distill-temp", type=float, default=0.025,
+                    help="leaf-value softmax temperature for online surface distillation")
+    ap.add_argument("--surf-distill-batch", type=int, default=8,
+                    help="sub-row groups per online surface distillation step")
+    ap.add_argument("--surf-distill-every", type=int, default=1,
+                    help="apply online surface distillation every K optimizer steps")
+    ap.add_argument("--surf-distill-carry-w", action="store_true",
+                    help="carry iteration-0's w_surf_distill for the whole run")
+    ap.add_argument("--guard-surf-distill-share", type=float, default=0.0,
+                    help="halt if the iteration-MEDIAN surf_distill_share exceeds this (0 = 3x --surf-distill-frac)")
     # ADR-0118: the state-ranking Spearman as a per-iteration battery row + guard
     ap.add_argument("--state-bank", default="data/runs/m12-build1",
                     help="the Build 1 state bank dir (bank-state.pt); every produced ckpt's value "
@@ -3191,6 +3216,18 @@ def main() -> None:
                                 ]
                                 if args.soft_frac else []
                             ),
+                            *(
+                                [
+                                    "--surf-distill-temp", str(args.surf_distill_temp),
+                                    "--surf-distill-batch", str(args.surf_distill_batch),
+                                    "--surf-distill-every", str(args.surf_distill_every),
+                                    "--surf-distill-calib-steps", str(args.search_calib_steps),
+                                    *(["--surf-distill-w", str(state["surf_distill_w"])]
+                                      if state.get("surf_distill_w")
+                                      else ["--surf-distill-frac", str(args.surf_distill_frac)]),
+                                ]
+                                if args.surf_distill_frac else []
+                            ),
                         ]
                         if args.search_recipe
                         else []
@@ -3355,6 +3392,10 @@ def main() -> None:
             alloc_share_max=args.guard_alloc_share if args.search_recipe and args.alloc_frac else None,
             soft_share_max=(
                 (args.guard_soft_share or 3 * args.soft_frac) if args.search_recipe and args.soft_frac else None
+            ),
+            surf_distill_share_max=(
+                (args.guard_surf_distill_share or 3 * args.surf_distill_frac)
+                if args.search_recipe and args.surf_distill_frac else None
             ),
             state_spearman=state_rank["spearman"] if state_rank else None,
             spearman_floor=args.guard_spearman_floor,
@@ -3545,8 +3586,12 @@ def main() -> None:
         if args.seq_carry_w and seq_runs and "seq_w" not in state and cal_path.exists():
             state["seq_w"] = json.loads(cal_path.read_text())["w_seq"]
             print(f"[selfplay] w_seq calibrated at run start: {state['seq_w']:.6g} (carried)")
-        for name, carry in (("distill", args.distill_carry_w), ("alloc", args.alloc_carry_w),
-                            ("soft", args.soft_carry_w and bool(args.soft_frac))):
+        for name, carry in (
+            ("distill", args.distill_carry_w),
+            ("alloc", args.alloc_carry_w),
+            ("soft", args.soft_carry_w and bool(args.soft_frac)),
+            ("surf_distill", args.surf_distill_carry_w and bool(args.surf_distill_frac)),
+        ):
             cal = train_dir / f"{name}_calibration.json"
             if carry and args.search_recipe and f"{name}_w" not in state and cal.exists():
                 state[f"{name}_w"] = json.loads(cal.read_text())[f"w_{name}"]
