@@ -174,3 +174,14 @@ Its limits:
 - **The earlier prune is accepted** (user, 11-28). It was enacted at the 11-16 pass; only the user's read was open. The Now block's "a read of the pruned standing rules" closes with this draft's own Now rewrite.
 - **Merge order at the close.** The code branches first, then the close's own edits to CLAUDE.md, then this branch. Its `standing-rules.md`, retired file and style guide merge untouched. Its Now block is a snapshot of 11-28 and is rewritten on top of the close's state, keeping the draft's shorter shape.
 - **The close plan on main does not name this branch yet.** It gets its line when the adjustments are settled.
+
+## Addendum 2026-11-28, later: the gate is built, and two statements above are corrected
+
+The user chose the gate. It is on branch `loop-first-iter-gate`, unmerged, and the close plan on main now names it and this branch.
+
+Two statements in "The sampled-serve smoke" were wrong:
+
+- **"The loop already prints `fallbacks=N`."** That flag reads the engine's census, which showed 1 to 3 per iteration. The loop never read the server's counts file, where the 33,000 sat. The flag was not ignored; it did not exist.
+- **"The expected `tripwire_viol` is 0."** Over 728 recorded iterations it is 0 to 5, and nonzero in a quarter to a half of them. The gate's bar is 10.
+
+One consequence for the proposal: the gate halts any loop on the pinned jar with the Monte Carlo share on. It is sound to turn on only with the fork's bridge isolation, or with `--first-iter-gate off` until then.
