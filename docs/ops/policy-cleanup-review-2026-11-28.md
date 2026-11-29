@@ -208,3 +208,11 @@ Open, under discussion with the user: adjustment 3 (the three M10 training lesso
 - **The glossary's "pin", "fork" and "rung" rows are confirmed** as worded.
 
 Adjustment 8 is closed. Adjustment 3, the three M10 lessons, is the one item open.
+
+## Addendum 2026-11-28, last: the three M10 lessons stay, one reworded (the user)
+
+All three are back in the active file, which is now 58 rules.
+The first is reworded on the draft author's objection.
+Its second sentence, "what the latent predicts is what the policy is nudged to enact", described ADR-0076's plan latent; the soft-target term is a loss on the policy's own distribution and has no latent.
+The new sentence states the lesson for both cases and cites ADR-0135's section 6 as the second instance.
+Every adjustment is now settled.
