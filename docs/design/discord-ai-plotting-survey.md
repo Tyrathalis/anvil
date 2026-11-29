@@ -2188,3 +2188,115 @@ LLM as an opponent. That is presumably why the developers have mostly let the th
   combat. We record them as decision labels and store frames for the policy, not as per-rule examples. A rule-tagged
   corpus like his would make a sharp probe set for our encoder (does the trunk separate the deathtouch case from the
   indestructible one?). Noted, not routed.
+
+### 11-18 → 11-29 `#contribution-questions`: the public lobby proposal (Viti, [Card-Forge/forge#13115](https://github.com/Card-Forge/forge/pull/13115)), manabrew's relay, jake's four-player GUI (read 11-29 from the user's paste and three images; the user posted once, 11-18; the draft below is the user's to post)
+
+- **Verdict.** Nothing here touches the research track. One thread matters to the playable fork and to our multiplayer
+  security record: Forge is about to gain a public game directory, and the trust model in
+  [multiplayer-hardening.md](multiplayer-hardening.md) was accepted upstream on the stated ground that no global lobby
+  exists.
+- **The user (11-18 17:24):** announced [#12949](https://github.com/Card-Forge/forge/pull/12949), the cast-payoff
+  crash fix. Nobody replied in the channel. It merged the same evening.
+- **Rogue Commander is merged (11-20).** MostCromulent congratulated VelociRapstar; cora is waiting to play it. The
+  follow-ups landed through 11-27: the mobile port (#13023, 128 files), a cleanup of duplicated client logic (#13085),
+  card script fixes (#13045) and a free first mulligan (#13102). *Ours:* a new game mode arrives with the playable
+  fork's next upstream sync. All of it postdates the research pin's engine (upstream 11-18).
+- **NOONECOPYME (11-21):** asked whether anyone is working on multiplayer for adventure mode. MostCromulent linked two
+  earlier threads. Nothing for us.
+- **Viti (11-27 08:17), Forge Lobby.** A web directory of open Forge multiplayer games (`forge-lobby.pages.dev`,
+  Cloudflare Pages Functions with a D1 database), integrated into his fork (`Vitigoose/forge`) on desktop and Android.
+  He asked whether an official build could carry it.
+  - **It is a directory, not a relay.** The host runs the game in their own Forge and opts in to listing it. Forge
+    posts the room (name, format, language, capacity, occupied seats, address, port, version) and gets back an id and
+    a token. It patches the listing when the lobby changes and every 60 seconds, and deletes it when hosting stops. A
+    listing that stops refreshing expires. A joining player gets the address from the directory and connects straight
+    to the host over Forge's existing netplay. No game traffic passes through the service.
+  - **Snoops (10:48):** not sure Forge wants to rely on external services; asked MostCromulent to look.
+    **Snoops (11:01),** when Viti offered to take it to DMs: keep it in the channel so the core devs can follow.
+  - **MostCromulent (11-27 → 11-28) set the seam.** Forge should not embed a dependency on one privately hosted
+    service. Forge ships the client support and a generic, documented API; the player picks the directory by URL;
+    pods, clubs or Viti run the services. Forge itself will host nothing. "Preferred lobbies will emerge naturally from
+    community."
+  - **Jetz (11-28 12:20):** matchmaking and master servers bring moderation: names, chat, cheating, attacks. Policing
+    that is a headache and so is not policing it. MostCromulent: less of a concern if Forge hosts nothing and users
+    opt in to a community service. Jetz: the security angle still concerns him, "but only so much we can do about
+    that."
+  - **Fuzz (11-28):** a Discord integration might have worked too. Later: letting anyone run a list server is the
+    right design, and the ability to choose the master server is what should ship.
+  - **UI (11-28).** Viti posted videos; MostCromulent found the nested dialogs clunky. Viti's second pass is one
+    dialog, "Publish to a room directory" (image 2): host, format, players and port are filled from the lobby, and the
+    host types the directory URL, a public address and a language. MostCromulent asked for the name "Public lobby"
+    and a description field ("Bracket 3 commander, 2 players needed"). Posting should need no trip to the web form
+    (image 3), since the lobby knows its own format and capacity. His sketch (image 1) puts publishing on the host's
+    lobby page beside "Server URL".
+  - **The draft PR (#13115, opened 11-28 18:34).** MostCromulent posted a Claude first-pass review and his own notes
+    on the PR that night. The review asked for five fixes: language sent as Spanish display words, not codes; the
+    directory logic written once per platform, where it belongs in `forge-gui` with `FServerManager` owning the
+    listing; a malformed response that kills the browse button until restart; `PATCH` failing on desktop Java's
+    `HttpURLConnection`; the Spanish copy of the guide.
+  - **khaliostr and Anacleto (11-29), manabrew.** They are building public rooms too, on a small self-hostable relay
+    that holds the lobby and the identity (each relay its own community today; federation is an idea). They asked for
+    an optional client identifier in the room metadata, so several clients can share one directory and filter for
+    rooms they can join. MostCromulent agreed, and wants the API shape settled now. Cross-play between apps is a
+    separate and much larger question; the start is walled gardens. Anacleto (`JacopoMadaluni` on GitHub) posted the
+    relay's contract on the PR: the same calls at `relay.manabrew.app/api/v1/rooms` plus `client: "forge"`, updates by
+    `PUT`, listings expiring after five minutes. **Anacleto (04:52): "Do you guys have any concerns about malicious
+    hosts?"** Nobody has answered.
+  - **Viti's update (11-29 11:08).** The networking logic is shared between desktop and mobile. The public lobby is
+    part of Join a Game. Hosts have a Publish button and can see that they are listed. Forge sends `client: "forge"`
+    and browses with `?client=forge`. **New: a lobby catalog**, an API that lists directories by name and URL and
+    fills Forge's picker; reading is public and editing needs authentication. It holds three test entries (Forge
+    Lobby, Manabrew, a dummy). His request to Manabrew returned 502; Anacleto deploys the endpoints tonight.
+    MostCromulent will open a tidy-up PR against Viti's branch.
+- **jake (11-29 09:06):** found Forge's UX poor for four-player Commander and built a new desktop GUI that extends
+  `GuiDesktop`, toggled from the old one, with no change to the core. He wrote it largely with Claude, said so, and
+  asked whether so large a change is welcome. No reply yet. *Ours:* four-player Commander is the second track of the
+  format direction decided 11-16, and the playable fork is desktop-first. Worth a look when he publishes a branch;
+  nothing is public yet.
+
+*Our record, read on the PR's diff at its 11-29 18:55 UTC head:*
+
+- **The catalog puts the fixed dependency back.** `ForgeLobbyDirectoryService` holds
+  `REGISTRY = https://forge-lobby.pages.dev/api/v1/lobbies` as a constant. Forge fetches it when the player opens
+  browse or publish, before any directory is chosen, and prefills the URL field with the catalog's first entry. The
+  first review's finding that "Forge contacts nothing until the user enters a directory URL" no longer holds. Who is
+  listed, and who is first, is decided by whoever holds that one service's admin password. That is the dependency
+  MostCromulent's seam was drawn to avoid, moved up one level. The agnostic shape is a catalog URL that is itself a
+  preference, blank by default, or a list shipped in a Forge resource file and changed by PR.
+- **The security record applies in full, and one upstream decision rested on there being no lobby.** Our 07-26 → 07-30
+  track ([multiplayer-hardening.md](multiplayer-hardening.md)) left three properties in place by upstream's choice.
+  The host is not a referee: a modified client's answers are applied. There is no transport security. A disconnected
+  seat can be reclaimed by anyone who knows the username, and the maintainer's reason for keeping that was "given
+  that we don't even have any global lobby." A public listing shows the host's name, address and port to strangers,
+  and every player in the room sees every other's name. The merged fixes (the deserialization allowlist, lobby slot
+  authorization, connection caps and text escaping) are what make a listed host defensible at all. Our chat rate
+  limit, [#11457](https://github.com/Card-Forge/forge/pull/11457), has been open since July and matters more for a
+  listed host than for a private one.
+- **Malicious hosts, Anacleto's question.** The allowlist sits inside `CObjectInputStream`, which both directions
+  use, so a joining client is covered against a hostile host's payloads as a host is against a client's. What a
+  client is not protected from is a host that cheats (it runs the game) or reads its deck (it must). A listing's
+  `version` field is display text; nothing checks that host and client run compatible builds before the connect.
+- **Routed by name: the playable fork's upstream sync that carries #13115.** Decide there whether the release ships
+  the feature as upstream does. If the catalog constant survives review, the playable build contacts a third party's
+  service from the Join screen, which the release notes must say. The hosting notes in
+  [playable-fork-worklist.md](playable-fork-worklist.md) (UPnP, the forwarded port) apply to any listed game.
+- **Not recorded:** image 3 shows a real address in the web form's connection field. It is left out of this file.
+
+### Draft reply (11-29; the user posts; nothing posted from here)
+
+To Anacleto and Jetz (#contribution-questions, malicious hosts and the security angle), with a note for Viti:
+
+> On malicious hosts and the security side, since I did the multiplayer hardening pass in July: the wire is in
+> decent shape for this. Deserialization is allowlisted in both directions, so a hostile host can't do more to a
+> joining client than a hostile client can do to a host, and there are connection caps and a login deadline on the
+> host side. What a public list changes is who shows up. Three things were left as they are because games were
+> assumed to be among friends: the host applies a client's answers without checking them (a modified client can
+> cheat), nothing is encrypted, and a disconnected seat can be taken over by anyone who types the same username.
+> That last one is worth another look now. It was kept specifically because Forge had no global lobby, and a listed
+> game shows names to strangers. A host-set room password would cover it and would also help with moderation. I
+> still have the chat rate limit open as #11457 if that is useful here.
+>
+> One thing on the catalog, @Viti: the catalog address is a constant in `ForgeLobbyDirectoryService`, so Forge calls
+> forge-lobby.pages.dev whenever someone opens browse or publish, before they have picked a directory, and the first
+> entry fills in the URL. That brings back the single fixed service the configurable URL was meant to remove. Could
+> the catalog URL be a setting that starts blank, or a list shipped with Forge that changes by PR?
