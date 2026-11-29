@@ -198,3 +198,13 @@ Applied to the draft on this branch (the active file is now 55 rules):
 - **7, the comparability warning.** One sentence in CLAUDE.md's pin row.
 
 Open, under discussion with the user: adjustment 3 (the three M10 training lessons) and adjustment 8 (the style guide).
+
+## Addendum 2026-11-28, night: the style guide is settled (the user)
+
+- **The sentence rules stay, in every kind of document.** Terse text has no legibility advantage; the problem in state documents is staleness, not grammar.
+- **State documents shorten by archiving.** The guide gains two state rules: closed work leaves in the session that closes it, and a document near its cap is shortened by moving stale text out, never by compressing what stays. The caps are unchanged.
+- **The draft's Now block is rewritten in full sentences** with the same content. It is 524 words; the archiving, not the fragments, was what made it short.
+- **The dated comments leave in one sweep.** Routed in the M13 plan.
+- **The glossary's "pin", "fork" and "rung" rows are confirmed** as worded.
+
+Adjustment 8 is closed. Adjustment 3, the three M10 lessons, is the one item open.

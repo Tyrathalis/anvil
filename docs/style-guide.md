@@ -1,6 +1,6 @@
 # Documentation style guide
 
-**Status:** adopted 2026-11-09; streamlined 2026-11-28. Applies to all new edits; historical records are never rewritten to match.
+**Status:** adopted 2026-11-09; streamlined 2026-11-28, with the sentence rules kept. Applies to all new edits; historical records are never rewritten to match.
 
 ## Three kinds of document
 
@@ -19,9 +19,10 @@ When a fact changes: rewrite the State doc, append to the Record, and edit the R
 **State documents**
 1. **Rewrite, do not append.** Never keep two sentences about the same thing from different days.
 2. **Say each fact once.** If the state table holds a number, `Now` links to it rather than repeating it.
-3. **Closed work leaves.** `Now` covers what is running, what is next, what waits on the user, and active pins; closed text moves verbatim to [status-archive.md](status-archive.md).
-4. **Stay inside the caps:** `Now` ≤ 800 words (bullet ≤ 120), `README.md` Status ≤ 80 words.
-5. **Date the document, not the sentences.** Copies (`README.md` Status, `project-map.html`) carry their own "as of" date and point back to `CLAUDE.md`.
+3. **Closed work leaves, in the session that closes it.** `Now` covers what is running, what is next, what waits on the user, and active pins. A bullet about closed work moves verbatim to [status-archive.md](status-archive.md) in that session, not at the next documentation pass. A state-table cell holds the current value and a link; its history goes to the archive the same way.
+4. **Shorten by archiving, never by dropping words.** A state document near its cap has stale text in it. Move that text out; do not compress the sentences that stay.
+5. **Stay inside the caps:** `Now` ≤ 800 words (bullet ≤ 120), `README.md` Status ≤ 80 words.
+6. **Date the document, not the sentences.** Copies (`README.md` Status, `project-map.html`) carry their own "as of" date and point back to `CLAUDE.md`.
 
 **Records**
 1. **Append, newest last**, dated (and timed when the hour matters).
@@ -35,15 +36,21 @@ When a fact changes: rewrite the State doc, append to the Record, and edit the R
 
 **Code comments and docstrings**
 1. **Say what the code does now and why** (incidents live in ADRs; link at most `(ADR-NNNN)`). Rewrite docstrings when behaviour changes; do not append dated amendments.
-2. **No dates, run names, or iteration numbers** in new comments or `--help` text (remove old ones opportunistically as files are touched).
+2. **No dates, run names, or iteration numbers** in new comments or `--help` text (the ones that predate this guide leave in one sweep, routed in the open plan).
 3. A module's first line says what it is (not which milestone built it); script headers name their ADR or state they are a utility. Free-prose docstrings stating contract, units/shapes, and traps are preferred over boilerplate.
 
 ## Writing clarity
 
 1. **Lead with the verdict.** State what changed and why it matters before the evidence.
 2. **One claim per sentence.** Keep commit hashes and run IDs where they serve as the pin or the proof.
-3. **Every number carries its uncertainty and basis:** e.g. `0.6210 ± 0.0108` with game count, and "paired" or "unpaired" for comparisons.
-4. **Use clickable links** rather than bare file paths in human-read docs.
+3. **Write full sentences, in every kind of document.** A state document is read cold as often as a record is. Fragments joined by "+", "vs" or a dash save words and cost the reader the sentence.
+4. **At most one parenthetical per sentence, and none nested.** A second aside is a second sentence.
+5. **A semicolon joins two clauses at most.** A list of three or more things is a list.
+6. **No chains of arrows.** An arrow is for a literal before-and-after value, such as `0.374 → 0.256`.
+7. **Bold marks the verdict of a bullet or entry, once.** A bold span opens and closes within one sentence.
+8. **Status words (closed, cleared, passed, promoted) are lowercase in prose.** Capitals are allowed only as the first word of a verdict line.
+9. **Every number carries its uncertainty and basis:** e.g. `0.6210 ± 0.0108` with game count, and "paired" or "unpaired" for comparisons.
+10. **Use clickable links** rather than bare file paths in human-read docs.
 
 ## Vocabulary
 
