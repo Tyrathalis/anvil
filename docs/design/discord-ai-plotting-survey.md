@@ -2359,3 +2359,43 @@ To Anacleto and Jetz (#contribution-questions, malicious hosts and the security 
   token-mapping failure. *Routed by name: before the next copier PR leaves `../forge-upstream`,* read his branch for
   the same defects, and ask him whether he means to upstream it. Two parallel copier rewrites would collide in
   review.
+
+### 11-29 comparison: LordOfThePigs's `GameCopier` rewrite against our queued copier fixes (`npiguet/forge` `effect-record-hooks` at `ea80769`, read in source; nothing built or run)
+
+- **Verdict.** His branch covers everything in Tier 0.12 and Tier 0.13, by a rewrite and not by our patches. It does
+  not cover the departed-player skips. It has no upstream PR; his only one is #9546 from January (Jumpstart packs).
+- **Size and base.** The copier is now nine classes in `forge.ai.simulation` (`GameCopier` 720 lines, `CardCopy` 590,
+  `AbilityMapper` 503, `AbilityBinder` 435, `Counterparts` 427, `TriggerCopy`, `CardFaces`, `CardLinks`,
+  `GameCommandCopier`), with twenty `GameCopier*Test` classes. The branch is 1,650 commits behind upstream master.
+
+| Our item | His branch |
+|---|---|
+| 0.12: an effect card's copy loses its replacement effects and triggers | Covered. `CardFaces` copies triggers and replacement effects per face; `CardCopy.rebindTraitStates` rebinds them and their overriding abilities; `GameCopierEffectCardTest` |
+| 0.12: every copied card "entered this turn" | Covered. `CardCopy` sets `turnInZone` from the original |
+| 0.12: exile links dropped (hideaway) | Covered. `CardLinks` copies `exiledWith`, `exiledBy` and the exiled cards |
+| 0.13: the copy's pool holds the original's `Mana` | Covered, and further. `copyManaPools` rebuilds each `Mana` with the copy's source card, ability part and player. Mana whose source cannot be mapped and acts through it fails the copy |
+| 0.13: abilities keep the original's activating player | Covered for card abilities (`bindActivatingPlayers`) and bound abilities (`AbilityBinder`). Our specific case, the optional replacement's decider on an effect card, was not traced |
+| ADR-0131: a player who has left | **Not covered.** Players are copied from the live list, `copyCommandersToSnapshot` gets a mapper that calls `find`, and `find` still throws "Couldn't map". He collects two-player games only |
+| The open token "Couldn't map" class | Partly. A remembered token that has ceased to exist, a dead blocked attacker and a command holding a departed card are skipped or kept as last-known and counted in `NoCounterpartTally`. `find` itself still throws |
+
+- **What it means for the queue.**
+  - Tier 0.12 and 0.13 stay worth filing as they are: two small forge-ai PRs with tests, which is the shape upstream
+    merges. His rewrite is about 3,500 lines on an old base and would be hard to review whole.
+  - Ask him first. If he means to upstream the rewrite, ours should land before it as a subset, or be dropped in its
+    favour. Filing without asking risks two contributors fixing one class in parallel.
+  - The departed-player skips are ours alone and can go on their own.
+- **What we can take.** `NoCounterpartTally` is the pattern for our token class: skip the object, count it by kind,
+  and report the counts, where ours prints the asking site once per JVM. His `GameCopierOriginalUntouchedTest` checks
+  the property our copy-leak guard enforces. Both are worth reading before Build 4's fork-point work.
+
+### Draft message (11-29; the user posts; nothing posted from here)
+
+To LordOfThePigs (#ai-plotting or a DM):
+
+> I was reading your effect-record-hooks branch and saw how far you have taken GameCopier. We hit the same class
+> from the search side: a copy of an effect card loses its replacement effects and triggers, every copied card
+> counts as entered this turn, the exile links are dropped, and the copy's pool shares the original's Mana objects,
+> so a rolled-back payment refunds into the real game. I have small fixes with tests queued for upstream for those.
+> Your rewrite covers all of them. Are you planning to upstream it? If so I would hold mine or send them first as a
+> small subset, whichever you prefer. One case I did not see covered: a multiplayer copy after a player has left
+> still throws "Couldn't map" on their commander damage entry.
