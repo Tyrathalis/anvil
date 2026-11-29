@@ -97,6 +97,8 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
 **3. The fork branch `audit-stage-a-split`, once the box is free.**
 
 - The copier's crew and saddle lists map through `lenientMap`, not the strict map: a crew member that changed zones is found by id, and one that is gone is skipped without a "Couldn't map" line.
+- Count what the copier leaves out (the user, 11-29). Every object a copy skips for want of a counterpart is counted by kind (a crew member, a remembered token, a departed player's card) and the counts are readable after `makeCopy`. This replaces the once-per-JVM print of the asking site as the instrument for the open token "Couldn't map" class: a Monte Carlo run then reports how often each kind occurs. The pattern is `NoCounterpartTally` in LordOfThePigs's copier rewrite ([comparison](discord-ai-plotting-survey.md), 11-29). It changes no game: it only counts.
+- An original-untouched case in `CopierStateTest` (the user, 11-29): fingerprint the original game, copy it, play the copy forward through a payment and a rollback, and require the original's fingerprint unchanged. It tests the property the copy-leak guard enforces at run time. The model is his `GameCopierOriginalUntouchedTest`.
 - Build. Run `McRolloutBridgeIsolationTest` and `CopierStateTest`, each alone (fork test classes are order-dependent).
 - forkcheck, 500 heuristic games, pinned jar against the new one. Expected identical; any mismatch is a boundary.
 - The 96 Monte Carlo games on the same seeds. Expected to differ: the isolation is a boundary for that opponent.
@@ -194,7 +196,7 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
 | Shipping the network | The user's call on timing; independent of this order |
 | The infrastructure survey's remaining findings (ADR-0126, first addendum; the list is in ADR-0134, section 7) | The documentation pass that closes M13. Build 2 built the stop verb, the generation memory hold and the port check |
 | The loop config prune (the plan and schedule heads' parameters in the checkpoint) | With the recipe rewrite after the arms: it changes what is served (ADR-0134) |
-| The replay's fork point (stop at a tape entry, then the existing copy runners) | With its first consumer, Build 4's truth stream |
+| The replay's fork point (stop at a tape entry, then the existing copy runners) | With its first consumer, Build 4's truth stream. It reads the copier's skip counts and relies on the original-untouched test, both built in the close's fork step |
 | The record of a one-candidate `chooseSingleStaticAbility` ask (the oversize game's size) | With the play-or-draw boundary: it changes the history the server is shown |
 | The single-occurrence crashes (`getDividedValue`, `AttachAi.affectsAttached`, `checkRemoveCounterCost`, the `StackOverflowError`), the copier's mana copy, the `OptionalDecider` ordering, the `SacrificeEffect` index, the charm null check | The upstream worklist, as candidates |
 | A Spellbench entry, an LLM opponent seat, the learned ability encoding, learned dynamics, the skill token, match play, Tutor and Mentor, Trackio | Re-deferred with ADR-0126's reasons |

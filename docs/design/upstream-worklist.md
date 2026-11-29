@@ -455,6 +455,7 @@ new line count and base; it still names #9038 as related, not closed.
 - **The gaps.** A copy of an effect card keeps its static abilities and loses its replacement effects and triggers, so the commander effect loses CR 903.9b's "put it into the command zone instead". Every card in a copy has "entered this turn", because `Zone.add` stamps the current turn. The exile links are dropped (upstream's own `TODO ExiledWith`), so hideaway has nothing to play.
 - **The evidence.** On our 500-game copy-against-original check the divergent games fell from 60 to 33 and no original game changed.
 - **Where it is.** The fork carries it as `09133a7ad4` with `CopierStateTest` (three cases). No upstream branch is cut yet; cut it on a fresh `upstream/master` when the slot frees, and re-check that upstream has not closed the TODOs meanwhile.
+- **11-29: ask before cutting.** LordOfThePigs's fork carries a `GameCopier` rewrite that covers all three gaps (`npiguet/forge`, branch `effect-record-hooks`; [comparison](discord-ai-plotting-survey.md)). It has no upstream PR. Ask him whether he means to upstream it; ours lands first as a small subset or is dropped in its favour.
 - **It sits beside the Copier → Snapshot consolidation** below: `CardCopyService` already copies `turnInZone` and the exile links on the snapshot path.
 
 ### 11-20 — Tier 0.13 queued: a `GameCopier` copy pays into, and asks, the original game
@@ -464,6 +465,7 @@ new line count and base; it still names #9038 as related, not closed.
 - **The bug.** The copier puts the original pool's `Mana` objects into the copy's pool. A `Mana` names its player, and `ManaRefundService` returns paying mana to that player's pool, so a payment the copy rolls back adds mana to the original game. Separately, an effect card's abilities are copied as last-known information and keep the original's activating player, and `ReplacementHandler` reads an optional replacement's decider from the ability before it sets it, so the copy asks the original game's controller.
 - **The evidence.** Ours is a search that copies at windows where the network has left mana floating: 5 of 881 searched windows in self-play gained mana, none of 5,379 with the fix ([ADR-0133](../decisions/ADR-0133-m13-search-copies-leak.md)). Upstream's simulation AI and Flat Monte Carlo use the same copier; a stock AI rarely holds floating mana across a decision, so upstream's rate is unmeasured.
 - **Where it is.** The fork carries it in `87d9411e7b` with two `CopierStateTest` cases (`cf78d3f046`). That commit also holds Anvil's departed-player skips (ADR-0131), which are a separate candidate; cut the mana copy and the activator remap alone.
+- **11-29: the same question as Tier 0.12.** His rewrite rebuilds each `Mana` for the copy and rebinds activating players; our optional-decider case was not traced in it. The departed-player skips (ADR-0131) are not in his branch and stay ours.
 
 ### 11-20 — crash candidates from the M13 reads, none filed
 
