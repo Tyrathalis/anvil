@@ -233,6 +233,13 @@ What the flags mean, in the order you would change them:
   checkpoint played them) and the next iteration draws fresh seeds. A second breach within
   **`--guard-rollback-window`** iterations (5) of the last rollback halts as under `halt`. For
   the one-off kl echo on an unattended run; a breach that keeps coming back still stops the loop.
+- **`--first-iter-gate on`** (the default): a check on how the model is served, read once, after the
+  first iteration a launch completes. It halts as a guard does if the generation server declined
+  any ask (the `fallbacks` in the iteration's `mu.jsonl.counts.json`; the bar is
+  **`--gate-fallbacks`**, 0) or if training could not reproduce more than **`--gate-tripwire`**
+  (10) of the recorded behavior probabilities. A sound serve path shows no fallbacks and 0 to 5
+  tripwire violations. It halts under either `--guard-action`. Later iterations report
+  `server_fallbacks=N` in the row's flags and do not halt.
 - **`--arms-every 5`**: a 200-game read vs the heuristic every 5 iterations, per seat. It is a
   trend instrument (±2.5pp); do not quote it.
 - **`--rl-seg 64`** bounds learner memory; raise it on a bigger card.
@@ -665,6 +672,11 @@ plays no copy ([ADR-0132](../decisions/ADR-0132-m13-build1-forced-decision-repla
 - **The build included fewer decks than you gave it**: read its excluded list; the usual causes
   are the slot's banlist (step 3), an unresolved card name, or the deck shape.
 - **Learner OOM**: lower `--batch` (BC) or `--rl-seg` (self-play).
+- **The loop halts after its first iteration with a `gate:` line**: the model was served or
+  recorded wrongly, so no later iteration would be sound. The line names the largest tags; the
+  server's tracebacks for the first three errors per tag are in the iteration's `server.log`.
+  Fix the cause and clear the rejected iteration before relaunching. Raise `--gate-fallbacks`
+  or pass `--first-iter-gate off` only for a level you have already explained.
 - **The veto guard halts the loop**: read `monitor.jsonl`; a veto rate climbing past 4× iteration
   0 usually means the penalty is too small for your pool. Restart from the last good iteration
   with `--penalty 0.02`.

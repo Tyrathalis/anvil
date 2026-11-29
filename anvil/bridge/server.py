@@ -1072,6 +1072,8 @@ class DecisionServicer(pb_grpc.DecisionBridgeServicer):
         self.drill_requests = 0
         self.requests_by_tag: Counter[str] = Counter()
         self.fallbacks: Counter[str] = Counter()
+        # answers the model raised on, by tag; each is also a fallback
+        self.model_errors: Counter[str] = Counter()
         self._err_traces: dict[str, int] = {}
         self.games = 0
         self.t0 = time.monotonic()
@@ -1251,6 +1253,7 @@ class DecisionServicer(pb_grpc.DecisionBridgeServicer):
             resp = backend.answer(req, header, game_seed, greedy=greedy, clock=clk)
         except Exception as e:  # loud decline; a silent wrong answer poisons the arm
             print(f"[server] MODEL ERROR on {req.decision_tag} seq={req.decision_seq}: {e!r}")
+            self.model_errors[req.decision_tag] += 1
             n_tr = self._err_traces.get(req.decision_tag, 0)
             if n_tr < 3:
                 # the first few per tag carry their traceback: a decline is
@@ -1656,6 +1659,7 @@ def main() -> None:
                 if drill_backend.sched_serve is not None:
                     dump.update({"drill_" + k: v for k, v in drill_backend.sched_serve.counts.items()})
             dump["fallbacks"] = dict(servicer.fallbacks)
+            dump["model_errors"] = dict(servicer.model_errors)
             if seat_backends:
                 # the head-to-head driver's routing check reads these
                 dump["seat_requests"] = {str(p): n for p, n in servicer.seat_requests.items()}
