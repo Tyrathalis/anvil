@@ -160,6 +160,28 @@ def test_games_cmd_gives_a_monte_carlo_batch_its_heap_and_flags():
     assert mc[mc.index("--chunk") + 1] == "1"  # 24 games on 24 workers: a game per worker slice
 
 
+def test_check_ports_free_waits_out_a_stopping_fleet():
+    from anvil.bridge.fleet import check_ports_free
+
+    now = {"t": 0.0}
+
+    def sleep(s):
+        now["t"] += s
+
+    # the port answers for 3 s after the fleet's supervisor exited (11-28, iteration 130), then closes
+    check_ports_free(50144, 2, grace_s=30.0, sleep=sleep, clock=lambda: now["t"],
+                     probe=lambda p: p == 50144 and now["t"] < 3.0)
+    assert now["t"] == 3.0
+    # a server that stays up is refused once the grace is spent, and at once without a grace
+    now["t"] = 0.0
+    with pytest.raises(RuntimeError, match="50145 already in use"):
+        check_ports_free(50144, 2, grace_s=5.0, sleep=sleep, clock=lambda: now["t"], probe=lambda p: p == 50145)
+    assert now["t"] == 5.0
+    with pytest.raises(RuntimeError):
+        check_ports_free(50144, 1, sleep=sleep, clock=lambda: now["t"], probe=lambda p: True)
+    assert now["t"] == 5.0
+
+
 def test_check_ports_free_refuses_a_live_port():
     from anvil.bridge.fleet import check_ports_free
 

@@ -140,6 +140,9 @@ def _wait_port(port: int, timeout: float = 300.0) -> None:
     raise TimeoutError(f"server never opened port {port}")
 
 
+PORT_GRACE_S = 30.0
+
+
 def _start_server(
     ckpt: str,
     port: int,
@@ -195,7 +198,10 @@ def _start_server(
             # mainline replay argmax on the pinned ckpt
             cmd += ["--drill-sample", "--drill-mu-out", str(drill_mu_out)]
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
-    check_ports_free(port, servers)
+    # the loop starts each fleet on the ports of the one it has just stopped
+    # (generation, then the in-loop read, then generation): wait out a
+    # stopped fleet's sockets before refusing the port
+    check_ports_free(port, servers, grace_s=PORT_GRACE_S)
     proc = subprocess.Popen(cmd, stdout=open(log, "w"), stderr=subprocess.STDOUT, env=env)
     try:
         wait_ports(port, servers)
@@ -506,19 +512,33 @@ def _note_yield(path: Path, key: str, seconds: float) -> None:
     path.write_text(json.dumps(d) + "\n")
 
 
+def _count_read_yield(state: dict, it_dir: Path, dirs) -> float:
+    """Take an in-loop read's yielded seconds (its run dirs' ledgers) out of
+    the wall budget: add them to loop_state's `yielded_s` and note them as
+    `arms_s` in the iteration's yield.json. Returns the seconds."""
+    y = _yielded_s([Path(d) for d in dirs])
+    if y:
+        state["yielded_s"] = float(state.get("yielded_s", 0.0)) + y
+        _note_yield(it_dir / "yield.json", "arms_s", y)
+    return y
+
+
 def _wait_gpu_free(what: str, yielder=None, sleep=time.sleep, log_every_s: float = 300.0) -> float:
     """The training step's GPU gate: the harness yields NEW chunk launches
     to a foreign GPU job (gpu_yield.py), and the trainer needs the same
     courtesy: launched into a cotenant's large job it CUDA-OOMs in
     loss.backward(), outside the learner's forward-only seg elasticity.
-    Same rule, same hysteresis: wait while a foreign compute
-    process holds the card; the seconds waited come OUT of the wall budget
+    Same rule, same hysteresis, with one difference: a graphics client (the
+    compositor, a desktop app) counts by its memory alone, since the gate's
+    reason is memory and a compositor busy drawing takes none of it. Wait
+    while a foreign compute process holds the card; the seconds waited come
+    OUT of the wall budget
     like the generation's yields, and the launcher's stall tick hears a
     heartbeat. Returns the seconds waited (0 when the card is quiet or
     nvidia-smi is absent)."""
     from anvil.bridge.harness.gpu_yield import GpuYield
 
-    y = yielder if yielder is not None else GpuYield(on_s=0.0)
+    y = yielder if yielder is not None else GpuYield(on_s=0.0, graphics_by_memory=True)
     if not y.poll():
         return 0.0
     t0 = y.clock()
@@ -2634,6 +2654,13 @@ def main() -> None:
                     str(it_dir / "arms-report.json"),
                 ]
             )
+            # the read's yielded seconds come out of the wall budget like the
+            # generation's; counted once, when the read completes (a resumed
+            # read's ledgers are cumulative, and a completed read is reused)
+            y_arm = _count_read_yield(state, it_dir, arm_dirs + la_dirs)
+            if y_arm:
+                print(f"[selfplay] iteration {k}: the arm read yielded {round(y_arm)} s, excluded from the wall; "
+                      f"wall used {wall_used() / 3600:.2f} h {_stamp()}")
             pending.unlink(missing_ok=True)
         return True
 
