@@ -185,3 +185,16 @@ Two statements in "The sampled-serve smoke" were wrong:
 - **"The expected `tripwire_viol` is 0."** Over 728 recorded iterations it is 0 to 5, and nonzero in a quarter to a half of them. The gate's bar is 10.
 
 One consequence for the proposal: the gate halts any loop on the pinned jar with the Monte Carlo share on. It is sound to turn on only with the fork's bridge isolation, or with `--first-iter-gate off` until then.
+
+## Addendum 2026-11-28, evening: five adjustments applied on the user's word; two stay open
+
+Applied to the draft on this branch (the active file is now 55 rules):
+
+- **1, the smoke.** The carry half is retired as enforced. The smoke half is active, reworded, and names the gate that replaces it.
+- **2, the veto-elevated stores.** Back in the active file, unchanged.
+- **4, the tau rule.** Back in the active file, without the "enforced" label.
+- **5, the gradient-and-owner rule.** Removed from the draft. It is routed to an ADR with the surface-distillation arm, where the frozen surface heads get their decision.
+- **6, the three clauses.** Restored on their lines.
+- **7, the comparability warning.** One sentence in CLAUDE.md's pin row.
+
+Open, under discussion with the user: adjustment 3 (the three M10 training lessons) and adjustment 8 (the style guide).

@@ -40,7 +40,7 @@ What is running, what is next, what waits on the user. Closed work is in the sta
 | Eval / Ante critic | `d4-critic-fullvis` (full-vis; never serves) |
 | BC certification ckpt | `d5-combat/last.pt` (`forkcheck` at every engine bump) |
 | Card pool | `cf2ca6ba` — 1,701 cards from 113/120 DC decks (`anvil.pool`; pinned by `data/pool/CURRENT`) |
-| Research fork pin | **`68168fb214`** (`master`, on upstream `2d8fef80a0`); served jar `data/runs/m13-build2/forge-b2-mcguard.jar`. History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md). |
+| Research fork pin | **`68168fb214`** (`master`, on upstream `2d8fef80a0`); served jar `data/runs/m13-build2/forge-b2-mcguard.jar`. No with-lookahead figure of an earlier jar compares with one on this pin ([ADR-0133](docs/decisions/ADR-0133-m13-search-copies-leak.md)). History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md). |
 | Fork checkout | `../forge` (blobless; `origin` Tyrathalis/forge, `upstream` Card-Forge/forge; `~/.local/opt/maven/bin/mvn -P windows-linux`, Java 17 on JDK 26) |
 | Playable release | v27 `2187b0d3b4` (`2.0.16-SNAPSHOT-11.01`; carries the Web GUI) |
 
