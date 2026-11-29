@@ -325,3 +325,9 @@
   - **The head to head:** `scripts/h2h_read.py --games 10000` (20,000 games over the two seat assignments), search off against `m13-control/iter-064`, seed base 20261211, 24 workers, 2 servers per checkpoint. Report prefix `h2h-ns-ctl`. Bar 0.55pp.
   - **Voided games.** `--quiet-box` does not hold off ComfyUI or a game on the GPU. Each read's `games.jsonl` is checked for `yield_clock` rows; any read that has them is scored again after the merges.
   - **Three fixes join the close's merge step** (the user, 11-29): the port wait, read-time yields off the loop clock, and the training gate keyed on memory headroom. The compositor trip at iteration 107 was real rendering work, so the gate is not taught to ignore the compositor. They are built on `m13-tail-log` while the reads run.
+
+- **11-29, built and not landed: the three loop fixes** (branch `m13-tail-log`, `eb9c0a9`, on top of the tail logging).
+  - **The port wait.** `check_ports_free` takes a grace; the loop passes 30 s, so a fleet it has just stopped can release its ports. A server still answering after the grace is refused as before.
+  - **Read-time yields.** An in-loop read's yielded seconds are added to `yielded_s` when the read completes and noted as `arms_s` in the iteration's `yield.json`.
+  - **The training gate.** A graphics client (`C+G`, the compositor or a desktop app) counts by its memory alone. A pure compute process still counts by memory or utilization: ComfyUI at iteration 58 showed 620 MB at 29% before it took 4.7 GB, and the trainer must not start beside that. Generation's yield rule is unchanged.
+  - **Proof so far.** Unit tests for each (29 pass in the three touched test files); lint clean. The branch merges cleanly with main and with the close's other three branches. The full suite and one live iteration wait for the reads to end, since the box is held quiet.
