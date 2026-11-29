@@ -145,3 +145,11 @@ Routed by name to the next scoping session; none is scheduled.
 - `audit-stage-a-split`: tests and forkcheck when the box is free; the Monte Carlo isolation needs an ADR when it becomes a pin.
 - The audit's Tier 2, Stage B and Tier 3: the next scoping session, unverified.
 - The session's narrative: [devlog 2026-11-27](../devlog/2026-11-27.md) and the [M13 running record](../design/m13-running-record.md).
+
+## Addendum 2026-11-28: the allocation threshold is noisy, not sliding
+
+The table above confirms "the allocation threshold is drifting" from five sampled iterations.
+The full series of the control's 65 iterations does not support the word.
+Tau runs between 0.008 and 0.041 from one iteration to the next, with 0.038 again at iteration 40.
+Its 16-iteration mean falls from 0.029 to 0.022, the searched share of windows rises from 0.36 to 0.40, and the head's AUC is flat near 0.75.
+The five values in the table are correct; the trend read from them was a sampling artifact of this review's own check.

@@ -294,3 +294,9 @@
   - **Why nobody saw those.** The loop's `fallbacks=N` flag reads the engine's census, which showed 1 to 3. The loop never read the server's own counts file outside `--sched`.
   - **Also seen, not chased:** the tripwire is nonzero in a quarter to a half of iterations on a path taken to be sound. Its cause is not known.
   - **Later the same day, the user settled the cleanup's adjustments except one.** Five are applied on `policy-cleanup` (the active file is 55 rules). The style guide keeps its sentence rules in every kind of document; state documents shorten by archiving closed text in the session that closes it, not by a tighter cap or by fragments. The dated comments leave in one sweep, routed in the plan's close step. The glossary rows for "pin", "fork" and "rung" are confirmed. Open: whether three training lessons from M10 (ADR-0076, ADR-0085, ADR-0096) stay active.
+
+- **2026-11-28, recipe change 6 is routed, and the "tau slide" is corrected** (the user).
+  - **The routing.** The allocation detach waits on one offline fit before it can be an arm ([m13-plan](m13-plan.md), "At search off's close", step 5). `audit-land-now` is back on its one telemetry commit; the user ran the reset.
+  - **The correction.** The audit, and this session's review of it, gave tau as 0.038, 0.025, 0.019, 0.016 and 0.0078 at iterations 0, 16, 32, 48 and 64 of the control and called it a slide. Those five values are right and the reading was wrong. The full series runs between 0.008 and 0.041 with no order: iteration 40 reads 0.038 again. Its 16-iteration mean falls from 0.029 to 0.022.
+  - **What does move:** the searched share of windows, 0.36 to 0.40 by block mean. The head's AUC is flat near 0.75.
+  - **What follows.** The loss-weighting change (the second control's commit 5) still stands on its own argument, the missing sampling weights. Its case no longer includes a falling tau.
