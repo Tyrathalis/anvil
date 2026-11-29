@@ -306,3 +306,9 @@
   - **The cost.** 0.75 of the arm's 84 loop hours, about two iterations.
   - **Why it matters.** Equal loop hours are the arms' equal box time. A read-time yield shortens one arm's productive time without a record in `loop_state`.
   - **Routed.** At the arm's close: total the read-time yields in the control and in search off from the reads' `gpu-yield.json` ledgers and state both arms' productive hours. Before the next run: the in-loop read's yield comes out of the wall like the generation's (with the port wait and the tail logging, branch `m13-tail-log`).
+
+- **11-28 22:20, search off: the anchor memorization pause line fired at iteration 158; the loop stopped at 75.3 of 84 loop hours.**
+  - **The line.** The anchor bank's train − holdout Spearman read 0.1531 against the 0.15 pause line (ADR-0124: read, then the user's call; not a kill rule). The checkpoint was accepted. The run reads `done`, rc 0; a relaunch continues with the line re-based to 0.2031.
+  - **The path.** The gap ran 0.08 to 0.10 through iteration 69, 0.10 to 0.13 through 149, then 0.123 to 0.140 over 151 to 157. The holdout score at 158 is 0.4097 ± 0.024 against day zero's 0.4521; the training-row score is 0.5628.
+  - **Against the control.** The control never passed 0.10 in its 64 iterations. Search off has run 159 iterations in fewer loop hours, so the value head has taken about 2.5 times the anchor steps on the same bank. The gap per iteration is no steeper than the control's; the arm simply reaches further along it.
+  - **Not relaunched.** The remaining 8.7 loop hours wait on the user's word.
