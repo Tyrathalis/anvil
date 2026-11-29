@@ -300,3 +300,9 @@
   - **The correction.** The audit, and this session's review of it, gave tau as 0.038, 0.025, 0.019, 0.016 and 0.0078 at iterations 0, 16, 32, 48 and 64 of the control and called it a slide. Those five values are right and the reading was wrong. The full series runs between 0.008 and 0.041 with no order: iteration 40 reads 0.038 again. Its 16-iteration mean falls from 0.029 to 0.022.
   - **What does move:** the searched share of windows, 0.36 to 0.40 by block mean. The head's AUC is flat near 0.75.
   - **What follows.** The loss-weighting change (the second control's commit 5) still stands on its own argument, the missing sampling weights. Its case no longer includes a falling tau.
+
+- **11-28, search off: a GPU yield during an in-loop read is charged to the loop clock.**
+  - **The finding.** Iteration 144's in-loop read yielded 2,704 s to ComfyUI (14:38 to 15:31 against the usual nine minutes). The loop clock advanced through it: 68.72 h after iteration 143, 69.62 h at iteration 145's start. `yielded_s` did not take it; generation and training yields are subtracted, the read's are not.
+  - **The cost.** 0.75 of the arm's 84 loop hours, about two iterations.
+  - **Why it matters.** Equal loop hours are the arms' equal box time. A read-time yield shortens one arm's productive time without a record in `loop_state`.
+  - **Routed.** At the arm's close: total the read-time yields in the control and in search off from the reads' `gpu-yield.json` ledgers and state both arms' productive hours. Before the next run: the in-loop read's yield comes out of the wall like the generation's (with the port wait and the tail logging, branch `m13-tail-log`).
