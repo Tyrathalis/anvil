@@ -2325,3 +2325,37 @@ To Anacleto and Jetz (#contribution-questions, malicious hosts and the security 
 - *Ours:* we record none of this. Our frames hold the state and the decision, not why a value is what it is. A
   causal layer is what Mentor's explanations would need (design §11). Noted, not routed. The pointer above would be
   a useful reply to him if the user wants to post one.
+
+### 11-29 repo read: what LordOfThePigs's rule corpus checks (`npiguet/price-predictor`, `npiguet/forge` branch `effect-record-hooks`; skim of docs and file lists, no code run)
+
+- **Correction to the entry above.** He does not listen to GUI events. He patches the engine: branch
+  `effect-record-hooks` on his fork (162 commits ahead of upstream, 144 files) adds an `EffectRecordHook` in
+  `forge-game`, an `AttributionScope`, and three new `AbilityKey`s, so each event names the clause that produced it.
+  His connector probes for the patch at startup and stamps every record `patched` or `degraded`. The pointer to
+  `AbilityKey.Cause` would tell him nothing new.
+- **What is checked** (`rules/` in price-predictor; `README.md`, `STATUS.md`, `FINDINGS.md`):
+  - The Comprehensive Rules are split into 410 units and 3,166 numbered rules. Each rule is triaged: mechanical
+    1,422, definitional 775, out of scope 608 (multiplayer and casual variants), legality 226, decision 135.
+  - **Only the engine's outcome is in scope; player decisions are not.** A scenario takes every choice as made and
+    records what the engine then does.
+  - 1,778 scenarios cover 359 units. Each has a setup, the decisions, and contrasting variants where one changed
+    fact flips the outcome. Deathtouch (702.2b-1): Hill Giant blocked by Typhoid Rats, both die; swap the blocker
+    for Mons's Goblin Raiders and the Giant lives. Agents wrote them and a second agent verified each file.
+  - **No scenario has been played in Forge yet.** The expected outcomes are readings of the rules and of Forge's
+    code. The later phases, not started per the README: per-rule detectors that count each pattern and its near miss
+    in the self-play corpus; directed forks that wait for a matching live board and apply one variant's change;
+    puzzle states for rules neither reaches. `forge-connector` already holds a directed-rule registry and 139
+    detector requests.
+  - Detectors run on his gen-2 records now. 669 records sit on the wrong side of a state-based rule (toughness 0,
+    lethal damage, deathtouch, the legend rule, Auras, battles). Samples found no Forge departure; every case was a
+    gap in his detector or collector. That is the "I keep finding bugs in my data."
+- **Forge departures he confirmed by reading the code, all unpatched upstream:** a stolen card anted to its owner's
+  zone with no owner check (407.4); `Card.setSuspected(true)` reporting success on an already suspected card
+  (701.60d); `ConniveEffect` running the trigger on connive 0 (701.50e); haunt's dies trigger not firing for a
+  haunted object that is no longer a creature (702.55b). Six other suspicions were ruled out.
+- **Overlap with our upstream queue.** The same branch rewrites `GameCopier` into parts (`CardCopy`, `TriggerCopy`,
+  `AbilityMapper`, `Counterparts`, a fidelity test split into eleven classes), with fixes dated through 11-28. Our
+  queue holds three copier fixes (Tier 0.12), the copier's mana and prompt leak (Tier 0.13) and the open
+  token-mapping failure. *Routed by name: before the next copier PR leaves `../forge-upstream`,* read his branch for
+  the same defects, and ask him whether he means to upstream it. Two parallel copier rewrites would collide in
+  review.
