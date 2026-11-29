@@ -2300,3 +2300,28 @@ To Anacleto and Jetz (#contribution-questions, malicious hosts and the security 
 > forge-lobby.pages.dev whenever someone opens browse or publish, before they have picked a directory, and the first
 > entry fills in the URL. That brings back the single fixed service the configurable URL was meant to remove. Could
 > the catalog URL be a setting that starts blank, or a list shipped with Forge that changes by PR?
+
+### 11-23 → 11-25 `#ai-plotting`: LordOfThePigs on attributing state to its cause (read 11-29 from the user's paste; nothing posted from here)
+
+- The paste opens with LordOfThePigs's 11-15 post, recorded in the entry above the lobby one.
+- **TBSTeun (11-23):** still running games for his gameplay fine-tune, Modern and Commander only. He offered to record
+  game-state progressions for LordOfThePigs.
+- **LordOfThePigs (11-24): recording is not the problem; attribution is.** He needs each element of a state tied to
+  the ability that caused it. This creature is +2/+2 because an aura gives +1/+1 and a lord gives another. This spell
+  was countered by the Counterspell that just resolved. This blocker died because it blocked deathtouch. This
+  Treasure left because it paid its own activation cost. After that comes balance: picking a similar number of
+  examples of every case out of the mass of records. All of it is mixed with refactoring, "so that my agent stops
+  drowning in its own previous slop."
+- **Fuzz (11-25):** encouragement.
+- *Our record, read on the pin's engine:* Forge already carries most of this attribution at the rules layer, not at
+  the GUI events he may be listening to.
+  - Zone changes, counters, destruction and countering pass the causing `SpellAbility` as `AbilityKey.Cause` on the
+    trigger run parameters (102 uses in `forge-game`; `TriggerChangesZone` and `TriggerCountered` match on it as
+    `ValidCause`). The `GameEvent` records are thinner: `GameEventCardDestroyed` has no fields and
+    `GameEventCardSacrificed` carries only the card.
+  - Power and toughness boosts sit in `Card.boostPT`, a table keyed by timestamp and static ability id, so each
+    +1/+1 can be traced to the static ability that grants it.
+  - Damage events name their source (`GameEventCardDamaged(card, source, amount, type)`).
+- *Ours:* we record none of this. Our frames hold the state and the decision, not why a value is what it is. A
+  causal layer is what Mentor's explanations would need (design §11). Noted, not routed. The pointer above would be
+  a useful reply to him if the user wants to post one.
