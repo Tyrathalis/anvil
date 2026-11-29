@@ -312,3 +312,10 @@
   - **The path.** The gap ran 0.08 to 0.10 through iteration 69, 0.10 to 0.13 through 149, then 0.123 to 0.140 over 151 to 157. The holdout score at 158 is 0.4097 ± 0.024 against day zero's 0.4521; the training-row score is 0.5628.
   - **Against the control.** The control never passed 0.10 in its 64 iterations. Search off has run 159 iterations in fewer loop hours, so the value head has taken about 2.5 times the anchor steps on the same bank. The gap per iteration is no steeper than the control's; the arm simply reaches further along it.
   - **Not relaunched.** The remaining 8.7 loop hours wait on the user's word.
+
+- **11-29 07:30, search off: the loop is complete at 84 loop hours; its closing reads are not started.**
+  - **The checkpoint.** `m13-nosearch/iter-177`, 178 iterations (the control ran 65), 84.26 loop hours, 3.27 h of generation and training yields excluded. The pause line was passed on the user's word (11-28 22:35); the gap ended at 0.144.
+  - **In-loop reads.** 35 reads of 400 games average 0.5826; the control's 14 average 0.5836; day zero was 0.5825. The last read (iteration 174) is the lowest, 0.5325 ± 0.025.
+  - **The battery (exploratory).** `kl_mu` ended at 0.055, the fourth spike of the run (near iterations 43, 101, 165 and 174 to 177); the control ended at 0.010. Agreement with `iter-405` is 0.897 against the control's 0.965. A quarter of `iter-405`'s cast decisions changed (the control: 17%), 8% of them to a pass (the control: 37%). The hold-then-cast rate fell from 0.242 to 0.144.
+  - **Four launches.** The reboot pause, the port crash and the pause line each ended one; no game or iteration was lost.
+  - **Owed at the close.** The promotion read and the 20,000-game head to head against `m13-control/iter-064`, on the user's word. The read-time yield totals for both arms. The spike spacing in `kl_mu`. The crash totals against the control.
