@@ -69,3 +69,19 @@ def test_hysteresis(monkeypatch):
 def test_no_nvidia_smi_never_yields():
     y = gy.GpuYield(own_sid=1, sampler=lambda: None, clock=lambda: 1e6)
     assert y.poll() is False
+
+
+def test_graphics_client_counts_by_memory_only_at_the_training_gate(monkeypatch):
+    # the compositor at 20% utilization and 206 MB tripped the training gate once (11-27);
+    # a pure compute process ramping up at the same figures still counts
+    monkeypatch.setattr(gy, "_sid", lambda pid: 5)
+    monkeypatch.setattr(gy, "_is_anvil_server", lambda pid: False)
+    procs = [
+        gy.GpuProc(pid=1, kind="C+G", sm=20.0, fb_mb=206.0, name="kwin_wayland"),
+        gy.GpuProc(pid=2, kind="C", sm=29.0, fb_mb=620.0, name="python"),
+        gy.GpuProc(pid=3, kind="C+G", sm=0.0, fb_mb=3189.0, name="Wow.exe"),
+    ]
+    assert [p.pid for p in gy.foreign_procs(procs, own_sid=77)] == [1, 2, 3]
+    assert [p.pid for p in gy.foreign_procs(procs, own_sid=77, graphics_by_memory=True)] == [2, 3]
+    y = gy.GpuYield(own_sid=77, on_s=0.0, graphics_by_memory=True, sampler=lambda: procs[:1], clock=lambda: 0.0)
+    assert y.poll() is False

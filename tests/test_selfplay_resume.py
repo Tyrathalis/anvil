@@ -110,3 +110,24 @@ def test_resumable_runs_for_reads_ignores_stores(dirs):
     assert sp.resumable_runs(todo, stores=False) == [a, b]  # a finished member is still the batch's dir
     assert sp.batches_short([a, b]) == [(b.name, 1, 2)]
     assert sp.resumable_runs([("x-arm-i005-s0", 2, 0, 7)], stores=False) is None  # an uninterrupted read finds none
+
+
+def test_an_in_loop_reads_yield_leaves_the_wall_budget(tmp_path):
+    # 11-28, iteration 144: the read yielded 2,704 s and the loop clock ran through it
+    import json
+
+    from anvil.training.selfplay import _count_read_yield
+
+    it_dir = tmp_path / "iter-144"
+    it_dir.mkdir()
+    (it_dir / "yield.json").write_text(json.dumps({"gen_s": 12.0}) + "\n")
+    s0, s1 = tmp_path / "arm-s0", tmp_path / "arm-s1"
+    s0.mkdir()
+    s1.mkdir()
+    (s0 / "gpu-yield.json").write_text(json.dumps({"yielded_s": 2704.0}))
+    state = {"yielded_s": 100.0}
+    assert _count_read_yield(state, it_dir, [str(s0), str(s1)]) == 2704.0
+    assert state["yielded_s"] == 2804.0
+    assert json.loads((it_dir / "yield.json").read_text()) == {"gen_s": 12.0, "arms_s": 2704.0}
+    # a read that never yielded changes nothing
+    assert _count_read_yield(state, it_dir, [str(s1)]) == 0.0 and state["yielded_s"] == 2804.0

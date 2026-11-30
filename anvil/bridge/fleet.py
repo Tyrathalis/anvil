@@ -172,14 +172,27 @@ def _port_open(port: int) -> bool:
         return False
 
 
-def check_ports_free(port: int, servers: int = 1) -> None:
+def check_ports_free(port: int, servers: int = 1, grace_s: float = 0.0, sleep=time.sleep,
+                     clock=time.monotonic, probe=None) -> None:
     """Refuse to start a server on a port something already answers on. gRPC
     binds with SO_REUSEPORT, so a second server on a live port starts
     without error and the kernel splits the workers' connections between
     the two: a read then plays partly under another run's checkpoint and
     sampling, and its games die when that run stops (11-19: six games of a
-    fidelity cell). Raises RuntimeError naming the ports."""
-    busy = [p for p in range(port, port + max(int(servers), 1)) if _port_open(p)]
+    fidelity cell). Raises RuntimeError naming the ports.
+
+    `grace_s` is for a caller that has just stopped its own fleet on the
+    same ports: the fleet's supervisor can exit a moment before its servers
+    close their sockets, so the check polls for that long before it
+    refuses. A live server of another run still answers after the grace
+    and is refused as before."""
+    probe = probe or _port_open
+    ports = range(port, port + max(int(servers), 1))
+    busy = [p for p in ports if probe(p)]
+    t0 = clock()
+    while busy and clock() - t0 < grace_s:
+        sleep(1.0)
+        busy = [p for p in ports if probe(p)]
     if busy:
         raise RuntimeError(
             f"port{'s' if len(busy) > 1 else ''} {', '.join(map(str, busy))} already in use: a model server "

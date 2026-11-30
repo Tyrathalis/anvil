@@ -365,7 +365,8 @@ are assigned round-robin. Pin N = ceil(workers / 12) and keep workers under your
 servers ≈ 300–350 games/hour searched; `selfplay.py` derives N from `--workers`. A third
 server does not help with the search off either (about 2,000 games/hour on two or on three,
 [ADR-0134](../decisions/ADR-0134-m13-build2-one-queue.md)). A server refuses to start on a port that is already
-listening: gRPC would let two servers share it, and each would answer part of the run. The servers print a
+listening: gRPC would let two servers share it, and each would answer part of the run. The loop waits up to
+30 seconds for the fleet it has just stopped to release its ports before it refuses them. The servers print a
 per-minute `[server] stats` occupancy line while they are being asked, one `stats: idle` line when
 they go idle, and nothing until work resumes; the harness prints its `n/N` progress line only when
 the count moves. Both logs sit under the launcher's stall check, so a line there means something
@@ -437,12 +438,14 @@ told to stop, passes the signal to the command and records `failed` with the sig
 parked on a VRAM cotenant) writes `heartbeat.json` in the run dir so the stall alarm stays quiet.
 `selfplay.py --wall-hours H` stops a loop between iterations once its accumulated box time
 (summed across pauses) reaches H and runs the closing reads; time the harness spent yielding the
-GPU to another job is not counted, and an interim paired read is skipped once the budget is
+GPU to another job, in generation or in an in-loop read, is not counted, and an interim paired read is skipped once the budget is
 reached. `pause` writes STOP to the loop's root only — a running generation finishes and the loop
 stops at its iteration boundary (`--scope all` stops every watched dir, a live generation included). A
 generation or in-loop read stopped part-way (`pause --scope all`, a kill, a reboot) is resumed at the game on
 `relaunch`: finished games are kept, unfinished ones replayed, and a stopped training step restarts ([ADR-0136](../decisions/ADR-0136-m13-game-level-resume.md)). The
-loop's log stamps every phase line, and a yielding harness marks its progress line. A game that reaches the
+loop's log stamps every phase line, and a yielding harness marks its progress line. The generation line and
+the monitor row (`gen_tail`) say how long the queue waited after 95% of its games had finished and name the
+slowest game (its batch, length, and whether a clock or cap ended it). A game that reaches the
 20-minute game clock while a foreign GPU job is detected is voided: its status reads `yield_clock`, the
 learner skips it, and `yield-draws.jsonl` in the run dir lists it (ADR-0135, addendum 11-25).
 
@@ -465,7 +468,8 @@ clears; the reason in `PAUSE-iter-NNN.txt` and the row's `pause`), and the line 
 pausing gap so a relaunch does not pause again on the same reading.
 Two gates stand before each training step, both on by default and both charging their wait to the
 yield ledger rather than the wall: the GPU gate (`--no-gpu-wait` skips it) waits while a foreign
-compute process holds the card under the harness's own yield rule (the trainer CUDA-OOMs inside another
+compute process holds the card under the harness's own yield rule, except that a graphics client such as
+the compositor counts by its memory alone (the trainer CUDA-OOMs inside another
 job's VRAM — its elasticity is forward-only), and the host-memory gate (`--train-mem-floor-gb 40`,
 0 = off) waits while `MemAvailable` is under the floor (the learner holds ≈ 35 GB of host RSS at a step
 with `--rl-workers 4`, and another large process beside it can run the box out of memory). The seconds
