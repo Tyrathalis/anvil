@@ -107,11 +107,13 @@ def sub_row_groups(run: Path, kinds: set[str], temp: float, counts: Counter) -> 
     """Yield {seed, frame, task, kind, answers: [(indices, p)]} per usable sub row."""
     for f in _label_files(run):
         for ln in open(f):
-            if not ln.startswith('{"ev":"search"'):
+            if '"ev":"search"' not in ln and '"ev": "search"' not in ln:
                 continue
             try:
                 r = json.loads(ln)
             except json.JSONDecodeError:
+                continue
+            if r.get("ev") != "search":
                 continue
             for s in r.get("sub") or []:
                 kind = s.get("kind")

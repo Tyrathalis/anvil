@@ -49,7 +49,7 @@ def _games_lines(rd: Path) -> list[str]:
 
 
 def read_arm(dirs: list[Path]) -> dict:
-    games = wins = crashes = capped = 0
+    games = wins = crashes = capped = yield_voided = 0
     per_window: list[float] = []
     ms: list[float] = []
     turns: list[int] = []
@@ -58,8 +58,11 @@ def read_arm(dirs: list[Path]) -> dict:
         tag = f"({seat + 1})"
         for line in _games_lines(rd):
             g = json.loads(line)
-            games += 1
             status = g.get("status", "")
+            if status == "yield_clock":  # voided by the yield guard (ADR-0135 addendum): scores for neither
+                yield_voided += 1
+                continue
+            games += 1
             if status.startswith("crash"):
                 crashes += 1
             if status != "won":
@@ -74,6 +77,7 @@ def read_arm(dirs: list[Path]) -> dict:
     return {
         "runs": [str(d) for d in dirs],
         "games": games,
+        "yield_voided": yield_voided,
         "wins": wins,
         "crashes": crashes,
         "not_won": capped,
