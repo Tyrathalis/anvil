@@ -181,3 +181,27 @@ def test_entropy_parts_sum_to_the_composite():
     total = sum(v for k, v in parts.items() if k != "total")
     assert torch.equal(parts["total"], composite_entropy(out, b))
     assert torch.allclose(total, parts["total"])
+
+
+def test_game_stats_leaves_voided_games_out(tmp_path):
+    from anvil.training.selfplay import _game_stats
+
+    inv = tmp_path / "run" / "workers" / "inv-0"
+    inv.mkdir(parents=True)
+    (inv / "games.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps({"i": 0, "status": "won", "winner": "A (1)", "turns": 8}),
+                json.dumps({"i": 1, "status": "yield_clock", "winner": "", "turns": 2}),
+                json.dumps({"i": 2, "status": "won", "winner": "B (2)", "turns": 12}),
+                json.dumps({"i": 3, "status": "draw", "winner": "", "turns": 30}),
+            ]
+        )
+        + "\n"
+    )
+    stats = _game_stats(tmp_path / "run")
+    assert stats["games"] == 3
+    assert stats["yield_voided"] == 1
+    assert stats["statuses"] == {"won": 2, "draw": 1}
+    assert stats["turns_median"] == 12
+    assert stats["seat0_wins"] == 1

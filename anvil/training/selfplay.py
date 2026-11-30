@@ -1522,11 +1522,17 @@ def _game_stats(run_dirs) -> dict:
                 rows.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
+    # A game the yield guard voided (`yield_clock`) was never played out: it
+    # leaves `games` (the casts-per-game denominator) and `statuses` (the
+    # non-decisive flag's input) and is reported on its own.
+    voided = sum(1 for r in rows if r.get("status") == "yield_clock")
+    rows = [r for r in rows if r.get("status") != "yield_clock"]
     statuses: dict[str, int] = {}
     for r in rows:
         statuses[r["status"]] = statuses.get(r["status"], 0) + 1
     return {
         "games": len(rows),
+        "yield_voided": voided,
         "statuses": statuses,
         "turns_median": statistics.median(r["turns"] for r in rows) if rows else None,
         "seat0_wins": sum(
@@ -3187,6 +3193,8 @@ def main() -> None:
                 flags.append(f"shaped reward {round(shaped, 4)} vs masked head {mean['v0_masked']}")
         if rl.get("tripwire_viol"):
             flags.append(f"tripwire={rl['tripwire_viol']}")
+        if gstats.get("yield_voided"):
+            flags.append(f"yield_voided={gstats['yield_voided']}")
         non_won = {s: n for s, n in gstats["statuses"].items() if s != "won"}
         if sum(non_won.values()) > 0.02 * gstats["games"]:
             flags.append(f"non-decisive {non_won}")
