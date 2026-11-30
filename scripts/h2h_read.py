@@ -11,6 +11,10 @@ A draw scores one half for each side. A crashed game scores for neither and
 is reported. The driver refuses a result whose server did not see asks from
 both seats, or could not read the seat of any ask.
 
+A stop (a STOP in a run dir, `anvil.runs pause`) ends the script without a
+report. Launched again with the same arguments it resumes at the game in the
+run directories it already has, and scores when they are complete.
+
 Why it exists: every other read measures strength against the heuristic
 alone; this one puts two checkpoints at the same table.
 
@@ -36,9 +40,11 @@ from anvil.training.selfplay import (
     _run,
     _start_server,
     _stop_server,
+    batches_short,
     fleet_bridge,
     fleet_size,
     launch_queue,
+    resumable_runs,
 )
 
 
@@ -113,6 +119,37 @@ def check_routing(counts: dict, seat_b: int) -> None:
         raise RuntimeError(f"no counters from the seat-{seat_b} checkpoint: it answered nothing")
 
 
+def merge_counts(parts: list[dict]) -> dict:
+    """One server-counts record from a read's segments (a resumed read starts
+    its servers again): numbers add, and so do the per-seat tallies."""
+    out: dict = {}
+    for part in parts:
+        for k, v in part.items():
+            if isinstance(v, dict):
+                slot = out.setdefault(k, {})
+                for kk, vv in v.items():
+                    slot[kk] = slot.get(kk, 0) + vv if isinstance(vv, (int, float)) else vv
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[k] = out.get(k, 0) + v
+            else:
+                out[k] = v
+    return out
+
+
+def segment_counts(counts: Path) -> list[Path]:
+    """The counts files of an arm: its earlier segments, then the last one."""
+    earlier = sorted(counts.parent.glob(counts.name.replace(".counts.json", ".counts.seg*.json")))
+    return [*earlier, counts] if counts.exists() else earlier
+
+
+def shelve_counts(counts: Path) -> None:
+    """Before a resume starts the arm's servers again: keep the stopped
+    segment's counts beside the file the new servers will write."""
+    if counts.exists():
+        n = len(segment_counts(counts)) - 1
+        counts.replace(counts.parent / counts.name.replace(".counts.json", f".counts.seg{n:02d}.json"))
+
+
 def main() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description="head-to-head read of two checkpoints, network-alone")
@@ -153,7 +190,6 @@ def main() -> None:
         """(purpose, counts file, server start thunk, launch flags) for the arm with A at `a_seat`."""
         b_seat = 1 - a_seat
         counts = RUNS_DIR / f"{a.name}-s{a_seat}-server.counts.json"
-        counts.unlink(missing_ok=True)
         purpose = f"{a.name}arm-s{a_seat}"
 
         def start():
@@ -175,34 +211,88 @@ def main() -> None:
         ]
         return purpose, counts, start, argv
 
+    # What the earlier launch of this name played. A relaunch resumes its run
+    # dirs only when it asks for the same read; anything else starts afresh.
+    ident = {
+        "a": a.a, "b": a.b, "games": a.games, "games_per_pair": a.games_per_pair, "seed_base": a.seed_base,
+        "pairs_file": a.pairs_file, "format": a.format, "pool_version": a.pool_version, "jar": a.jar,
+        "server_args": a.server_args, "cells": a.cells,
+    }
+    ident_path = RUNS_DIR / f"{a.name}-h2h.args.json"
+    same_read = ident_path.exists() and json.loads(ident_path.read_text()) == ident
+
+    def _earlier(purposes: list[str]) -> "list[Path] | None":
+        return resumable_runs([(p, a.games, 0, a.seed_base) for p in purposes], stores=False) if same_read else None
+
+    def _fresh(counts_files: list[Path]) -> None:
+        for c in counts_files:
+            for f in segment_counts(c):
+                f.unlink()
+        ident_path.write_text(json.dumps(ident, indent=1) + "\n")
+
     got: dict[int, Path] = {}
     all_counts: dict[int, Path] = {}
     if a.cells:
-        for a_seat in (0, 1):
-            purpose, counts, start, argv = _arm(a_seat, a.port)
+        arms_plan = [_arm(a_seat, a.port) for a_seat in (0, 1)]
+        # each arm is its own run here, so each resumes (or not) alone
+        earlier = [_earlier([p]) for p, _, _, _ in arms_plan]
+        if not any(earlier):
+            _fresh([c for _, c, _, _ in arms_plan])
+        for a_seat, (purpose, counts, start, argv) in zip((0, 1), arms_plan):
             all_counts[a_seat] = counts
+            rd = earlier[a_seat][0] if earlier[a_seat] else None
+            if rd is not None and not batches_short([rd]):
+                got[a_seat] = rd
+                continue
             before = set(glob.glob(str(RUNS_DIR / f"{purpose}-*")))
+            if rd is not None:
+                shelve_counts(counts)
+                print(f"[h2h] arm s{a_seat}: resuming {rd.name} at the game")
             server = start()
             try:
-                _run([sys.executable, "-m", "anvil.bridge.harness", "launch", *argv])
+                if rd is not None:
+                    _run([sys.executable, "-m", "anvil.bridge.harness", "resume", str(rd)])
+                else:
+                    _run([sys.executable, "-m", "anvil.bridge.harness", "launch", *argv])
             finally:
                 _stop_server(server)
-            got[a_seat] = _new_run_dir(purpose, before)
+            got[a_seat] = rd if rd is not None else _new_run_dir(purpose, before)
+            if batches_short([got[a_seat]]):
+                break  # stopped: the second arm waits for the relaunch
     else:
         # one queue across the seat arms (M13 Build 2). The seat routing is the
         # server's, so each arm keeps its own fleet, on its own block of ports.
         plan = [_arm(a_seat, a.port + a_seat * n_srv) for a_seat in (0, 1)]
-        servers = []
-        try:
-            for _, _, start, _ in plan:
-                servers.append(start())
-            dirs = launch_queue(f"{a.name}-q", a.workers, [(p, argv, None) for p, _, _, argv in plan])
-        finally:
-            for srv in servers:
-                _stop_server(srv)
+        dirs = _earlier([p for p, _, _, _ in plan])
+        if dirs is None:
+            _fresh([c for _, c, _, _ in plan])
+        if dirs is None or batches_short(dirs):
+            if dirs is not None:
+                for _, counts, _, _ in plan:
+                    shelve_counts(counts)
+                print(f"[h2h] resuming {', '.join(d.name for d in dirs)} at the game")
+            servers = []
+            try:
+                for _, _, start, _ in plan:
+                    servers.append(start())
+                if dirs is not None:
+                    _run([sys.executable, "-m", "anvil.bridge.harness", "resume", str(dirs[0])])
+                else:
+                    dirs = launch_queue(f"{a.name}-q", a.workers, [(p, argv, None) for p, _, _, argv in plan])
+            finally:
+                for srv in servers:
+                    _stop_server(srv)
         for a_seat, rd in zip((0, 1), dirs):
             got[a_seat] = rd
             all_counts[a_seat] = plan[a_seat][1]
+
+    short = batches_short(list(got.values()))
+    if short or len(got) < 2:
+        # a STOP reached the harness: no report on short arms; the same command resumes the read
+        print("[h2h] paused with games to play"
+              + (f" ({', '.join(f'{n} {d}/{g}' for n, d, g in short)})" if short else "")
+              + "; launch the same command again to resume")
+        return
 
     for a_seat in (0, 1):
         b_seat = 1 - a_seat
@@ -210,7 +300,7 @@ def main() -> None:
         manifest = json.loads((rd / "run.json").read_text())
         if manifest.get("bridge_seats") is not None:
             raise RuntimeError(f"{rd.name}: bridge_seats={manifest['bridge_seats']}; every seat must be bridged")
-        check_routing(json.loads(all_counts[a_seat].read_text()), b_seat)
+        check_routing(merge_counts([json.loads(f.read_text()) for f in segment_counts(all_counts[a_seat])]), b_seat)
         # which checkpoint sat where: the run manifest cannot say
         (rd / "h2h-seats.json").write_text(json.dumps({str(a_seat): a.a, str(b_seat): a.b}, indent=1) + "\n")
         arms[a_seat] = [json.loads(line) for line in (rd / "games.jsonl").read_text().splitlines()]

@@ -136,3 +136,93 @@ def test_check_routing_refuses_an_arm_that_was_not_routed():
         h2h_read.check_routing({**good, "seat_unrouted": 2}, seat_b=1)
     with pytest.raises(RuntimeError, match="answered nothing"):
         h2h_read.check_routing({"seat_requests": {"0": 5, "1": 6}, "seat_unrouted": 0}, seat_b=1)
+
+
+def test_merge_counts_adds_segments():
+    merged = h2h_read.merge_counts(
+        [
+            {"seat_requests": {"0": 3, "1": 4}, "seat_unrouted": 0, "seat1_asks": 4},
+            {"seat_requests": {"0": 5}, "seat_unrouted": 1, "seat1_asks": 2},
+        ]
+    )
+    assert merged == {"seat_requests": {"0": 8, "1": 4}, "seat_unrouted": 1, "seat1_asks": 6}
+
+
+def test_h2h_stop_then_same_command_resumes_into_the_same_dirs(tmp_path, monkeypatch, capsys):
+    """A stopped read ends without a report or a traceback; the same command
+    resumes its run dirs (no new ones) and scores with both segments' counts."""
+    import anvil.training.selfplay as sp
+
+    runs = tmp_path / "runs"
+    (runs / "queues").mkdir(parents=True)
+    monkeypatch.setattr(sp, "RUNS_DIR", runs)
+    monkeypatch.setattr(h2h_read, "RUNS_DIR", runs)
+    calls = {"launch": 0, "resume": 0, "servers": 0}
+    games = 4
+
+    def write_games(rd, indices, a_seat):
+        inv = rd / "workers" / "inv-0"
+        inv.mkdir(parents=True, exist_ok=True)
+        with open(inv / "games.jsonl", "a") as f:
+            for i in indices:
+                f.write(json.dumps({"i": i, "status": "won", "winner": f"P ({a_seat + 1})", "turns": 9}) + "\n")
+        # the harness's merged per-run file
+        rows = (inv / "games.jsonl").read_text()
+        (rd / "games.jsonl").write_text(rows)
+
+    def fake_start(ckpt, port, log, sample, sched_flags, servers):
+        calls["servers"] += 1
+        return Path(sched_flags[sched_flags.index("--counts-out") + 1])
+
+    def fake_stop(counts):
+        b_seat = 1 if "-s0-" in counts.name else 0
+        counts.write_text(json.dumps({"seat_requests": {"0": 2, "1": 2}, "seat_unrouted": 0, f"seat{b_seat}_asks": 2}))
+
+    def fake_queue(group, slots, members):
+        calls["launch"] += 1
+        dirs = []
+        for a_seat, (purpose, argv, _) in enumerate(members):
+            rd = runs / f"{purpose}-20261130-00000{calls['launch']}"
+            rd.mkdir()
+            (rd / "run.json").write_text(
+                json.dumps({"games": games, "start_index": 0, "seed_base": 7, "queue": {"group": group}})
+            )
+            write_games(rd, [0, 1], a_seat)  # stopped half way
+            dirs.append(rd)
+        (runs / "queues" / f"{group}.queue.json").write_text(json.dumps({"runs": [d.name for d in dirs]}))
+        return dirs
+
+    def fake_run(cmd):
+        assert cmd[3] == "resume"
+        calls["resume"] += 1
+        for a_seat in (0, 1):
+            write_games(sorted(runs.glob(f"tarm-s{a_seat}-*"))[-1], [2, 3], a_seat)
+
+    monkeypatch.setattr(h2h_read, "_start_server", fake_start)
+    monkeypatch.setattr(h2h_read, "_stop_server", fake_stop)
+    monkeypatch.setattr(h2h_read, "launch_queue", fake_queue)
+    monkeypatch.setattr(h2h_read, "_run", fake_run)
+    argv = ["h2h_read.py", "--a", "A.pt", "--b", "B.pt", "--name", "t", "--games", str(games),
+            "--seed-base", "7", "--pool-version", "pv"]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    h2h_read.main()
+    assert "paused with games to play" in capsys.readouterr().out
+    assert not (runs / "t-h2h.json").exists()
+
+    h2h_read.main()
+    assert calls == {"launch": 1, "resume": 1, "servers": 4}
+    assert len(list(runs.glob("tarm-s*-*"))) == 2
+    rep = json.loads((runs / "t-h2h.json").read_text())
+    assert rep["games_scored"] == 8 and rep["a_wins"] == 8
+    assert (runs / "t-s0-server.counts.seg00.json").exists()
+
+    # a third launch of the finished read scores again without playing
+    h2h_read.main()
+    assert calls == {"launch": 1, "resume": 1, "servers": 4}
+
+    # another read under the same name starts afresh
+    monkeypatch.setattr(sys, "argv", [*argv[:2], "C.pt", *argv[3:]])
+    h2h_read.main()
+    assert calls["launch"] == 2
+    assert not (runs / "t-s0-server.counts.seg00.json").exists()

@@ -1,6 +1,21 @@
 {
-  "include": ["anvil", "scripts", "tests"],
-  "exclude": [".venv", "__pycache__", "build", "dist"],
+  "include": [
+    "anvil",
+    "scripts",
+    "tests"
+  ],
+  "exclude": [
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist"
+  ],
+  "ignore": [
+    "anvil/bridge/pb"
+  ],
+  "extraPaths": [
+    "scripts"
+  ],
   "pythonVersion": "3.11",
   "typeCheckingMode": "off",
   "reportMissingImports": "error",

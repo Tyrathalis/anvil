@@ -9,9 +9,9 @@ on:
 jobs:
   pyright:
     runs-on: ubuntu-latest
-    # Non-blocking until the D3-era typing sweep lands (105 findings on the
-    # un-swept tree); flip to enforcing with that sweep.
-    continue-on-error: true
+    # Fails only when the error count rises above .github/pyright-baseline
+    # (the count on main with the generated protobuf modules stubbed and
+    # scripts/ on the path). Lower the baseline when a sweep lowers the count.
     steps:
       - uses: actions/checkout@v4
 
@@ -29,4 +29,13 @@ jobs:
         run: uv sync --group dev
 
       - name: Run pyright
-        run: uv run pyright anvil scripts tests
+        run: |
+          uv run pyright anvil scripts tests --outputjson > pyright.json || true
+          count=$(python -c "import json; print(json.load(open('pyright.json'))['summary']['errorCount'])")
+          baseline=$(cat .github/pyright-baseline)
+          echo "pyright: $count errors (baseline $baseline)"
+          if [ "$count" -gt "$baseline" ]; then
+            uv run pyright anvil scripts tests || true
+            echo "::error::pyright reports $count errors, above the baseline of $baseline"
+            exit 1
+          fi
