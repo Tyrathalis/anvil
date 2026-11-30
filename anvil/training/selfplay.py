@@ -1391,6 +1391,48 @@ def _backfill_live_baseline(state: dict, name: str, runs_dir: Path | None = None
             f"{base['live_casts_per_game']} per game (all rows {all_rows}, as recorded)")
 
 
+def serve_health(counts_path: Path) -> "dict | None":
+    """The generation fleet's own account of an iteration, from the counts
+    file it writes at stop: asks it declined, by tag (`fallbacks`), and the
+    ones among them where the model raised (`model_errors`). None when the
+    fleet left no file. The census's `fallback` is the engine's count of the
+    answers it refused; this is the server's count of the asks it could not
+    answer, and the two do not overlap."""
+    if not counts_path.exists():
+        return None
+    c = json.loads(counts_path.read_text())
+    fb = {t: int(n) for t, n in (c.get("fallbacks") or {}).items() if n}
+    me = {t: int(n) for t, n in (c.get("model_errors") or {}).items() if n}
+    return {"fallbacks": fb, "fallbacks_total": sum(fb.values()),
+            "model_errors": me, "model_errors_total": sum(me.values())}
+
+
+def first_iteration_gate(
+    serve: "dict | None", tripwire_viol: "int | None", fallbacks_max: int = 0, tripwire_max: int = 10,
+) -> list[str]:
+    """The serve-path gate on the first iteration a launch completes. Any
+    non-empty result halts the loop, whatever --guard-action says: these are
+    faults in how the model is served or recorded, which no learning-rate
+    change repairs. It reads three things a sampled server can get wrong
+    without any greedy read noticing: asks the server declined, asks the
+    model raised on, and behavior probabilities the trainer cannot reproduce
+    (the mu tripwire). A missing counts file fails the gate, because a gate
+    that was not read has not passed."""
+    flags = []
+    if serve is None:
+        flags.append("gate: the generation server left no counts file")
+    else:
+        if serve["fallbacks_total"] > fallbacks_max:
+            top = sorted(serve["fallbacks"].items(), key=lambda kv: -kv[1])[:4]
+            flags.append(
+                f"gate: server fallbacks {serve['fallbacks_total']} > {fallbacks_max} "
+                f"({', '.join(f'{t} {n}' for t, n in top)}; model errors {serve['model_errors_total']})"
+            )
+    if tripwire_viol is not None and tripwire_viol > tripwire_max:
+        flags.append(f"gate: tripwire_viol {tripwire_viol} > {tripwire_max}")
+    return flags
+
+
 def guard_flags(
     census: dict,
     rl: dict,
@@ -2157,6 +2199,17 @@ def main() -> None:
         default=0.05,
         help="halt if an iteration's mean KL(pi||mu) exceeds this",
     )
+    # the serve-path gate (first_iteration_gate above)
+    ap.add_argument("--first-iter-gate", choices=("on", "off"), default="on",
+                    help="halt after the first iteration this launch completes if the generation "
+                         "server declined asks or the trainer could not reproduce its recorded "
+                         "probabilities (the checks a sampled smoke run makes by hand)")
+    ap.add_argument("--gate-fallbacks", type=int, default=0,
+                    help="--first-iter-gate: the most asks the generation server may decline in "
+                         "the iteration (the fallbacks in its counts file, all tags summed)")
+    ap.add_argument("--gate-tripwire", type=int, default=10,
+                    help="--first-iter-gate: the most mu-tripwire violations the iteration's "
+                         "training may count; a sound serve path shows 0 to 5")
     # the rolling-back guard (guard_decision above)
     ap.add_argument("--guard-action", choices=("halt", "rollback"), default="halt",
                     help="on a guard breach: 'halt' (the registered response: REJECTED, exit 3, "
@@ -2681,6 +2734,7 @@ def main() -> None:
             return
         state["wall_used_s"] = wall_used()
         state_path.write_text(json.dumps(state, indent=2))
+    gate_open = args.first_iter_gate == "on"  # closes once an iteration of this launch is decided
     while state["iteration"] < args.iterations:
         if (out / "STOP").exists():
             print(f"[selfplay] STOP file present — exiting between iterations {_stamp()}")
@@ -3198,6 +3252,9 @@ def main() -> None:
         flags = []
         if census.get("fallback"):
             flags.append(f"fallbacks={census['fallback']}")
+        serve = serve_health(Path(str(mu_path) + ".counts.json"))
+        if serve and serve["fallbacks_total"]:
+            flags.append(f"server_fallbacks={serve['fallbacks_total']}")
         mean = rl.get("mean", {})
         if mean.get("reward") is not None and mean.get("v0") is not None:
             # §6 anomaly rule, two-sided per ADR-0017: reward >> critic is the
@@ -3275,8 +3332,13 @@ def main() -> None:
             state_spearman_run=(state_rank or {}).get("spearman_run"),
             spearman_run_floor=getattr(args, "guard_spearman_run_floor", 0.0),
         )
+        gate = first_iteration_gate(
+            serve, rl.get("tripwire_viol"), args.gate_fallbacks, args.gate_tripwire,
+        ) if gate_open else []
+        gate_open = False
+        guards = guards + gate
         guard_kind, lr_mult_after, rollback_entry = guard_decision(
-            guards, args.guard_action, k, state.get("guard_last_rollback"),
+            guards, "halt" if gate else args.guard_action, k, state.get("guard_last_rollback"),
             args.guard_rollback_window, args.lr, lr_mult, args.guard_lr_mult, args.guard_lr_floor,
         )
         # ADR-0124: the memorization pause line (reads only with the anchor on)
@@ -3307,6 +3369,7 @@ def main() -> None:
             "train_s": round(t_train),
             **({"state_ranking": state_rank} if state_rank else {}),
             "census": census,
+            **({"serve": serve} if serve else {}),
             "games": gstats,
             "rl": rl,
             "flags": flags,
@@ -3406,7 +3469,7 @@ def main() -> None:
             )
             state_path.write_text(json.dumps(state, indent=2))
             continue
-        if guards and args.guard_action == "rollback":
+        if guards and args.guard_action == "rollback" and not gate:
             print(f"[selfplay] guard breach within {args.guard_rollback_window} iterations of the "
                   f"rollback at iteration {state.get('guard_last_rollback')} — halting")
         if guards:
