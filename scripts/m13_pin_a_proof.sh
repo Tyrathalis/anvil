@@ -10,7 +10,7 @@
 set -u
 REPO=${REPO:-$(cd "$(dirname "$0")/.." && pwd)}; cd "$REPO"
 OUT=$REPO/data/runs/m13-pin-a; mkdir -p "$OUT"
-JAR=${JAR:-$OUT/forge-audit-a.jar}
+JAR=${JAR:-$OUT/forge-audit-a.jar}; MC=${MC:-pa-mc}
 PIN_JAR=${PIN_JAR:-$REPO/data/runs/m13-build2/forge-b2-mcguard.jar}
 FC=${FC:-$REPO/data/forkcheck/run-20261130-pin-a}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
@@ -25,9 +25,9 @@ if [[ ! -f "$FC/compare.txt" ]]; then
   done
   uv run python scripts/forkcheck/compare.py "$FC" | tee "$FC/compare.txt" | tee -a "$OUT/queue.log"
 fi
-if [[ ! -f data/runs/pa-mc-pair.json ]]; then
+if [[ ! -f data/runs/$MC-pair.json ]]; then
   log "mcjar: the pin's jar against the candidate, 96 Monte Carlo games"
-  uv run python scripts/m13_queue_pair.py mcjar --name pa-mc --games 96 --workers 24 --seed-base 20261123 \
+  uv run python scripts/m13_queue_pair.py mcjar --name "$MC" --games 96 --workers 24 --seed-base 20261123 \
     --jar "$PIN_JAR" --jar-b "$JAR" 2>&1 | tee -a "$OUT/queue.log" || { log "mcjar FAILED"; exit 1; }
 fi
 log "done"; echo OK > "$OUT/DONE"
