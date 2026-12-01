@@ -371,3 +371,11 @@
   - **Waits on the user:** the fork branch's merge to `master` and its push, and the pin's move to `24598437de`. The state table, the lineage row, `m13_arms.sh` and the quickstart follow that word.
 
 - **11-30, the pin is `24598437de`** (the user's word; [ADR-0138](../decisions/ADR-0138-m13-rollout-seat-isolation-pin.md), accepted). The fork's `master` fast-forwarded from `68168fb214` and is pushed. The serving jar is `data/runs/m13-pin-a/forge-audit-a2.jar`; `m13_arms.sh` and `m13_promo_read.sh` default to it. `iter-405`'s day-zero against the Monte Carlo opponent is 0.4980 ± 0.0071. Next: one loop iteration on this jar to confirm the first-iteration gate's bar.
+
+- **11-30 18:37, the first-iteration gate passes on the new pin: no ask was declined** (`m13-gateproof`, one iteration of the control recipe from `iter-405`, gate on; rc 0).
+  - **Declined asks: 0, from 32,277 on the old jar this morning.** Model errors: 0, from 779. The "nothing to decide" asks of ADR-0135, item 5, are gone with the rollouts' asks: both came from simulation copies reaching the bridge. The mu tripwire counted 2 (bar 10). The gate's default bars (0 declined, 10 tripwire) hold for the second control.
+  - **Generation is no slower.** 4,305 s against 4,267 s on the old jar; the tail was 813 s after 95% of the games (847 s). The slower Monte Carlo games of the 5,000-game read do not show at a 10% share.
+  - **The loop ran through.** Training, the state-ranking read and the in-loop read (80 games network alone, and the with-lookahead arm) completed, which the morning's halted run never reached. No yield occurred, so the read-time yield fix is still proved only by its unit test; the port wait likewise.
+  - **Skip counts in a searched iteration:** 237,473 copies in 479 games; 531 unmapped cards and 7 unmapped abilities. The open "Couldn't map" class is about 1 copy in 450 here, against 1 in 3,600 in the Monte Carlo read: it lives mostly in search copies.
+  - **One game diverged on re-issue** (game 318, 852 behaviour records dropped), the same game index as in the morning's run. It is a case for the served-game determinism measurement.
+  - **Battery:** no anomaly. **Scratch:** `data/runs/m13-gateproof*`, `data/trajectories/m13-gateproof-*`, `data/training/m13-gateproof` join the kill list.

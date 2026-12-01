@@ -46,3 +46,7 @@ No remembered-token, departed-player or effect-source skip occurred.
 - **Games against this opponent are slower.** The median game took 50.1 s against 36.6 s on the old jar, since the rollouts' model seat now plays. The Monte Carlo share is 10% of an arm's games; the second control's first iteration will show the cost in generation time.
 - **The first-iteration gate's bar** is confirmed on one iteration on this jar before the second control launches (the M13 plan). The declined asks should fall to the "nothing to decide" class or to none.
 - **Routed.** The 544 unmapped cards and 1,126 unmapped abilities are now sized per kind; the asking site is no longer printed, so tracing one needs `-Danvil.crash.trace`. They go to the upstream worklist's copier tiers with these counts. The `"x"` flag is inert until the X mask of `audit-arms` reads it.
+
+## Addendum 2026-11-30: the gate passes on this pin
+
+One loop iteration of the control recipe on the pin's jar (`m13-gateproof`): the generation server declined no ask (32,277 on the old jar) and counted no model error (779). The "nothing to decide" asks of ADR-0135, item 5, are closed by this pin. The first-iteration gate's default bars stand for the second control. Generation took 4,305 s against 4,267 s. The iteration's copies (237,473, most of them search copies) left out 531 unmapped cards and 7 unmapped abilities.
