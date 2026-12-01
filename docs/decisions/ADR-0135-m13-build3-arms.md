@@ -162,3 +162,23 @@ The control halted on the divergence guard at iteration 60 (78.7 loop hours). Th
 - **Run conditions.** No game was voided in any read. The reads were paused on 11-29 from 16:23 to 20:47 for a reboot and the user's game; the pins were unchanged. The promotion read's stages were complete before the pause. The head to head restarted from game 0, because `h2h_read.py`'s one-queue path does not pick up its earlier run directories; the 1,684 games played before the pause are not in the score. Games 1218, 5673 and 6216 of seat assignment 0 killed their worker twice and were skipped.
 - **Reports:** `data/runs/m13-promo/ns/promo.md`, `data/runs/h2h-ns-ctl-h2h.json`.
 - **Next:** the plan's merge step, the fork proofs and the second control, each on the user's word (the 11-27 addendum).
+
+## Addendum (2026-11-30, late): the entropy floor, how a drawn game is scored, and the dose ladder's rule
+
+On the user's word, after the independent review ([neon-review-2026-11-30](../ops/neon-review-2026-11-30.md)).
+
+- **Every arm on the corrected tree runs `--ent-floor 0.05`.** The X mask takes the X head's entropy out of the composite (37% of it in one iteration before the mask, under 1% after), and the 0.08 floor was set on the composite with it. The first control and search off ran 0.08. This is a fourth difference between the two controls, tied to the X mask.
+- **One scoring rule for the reads, replacing three.** Until now the winrate report counted a draw and a crash as losses, the promotion gate's pairing dropped both, and the head to head counted a draw as a half.
+  - A draw the rules produced scores a half.
+  - A crashed or yield-voided game is void: it leaves both sides of a pair.
+  - A game the window cap or the clock ended, against a fixed opponent, is not a win. This matches the trainer's reward (1 for a win, 0 for a loss, a draw or a cap). The half-credit figure and each arm's cap count are reported beside it.
+  - In a head to head a capped game stays a half: both seats are networks.
+  - The pairing covers every game that is void on neither side.
+  - **Why.** Nearly every draw on file is a cap, not a result: 44 of 44 in search off's plain arms, 27 of 27 in `iter-405`'s, and all but 2 or 3 in 5,000 on precons. Dropping them or halving them credits a checkpoint for stalling; search off's precon leg read +1.11pp paired where the gap over all games was +0.36pp.
+  - **Not yet built.** `paired_arms.py` and `arms_report.py` change before the second control's close. Search off's and the first control's reads stand as scored.
+- **The dose ladder screens; it does not select** (replaces section 6's rule, "the highest dose that is not below the reference by 2 standard errors").
+  - The arm's dose is named in advance: 0.05.
+  - A rung can only reject a dose: its telemetry leaves the envelope (`kl_mu`, entropy, the soft term's share, a guard trip), or it loses by more than 2 standard errors. A rejected 0.05 moves down to 0.02, never up.
+  - Each rung is read head to head against the second control's checkpoint at the same loop hour, about 5,000 games (standard error near 0.55pp), not at 2,000 games against the heuristic.
+  - **Why.** At 2,000 games a standard error is about 1.1pp, so the old rule passed anything short of a 2pp loss and then took the highest dose. A 24-hour rung can show that a dose is unstable or clearly harmful; it cannot rank doses a point apart.
+  - **To pin before the ladder launches:** the envelope's numbers, from the second control's own first 24 hours.
