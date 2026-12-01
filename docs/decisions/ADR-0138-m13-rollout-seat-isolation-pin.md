@@ -54,3 +54,14 @@ One loop iteration of the control recipe on the pin's jar (`m13-gateproof`): the
 ## Addendum 2026-11-30: the reference arms' fork-commit label
 
 The `iter-405` arms read on this pin (`data/runs/pamcckarm-s{0,1}-20261130-103806`) record fork commit `68168fb214` in their manifests and stores. They were played on `forge-audit-a2.jar`, built from `24598437de`. The harness records the fork checkout's HEAD, and at 10:38 that was still the earlier pin; the jar was a snapshot of the branch. The games are this pin's and the label is wrong. It is not rewritten: a reader who filters stores by fork commit finds these under the old one. Runs launched after the pin moved record `24598437de`.
+
+## Addendum 2026-11-30 (late): the pin is a boundary for plain-heuristic reads too
+
+**The Decision's first line was too narrow.** It called the branch a boundary only for games with a bridged seat against the Monte Carlo opponent. The branch also makes the mode gate's play test leave the game's RNG alone, and that changes every served game with a mode window.
+
+- **`iter-405` reads 0.5982 ± 0.0069 against the plain heuristic on the pin** (`m13-ref405-pin`: 5,000 games, network alone, the 0.6064 read's seeds, quiet box). Paired with the 0.6064 arms on seed it is −1.05 ± 0.33pp (4,955 paired games, t −3.17; 109 games up, 161 down).
+- **On held-out precons it reads 0.4092 ± 0.0070**, level with the 0.4078 arms: +0.12 ± 0.27pp paired.
+- **What the −1.05pp covers.** The read ran on the `m13-control2` tree, so it holds the jar and that tree's two model corrections together. A same-seeds read that changed the tree alone (`m13-c2-same`) moved 3 winners in 200 games; this one moved 270 in 4,955, about four times the rate. Most of it is the jar's. How often a served game differs from itself is not measured, so the split is not exact.
+- **Consequence.** No plain-heuristic figure from a jar before this pin pairs with one on it. The second control's promotion read pairs with these arms (`promo-i405pinarm-*`, `promo-i405pin-pcarm-*`) and with `pamcckarm-*`. Search off's and the first control's reads stand: both sides of each were played on the earlier jar.
+- **Under the scoring rule of ADR-0135's late addendum** (a rules draw a half, a capped game not a win, a crash void) the three references read 0.5982 plain, 0.4095 precon and 0.4985 against the Monte Carlo opponent. The paired figure against the old plain arms is −0.96 ± 0.33pp: 12 crashed games leave the old arms.
+- **The old plain arms crashed 12 times in 5,000 and the pin's none.** Not traced.

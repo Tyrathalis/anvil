@@ -421,3 +421,14 @@
   - **A fact for the draw question.** In the promotion reads on file every drawn game is a window-cap draw: 44 of 44 in search off's plain arms, 27 of 27 in `iter-405`'s. None is a draw the rules produced.
 
 - **11-30 late, the draw scoring rule and the ladder's rule are decided** (the user; [ADR-0135](../decisions/ADR-0135-m13-build3-arms.md), late addendum). A rules draw is a half; a capped game against a fixed opponent is not a win; a crash is void; the pairing covers all non-void games. The ladder screens at 0.05 and is read head to head. The scoring change is not built: it waits for the reference re-read to end, since that read's report uses the present scripts. A reward term for shorter games is routed for after carry-over and the cap raise.
+
+- **11-30 22:04, `iter-405`'s references on the pin are read: plain 0.5982 ± 0.0069, precon 0.4092 ± 0.0070** (`m13-ref405-pin`, quiet box, 19:58 to 22:04, rc 0; [ADR-0138](../decisions/ADR-0138-m13-rollout-seat-isolation-pin.md), late addendum).
+  - **The pin moves the plain read by about a point.** Paired with the 0.6064 arms: −1.05 ± 0.33pp (4,955 games, t −3.17). Precon is level: +0.12 ± 0.27pp. A second control gated against the old plain arms would have started about a point down for a reason that is not training.
+  - **The read ran on the `m13-control2` tree.** It holds the jar and the model corrections together; `m13-c2-same` puts most of it on the jar.
+  - **Run conditions.** No game voided, no crash on either leg (the old plain arms had 12). 25 capped games on plain, 20 on precon. The battery does not apply to a read.
+  - **The promotion read now pairs with these arms** (`m13_promo_read.sh` on `m13-control2`, `6c02e13`), each reference overridable from the environment.
+  - **The scoring rule is built** (same commit): `anvil.evals.game_score`, used by `arms_report.py` and `paired_arms.py`. Under it the references read 0.5982, 0.4095 and 0.4985 (Monte Carlo). Its check on a case on file: search off's precon leg pairs at +0.31 ± 0.68pp, and at +1.11pp with capped games at a half, which is the figure the old pairing reported.
+  - **The stale-counts defect is fixed** (same commit): a fresh attempt at an iteration removes the server's counts file with the mu file.
+  - **Branches.** `m13-control2` `6c02e13`, 541 passed, 1 skipped. `audit-arms` rebased over it, 507 passed, 43 skipped. Lint clean on both.
+  - **Scratch.** None new: the read's arms are references and are kept.
+  - **What the second control still waits on:** the user's word for the merge of `m13-control2` into main and for the launch.
