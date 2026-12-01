@@ -50,3 +50,7 @@ No remembered-token, departed-player or effect-source skip occurred.
 ## Addendum 2026-11-30: the gate passes on this pin
 
 One loop iteration of the control recipe on the pin's jar (`m13-gateproof`): the generation server declined no ask (32,277 on the old jar) and counted no model error (779). The "nothing to decide" asks of ADR-0135, item 5, are closed by this pin. The first-iteration gate's default bars stand for the second control. Generation took 4,305 s against 4,267 s. The iteration's copies (237,473, most of them search copies) left out 531 unmapped cards and 7 unmapped abilities.
+
+## Addendum 2026-11-30: the reference arms' fork-commit label
+
+The `iter-405` arms read on this pin (`data/runs/pamcckarm-s{0,1}-20261130-103806`) record fork commit `68168fb214` in their manifests and stores. They were played on `forge-audit-a2.jar`, built from `24598437de`. The harness records the fork checkout's HEAD, and at 10:38 that was still the earlier pin; the jar was a snapshot of the branch. The games are this pin's and the label is wrong. It is not rewritten: a reader who filters stores by fork commit finds these under the old one. Runs launched after the pin moved record `24598437de`.

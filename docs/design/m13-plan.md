@@ -111,7 +111,7 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
 
 **4. A second control on the corrected recipe runs next** (the user, 11-27; [ADR-0135](../decisions/ADR-0135-m13-build3-arms.md), addendum 11-27). Soft targets and its dose ladder follow it and are read against it.
 
-- **What it is.** The recipe of record plus three corrections: the X mask, the two model corrections and the loss weighting (`audit-arms` commits 1, 5 and 7 of the eight), on the new jar from step 3. From `iter-405`, 84 loop hours, 480 games per iteration.
+- **What it is.** The recipe of record plus three corrections: the X mask, the two model corrections and the loss weighting (`audit-arms` commits 1, 5 and 7 of the eight, counted in branch order; the commit titled "Recipe change 7 of 7" is `--penalty 0`, the eighth, and is not in the arm), on the new jar from step 3. From `iter-405`, 84 loop hours, 480 games per iteration.
 - **Its reads.** Head to head against `m13-control/iter-064` on 20,000 games, bar 0.55pp; the promotion read against `iter-405`. The Monte Carlo figures are read on the new jar on both sides.
 - **Why before soft targets.** The control closed level with `iter-405`, so the recipe of record is not improving the network, and the audit found defects in the signal it trains on. A soft-target arm on that recipe would answer a question about a recipe that is about to change.
 - **Its known cost is attribution.** It bundles three corrections and a jar. If it clears the bar, ablation arms on that one reference separate them. If it does not, the corrections stay in as corrections and the recipe question is unchanged.
@@ -130,7 +130,7 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
   - **If it runs,** its pre-registered reads add the head's AUC and the searched share at the pinned recall to the strength reads.
   - **Tau's noise is its own item.** The fit uses 4,000 windows with about 350 positives. A larger sample or a smoothed tau is routed to the loop config prune.
 - For the second control itself: `audit-arms` is reordered or cherry-picked so commits 1, 5 and 7 stand without the others, and the X mask is smoke-tested on the new jar (a sampled server; an X spell cast with its X, a non-X cast recording no X).
-- **Done 11-30, except the launch** ([running record](m13-running-record.md), 11-30 evening): the arm's branch is `m13-control2`; the switches, the single `opt_state.pt`, `--abil-lr` and the surface distillation line are on `audit-arms`; the smoke passes after one fix. The frozen-trunk fit is run and does not decide the detach. Open for the user: the entropy floor under the X mask, and the plain and precon references on the pin.
+- **Done 11-30, except the launch** ([running record](m13-running-record.md), 11-30 evening): the arm's branch is `m13-control2`; the switches, the single `opt_state.pt`, `--abil-lr` and the surface distillation line are on `audit-arms`; the smoke passes after one fix. The frozen-trunk fit is run and does not decide the detach. The arm's entropy floor is 0.05 (the user, 11-30). Open for the user: the plain and precon references on the pin.
 
 **Unchanged:** every arm starts from `iter-405` unless a promotion moves the warm start (ADR-0135, addendum 11-22); the package pins hold until the last arm's close.
 
