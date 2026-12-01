@@ -74,8 +74,10 @@ def aggregate(run_dirs: list[Path]) -> dict:
                 kinds[kind] += 1
                 if kind != VOID:  # a crash is void: it scores for neither side
                     bridged_games += 1
-                    scores.append(game_score(g))
-                    scores_half.append(game_score(g, cap=0.5))
+                    full, half = game_score(g), game_score(g, cap=0.5)
+                    assert full is not None and half is not None  # only a void game has no score
+                    scores.append(full)
+                    scores_half.append(half)
                 if kind == WIN:
                     model_wins += 1
             elif "(1)" in winner:

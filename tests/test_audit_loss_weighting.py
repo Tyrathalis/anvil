@@ -38,7 +38,7 @@ def test_trajectory_weighted_aux_matches_unsplit_and_uses_alloc_weights():
             ).sum()
             / total_w
         )
-    split_loss = sum(seg_losses)
+    split_loss = torch.stack(seg_losses).sum()
     assert torch.allclose(split_loss, ref_loss, atol=1e-6)
     # Also confirm unweighted mean differs from IS-weighted mean
     unweighted = F.binary_cross_entropy_with_logits(

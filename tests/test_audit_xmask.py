@@ -136,7 +136,7 @@ def test_search_join_acted_override_omits_x_when_forced_has_no_x():
         "ent": {},
     }
     rec, cls = acted_override(row, natural, {1: 0}, {0: 1}, forced)
-    assert cls == "act"
+    assert cls == "act" and rec is not None
     assert "x" not in rec and "x" not in rec["lp"]
     assert math.isclose(rec["logp"], math.log(0.9) - 0.3)
 
