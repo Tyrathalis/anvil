@@ -2,6 +2,10 @@
 pairs file + seed base (the standing closeout comparison: matched seeds, so
 per-game diffs cancel matchup/seed variance).
 
+Scoring is `anvil.evals.game_score` (ADR-0135, late addendum of 2026-11-30): a
+win 1, a loss 0, a rules draw a half, a capped game 0; a crashed or voided game
+leaves the pairing. The figure with capped games at a half prints beside it.
+
 Each side is a comma-list of run dirs (the s0,s1 mirrored pair); runs are
 matched positionally and games joined on index `i`. Model win = winner
 string starts with "Anvil" (the bridged seat).
@@ -17,17 +21,35 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
+from collections import Counter
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from anvil.evals.game_score import CAP, RULES_DRAW, VOID, game_kind, game_score  # noqa: E402
 
-def _wins(run_dir: Path) -> dict[int, int]:
-    out = {}
+
+def _scores(run_dir: Path) -> tuple[dict[int, float], dict[int, float], Counter]:
+    """Per game index: the gate's score (a capped game 0), the same with a
+    capped game at a half, and the count of each kind. A void game (a crash,
+    a yield void) is in neither map, so it leaves the pairing."""
+    gate, half, kinds = {}, {}, Counter()
     for line in (run_dir / "games.jsonl").read_text().splitlines():
         g = json.loads(line)
-        if g.get("status") != "won":
+        kinds[game_kind(g)] += 1
+        s = game_score(g)
+        if s is None:
             continue
-        out[g["i"]] = 1 if (g.get("winner") or "").startswith("Anvil") else 0
-    return out
+        gate[g["i"]] = s
+        half[g["i"]] = game_score(g, cap=0.5)
+    return gate, half, kinds
+
+
+def _paired(diffs: list[float]) -> tuple[float, float]:
+    n = len(diffs)
+    mean = sum(diffs) / n
+    var = sum((d - mean) ** 2 for d in diffs) / (n - 1)
+    return mean, math.sqrt(var / n)
 
 
 def main() -> None:
@@ -41,9 +63,14 @@ def main() -> None:
     if len(a_dirs) != len(b_dirs):
         raise SystemExit("side A and B need the same number of run dirs")
 
-    diffs: list[int] = []
+    diffs: list[float] = []
+    diffs_half: list[float] = []
+    kinds_a, kinds_b = Counter(), Counter()
     for ad, bd in zip(a_dirs, b_dirs):
-        aw, bw = _wins(ad), _wins(bd)
+        aw, ah, ka = _scores(ad)
+        bw, bh, kb = _scores(bd)
+        kinds_a += ka
+        kinds_b += kb
         # seed sanity: same index must mean the same seeded game
         sa = json.loads((ad / "run.json").read_text())
         sb = json.loads((bd / "run.json").read_text())
@@ -55,11 +82,11 @@ def main() -> None:
                 )
         common = sorted(set(aw) & set(bw))
         diffs += [aw[i] - bw[i] for i in common]
+        diffs_half += [ah[i] - bh[i] for i in common]
 
     n = len(diffs)
-    mean = sum(diffs) / n
-    var = sum((d - mean) ** 2 for d in diffs) / (n - 1)
-    se = math.sqrt(var / n)
+    mean, se = _paired(diffs)
+    mean_h, se_h = _paired(diffs_half)
     up = sum(1 for d in diffs if d > 0)
     down = sum(1 for d in diffs if d < 0)
     print(f"paired games: {n}")
@@ -67,6 +94,10 @@ def main() -> None:
         f"A - B: {mean * 100:+.2f}pp ± {se * 100:.2f} "
         f"(t={mean / se if se else float('inf'):.2f}, {up} up / {down} down)"
     )
+    # beside the gate's figure: what the same pairing reads if a capped game scores a half
+    print(f"capped games at a half: {mean_h * 100:+.2f}pp ± {se_h * 100:.2f}")
+    for side, k in (("A", kinds_a), ("B", kinds_b)):
+        print(f"{side}: {k[CAP]} capped, {k[RULES_DRAW]} rules draws, {k[VOID]} void")
 
 
 if __name__ == "__main__":

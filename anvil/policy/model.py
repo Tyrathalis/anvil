@@ -525,9 +525,9 @@ class AnvilNet(nn.Module):
                 if noise is None:
                     pick = lg.argmax(-1)
                 else:
-                    lgf = lg.float() / temperature
+                    lgf = lg.float()
                     pick = (lgf + noise[:, t]).argmax(-1)
-                    lp = torch.log_softmax(lgf, dim=-1)
+                    lp = torch.log_softmax(lgf / temperature, dim=-1)
                     logp = logp + lp.gather(1, pick.unsqueeze(1)).squeeze(1) * (~stopped).float()
                 pick = torch.where(stopped, torch.full_like(pick, O), pick)
                 picks.append(pick)
@@ -770,18 +770,17 @@ class AnvilNet(nn.Module):
         if ATK_TGT_MASK and "atk_tgt_ok" in batch:
             # ADR-0137: only the engine's legal defenders stay in the softmax
             ent_illegal = ent_illegal | ~batch["atk_tgt_ok"]
-        pmask = torch.cat(
-            [
-                ent_illegal,
-                torch.zeros(
-                    ent_out.shape[0],
-                    batch["players"].shape[1],
-                    dtype=torch.bool,
-                    device=ent_out.device,
-                ),
-            ],
-            dim=1,
+        player_illegal = torch.zeros(
+            ent_out.shape[0],
+            batch["players"].shape[1],
+            dtype=torch.bool,
+            device=ent_out.device,
         )
+        if ATK_TGT_MASK and "atk_tgt_ok" in batch and player_illegal.shape[1] > 0:
+            # Player column 0 is always SELF in self-first player rows; a player
+            # can never attack themselves.
+            player_illegal[:, 0] = True
+        pmask = torch.cat([ent_illegal, player_illegal], dim=1)
         tgt_logits = tgt_logits.masked_fill(pmask.unsqueeze(1), -1e9)
 
         arows = batch["blk_atk_rows"].clamp(min=0)

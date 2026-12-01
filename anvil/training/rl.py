@@ -161,7 +161,8 @@ def apply_mu_labels(ex: dict, rec: dict) -> dict:
             if j <= T_MAX:  # all-slots-filled samples carry no STOP factor
                 tk[j], ti[j] = 2, 0
             ex["tgt_kind"], ex["tgt_idx"] = tk, ti
-            ex["x_val"] = torch.tensor(rec["x"], dtype=torch.int64)
+            if "x" in rec and rec["x"] is not None:
+                ex["x_val"] = torch.tensor(rec["x"], dtype=torch.int64)
     elif task in ("mull_keep", "trigger", "binary"):
         ex["bool_label"] = torch.tensor(rec["b"], dtype=torch.int64)
     elif task == "number":
@@ -328,7 +329,8 @@ def mu_matches(ex: dict, rec: dict) -> bool:
             tgt = rec.get("tgt", [])
             if len(tgt) > T_MAX + 1 or not all(0 <= t < n_i + p for t in tgt):
                 return False
-            if not (0 <= rec["x"] < X_CLASSES):
+            # a cast whose option carries no X cost records no X (the X mask)
+            if "x" in rec and not (0 <= rec["x"] < X_CLASSES):
                 return False
     elif task == "number":
         if not (0 <= rec["n"] < X_CLASSES):
@@ -625,11 +627,14 @@ def game_trajectories(
             if not mu_matches(ex, rec):
                 return [], "mu_mismatch"
             if ATK_TGT_MASK and rec["task"] == "attack" and "atk_tgt_ok" in ex:
-                # ADR-0137: a game recorded before the mask may attack a row the
-                # mask removes; its label would sit on a masked logit
+                # ADR-0137: a game recorded before the mask may attack a row (or
+                # self player column 0) the mask removes; its label would sit on
+                # a masked logit
                 n_ent = ex["entities"].shape[0]
-                if any(y and t < n_ent and not bool(ex["atk_tgt_ok"][t])
-                       for y, t in zip(rec["atk"], rec["atgt"])):
+                if any(
+                    y and ((t < n_ent and not bool(ex["atk_tgt_ok"][t])) or t == n_ent)
+                    for y, t in zip(rec["atk"], rec["atgt"])
+                ):
                     return [], "atk_tgt_illegal"
             rej = rejected_events(
                 traj.decisions, len(prior), dec, rec, aux, mu=mu, grouping=penalty_grouping
@@ -959,6 +964,9 @@ class RlTrajectories(torch.utils.data.IterableDataset):
                             s["alloc_valid"] = torch.tensor([bool(e.get("_alloc_valid")) for e in chunk])
                             s["alloc_label"] = torch.tensor(
                                 [float(e.get("_alloc_label", 0)) for e in chunk], dtype=torch.float32
+                            )
+                            s["alloc_weight"] = torch.tensor(
+                                [float(e.get("_alloc_weight", 1.0)) for e in chunk], dtype=torch.float32
                             )
                             if self.search.get("soft"):
                                 # ADR-0135: [T, C] search values, NaN = no value
@@ -2200,6 +2208,20 @@ def main() -> None:
         traj_distill = 0.0
         traj_alloc = 0.0
         traj_soft = 0.0
+        traj_distill_n = sum(int(s["acted"].sum()) for s in segs) if args.search else 0
+        traj_alloc_w = (
+            sum(float(s["alloc_weight"][s["alloc_valid"]].sum()) for s in segs if s["alloc_valid"].any())
+            if args.search else 0.0
+        )
+        traj_soft_n = 0
+        if soft is not None:
+            for s in segs:
+                if "soft_q" in s:
+                    cw = s["soft_q"].shape[1]
+                    cm = s["cand_mask"][:, :cw]
+                    if "cand_allow" in s:
+                        cm = cm & s["cand_allow"][:, :cw]
+                    traj_soft_n += int(((~torch.isnan(s["soft_q"])) & cm).sum(1).ge(2).sum())
         for seg, fwd in forward_segments(net, segs, grad=True):
             b = seg["label"].shape[0]
             adv = pg_adv[off : off + b].to(dev)
@@ -2312,31 +2334,31 @@ def main() -> None:
             alloc_term = None
             if args.search:
                 dmask = seg["acted"]
-                if dmask.any():
-                    distill_term = -(comp["choice"][dmask]).mean()
+                if dmask.any() and traj_distill_n > 0:
+                    distill_term = -(comp["choice"][dmask]).sum() / traj_distill_n
                     traj_distill += float(distill_term.detach())
-                    acc["distill_raw"] = acc.get("distill_raw", 0.0) + float(distill_term.detach())
                 amask = seg["alloc_valid"]
-                if amask.any():
-                    alloc_term = F.binary_cross_entropy_with_logits(
-                        fwd["alloc"][amask].float(), seg["alloc_label"][amask], reduction="mean"
+                if amask.any() and traj_alloc_w > 0:
+                    aw = seg["alloc_weight"][amask].to(dev)
+                    abce = F.binary_cross_entropy_with_logits(
+                        fwd["alloc"][amask].float(), seg["alloc_label"][amask], reduction="none"
                     )
+                    alloc_term = (abce * aw).sum() / traj_alloc_w
                     traj_alloc += float(alloc_term.detach())
-                    acc["alloc_raw"] = acc.get("alloc_raw", 0.0) + float(alloc_term.detach())
-                    acc["alloc_pos"] = acc.get("alloc_pos", 0.0) + float(seg["alloc_label"][amask].mean())
+                    acc["alloc_pos"] = acc.get("alloc_pos", 0.0) + float((seg["alloc_label"][amask] * aw).sum()) / traj_alloc_w
             # ---- the soft-target term (ADR-0135): at a searched, un-acted
             # window the search's values rank the options it left alone.
             # KL(t || the policy over the valued, unmasked candidates), t the
             # detached policy tilted by exp(q / T); capped per window,
-            # averaged over the segment's soft windows. Measured during calibration, applied after.
+            # averaged over the trajectory's soft windows. Measured during calibration, applied after.
             soft_term = None
             if soft is not None and "soft_q" in seg:
-                soft_term, n_soft = soft_target_kl(
+                soft_term_seg, n_soft = soft_target_kl(
                     fwd["policy_logits"], seg["soft_q"], args.soft_temp, args.soft_clip
                 )
-                if soft_term is not None:
+                if soft_term_seg is not None:
+                    soft_term = soft_term_seg * (n_soft / max(traj_soft_n, n_soft))
                     traj_soft += float(soft_term.detach())
-                    acc["soft_raw"] = acc.get("soft_raw", 0.0) + float(soft_term.detach())
                     acc["soft_n"] = acc.get("soft_n", 0.0) + n_soft
             loss = (
                 pg_loss + args.value_weight * v_loss + args.ent_weight * ent_pen
@@ -2390,6 +2412,13 @@ def main() -> None:
             if acted.any():
                 acc["acted_rho"] = acc.get("acted_rho", 0.0) + float(rho[acted].mean())
                 acc["acted_kl"] = acc.get("acted_kl", 0.0) + float((mu_logp - logp_pi)[acted].mean())
+            if args.search:
+                if traj_distill_n > 0:
+                    acc["distill_raw"] = acc.get("distill_raw", 0.0) + traj_distill
+                if traj_alloc_w > 0:
+                    acc["alloc_raw"] = acc.get("alloc_raw", 0.0) + traj_alloc
+                if soft is not None and traj_soft > 0:
+                    acc["soft_raw"] = acc.get("soft_raw", 0.0) + traj_soft
             distill.observe(traj_distill, traj_pg)
             alloc.observe(traj_alloc, traj_pg)
             if soft is not None:
