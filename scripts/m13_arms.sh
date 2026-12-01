@@ -5,8 +5,6 @@
 #   control   the recipe of record (scripts/recipe.sh RECIPE + the ADR-0119 rung-2 value recipe)
 #   control2  the same flags as control, on the corrected trainer and server (the X mask, the loss weighting, the
 #             two model corrections; ADR-0135, addendum 11-27) and the pin 24598437de. Its own name, seed and port.
-#             Its entropy floor is 0.05: the X mask takes about a third out of the composite entropy the
-#             0.08 floor was set on.
 #   nosearch  no search in generation: no acting by it, no labels from it, no search-row terms in the trainer
 #   soft      the control plus the soft-target term on the searched, un-acted windows (rl.py --soft-frac);
 #             its weight is pinned from the dose ladder before the arm launches (SOFT_FRAC, no default)
@@ -18,12 +16,15 @@
 #   A third argument sets the soft arm's SOFT_FRAC; a fourth its SOFT_TEMP.
 # A smoke overrides by environment: NAME GAMES ITERS ARMS_EVERY ARMS_GAMES PORT SEED DAYZERO=0.
 set -u
+# The entropy floor is 0.05 for every arm on this tree (the user, 11-30): the X mask takes about a third out of
+# the composite entropy that the first control's and search off's 0.08 was set on.
+ENT_FLOOR=0.05
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 ARM=${1:?arm: control | control2 | nosearch | soft}; HOURS=${2:-84}   # 84 loop hours an arm (ADR-0135, third addendum)
 SOFT_FRAC=${3:-${SOFT_FRAC:-}}; SOFT_TEMP=${4:-${SOFT_TEMP:-0.1}}
 case "$ARM" in
   control)  SEED_DEFAULT=20261201; PORT_DEFAULT=50140 ;;
-  control2) SEED_DEFAULT=20261204; PORT_DEFAULT=50152; ENT_FLOOR=0.05 ;;   # the floor without the X head's entropy (the user, 11-30)
+  control2) SEED_DEFAULT=20261204; PORT_DEFAULT=50152 ;;
   nosearch) SEED_DEFAULT=20261202; PORT_DEFAULT=50144 ;;
   soft)     SEED_DEFAULT=20261203; PORT_DEFAULT=50148
             [[ -n "$SOFT_FRAC" ]] || { echo "soft arm: SOFT_FRAC is pinned from the dose ladder; pass it as the third argument"; exit 2; } ;;
@@ -66,7 +67,7 @@ while true; do
   uv run python -m anvil.training.selfplay --name "$NAME" --ckpt "$START" --iterations "$ITERS" --wall-hours "$HOURS" \
     --games "$GAMES" --games-per-pair 2 --workers 24 --chunk 30 --port "$PORT" --seed-base "$SEED" \
     --temperature 1.0 --replay 4 --fresh-weight 1.0 --replay-weight 0.33 --rl-workers "$RL_WORKERS" --epochs 1 --lr 1e-5 \
-    --ent-weight 0.003 --ent-floor "${ENT_FLOOR:-0.08}" --rl-seg 128 --guard-kl 0.06 --guard-ent-mult 2.0 --guard-veto-mult "${VETO_MULT:-1.5}" \
+    --ent-weight 0.003 --ent-floor "$ENT_FLOOR" --rl-seg 128 --guard-kl 0.06 --guard-ent-mult 2.0 --guard-veto-mult "${VETO_MULT:-1.5}" \
     --guard-casts-floor 0.8 --guard-alloc-share 0.10 --penalty 0.02 --heur-frac 0.5 --mc-frac 0.1 --value-weight 0.5 --traj-per-step 4 \
     --arms-every "$ARMS_EVERY" --arms-pairs data/runs/d5arm-d0-s0-20260714-143546/pairs.txt --arms-games "$ARMS_GAMES" --arms-seed-base 20260710 \
     --reask --jar "$JAR" --server-args "$ABIL" "${ARM_FLAGS[@]}" \
