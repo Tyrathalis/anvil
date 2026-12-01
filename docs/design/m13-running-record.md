@@ -442,3 +442,28 @@
 - **11-30 22:40, main is pushed** (`31723ac..dfd69cd`, through the hook: 540 passed, 2 skipped on CPU) **and the arm's glances are scheduled.** The launching session reads the loop's own telemetry every 2 hours for the run's first 12 hours and every 4 hours after: the gate, generation time and tail, entropy and its penalty, `kl_mu`, veto rate, casts per game, the allocation share, yields and crashes, and each in-loop read against day zero (0.5800 ± 0.0247). It pauses the arm only for a collapse no guard caught, and tells the user first.
 
 - **12-01, the pyright gate runs in the pre-push hook.** The second control's merge added five type errors and failed the Pyright workflow on `dfd69cd` (278 against the baseline of 273); they are fixed in `fa71049`. The hook now runs the same count against `.github/pyright-baseline`, between ruff and the suite, and prints the errors in the changed files when the count is above it. It skips the check when the push changes no Python file.
+
+- **12-01 05:09, the second control is paused after iteration 4, by the launching session** (`anvil.runs pause`; the run reads `paused`, resumable; 6.62 loop hours used). Nothing is lost and no guard had fired.
+  - **Why.** `kl_mu` rose over five iterations: 0.0013, 0.0047, 0.0046, 0.0157, 0.0404, with the last training steps of iteration 4 at 0.063. Choice entropy rose with it, 0.095 to 0.140. The first control's `kl_mu` never passed 0.026 in 65 iterations. The session's glance had a trip line at 0.03; the loop's own guard is a mean of 0.06.
+  - **The in-loop read after iteration 4: 0.5150 ± 0.0250, against day zero's 0.5800 ± 0.0247.** Paired on seed: −6.50 ± 2.22pp (400 games, t −2.93). The with-lookahead arm reads the same 0.5150. The first control read 0.5800 at the same iteration.
+  - **Everything else was normal:** the gate passed (no declined ask), veto rate 6.3 to 6.8%, casts per game 415 to 469, one crashed game, no yield, entropy well above the 0.05 floor, every parameter family moving about as far per iteration as in the first control.
+  - **The trip line was this session's and was tighter than the evidence supports.** Search off crossed it twice without a guard or a lasting loss: `kl_mu` 0.047 and 0.052 at iterations 45 and 46 with entropy up from 0.13 to 0.16, and 0.041 at 102 and 103; both subsided within about three iterations, and its in-loop reads dipped at most to 0.5725 and came back. The session did not look at that history before setting the line. What is different here is the size of the strength drop, on one 400-game read.
+  - **Attribution so far, trainer only** (`data/runs/m13-control2-abl`: iteration 3 retrained from `iter-002` on its stored games, one change at a time; iteration 3 is where the rise begins, at about step 120 of 360).
+
+    | Variant | `kl_mu` at the iteration's end | Reading |
+    |---|---|---|
+    | the loop's iteration 3 | 0.025 | |
+    | rerun unchanged | 0.025 | reproduces step for step |
+    | entropy floor 0.08 | 0.028 | not the floor |
+    | distillation and allocation terms off | 0.031 | the policy gradient does it alone |
+    | loss weighting reverted, weights recalibrated | 0.024 | not the reweighting |
+    | veto penalty 0 | 0.026 | not the penalty |
+    | without iteration 3's fresh games | 0.007 | flat |
+    | only iteration 3's fresh games | 0.005 | the ordinary movement of one iteration |
+    | merged code on the first control's iteration 3 | 0.010 | as the first control's own loop |
+    | the same, with the X factor dropped from every cast | 0.004 | not the X mask in the trainer |
+
+  - **What that leaves.** The merged trainer does not produce the rise on the first control's games, with or without the X mask. On this arm's games it needs the fresh games and the replay together. Training on fresh games alone moves the policy as far here as on the first control's data (0.005 against 0.0055), so the step is ordinary and its direction is what differs: successive iterations' weight changes are somewhat more aligned here (cosine 0.25 to 0.34 at the ends of the five, against 0.01 to 0.22 in the first control). The cause is on the generation side (the pin's games or the corrected server) or it is the loop's known spike arriving early. A trainer-only replay cannot separate those.
+  - **Ruled out before the ablations:** a biased value baseline (the head reads about 3 points over the reward here; the first control averaged 2.6 over its run).
+  - **Open for the user:** resume as launched and let the loop's own guard judge it, or hold it for a generation-side attribution first.
+  - **Glances are stopped while it is paused. Scratch:** `data/runs/m13-control2-abl`; fork-free scratch branches `abl-no-lossweight` and `abl-dropx` in the repo (not for merge).
