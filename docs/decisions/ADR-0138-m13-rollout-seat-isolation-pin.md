@@ -1,0 +1,48 @@
+# ADR-0138: The Monte Carlo rollouts' model seat plays the heuristic; the candidate pin `24598437de`
+
+- **Date:** 2026-11-30
+- **Status:** proposed — the proofs are in; the pin moves on the user's word
+- **Design-doc anchor:** §9 of anvil-design-v2.md (fork discipline); [ADR-0135](ADR-0135-m13-build3-arms.md), item 5
+
+## Context
+
+A Flat Monte Carlo rollout copies the game. In the copy, the model's seat kept its bridge and had no observation, so the server declined its asks and the seat passed. The Monte Carlo opponent planned against a player who never acts. `m13-control/iter-000` counted 33,503 such declined asks in 480 games; the first-iteration gate halts on them (32,277 on `m13-mergeproof`, 11-30).
+
+The fork branch `audit-stage-a-split` (tip `24598437de`, on the pin `68168fb214`) holds seven commits:
+
+- A simulation copy with no observation session and no search directive never reaches the bridge; its model seat plays the heuristic.
+- The mode gate's play test leaves the game's RNG, AI memory and targets alone.
+- Every priority option says whether a cast plan's X acts on it (`"x"`).
+- A copy's crew and saddle lists hold the copy's cards, mapped by id; a member that is gone is left out.
+- A copy counts what it leaves out by kind (`GameCopier.NoCounterpart`); the census writes a `copy_skips` row for a game that made copies.
+- `CopierStateTest` gains the crew cases and an original-untouched case. `McRolloutBridgeIsolationTest` is corrected in its setup.
+
+## Decision
+
+**The branch is not a boundary for heuristic games, and it is a boundary for games with a bridged seat against the Monte Carlo opponent.**
+
+- **Forkcheck: 500 of 500 trace hashes identical to the era's baseline** (`data/forkcheck/run-20261130-pin-a2`), copy fidelity 467 clean and 33 divergent, as on the pin.
+- **The 96 Monte Carlo games with heuristic seats only are identical on the pin's jar and the candidate's**, 96 of 96 (`data/runs/pa2-mc-pair.json`). No seat is bridged there, so the isolation has nothing to act on. The M13 plan expected these games to differ; the plan was wrong about the instrument.
+- **`iter-405` reads 0.4980 ± 0.0071 against the Monte Carlo opponent on the candidate jar** (5,000 games, 8 rounds, network alone, the 0.5099 read's seeds). Paired on seed with the 0.5099 arms it is −1.42 ± 0.55pp (4,848 paired games, t −2.57). Against its plain-heuristic arms it is −10.36 ± 0.78pp (was −9.12 ± 0.78).
+- **What the −1.42pp covers.** The 0.5099 arms were played on `forge-m13-mc-switch.jar`, before Build 1's copier fixes. The difference therefore holds those fixes and this branch together. It is an upper bound on what the passing seat alone cost the opponent, and it is small.
+- **Tests.** `CopierStateTest` 8 of 8 and `McRolloutBridgeIsolationTest` 1 of 1, each run alone.
+
+The plan's paired read of the Monte Carlo opponent against the plain heuristic on both jars is not run. It plays heuristic seats only and would repeat the same games (the user, 11-30).
+
+**The copier's skip counts, first full report** (1,934,962 copies in the 4,995 games):
+
+| Kind | Count | What it is |
+|---|---|---|
+| `unmapped_ability` | 1,126 | an ability on a stack the copy did not carry; the rollout fails and the heuristic's choice stands |
+| `unmapped_card` | 544 | the open "Couldn't map" class: a card the copy does not have; the rollout fails |
+| `crew_member` | 86 | a crew member no longer in the game, left out; before this branch each failed the copy |
+
+No remembered-token, departed-player or effect-source skip occurred.
+
+## Consequences
+
+- **On the user's word:** the branch merges to the fork's `master` and is pushed; the pin becomes `24598437de`; the serving jar is `data/runs/m13-pin-a/forge-audit-a2.jar`; `scripts/m13_arms.sh` and the quickstart name it; the state table and [fork-lineage.md](../design/fork-lineage.md) get their rows.
+- **`iter-405`'s day-zero against the Monte Carlo opponent becomes 0.4980 ± 0.0071.** No Monte Carlo figure of an earlier jar compares with one on this pin. The second control and the soft-target arm are read against it. The Monte Carlo legs of search off's and the first control's promotion reads stand as read, on the old jar on both sides.
+- **Games against this opponent are slower.** The median game took 50.1 s against 36.6 s on the old jar, since the rollouts' model seat now plays. The Monte Carlo share is 10% of an arm's games; the second control's first iteration will show the cost in generation time.
+- **The first-iteration gate's bar** is confirmed on one iteration on this jar before the second control launches (the M13 plan). The declined asks should fall to the "nothing to decide" class or to none.
+- **Routed.** The 544 unmapped cards and 1,126 unmapped abilities are now sized per kind; the asking site is no longer printed, so tracing one needs `-Danvil.crash.trace`. They go to the upstream worklist's copier tiers with these counts. The `"x"` flag is inert until the X mask of `audit-arms` reads it.
