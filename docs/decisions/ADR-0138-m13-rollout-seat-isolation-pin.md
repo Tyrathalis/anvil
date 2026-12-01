@@ -1,7 +1,7 @@
 # ADR-0138: The Monte Carlo rollouts' model seat plays the heuristic; the candidate pin `24598437de`
 
 - **Date:** 2026-11-30
-- **Status:** proposed — the proofs are in; the pin moves on the user's word
+- **Status:** accepted (the user, 2026-11-30)
 - **Design-doc anchor:** §9 of anvil-design-v2.md (fork discipline); [ADR-0135](ADR-0135-m13-build3-arms.md), item 5
 
 ## Context
@@ -41,7 +41,7 @@ No remembered-token, departed-player or effect-source skip occurred.
 
 ## Consequences
 
-- **On the user's word:** the branch merges to the fork's `master` and is pushed; the pin becomes `24598437de`; the serving jar is `data/runs/m13-pin-a/forge-audit-a2.jar`; `scripts/m13_arms.sh` and the quickstart name it; the state table and [fork-lineage.md](../design/fork-lineage.md) get their rows.
+- **Landed 11-30 on the user's word:** the branch is merged to the fork's `master` and pushed; the pin is `24598437de`; the serving jar is `data/runs/m13-pin-a/forge-audit-a2.jar`; `scripts/m13_arms.sh` and `scripts/m13_promo_read.sh` default to it; the state table and [fork-lineage.md](../design/fork-lineage.md) have their rows.
 - **`iter-405`'s day-zero against the Monte Carlo opponent becomes 0.4980 ± 0.0071.** No Monte Carlo figure of an earlier jar compares with one on this pin. The second control and the soft-target arm are read against it. The Monte Carlo legs of search off's and the first control's promotion reads stand as read, on the old jar on both sides.
 - **Games against this opponent are slower.** The median game took 50.1 s against 36.6 s on the old jar, since the rollouts' model seat now plays. The Monte Carlo share is 10% of an arm's games; the second control's first iteration will show the cost in generation time.
 - **The first-iteration gate's bar** is confirmed on one iteration on this jar before the second control launches (the M13 plan). The declined asks should fall to the "nothing to decide" class or to none.

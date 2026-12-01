@@ -16,7 +16,7 @@
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
 REPO=/home/tyrathalis/Everything/Projects/Anvil; cd "$REPO"
-JAR=${JAR:-$REPO/data/runs/m13-build2/forge-b2-mcguard.jar}
+JAR=${JAR:-$REPO/data/runs/m13-pin-a/forge-audit-a2.jar}
 GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 # iter-405's arms on file

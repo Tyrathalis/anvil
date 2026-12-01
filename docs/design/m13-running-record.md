@@ -369,3 +369,5 @@
   - **The run.** `m13-pin-a-mcck`, quiet box, 10:38 to 16:57. 4,996 games, 4 crashes (3 `StackOverflowError`, 1 timeout), 92 draws, 8 workers out of memory. Median game 50.1 s (36.6 s on the old jar). 9.40 rollouts per decision.
   - **Skip counts over 1,934,962 copies:** 1,126 unmapped abilities, 544 unmapped cards (the open "Couldn't map" class, now sized), 86 crew members left out. Nothing else.
   - **Waits on the user:** the fork branch's merge to `master` and its push, and the pin's move to `24598437de`. The state table, the lineage row, `m13_arms.sh` and the quickstart follow that word.
+
+- **11-30, the pin is `24598437de`** (the user's word; [ADR-0138](../decisions/ADR-0138-m13-rollout-seat-isolation-pin.md), accepted). The fork's `master` fast-forwarded from `68168fb214` and is pushed. The serving jar is `data/runs/m13-pin-a/forge-audit-a2.jar`; `m13_arms.sh` and `m13_promo_read.sh` default to it. `iter-405`'s day-zero against the Monte Carlo opponent is 0.4980 ± 0.0071. Next: one loop iteration on this jar to confirm the first-iteration gate's bar.

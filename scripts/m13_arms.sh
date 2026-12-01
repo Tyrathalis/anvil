@@ -26,7 +26,7 @@ case "$ARM" in
 esac
 NAME=${NAME:-m13-$ARM}; OUT=$REPO/data/runs/$NAME; mkdir -p "$OUT"
 START=data/training/big-run/iter-405/train/last.pt
-JAR=${JAR:-data/runs/m13-build2/forge-b2-mcguard.jar}                 # fork pin 68168fb214
+JAR=${JAR:-data/runs/m13-pin-a/forge-audit-a2.jar}                   # fork pin 24598437de
 ABIL="--abilities data/embeddings/abil-cf2ca6ba-m13-qwen3"            # the merged jar's ability table
 BANK=data/runs/m12-build1; RUN_BANK=data/runs/run-holdout-seg4
 SEED=${SEED:-$SEED_DEFAULT}; PORT=${PORT:-$PORT_DEFAULT}
