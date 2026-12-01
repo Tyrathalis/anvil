@@ -416,3 +416,6 @@
   - **Confirmed, before their arms:** the trainer writes `opt_state.pt` every 200 steps even under `--no-opt-state`; a detach arm needs a learning-rate group for the head; the frozen-trunk fit is better run on `m13-nosearch/iter-177`'s trunk, which had no allocation gradient.
   - **Wrong or unverified:** the relaunch hazard on `m13-ref405-pin` (its environment is inside the recorded command); the optimizer's step tensor on CUDA (not run; the box is held quiet).
   - **The first attempt produced nothing.** Headless `agy` cannot approve a shell command, and one request ends the session. The rerun was given logs and diffs as files.
+
+- **11-30 late, every arm on the corrected tree runs the 0.05 entropy floor** (the user). The soft arm and its ladder take it with the second control (`m13-control2`, `9f129eb`; `audit-arms` rebased, 503 passed). The first control and search off ran 0.08 and are closed. The review's later and unverified items are rows in the plan's "Out of scope / routed by name" table. Two are open with the user: how the reads score a drawn game, and the dose ladder's selection rule.
+  - **A fact for the draw question.** In the promotion reads on file every drawn game is a window-cap draw: 44 of 44 in search off's plain arms, 27 of 27 in `iter-405`'s. None is a draw the rules produced.
