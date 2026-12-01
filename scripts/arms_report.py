@@ -20,8 +20,12 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from anvil.evals.game_score import CAP, RULES_DRAW, VOID, WIN, game_kind, game_score  # noqa: E402
 
 PRIORITY = "chooseSpellAbilityToPlay"
 
@@ -39,6 +43,9 @@ def aggregate(run_dirs: list[Path]) -> dict:
     rungs = Counter()
     vetoes = Counter()
     mull = Counter()
+    kinds = Counter()  # anvil.evals.game_score kinds over the bridged runs' games
+    scores: list[float] = []
+    scores_half: list[float] = []
 
     for rd in run_dirs:
         # NB: in pure-heuristic runs every seat is named "Anvil(n)-deck";
@@ -63,8 +70,13 @@ def aggregate(run_dirs: list[Path]) -> dict:
                 draw_clock += 1
             winner = g.get("winner") or ""
             if bridged:
-                bridged_games += 1  # crashes/draws count against the model
-                if winner.startswith("Anvil"):
+                kind = game_kind(g)
+                kinds[kind] += 1
+                if kind != VOID:  # a crash is void: it scores for neither side
+                    bridged_games += 1
+                    scores.append(game_score(g))
+                    scores_half.append(game_score(g, cap=0.5))
+                if kind == WIN:
                     model_wins += 1
             elif "(1)" in winner:
                 seat0_wins += 1
@@ -132,10 +144,16 @@ def aggregate(run_dirs: list[Path]) -> dict:
         out["reask_rescued"] = reask_rescued
         out["reask_rescue_rate"] = reask_rescued / max(n_veto, 1)
     if bridged_games:
-        p = model_wins / bridged_games
+        # ADR-0135, late addendum of 2026-11-30: a rules draw scores a half, a capped
+        # game 0, a crash is void. Before it a draw and a crash both counted as losses.
+        p = sum(scores) / bridged_games
         out["model_wins"] = model_wins
+        out["scored_games"] = bridged_games
+        out["capped"] = kinds[CAP]
+        out["rules_draws"] = kinds[RULES_DRAW]
         out["winrate"] = p
-        out["se"] = (p * (1 - p) / bridged_games) ** 0.5
+        out["se"] = statistics.pstdev(scores) / bridged_games**0.5
+        out["winrate_caps_half"] = sum(scores_half) / bridged_games
     else:
         out["seat0_winrate"] = seat0_wins / max(decisive, 1)
     return out
@@ -250,7 +268,7 @@ def main() -> None:
             )
         print(
             f"{name}: {a['games']} games, {a['decisive']} decisive, "
-            f"{a['crashes']} crashes, {wr_s}, veto_rate {a['veto_rate']:.4f} "
+            f"{a['crashes']} crashes, {a.get('capped', 0)} capped, {wr_s}, veto_rate {a['veto_rate']:.4f} "
             f"(first-attempt {a['first_veto_rate']:.4f}), rungs {a['rungs']}"
         )
 

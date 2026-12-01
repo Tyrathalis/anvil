@@ -766,6 +766,18 @@ def games_cmd(
     return cmd
 
 
+def drop_stale_serve_files(mu_path: Path) -> bool:
+    """A fresh attempt at an iteration starts from no server files: the mu
+    file, and the counts file beside it. The fleet merges new counts into an
+    existing counts file, so a failed attempt's declined asks would otherwise
+    be charged to the retry and could trip the first-iteration gate."""
+    counts = Path(str(mu_path) + ".counts.json")
+    had = mu_path.exists() or counts.exists()
+    mu_path.unlink(missing_ok=True)
+    counts.unlink(missing_ok=True)
+    return had
+
+
 def _new_run_dir(purpose: str, before: set) -> Path:
     # run dirs only: a queue's spec and record files share the purpose's prefix
     new = {d for d in set(glob.glob(str(RUNS_DIR / f"{purpose}-*"))) - before if (Path(d) / "run.json").exists()}
@@ -2799,8 +2811,8 @@ def main() -> None:
                     n_drop = purge_partial_attempts([rd for rd in run_dirs if rd is not None] + resume_dirs, mu_path)
                     print(f"[selfplay] iteration {k}: resuming {len(resume_dirs)} run dir(s) at the game; "
                           f"dropped {n_drop['mu']} mu and {n_drop['labels']} label rows of unfinished games")
-                elif all(rd is None for rd in run_dirs) and mu_path.exists():
-                    mu_path.unlink()  # fresh iteration: a fresh server APPENDS;
+                elif all(rd is None for rd in run_dirs) and drop_stale_serve_files(mu_path):
+                    pass  # fresh iteration: a fresh server APPENDS;
                     # stale records from an interrupted attempt would conflict
                     # at the merge. Partial resume KEEPS the file — completed
                     # batches' records live there, and regenerated batches

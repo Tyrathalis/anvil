@@ -12,7 +12,7 @@
 #   uv run python -m anvil.runs launch --name m13-promo-<tag> --dir data/runs/m13-promo/<tag> --quiet-box \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/promo-<tag>*' --stall-min 120 \
 #     -- bash scripts/m13_promo_read.sh <tag> <ckpt>
-#   env: JAR, GAMES (per seat), WORKERS, STAGES, REPO, REF_MC
+#   env: JAR, GAMES (per seat), WORKERS, STAGES, REPO, REF_PLAIN, REF_MC, REF_PC
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"   # a worktree reads on its own tree
@@ -20,10 +20,12 @@ JAR=${JAR:-$REPO/data/runs/m13-pin-a/forge-audit-a2.jar}
 GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 # iter-405's arms on file
-REF_PLAIN=data/runs/eb-newarm-s0-20261118-184910,data/runs/eb-newarm-s1-20261118-192149
+# iter-405's arms on the pin 24598437de, served by this tree (m13-ref405-pin and m13-pin-a-mcck, 11-30). The arms
+# from the jar before the pin do not pair with a read on it: iter-405 itself reads -1.05 +/- 0.33pp against them.
+REF_PLAIN=${REF_PLAIN:-data/runs/promo-i405pinarm-s0-20261130-195845,data/runs/promo-i405pinarm-s1-20261130-195845}
 # the Monte Carlo arms are the pin's (ADR-0138): no Monte Carlo figure of an earlier jar compares with one on it
 REF_MC=${REF_MC:-data/runs/pamcckarm-s0-20261130-103806,data/runs/pamcckarm-s1-20261130-103806}
-REF_PC=data/runs/pc-idnullarm-s0-20261119-165746,data/runs/pc-idnullarm-s1-20261119-172649
+REF_PC=${REF_PC:-data/runs/promo-i405pin-pcarm-s0-20261130-210253,data/runs/promo-i405pin-pcarm-s1-20261130-210253}
 PC=$REPO/data/runs/m13-precon; PC_VERSION=precon-620a4be5
 OUT=${OUT_DIR:-$REPO/data/runs/m13-promo/$TAG}; mkdir -p "$OUT"
 export ANVIL_EXTRA_JVM_OPTS="${ANVIL_EXTRA_JVM_OPTS:--Danvil.crash.trace=true}"
