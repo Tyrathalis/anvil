@@ -329,7 +329,8 @@ def mu_matches(ex: dict, rec: dict) -> bool:
             tgt = rec.get("tgt", [])
             if len(tgt) > T_MAX + 1 or not all(0 <= t < n_i + p for t in tgt):
                 return False
-            if not (0 <= rec["x"] < X_CLASSES):
+            # a cast whose option carries no X cost records no X (the X mask)
+            if "x" in rec and not (0 <= rec["x"] < X_CLASSES):
                 return False
     elif task == "number":
         if not (0 <= rec["n"] < X_CLASSES):

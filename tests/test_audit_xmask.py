@@ -139,3 +139,15 @@ def test_search_join_acted_override_omits_x_when_forced_has_no_x():
     assert cls == "act"
     assert "x" not in rec and "x" not in rec["lp"]
     assert math.isclose(rec["logp"], math.log(0.9) - 0.3)
+
+
+def test_mu_matches_accepts_a_cast_without_an_x_and_bounds_one_with():
+    """The trainer's structural check ran on every cast's X; a masked cast has none.
+    Found by the first loop iteration on a jar that writes the flag (m13-xmask-smoke)."""
+    from anvil.training.rl import mu_matches
+
+    ex = {"entities": torch.zeros(3, 4), "players": torch.zeros(2, 4), "cand_rows": torch.zeros(3)}
+    cast = {"task": "priority", "c": 1, "tgt": [0]}
+    assert mu_matches(ex, cast)
+    assert mu_matches(ex, {**cast, "x": 2})
+    assert not mu_matches(ex, {**cast, "x": X_CLASSES})
