@@ -12,10 +12,10 @@
 #   uv run python -m anvil.runs launch --name m13-promo-<tag> --dir data/runs/m13-promo/<tag> --quiet-box \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/promo-<tag>*' --stall-min 120 \
 #     -- bash scripts/m13_promo_read.sh <tag> <ckpt>
-#   env: JAR, GAMES (per seat), WORKERS, STAGES
+#   env: JAR, GAMES (per seat), WORKERS, STAGES, REPO, REF_MC
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
-REPO=/home/tyrathalis/Everything/Projects/Anvil; cd "$REPO"
+REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"   # a worktree reads on its own tree
 JAR=${JAR:-$REPO/data/runs/m13-pin-a/forge-audit-a2.jar}
 GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
