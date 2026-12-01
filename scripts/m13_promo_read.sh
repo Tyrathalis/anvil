@@ -21,7 +21,8 @@ GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 # iter-405's arms on file
 REF_PLAIN=data/runs/eb-newarm-s0-20261118-184910,data/runs/eb-newarm-s1-20261118-192149
-REF_MC=data/runs/mcckarm-s0-20261119-094359,data/runs/mcckarm-s1-20261119-122331
+# the Monte Carlo arms are the pin's (ADR-0138): no Monte Carlo figure of an earlier jar compares with one on it
+REF_MC=${REF_MC:-data/runs/pamcckarm-s0-20261130-103806,data/runs/pamcckarm-s1-20261130-103806}
 REF_PC=data/runs/pc-idnullarm-s0-20261119-165746,data/runs/pc-idnullarm-s1-20261119-172649
 PC=$REPO/data/runs/m13-precon; PC_VERSION=precon-620a4be5
 OUT=${OUT_DIR:-$REPO/data/runs/m13-promo/$TAG}; mkdir -p "$OUT"
