@@ -182,3 +182,15 @@ On the user's word, after the independent review ([neon-review-2026-11-30](../op
   - Each rung is read head to head against the second control's checkpoint at the same loop hour, about 5,000 games (standard error near 0.55pp), not at 2,000 games against the heuristic.
   - **Why.** At 2,000 games a standard error is about 1.1pp, so the old rule passed anything short of a 2pp loss and then took the highest dose. A 24-hour rung can show that a dose is unstable or clearly harmful; it cannot rank doses a point apart.
   - **To pin before the ladder launches:** the envelope's numbers, from the second control's own first 24 hours.
+
+## Addendum (2026-11-30, 22:24): the second control is launched (`m13-control2`)
+
+The pins the 11-27 addendum left for launch.
+
+- **The tree.** Main at `3451eb5`: the merge of `m13-control2` (the X mask and its trainer fix, the loss weighting, the two model corrections, one scoring rule for the reads, the stale-counts fix). Suite 542 passed. The other five audit changes are on `audit-arms` and are not in it.
+- **The fork pin and its proof.** `24598437de`, jar `data/runs/m13-pin-a/forge-audit-a2.jar` ([ADR-0138](ADR-0138-m13-rollout-seat-isolation-pin.md)): forkcheck 500 of 500; the first-iteration gate passed on it (`m13-gateproof`); the X mask smoke passed on it (`m13-xmask-smoke`).
+- **The command.** `bash scripts/m13_arms.sh control2 84` under `anvil.runs launch --resume-on-gone --stall-min 180`. Seed base 20261204, port 50152, 84 loop hours, 480 games an iteration, from `big-run/iter-405`, `RL_WORKERS` 12, first-iteration gate on, day zero on.
+- **The flag string is the first control's with one change: `--ent-floor 0.05`** (was 0.08; the late addendum above). Everything else in `m13_arms.sh` is as the first control ran it, `--penalty 0.02` included.
+- **Its differences from the first control, in full:** the three corrections, the entropy floor, the jar, the seed, and the reads' scoring rule (which changes what the in-loop read reports, not what is trained).
+- **Its reads.** Head to head against `m13-control/iter-064`: 20,000 games, seed base 20261211, both checkpoints on the pin's jar, bar 0.55pp. The promotion read against `iter-405`'s arms on the pin: plain 0.5982, Monte Carlo 0.4985, precon 0.4095 under the scoring rule (`promo-i405pinarm-*`, `pamcckarm-*`, `promo-i405pin-pcarm-*`). The gate is the plain leg's paired difference above 2 standard errors.
+- **What a result can say** is unchanged from the 11-27 addendum: a cleared bar says the corrected recipe on the corrected engine trains better, not which correction did it. It is one run on one seed.

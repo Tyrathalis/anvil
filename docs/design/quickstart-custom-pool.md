@@ -593,6 +593,12 @@ drill work, and 62.1% ± 1.1 after four weeks of the search loop of §7a (all on
 network alone). We know of no other Forge project reporting much past 55% against the heuristic
 with a network alone.
 
+How a read scores a game (`anvil.evals.game_score`; ADR-0135, late addendum of 2026-11-30): a win is 1 and
+a loss 0; a draw the rules produced is one half; a game the window cap or the clock ended is not a win;
+a crashed game or one voided by GPU yield is left out. `arms_report.py` and `paired_arms.py` both print
+the capped count and the figure with capped games at one half beside it. A paired comparison covers
+every game that is void on neither side.
+
 To read one checkpoint against another instead of against the heuristic, use the head-to-head read.
 Both seats are bridged and one server answers them, each seat from its own checkpoint
 (`--seat-ckpt` on the model server). The score is checkpoint A's over both seat assignments, with a

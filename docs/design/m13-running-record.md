@@ -432,3 +432,9 @@
   - **Branches.** `m13-control2` `6c02e13`, 541 passed, 1 skipped. `audit-arms` rebased over it, 507 passed, 43 skipped. Lint clean on both.
   - **Scratch.** None new: the read's arms are references and are kept.
   - **What the second control still waits on:** the user's word for the merge of `m13-control2` into main and for the launch.
+
+- **11-30 22:24, the second control is launched (`m13-control2`, on the user's word)** ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md), addendum of 22:24). The user confirmed first that the package pins hold and that no upstream merge rides this launch.
+  - **The merge.** `m13-control2` into main, `3451eb5`; suite 542 passed, lint clean. Main is not pushed.
+  - **The launch.** `bash scripts/m13_arms.sh control2 84`, `--resume-on-gone`, stall alarm 180 minutes on the run directory, `data/training/m13-control2` and `data/runs/m13-control2-*`; check-in self-test OK; memory watchdog armed. Seed base 20261204, port 50152, entropy floor 0.05.
+  - **Main's Python is frozen until the arm ends.** `audit-arms` stays on its branch (rebased over the merge's content, 507 passed).
+  - **Owed at its close, by the launching session:** the promotion read and the 20,000-game head to head; the battery's `analysis.md`; the entropy penalty and the share of segments under the floor, against the first control's; the V-trace clip fraction under the X mask (two of the review's open questions).
