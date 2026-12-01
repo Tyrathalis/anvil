@@ -387,6 +387,14 @@ class OnlineSurfaceDistill:
     def __len__(self) -> int:
         return len(self.groups)
 
+    def groups_per_store(self) -> list[int]:
+        """How many sub-row groups each store contributes. A batch draws groups
+        evenly over all of them, so a store's share of the term is its share here."""
+        n = [0] * len(self.headers)
+        for si, _ in self.groups:
+            n[si] += 1
+        return n
+
     def describe(self) -> str:
         return f"{len(self.groups)} groups from {len(self.headers)} store(s), kinds={sorted(self.kinds)}, counts={dict(self.counts)}"
 

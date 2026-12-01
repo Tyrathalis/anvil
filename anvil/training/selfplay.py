@@ -244,6 +244,14 @@ def sched_flags(a) -> list[str]:
     return flags + extra
 
 
+def _unlink_opt_states(paths: list, keep: "str | None") -> None:
+    """Remove superseded optimizer-state files. Called only after loop_state.json
+    is written, so a loop killed in between still finds the file its state names."""
+    for p in paths:
+        if p and p != keep:
+            Path(p).unlink(missing_ok=True)
+
+
 def abilities_arg(a) -> "str | None":
     """Extract the ability-table stem for the trainer: explicit `--abilities` if
     present, else `--abilities <stem>` parsed from `--server-args` so serve and
@@ -2469,6 +2477,13 @@ def main() -> None:
                     help="rl.py --grad-norm-every: the per-term trunk gradient-norm row cadence; 0 = off")
     ap.add_argument("--trunk-lr", type=float, default=None, help="rl.py --trunk-lr (ADR-0119 rung 2 attribution)")
     ap.add_argument("--value-head-lr", type=float, default=None, help="rl.py --value-head-lr (ADR-0119 rung 2 attribution)")
+    ap.add_argument("--alloc-stopgrad-trunk", action="store_true",
+                    help="rl.py --alloc-stopgrad-trunk: the allocation head's loss does not reach the trunk")
+    ap.add_argument("--abil-lr", type=float, default=None, help="rl.py --abil-lr: cand_abil_proj's own lr group")
+    ap.add_argument("--train-abilities", action="store_true",
+                    help="the trainer loads the ability table the servers serve (--server-args --abilities), so "
+                         "the text projections train. Off by default: without it they stay at zero, as in "
+                         "every loop before it. Surface distillation needs it")
     ap.add_argument("--value-stopgrad-trunk", action="store_true",
                     help="rl.py --value-stopgrad-trunk (ADR-0119 ladder rung 2): the value head reads a "
                          "detached trunk read-out; no value-side gradient reaches the trunk")
@@ -2568,6 +2583,9 @@ def main() -> None:
     if args.paired_read and args.sched_binding == "off":
         print("[selfplay] WARNING: --paired-read with --sched-binding off — the read binds "
               "the candidate on side A while generation serves advisory; the two regimes differ")
+    if args.surf_distill_frac and not args.train_abilities:
+        ap.error("--surf-distill-frac needs --train-abilities: the surface heads are served with the "
+                 "ability table, so their training examples must carry it")
     if args.sched_basis == "hand" and not Path(args.ability_table).exists():
         ap.error(f"--sched-basis hand: no ability table at {args.ability_table}")
 
@@ -3234,7 +3252,7 @@ def main() -> None:
                         if args.search_recipe
                         else []
                     ),
-                    *(["--abilities", abil] if (abil := abilities_arg(args)) else []),
+                    *(["--abilities", abil] if args.train_abilities and (abil := abilities_arg(args)) else []),
                     *(
                         ["--opt-state", state["opt_state"]]
                         if (not args.no_opt_state and state.get("opt_state") and Path(state["opt_state"]).exists())
@@ -3257,6 +3275,8 @@ def main() -> None:
                       if args.value_anchor else []),
                     "--grad-norm-every", str(args.grad_norm_every),
                     *(["--value-stopgrad-trunk"] if args.value_stopgrad_trunk else []),
+                    *(["--alloc-stopgrad-trunk"] if args.alloc_stopgrad_trunk else []),
+                    *(["--abil-lr", str(args.abil_lr * lr_mult)] if args.abil_lr is not None else []),
                     *(["--trunk-lr", str(args.trunk_lr * lr_mult)] if args.trunk_lr is not None else []),
                     *(["--value-head-lr", str(args.value_head_lr * lr_mult)] if args.value_head_lr is not None else []),
                     "--traj-per-step",
@@ -3540,12 +3560,13 @@ def main() -> None:
             print(f"[selfplay] !!! GUARD ROLLBACK iteration {k}: {guards}\n[selfplay] {msg}")
             _notify(f"anvil {args.name}: GUARD ROLLBACK iter {k}", "; ".join(guards) + " — " + msg)
             state.setdefault("guard_rollbacks", []).append(rollback_entry)
-            state.pop("opt_state", None)
+            stale_opt = [state.pop("opt_state", None), str(train_dir / "opt_state.pt")]
             state.update(
                 iteration=k + 1, start_index=state["start_index"] + args.games,
                 wall_used_s=wall_used(), lr_mult=lr_mult_after, guard_last_rollback=k,
             )
             state_path.write_text(json.dumps(state, indent=2))
+            _unlink_opt_states(stale_opt, keep=state.get("opt_state"))
             continue
         if guards and args.guard_action == "rollback" and not gate:
             print(f"[selfplay] guard breach within {args.guard_rollback_window} iterations of the "
@@ -3580,8 +3601,14 @@ def main() -> None:
             iteration=k + 1, ckpt=str(new_ckpt), start_index=state["start_index"] + args.games,
             wall_used_s=wall_used(),
         )
+        # one opt_state.pt per loop: the file is about twice the checkpoint, and only the newest
+        # accepted iteration's is ever read. The older one goes once loop_state names the new one.
         opt_state_path = train_dir / "opt_state.pt"
-        if not args.no_opt_state and opt_state_path.exists():
+        stale_opt = []
+        if args.no_opt_state:
+            stale_opt = [str(opt_state_path)]
+        elif opt_state_path.exists():
+            stale_opt = [state.get("opt_state")]
             state["opt_state"] = str(opt_state_path)
         if critic_ckpt is not None:
             state["critic"] = str(critic_ckpt)
@@ -3669,6 +3696,7 @@ def main() -> None:
                     _watch_unregister(args.name)
                     sys.exit(4)
         state_path.write_text(json.dumps(state, indent=2))
+        _unlink_opt_states(stale_opt, keep=state.get("opt_state"))
         if pause_reason and not guards:
             # ADR-0124: accepted, then STOP before the next iteration — the chain
             # reads STOP as a pause and exits; `anvil.runs relaunch` resumes and the

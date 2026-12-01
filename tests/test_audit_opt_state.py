@@ -113,3 +113,14 @@ def test_load_opt_state_compat_preserves_new_lr_and_restores_moments(tmp_path):
         ]
     )
     assert load_opt_state_compat(opt3, p, "cpu") is False
+
+
+def test_superseded_opt_states_are_unlinked_and_the_live_one_kept(tmp_path):
+    from anvil.training.selfplay import _unlink_opt_states
+
+    old, new = tmp_path / "old.pt", tmp_path / "new.pt"
+    old.write_bytes(b"o")
+    new.write_bytes(b"n")
+    _unlink_opt_states([str(old), None, str(new), str(tmp_path / "missing.pt")], keep=str(new))
+    assert not old.exists()
+    assert new.exists()

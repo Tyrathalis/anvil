@@ -142,6 +142,10 @@ class AnvilNet(nn.Module):
         # removed by construction (ADR-0118: the loss lives in the trunk's
         # representation, fed by the value loss).
         self.value_stopgrad = False
+        # The allocation head's twin of the switch above (the trainer sets it
+        # from --alloc-stopgrad-trunk): when set, the head's loss trains the
+        # head alone. Forward values do not change, so a server never sets it.
+        self.alloc_stopgrad = False
         # target decoder (rung 1, autoregressive over T_MAX+1 slots incl. STOP)
         from anvil.training.dataset import T_MAX, TASKS, X_CLASSES
 
@@ -878,7 +882,7 @@ class AnvilNet(nn.Module):
                 state.detach() if self.value_stopgrad else state
             ).squeeze(-1),
             "pay_gate": self.pay_gate(state).squeeze(-1),
-            "alloc": self.alloc_head(state.detach()).squeeze(-1),
+            "alloc": self.alloc_head(state.detach() if self.alloc_stopgrad else state).squeeze(-1),
             **self._combat_outputs(state, ent_out, batch),
         }
         # ADR-0105: surface windows carry an option set; the

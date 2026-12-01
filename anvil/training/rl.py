@@ -1299,6 +1299,13 @@ def main() -> None:
                          "the sched / plan assembler groups keep theirs); None = --lr. ADR-0119 rung 2 attribution")
     ap.add_argument("--value-head-lr", type=float, default=None,
                     help="lr group for value_head.*; None = --lr. ADR-0119 rung 2 attribution")
+    ap.add_argument("--alloc-stopgrad-trunk", action="store_true",
+                    help="the allocation head reads a detached [STATE] read-out: its loss trains the head alone "
+                         "and gn_alloc reads 0. Off by default: the loop's term has trained the trunk since ADR-0112")
+    ap.add_argument("--abil-lr", type=float, default=None,
+                    help="lr group for cand_abil_proj.* (the candidate text projection, zero until the trainer "
+                         "loads the ability table); None = --lr. The stack projections' text columns share a "
+                         "weight with their other inputs and take no group of their own")
     ap.add_argument("--value-stopgrad-trunk", action="store_true",
                     help="ADR-0119 ladder rung 2: the value head reads a detached [STATE] read-out, so every "
                          "value-side term (V-trace, the anchor, the distill carry's value BCE) trains the head "
@@ -1684,6 +1691,9 @@ def main() -> None:
         # ADR-0119 rung 2: the value head alone chases outcomes (model.py)
         net.value_stopgrad = True
         print("[rl] value stop-grad at the trunk: every value-side term trains the head only")
+    if args.alloc_stopgrad_trunk:
+        net.alloc_stopgrad = True
+        print("[rl] allocation stop-grad at the trunk: the allocation term trains the head only")
     ref = build_net(cfg["embed"], cfg["pool_manifest"], len(methods), n_sa=n_sa).to(dev)
     ref_ckpt = (
         torch.load(args.ref_ckpt, map_location="cpu", weights_only=False) if args.ref_ckpt else ckpt
@@ -1751,6 +1761,9 @@ def main() -> None:
         # trunk lr and sits biased (measured: v0 ~0.60 vs rewards ~0.50 after
         # three iterations); its own group lets it catch up
         groups.append(("value_head.", args.value_head_lr))
+    if args.abil_lr is not None:
+        # a parameter family with no gradient history takes its own step size (ADR-0069)
+        groups.append(("cand_abil_proj.", args.abil_lr))
     if args.trunk_lr is not None:
         # ADR-0119 rung 2: everything UPSTREAM of the value head's detach
         # (cards, assemble, trunk) at its own lr — AdamW scales each
@@ -1835,6 +1848,8 @@ def main() -> None:
                 "anchor_families",
                 "grad_norm_every",
                 "value_stopgrad_trunk",
+                "alloc_stopgrad_trunk",
+                "abil_lr",
                 "trunk_lr",
                 "value_head_lr",
                 "ent_weight",
@@ -2134,6 +2149,11 @@ def main() -> None:
             batch_groups=args.surf_distill_batch, seed=args.seed,
         )
         print(f"[rl] online surface distill: {surf_distill.describe()}")
+        # two properties an arm's reader needs: the term is a full forward pass, so its gradient
+        # reaches the trunk as well as the surface heads (gn_surf_distill is its trunk norm); and
+        # groups are drawn evenly over every store, not by --weights
+        print(f"[rl] online surface distill: gradient reaches the trunk; groups per store "
+              f"{surf_distill.groups_per_store()} drawn evenly, --weights {args.weights} not applied")
         if len(surf_distill) > 0:
             surf_distill_share = AuxShare(
                 "surf_distill", args.surf_distill_frac, args.surf_distill_w,
