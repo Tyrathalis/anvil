@@ -349,6 +349,19 @@ def vtrace_targets(
     return vs, pg_adv, rho
 
 
+def trainer_abilities(arg: "str | None", cfg: dict) -> "str | None":
+    """The ability table the trainer loads: the one named on the command line, or none.
+
+    A checkpoint's config also names a table (the one its build was served
+    with), and it is not read here. big-run/iter-405's names the table of the
+    jar before the upstream merge; loading it by default would train the text
+    projections on a table the servers do not serve, in every arm."""
+    if not arg and cfg.get("abilities"):
+        print(f"[rl] no --abilities: the trainer loads no ability table (the checkpoint's config names "
+              f"{cfg['abilities']}; it is not used)")
+    return arg or None
+
+
 def mu_matches(ex: dict, rec: dict) -> bool:
     """Structural bounds check of a mu record against its rebuilt window —
     the backstop for chimeric (g, s) joins (diverged re-issued games; the
@@ -1617,8 +1630,8 @@ def main() -> None:
     ap.add_argument("--alloc-sample-cap", type=int, default=4000,
                     help="reservoir cap on the unbiased windows kept for the tau pass")
     ap.add_argument("--abilities", default=None,
-                    help="ability-table stem for cand_ak / stack_ak / surface distillation "
-                    "(default: checkpoint config's `abilities` when present)")
+                    help="ability-table stem for cand_ak / stack_ak / surface distillation; without it "
+                    "the trainer loads no table (the checkpoint config's `abilities` is not a default)")
     ap.add_argument("--opt-state", default=None,
                     help="path to previous iteration's opt_state.pt to restore AdamW moments "
                     "(preserves this invocation's configured LRs; falls back cleanly on mismatch)")
@@ -1710,7 +1723,7 @@ def main() -> None:
 
     # Load ability table into net/ref/critic + Featurizer so cand_ak, stack_ak,
     # and online surface distillation match serve-time inputs.
-    abil_stem = args.abilities or cfg.get("abilities")
+    abil_stem = trainer_abilities(args.abilities, cfg)
     if abil_stem:
         abil_p = Path(abil_stem)
         if not abil_p.is_absolute():
@@ -1725,11 +1738,8 @@ def main() -> None:
             if critic is not None:
                 critic.set_ability_table(abil_vecs)
             print(f"[rl] ability table {abil_stem} ({abil_vecs.shape[0]} rows)")
-        elif args.abilities:
-            raise FileNotFoundError(f"--abilities table not found: {abil_p}.safetensors")
         else:
-            print(f"[rl] WARNING: ckpt config abilities {abil_p}.safetensors not found; proceeding without")
-            abil_stem = None
+            raise FileNotFoundError(f"--abilities table not found: {abil_p}.safetensors")
 
     # Named lr groups for fresh param families (D4 recipe pin 2 / D6 spec §2
     # — the ADR-0069 arithmetic: at trunk lr a fresh head displaces ≤~0.03
