@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local push gate (mirrors the blocking CI: ruff + pytest; pyright stays
-# CI-only/non-blocking until the D3-era typing sweep). Enable once per clone:
+# Local push gate (mirrors the blocking CI: ruff, pyright against its baseline,
+# pytest). Enable once per clone:
 #   git config core.hooksPath .githooks
 # Escape hatch: SKIP_HOOK=1 git push
 set -euo pipefail
@@ -9,6 +9,18 @@ if [[ "${SKIP_HOOK:-0}" == "1" ]]; then
   exit 0
 fi
 cd "$(git rev-parse --show-toplevel)"
+# The Python files this push changes, read from git's ref lines on stdin. A new
+# remote branch has no old tip to compare with, so it counts as changing Python.
+changed_py=""
+while read -r _ local_sha _ remote_sha; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue  # a branch deletion pushes no files
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    changed_py+="(new branch)"$'\n'
+  else
+    changed_py+="$(git diff --name-only "$remote_sha" "$local_sha" -- '*.py' '*.pyi' pyrightconfig.json .github/pyright-baseline)"$'\n'
+  fi
+done
+changed_py="$(sed '/^$/d' <<<"$changed_py" | sort -u)"
 # A calibrated timing (anvil.runs launch --quiet-box) is running: the test suite would load the box.
 if ! uv run python -m anvil.runs quiet; then
   echo "[pre-push] held: wait for the run, or SKIP_HOOK=1 git push to push without the checks"
@@ -16,6 +28,33 @@ if ! uv run python -m anvil.runs quiet; then
 fi
 echo "[pre-push] ruff check..."
 uv run ruff check anvil scripts tests
+if [[ -z "$changed_py" ]]; then
+  echo "[pre-push] pyright: skipped, the push changes no Python file"
+else
+  echo "[pre-push] pyright against .github/pyright-baseline..."
+  pyright_json="$(mktemp)"
+  trap 'rm -f "$pyright_json"' EXIT
+  uv run pyright anvil scripts tests --outputjson >"$pyright_json" || true
+  # Prints the count; above the baseline, prints the errors in the changed files and fails.
+  CHANGED_PY="$changed_py" uv run python - "$pyright_json" .github/pyright-baseline <<'PY'
+import json, os, sys
+
+report = json.load(open(sys.argv[1]))
+baseline = int(open(sys.argv[2]).read())
+count = report["summary"]["errorCount"]
+print(f"[pre-push] pyright: {count} errors (baseline {baseline})")
+if count > baseline:
+    changed = set(os.environ["CHANGED_PY"].split("\n"))
+    for d in report["generalDiagnostics"]:
+        path = os.path.relpath(d["file"])
+        if d["severity"] == "error" and path in changed:
+            print(f"  {path}:{d['range']['start']['line'] + 1}: {d['message'].splitlines()[0]}")
+    print(f"[pre-push] pyright is {count - baseline} above the baseline; the errors in the changed files are above")
+    sys.exit(1)
+if count < baseline:
+    print(f"[pre-push] pyright is below the baseline: lower .github/pyright-baseline to {count}")
+PY
+fi
 echo "[pre-push] pytest (CPU, as CI runs it — a GPU cotenant must never park the gate)..."
 CUDA_VISIBLE_DEVICES="" uv run pytest -q
 echo "[pre-push] green — pushing"
