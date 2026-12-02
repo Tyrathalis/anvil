@@ -493,3 +493,8 @@
   - **The training signs are back to the arm's start.** Iteration 9: mean `kl_mu` 0.017, choice entropy 0.099, `rho_clip` 0.72. Iterations 4 to 8: `kl_mu` 0.040, 0.031, 0.021, 0.027, 0.022; choice entropy 0.140, 0.121, 0.117, 0.109, 0.105. No guard fired and no game yielded from iteration 5 on.
   - **Reading.** The rise over iterations 3 and 4 subsided in about five iterations without intervention, as search off's spikes did. The read is consistent with a full recovery and does not prove one: its interval still admits a loss of about 6 points or a gain of about 2. The cause of the early arrival is still not attributed; the shuffle-seed reruns of iteration 3 stay routed to the arm's close.
   - **Glances return to every 2 hours for the first 12 of the resumed run, then every 4.**
+
+- **12-02 04:55, the in-loop read after iteration 14: 0.5900 ± 0.0246, level with day zero.** Paired on seed with day zero's 0.5800: +1.00 ± 2.09pp (400 games, t 0.48). The reads so far: −6.50 ± 2.22pp at iteration 4, −2.00 ± 2.09pp at 9, +1.00 ± 2.09pp at 14. The first control read 0.6125 at the same iteration (another jar and trainer, not paired).
+  - **Iterations 10 to 14 are quiet.** Mean `kl_mu` 0.015, 0.008, 0.006, 0.008, 0.007; choice entropy 0.101, 0.104, 0.108, 0.101, 0.095; `rho_clip` 0.61 to 0.74. No guard, no yield.
+  - **With lookahead: 0.5475 ± 0.0249**, paired −4.25 ± 1.88pp under the network alone on the same seeds (t −2.26; 20 pairs up, 37 down). At iteration 9 the two were level (0.5664 against 0.5600), and in the first control at iteration 14 they were 0.6025 against 0.6125. One read of several; noted for the close's battery, not acted on.
+  - **Glances go to every 4 hours.**
