@@ -485,3 +485,5 @@
 - **12-01 17:36, the second control's iteration 6 is accepted and `kl_mu` keeps falling.** Mean `kl_mu` 0.021 (0.031, 0.040 before). Choice entropy 0.117 (0.121, 0.140), though it ends the iteration at 0.128, above where it began. `rho_clip` 0.62. No guard, no yield, 480 games. Iteration 7 is generating.
 
 - **12-01 18:35, the second control's iteration 7 is accepted; entropy is back near its start.** Choice entropy 0.109 (0.117, 0.121, 0.140 before; 0.095 to 0.103 over iterations 0 to 2), ending the iteration at 0.106. `rho_clip` 0.75. Mean `kl_mu` rose to 0.027 from 0.021, this time with entropy falling: the policy is sharpening again, away from the flatter one that played the replay. No guard, no yield, 480 games. Iteration 8 is generating.
+
+- **12-01 20:03, the second control's iteration 8 is accepted.** Choice entropy 0.105, ending the iteration at 0.099 (0.109, 0.117, 0.121, 0.140 before); it is back in the range of iterations 0 to 2. Mean `kl_mu` 0.022, `rho_clip` 0.71. No guard, no yield, 480 games. Iteration 9 is generating; the in-loop read follows it.
