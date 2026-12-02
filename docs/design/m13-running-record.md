@@ -498,3 +498,7 @@
   - **Iterations 10 to 14 are quiet.** Mean `kl_mu` 0.015, 0.008, 0.006, 0.008, 0.007; choice entropy 0.101, 0.104, 0.108, 0.101, 0.095; `rho_clip` 0.61 to 0.74. No guard, no yield.
   - **With lookahead: 0.5475 ± 0.0249**, paired −4.25 ± 1.88pp under the network alone on the same seeds (t −2.26; 20 pairs up, 37 down). At iteration 9 the two were level (0.5664 against 0.5600), and in the first control at iteration 14 they were 0.6025 against 0.6125. One read of several; noted for the close's battery, not acted on.
   - **Glances go to every 4 hours.**
+
+- **12-02 11:20, the in-loop read after iteration 19: 0.6025 ± 0.0245.** Paired on seed with day zero's 0.5800: +2.25 ± 2.51pp (400 games, t 0.90). The reads so far: −6.50, −2.00, +1.00, +2.25pp at iterations 4, 9, 14, 19, each within about 2.1 to 2.5pp. The first control read 0.5725 at the same iteration (another jar and trainer, not paired).
+  - **With lookahead: 0.5875 ± 0.0246**, paired −1.50 ± 1.87pp under the network alone (t −0.80). Iteration 14's −4.25 ± 1.88pp did not repeat.
+  - **Iterations 15 to 19 are quiet.** Mean `kl_mu` 0.009, 0.008, 0.008, 0.005, 0.005; choice entropy 0.096 to 0.104; `rho_clip` 0.55 to 0.70. No guard, no yield. 26.3 of 84 loop hours used.
