@@ -481,3 +481,5 @@
   - **Routed, not run beside the loop (both need the GPU):** iteration 3 retrained under two or three other shuffle seeds (a cliff that moves is batch order, one that reproduces is the data); the Monte Carlo seats' fresh games alone. At the arm's next stop or its close. A second five-iteration seed of the arm, about 6.5 hours, is for the user if the first reproduces.
 
 - **12-01 16:11, the second control's iteration 5 is accepted and turns back.** Mean `kl_mu` 0.031 (0.040 at iteration 4). Choice entropy falls within the iteration from 0.150 to 0.108 (mean 0.121, from 0.140), and `rho_clip` is 0.70 (0.46). No guard or gate line. Iteration 6 is generating. One iteration is not a recovery; the read after iteration 9 judges it.
+
+- **12-01 17:36, the second control's iteration 6 is accepted and `kl_mu` keeps falling.** Mean `kl_mu` 0.021 (0.031, 0.040 before). Choice entropy 0.117 (0.121, 0.140), though it ends the iteration at 0.128, above where it began. `rho_clip` 0.62. No guard, no yield, 480 games. Iteration 7 is generating.
