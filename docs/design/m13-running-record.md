@@ -505,3 +505,7 @@
 
 - **12-02 15:30, a note to keep in mind at the arm's close, not a rule (the user).** Search off's verdict was read on a checkpoint taken inside a spike, and this arm also ends on a wall clock. If the second control's final iteration is inside a spike (roughly: mean `kl_mu` above 0.035 with choice entropy above 0.13), consider taking the verdict reads on the last checkpoint before it as well as on the final one, and reporting both. To be raised with the user at the close.
   - **The reading of the early drop, as it stands:** likely a readjustment to the new games (it began at iteration 3; successive weight steps shared a direction), not shown (search off spiked the same way on an unchanged recipe; one seed). A second spike later in this arm would speak for the generic reading. The shuffle-seed reruns of iteration 3 at the close separate the two.
+
+- **12-02 17:41, the in-loop read after iteration 24: 0.5825 ± 0.0247, level with day zero.** Paired on seed with day zero's 0.5800: +0.25 ± 2.25pp (400 games, t 0.11). The reads so far: −6.50, −2.00, +1.00, +2.25, +0.25pp at iterations 4, 9, 14, 19, 24. The first control read 0.6150 at the same iteration (another jar and trainer, not paired).
+  - **With lookahead: 0.5900 ± 0.0246**, paired +0.75 ± 1.79pp over the network alone (t 0.42).
+  - **Iterations 20 to 24 are quiet.** Mean `kl_mu` 0.005, 0.004, 0.008, 0.008, 0.008; choice entropy 0.100 to 0.110; `rho_clip` 0.54 to 0.71. No guard, no yield. 32.8 of 84 loop hours used.
