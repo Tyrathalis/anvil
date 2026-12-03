@@ -511,3 +511,7 @@
   - **Iterations 20 to 24 are quiet.** Mean `kl_mu` 0.005, 0.004, 0.008, 0.008, 0.008; choice entropy 0.100 to 0.110; `rho_clip` 0.54 to 0.71. No guard, no yield. 32.8 of 84 loop hours used.
 
 - **12-02 19:43, the second control was paused at the user's word for a system update and resumed at once.** The pause was asked at 19:06 and took effect at the end of iteration 26 (19:43; the boundary form, where `pause --now` would have stopped at the game). No reboot was needed. The update changed 33 packages, none pinned: the kernel, the NVIDIA driver, the JDK and the system Python are untouched; `openssl`, `libffi` and `expat` are among them, and iteration 26's trainer ran on them without error. Relaunched 19:43 at iteration 27, 35.6 of 84 loop hours used. Iterations 25 and 26 were quiet (iteration 26: `kl_mu` 0.013, choice entropy 0.093).
+
+- **12-03 00:06, the in-loop read after iteration 29: 0.5600 ± 0.0248, within noise of day zero.** Paired on seed with day zero's 0.5800: −2.00 ± 2.18pp (400 games, t −0.92). The reads so far: −6.50, −2.00, +1.00, +2.25, +0.25, −2.00pp at iterations 4, 9, 14, 19, 24, 29; the five since the early drop average −0.1pp. The first control read 0.5900 at the same iteration (another jar and trainer, not paired).
+  - **With lookahead: 0.5800 ± 0.0247**, paired +2.00 ± 1.73pp over the network alone (t 1.16).
+  - **Iterations 25 to 29 are quiet, across the 19:43 relaunch.** Mean `kl_mu` 0.012, 0.013, 0.005, 0.004, 0.004; choice entropy 0.093 to 0.105. No guard, no yield. 39.1 of 84 loop hours used.
