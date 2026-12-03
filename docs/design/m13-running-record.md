@@ -515,3 +515,5 @@
 - **12-03 00:06, the in-loop read after iteration 29: 0.5600 ± 0.0248, within noise of day zero.** Paired on seed with day zero's 0.5800: −2.00 ± 2.18pp (400 games, t −0.92). The reads so far: −6.50, −2.00, +1.00, +2.25, +0.25, −2.00pp at iterations 4, 9, 14, 19, 24, 29; the five since the early drop average −0.1pp. The first control read 0.5900 at the same iteration (another jar and trainer, not paired).
   - **With lookahead: 0.5800 ± 0.0247**, paired +2.00 ± 1.73pp over the network alone (t 1.16).
   - **Iterations 25 to 29 are quiet, across the 19:43 relaunch.** Mean `kl_mu` 0.012, 0.013, 0.005, 0.004, 0.004; choice entropy 0.093 to 0.105. No guard, no yield. 39.1 of 84 loop hours used.
+
+- **12-03 05:01, the second control's choice entropy is drifting up without a `kl_mu` rise.** Iterations 29 to 33: choice entropy 0.105, 0.105, 0.109, 0.114, 0.122; mean `kl_mu` 0.004, 0.003, 0.005, 0.007, 0.007. This is not the shape of iterations 3 and 4, where `kl_mu` led (0.016, 0.040): here the policy flattens slowly and its games follow. No guard, no yield. Watched; the read after iteration 34 follows.
