@@ -524,3 +524,5 @@
 
 - **12-03 13:33, the in-loop read after iteration 39: 0.5650 ± 0.0248, within noise of day zero.** Paired on seed with day zero's 0.5800: −1.50 ± 2.15pp (400 games, t −0.70). The reads so far: −6.50, −2.00, +1.00, +2.25, +0.25, −2.00, −1.00, −1.50pp at iterations 4 to 39; the seven since the early drop average −0.4pp, and the last three are all a little under. With lookahead: 0.5764 ± 0.0247 (399 games, one crash; +1.00 ± 1.88pp over the network alone). The first control read 0.5925 at the same iteration (another jar and trainer, not paired).
   - **The entropy episode is over.** Choice entropy over iterations 35 to 39: 0.119, 0.120, 0.109, 0.111, 0.101; mean `kl_mu` 0.005 to 0.009. No guard, no yield. 52.6 of 84 loop hours used.
+
+- **12-03 17:29, the second control's iteration 42 yielded once for 180 s** to a foreign GPU job (not this session's; ComfyUI's memory on the card grew from 386 to 558 MiB). All 480 games were played; three trajectories carry `yield_clock` and are skipped by the trainer. Iterations 40 to 42 are quiet: mean `kl_mu` 0.006, 0.004, 0.004; choice entropy 0.106, 0.100, 0.099. No guard. 56.8 of 84 loop hours used.
