@@ -551,3 +551,14 @@
 - **12-05 00:09, the second control's promotion read, plain stage: 0.5852 ± 0.0070; the gate is not met.** `m13-control2/iter-064` against the plain heuristic, network alone, 5,000 games on the 11-07 seeds, pin `24598437de`. Paired game for game with `iter-405` on the pin (0.5982): −1.32 ± 0.71pp (t −1.85, 4,998 pairs; −1.07 ± 0.71pp with capped games at a half). The gate asks for a paired gain above 2 standard errors, so there is no promotion on this stage. Two crashes and 50 capped games against `iter-405`'s 25. The Monte Carlo stage started at 00:09; the precon stage follows it.
 
 - **12-05, a rule for the second control's head to head, set before `iter-063` is read (the user agreed).** `iter-063` gets a plain-stage read on the promotion seeds, because the final iteration's mean `kl_mu` rose to 0.020 and `iter-064` read low in the loop and on the plain stage. If `iter-063` beats `iter-064` by more than 2 standard errors, paired game for game on that stage, the 20,000-game head to head against `m13-control/iter-064` runs on `iter-063`, and the record says the checkpoint was chosen after the fact. Otherwise it runs on `iter-064` as pre-registered. Either way the plain-stage figure of `iter-064` stands as the pre-registered promotion verdict. Search off's final checkpoint was taken inside a spike and had no such second look; that question stays routed to the close.
+
+- **12-05 07:57, the second control's promotion read is complete: `iter-064` is under `iter-405` on all three reads; no promotion.** Network alone, 5,000 games a read, pin `24598437de`, each paired game for game with `iter-405` on the pin (`data/runs/m13-promo/ctl2/promo.md`).
+
+  | read | `m13-control2/iter-064` | `iter-405` | paired difference |
+  |---|---|---|---|
+  | plain (the gate) | 0.5852 ± 0.0070 | 0.5982 ± 0.0069 | −1.32 ± 0.71pp (t −1.85) |
+  | Monte Carlo, 8 rounds | 0.4826 ± 0.0071 | 0.4985 ± 0.0071 | −1.62 ± 0.72pp (t −2.26) |
+  | held-out precons | 0.3951 ± 0.0069 | 0.4095 ± 0.0070 | −1.44 ± 0.64pp (t −2.26) |
+
+  - **Reading.** The gate is not met, and the two reads beside it each lose by more than 2 standard errors, which would hold a promotion on its own. The three differences agree at about −1.4pp. The first control read level with `iter-405` on all three on its own jar (+0.30, +0.02, −0.06pp; not paired with these).
+  - **Next.** The plain-stage read of `iter-063` launched at 07:58 (`m13-promo-ctl2-i063`, quiet box), under the rule recorded above.
