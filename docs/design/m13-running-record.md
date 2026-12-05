@@ -562,3 +562,5 @@
 
   - **Reading.** The gate is not met, and the two reads beside it each lose by more than 2 standard errors, which would hold a promotion on its own. The three differences agree at about −1.4pp. The first control read level with `iter-405` on all three on its own jar (+0.30, +0.02, −0.06pp; not paired with these).
   - **Next.** The plain-stage read of `iter-063` launched at 07:58 (`m13-promo-ctl2-i063`, quiet box), under the rule recorded above.
+
+- **12-05 09:01, the head to head is conditional on `iter-063` (the user's decision, written before this session read the `iter-063` figure).** If `iter-063` separates from `iter-064` under the rule above, the 20,000-game head to head runs on `iter-063`. If it does not, the head to head is not run: three reads already put the arm about 1.4pp under `iter-405` where the first control was level, arms on the corrected tree are read against the second control and not the first, and the box goes to the attribution items. This drops a read the arm's launch listed; it can be run later from the checkpoints on disk. Its one unique use is a common scale with search off's 0.4741.
