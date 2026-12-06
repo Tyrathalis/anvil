@@ -89,7 +89,7 @@ def render(groups: dict[str, list[tuple[str, str, str]]]) -> str:
         '',
         f'- **`decisions/`** — ADRs, numbered sequentially (0001–{last_adr} so far; `TEMPLATE.md` at the root). Authoritative for every resolved design question. The project map carries a one-line-per-ADR index. Numbering hazard: parallel sessions collide — `ls` for max+1 at write time.',
         '- **`design/`** — design docs, plans, specs, drafts and surveys (breakdown below, grouped by the status line each file carries).',
-        '- **`devlog/`** — one dated file per working session through 2026-12-05. Closed: the milestone's running record is the one chronological log.',
+        '- **`devlog/`** — one dated file per working session through 2026-12-05. Closed: the milestone running record is the one chronological log.',
         '',
         '## design/ breakdown',
         '',
