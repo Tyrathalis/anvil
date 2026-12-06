@@ -131,6 +131,7 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
   - **Tau's noise is its own item.** The fit uses 4,000 windows with about 350 positives. A larger sample or a smoothed tau is routed to the loop config prune.
 - For the second control itself: `audit-arms` is reordered or cherry-picked so commits 1, 5 and 7 stand without the others, and the X mask is smoke-tested on the new jar (a sampled server; an X spell cast with its X, a non-X cast recording no X).
 - **Launched 11-30 22:24 as `m13-control2`** (ADR-0135, addendum of 22:24). Before it: ([running record](m13-running-record.md), 11-30 evening): the arm's branch is `m13-control2`; the switches, the single `opt_state.pt`, `--abil-lr` and the surface distillation line are on `audit-arms`; the smoke passes after one fix. The frozen-trunk fit is run and does not decide the detach. The entropy floor is 0.05 for every arm on the tree (the user, 11-30). The plain and precon references are re-read on the pin (0.5982 and 0.4092; ADR-0138, late addendum).
+- **Closed 12-05** (ADR-0135, addendum of 12-05): level with the first control (`iter-063` scores 0.5040 ± 0.0027 head to head, 20,000 games), no promotion. The final iteration lost about 2pp to its batch order (+1.74 ± 0.62pp for a retrain under another shuffle seed); a guard that sees such an iteration is routed to the next arm's scoping.
 
 **Unchanged:** every arm starts from `iter-405` unless a promotion moves the warm start (ADR-0135, addendum 11-22); the package pins hold until the last arm's close.
 
