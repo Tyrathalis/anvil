@@ -1,15 +1,3 @@
-# YYYY-MM-DD
+# The devlog is closed (2026-12-05)
 
-<!-- Wrap-up: the session checklist lives in CLAUDE.md (devlog · the running record (mNN-running-record.md) · Now block · commit). -->
-
-## Done
-
--
-
-## Broke / surprised me
-
--
-
-## Next session picks up
-
--
+No new files here. A session writes in the milestone's running record (`docs/design/mNN-running-record.md`) and closes its last entry with a **Surprised** sub-bullet. The files in this directory stay as the record of sessions through 2026-12-05.

@@ -29,6 +29,9 @@ When a fact changes: rewrite the State doc, append to the Record, and edit the R
 2. **Correct with a new entry** naming the old one; the only in-place edit allowed is a one-line supersession notice at the top of a superseded section.
 3. **ADR status** is one of `proposed`, `accepted`, `superseded by ADR-NNNN`, or `partly superseded by ADR-NNNN (§x–y)`. Later updates go in dated addenda.
 
+4. **One chronological log.** A session writes in the milestone's running record and nowhere else by date. Its last entry closes with a **Surprised** sub-bullet for what broke or surprised. What the next session picks up is the `Now` block's job. The devlog closed 2026-12-05.
+5. **Generated views replace routine entries.** What a script can print from a run's own artifacts is not written as prose: a loop's in-loop reads are `scripts/inloop_reads.py`. The record gets an entry when a read trips a rule or surprises.
+
 **Reference documents**
 1. **Describe the present** ("no 'was X until'"). Link a record for history.
 2. **Write for the named reader** (quickstart: external user without our data; field guide: another Forge AI project) and organize by what the reader does, not implementation chronology.
