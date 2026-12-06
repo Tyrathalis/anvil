@@ -334,3 +334,4 @@ What is running, what is next, and what waits on the user. Closed work is in the
 - **Displaced from the Now block's Build 3 bullet, 2026-12-05** (the arm's history is in the M13 running record): "**The second control runs** (`m13-control2`; paused 12-01 05:09 after iteration 4, resumed 14:45): `kl_mu` 0.040 and an in-loop read −6.50 ± 2.22pp under day zero; cause not found ([record](docs/design/m13-running-record.md))."
 
 - **Displaced from the Now block's second-control bullet, 2026-12-05** (answered in the M13 running record, 12-05 17:38): "Open: why iteration 64 cost 2pp with no guard; the close's write-up."
+- 2026-12-05, Now, second control bullet: "**The second control's reads are complete; no promotion**" and "Open: a guard that sees it; the close's write-up."
