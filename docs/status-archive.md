@@ -335,3 +335,4 @@ What is running, what is next, and what waits on the user. Closed work is in the
 
 - **Displaced from the Now block's second-control bullet, 2026-12-05** (answered in the M13 running record, 12-05 17:38): "Open: why iteration 64 cost 2pp with no guard; the close's write-up."
 - 2026-12-05, Now, second control bullet: "**The second control's reads are complete; no promotion**" and "Open: a guard that sees it; the close's write-up."
+- 2026-12-05 evening, Now, second control bullet (withdrawn by the ADR-0135 addendum of that evening): "Iteration 64's drop is a batch-order accident: retrained under another shuffle seed it reads level with `iter-063` (+1.74 ± 0.62pp over the loop's). Open: a guard that sees it; the next arm's reference checkpoint. Then soft targets: the ladder screens at 0.05. The value-head track (ADR-0125) fills box gaps."
