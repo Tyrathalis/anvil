@@ -788,7 +788,10 @@ class RlTrajectories(torch.utils.data.IterableDataset):
     repeats every game, the fractional part subsamples (weight 0.33 ≈ a third
     of the store's games per epoch, seeded-deterministic). Fresh 1.0 beside
     three old stores at 0.33 ≈ one extra store-scan, 50% fresh samples.
-    Worker-sharded by game; schedule reshuffled per epoch from the seed."""
+    Worker-sharded by game; schedule reshuffled per epoch from the seed.
+    shuffle_seed: when given, the order is drawn from it and the subsample
+    from `seed`, so the two can be varied apart; None keeps one stream for
+    both (the subsample's draws, then the shuffle)."""
 
     def __init__(
         self,
@@ -800,6 +803,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         epochs: int = 1,
         full_vis: bool = False,
         seg: int = 256,
+        shuffle_seed: int | None = None,
         penalty_grouping: str = "first",
         plan: bool = False,
         sched: bool = False,
@@ -810,6 +814,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         self.stem = stem
         self.methods = methods
         self.seed = seed
+        self.shuffle_seed = shuffle_seed
         self.epochs = epochs
         self.full_vis = full_vis
         self.penalty_grouping = penalty_grouping
@@ -827,9 +832,22 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         # to a tolerance.
         self.seg = seg
 
-    def __iter__(self):
+    def schedule(self, games: list, epoch: int) -> list[tuple[int, int]]:
+        """One epoch's (store, game) visits in order: the subsample, then the shuffle."""
         import random as _random
 
+        rng = _random.Random(self.seed + epoch)
+        schedule = []
+        for si, (gs, w) in enumerate(zip(games, self.weights)):
+            for g in gs:
+                reps = int(w) + (1 if rng.random() < w - int(w) else 0)
+                schedule += [(si, g)] * reps
+        if self.shuffle_seed is not None:
+            rng = _random.Random(self.shuffle_seed + epoch)
+        rng.shuffle(schedule)
+        return schedule
+
+    def __iter__(self):
         from anvil.bridge.featurize import Featurizer
         from anvil.store.trajectories import open_store
 
@@ -838,13 +856,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         feat = Featurizer(self.stem, self.methods)
         opened = [open_store(s) for s in self.stores]
         for epoch in range(self.epochs):
-            rng = _random.Random(self.seed + epoch)
-            schedule = []
-            for si, (st, w) in enumerate(zip(opened, self.weights)):
-                for g in st.game_indices():
-                    reps = int(w) + (1 if rng.random() < w - int(w) else 0)
-                    schedule += [(si, g)] * reps
-            rng.shuffle(schedule)
+            schedule = self.schedule([st.game_indices() for st in opened], epoch)
             for si, g in schedule:
                 if (g * 2654435761 + si) % nw != wid:
                     continue
@@ -1281,6 +1293,13 @@ def main() -> None:
     )
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--shuffle-seed",
+        type=int,
+        default=None,
+        help="draw the batch order from this seed and the replay subsample from --seed (a diagnostic: "
+        "vary one with the other fixed); unset, --seed draws both from one stream",
+    )
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument(
         "--tripwire-every", type=int, default=25, help="mu-recompute check every Nth trajectory"
@@ -1791,6 +1810,7 @@ def main() -> None:
         cfg["embed"],
         methods,
         seed=args.seed,
+        shuffle_seed=args.shuffle_seed,
         epochs=args.epochs,
         full_vis=critic is not None,
         seg=args.seg,
