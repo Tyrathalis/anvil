@@ -575,3 +575,17 @@
   - **Reading.** The corrected trainer and server, at the 0.05 floor on the pin, produce a control level with the first control up to its second-to-last iteration: +0.40 ± 0.27pp head to head, and both level with `iter-405` on the plain stage. The corrections cost no measurable strength and bought none.
   - **The arm's reads are complete.** No promotion: `iter-064` (pre-registered) is under `iter-405` on all three reads, and `iter-063` (chosen after the fact) does not clear the gate. The open finding is iteration 64 itself: one iteration with mean `kl_mu` 0.020, low entropy and no guard cost 2.06 ± 0.64pp.
   - **Still owed by the close.** The battery's `analysis.md`; the attribution of iteration 64 and the listed reruns of iteration 3; the entropy penalty by segment; the routed questions (an out-of-spike search-off checkpoint, the ability table in search off's head to head, a guard that sees an iteration like 64); the devlog and the ADR-0135 addendum.
+
+- **12-05 16:34, iteration 64 retrained from `iter-063` five ways: the `kl_mu` rise depends on batch order and sits on the replay rows.** Each variant is the loop's own trainer command for iteration 64 with one change (`data/runs/m13-control2-abl64/`, run `m13-control2-abl64`; scratch, not for merge).
+
+  | variant | mean `kl_mu` | choice entropy | trajectories |
+  |---|---|---|---|
+  | the loop's iteration 64 | 0.0204 | 0.089 | 1,352 |
+  | a: `--seed 64` (the loop's seed) | 0.0202 | 0.089 | 1,352 |
+  | b: `--seed 164` | 0.0138 | 0.091 | 1,432 |
+  | c: `--seed 264` | 0.0088 | 0.092 | 1,352 |
+  | d: fresh games only (iteration 64's five stores) | 0.0021 | 0.097 | 712 |
+  | e: replay only (iterations 61 to 63) | 0.0140 | 0.087 | 632 |
+
+  - **Reading.** The loop's figure reproduces under its own seed (the checkpoint is not byte-identical; the metrics agree to the third place). Two other shuffle seeds give 0.014 and 0.009, so batch order moves the rise by more than a factor of two. Fresh games alone stay flat. Replay alone opens at 0.011 on its first rows: `iter-063` already sat further from the checkpoints that played its replay than a usual iteration does (iteration 63's last sixth read 0.0115). No loss term changed size: the distillation and allocation terms hold their raw values and weights over iterations 52 to 64, and their shares rose only because the policy-gradient term shrank.
+  - **Not shown yet:** that the strength drop follows the batch order. The plain-stage read of variant c launched at 16:35 (`m13-promo-ctl2-i064c`), to be paired with `iter-063` and `iter-064`.
