@@ -114,3 +114,8 @@ resolutions:
     by: the user
     date: 2026-12-05
     note: the head to head ran on iter-063 (ADR-0135, addendum 12-05)
+  - rule: extension
+    action: waived
+    by: the user
+    date: 2026-12-05
+    note: the first control ran on the earlier jar and trainer, so 168 hours of both would not be a comparison on like settings

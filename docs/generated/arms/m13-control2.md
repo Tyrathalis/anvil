@@ -24,7 +24,7 @@ Decision record: ADR-0135. Verdict checkpoint: `m13-control2/iter-064`. Differen
 | `promotion-hold-precon` on `m13-ctl2-i064-precon` (< -2) | ADR-0135, addendum 11-22 | **ACTED** | t = -2.26; acted (the launching session, 2026-12-05): no promotion was offered; the gate itself was not met | a promotion is held for the user's call |
 | `h2h-checkpoint` on `m13-ctl2-i063-vs-i064-plain` (≥ 2) | running record, 12-05 (set before iter-063 was read) | **ACTED** | t = +3.20; acted (the user, 2026-12-05): the head to head ran on iter-063 (ADR-0135, addendum 12-05) | the head to head runs on iter-063 and the record says it was chosen after the fact |
 | `h2h-bar` on `m13-ctl2-i063-h2h-ctl` (≥ 2) | ADR-0135, section 4 and addendum 11-24 | **not triggered** | |t| = 1.51 | the arm differs from the control |
-| `extension` on `m13-ctl2-i063-h2h-ctl` (≥ 1 and < 2) | ADR-0135, addendum 11-24 | **TRIGGERED** | |t| = 1.51 | the arm and the control both continue to 168 loop hours and are read again |
+| `extension` on `m13-ctl2-i063-h2h-ctl` (≥ 1 and < 2) | ADR-0135, addendum 11-24 | **WAIVED** | |t| = 1.51; waived (the user, 2026-12-05): the first control ran on the earlier jar and trainer, so 168 hours of both would not be a comparison on like settings | the arm and the control both continue to 168 loop hours and are read again |
 
 A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom and why) before the close is written.
 

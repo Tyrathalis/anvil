@@ -621,3 +621,5 @@
   - **Decided for the pass (the user):** records are M13 forward, no backfill; the project map is the phone's view, so it becomes a generated page.
   - **Left for the pass:** the open-items registry, the state of record as data with a generated view that CLAUDE.md imports, the project map generated from them, the recipe dump, the ADR amendment rule, the standing-rules prune.
   - **Surprised.** A rule can be triggered and correctly acted on, so the arm's file needs "acted" beside "waived"; the first version had only waivers and flagged three rules the close had handled.
+
+- **12-05 night, the extension rule is waived for the second control (the user).** The head to head read |t| = 1.51, inside the 11-24 addendum's band of 1 to 2 standard errors. The first control ran on the earlier jar and trainer, so extending both to 168 hours would not compare like settings. The waiver is in `docs/data/arms/m13-control2.yaml`, and the arm's packet now reads with no open rule. Arms from here are compared on one jar, trainer and floor.
