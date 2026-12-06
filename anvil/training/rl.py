@@ -856,7 +856,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         feat = Featurizer(self.stem, self.methods)
         opened = [open_store(s) for s in self.stores]
         for epoch in range(self.epochs):
-            schedule = self.schedule([st.game_indices() for st in opened], epoch)
+            schedule = self.schedule([o.game_indices() for o in opened], epoch)
             for si, g in schedule:
                 if (g * 2654435761 + si) % nw != wid:
                     continue
@@ -881,14 +881,16 @@ class RlTrajectories(torch.utils.data.IterableDataset):
                     yield {"skip": skip, "g": g, **({"search_counts": dict(search_counts)} if search_counts else {})}
                     continue
                 st = opened[si]
-                if hasattr(st, "_store_of"):
-                    st = st._store_of[g]
-                mu_step = (st.mu_meta or {}).get("step")
+                store_of = getattr(st, "_store_of", None)
+                if store_of is not None:
+                    st = store_of[g]
+                mu_meta = getattr(st, "mu_meta", None) or {}
+                mu_step = mu_meta.get("step")
                 # mu_tau: the GENERATION temperature — recorded mu logps are
                 # tempered (act() reports the sampled distribution), so the
                 # tripwire recompute must use it; per-store because replay
                 # mixtures may span runs at different temperatures
-                mu_tau = (st.mu_meta or {}).get("temperature", 1.0)
+                mu_tau = mu_meta.get("temperature", 1.0)
                 sched_delta = (
                     {k: SCHED_COUNTERS.get(k, 0) - snap.get(k, 0) for k in SCHED_COUNTERS}
                     if self.sched
