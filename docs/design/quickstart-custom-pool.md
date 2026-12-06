@@ -259,11 +259,16 @@ dir exits cleanly after the current iteration.
 The plain loop above is the proven path, and the one to run first. The search is the research
 line of this project's milestone M12, closed 2026-11-16
 ([ADR-0126](../decisions/ADR-0126-m12-closeout.md)): it can make the games the loop learns from
-better than the network would play alone, at about 2.5× the time per game. On our pool a lookahead is worth +1 to +4pp
-to the network that uses it, depending on the checkpoint. Training under it has taken the network *alone* from 53.8% to
+better than the network would play alone, at about 5 times the worker time of a game
+([M13 plan](m13-plan.md), "The facts it starts from"). What a lookahead is worth to the network that
+uses it depends on the checkpoint and the engine: about +3pp in the five-week run's in-loop reads,
++1.2 ± 0.7pp and −0.05 ± 0.70pp in the two M13 controls
+([review](../ops/neon-review-2026-12-05.md), 1.4). Training under it has taken the network *alone* from 53.8% to
 62.1% against the heuristic over four weeks of box time (2,000-game reads; +9.5 ± 0.8pp on a
-5,000-game paired read). No arm at that scale ran without the search, so how much of the gain is
-the search's and how much is the run's length is not separated yet. It has not been run outside
+5,000-game paired read). An 84-hour arm without the search lost 2.6pp head to head to the searched
+control ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)); that arm also made 2.7 times the
+updates and was read on a checkpoint inside a divergence spike, so the search's share of the gain
+is not separated yet. It has not been run outside
 this project, so start with a 20-game smoke.
 
 **What it does.** At some of a seat's decision points, before choosing, the worker tries every
@@ -300,9 +305,10 @@ follow-up choices above. *Leaf*: where a copy stops and the value head scores it
 
 **Turn it on** by adding `--search-recipe` to the §7 command, with our recipe. The full flag
 string of our recipe of record (the search recipe plus the loop's value-head settings,
-[ADR-0123](../decisions/ADR-0123-big-run-launch.md)) is the loop command in
-`scripts/big_run_chain.sh`: read it for every flag the run of record passed. That script is the
-chain of our five-week run, which closed 2026-11-16. Nothing runs from it now, and it stays as
+[ADR-0123](../decisions/ADR-0123-big-run-launch.md), with the departures of
+[ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)) is the loop command in
+`scripts/m13_arms.sh`, arm `control2`: read it for every flag the recipe passes.
+`scripts/big_run_chain.sh` is the chain of our five-week run, which closed 2026-11-16. Nothing runs from it now, and it stays as
 the reference for a run of several segments: one loop, stopped at each segment's end by
 `--wall-hours`, read there, and resumed by `anvil.runs relaunch`. Its paths and checkpoints are
 ours, so copy its shape and not its values. Two companions sit beside it:
@@ -328,7 +334,7 @@ identical to the plain loop, byte for byte.
 **How to tell whether it is helping.** With a recipe the loop's periodic arms read twice
 (`--arms-lookahead on`, the default): the network alone and the network with the search. The
 network-alone number is the one that matters. If with-lookahead climbs while network-alone stays
-flat, the search is not teaching, and the extra 2.5× is wasted. Confirm with the §8 paired read,
+flat, the search is not teaching, and its extra cost is wasted. Confirm with the §8 paired read,
 which reads the network alone. `search_join.json` beside each iteration's checkpoint shows how
 many windows were searched and acted on.
 
