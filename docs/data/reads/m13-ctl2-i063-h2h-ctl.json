@@ -1,0 +1,24 @@
+{
+ "id": "m13-ctl2-i063-h2h-ctl",
+ "arm": "m13-control2",
+ "kind": "h2h",
+ "ckpt": "m13-control2/iter-063",
+ "ref": "m13-control/iter-064",
+ "opponent": null,
+ "note": "run on iter-063 under the rule below; iter-064 has no head to head",
+ "n_scored": 19993,
+ "score": 0.504,
+ "se": 0.0027,
+ "paired_delta": 0.004,
+ "paired_se": 0.0027,
+ "t": 1.51,
+ "caps": 175,
+ "voids": 5,
+ "scoring_rule": "win 1, draw or cap 0.5, void out",
+ "seed_base": 20261211,
+ "source": [
+  "data/runs/h2h-ctl2i063-ctl-h2h.json"
+ ],
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-05"
+}

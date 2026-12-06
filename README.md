@@ -60,7 +60,7 @@ dashboard, the [decision records](docs/decisions/) are the record, and
 
 One row per closed milestone; the closeout ADR is the record, and
 [docs/status-archive.md](docs/status-archive.md) holds every Status bullet
-verbatim. Every number is post-boundary unless its ADR says otherwise —
+verbatim through 2026-12-05; after that, git history of `CLAUDE.md` does. Every number is post-boundary unless its ADR says otherwise —
 never compare winrates across eras.
 
 | M | Closed | ADR | Verdict | Carried assets / hazards |

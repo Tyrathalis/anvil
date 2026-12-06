@@ -1,0 +1,27 @@
+{
+ "id": "m13-ctl2-i063-vs-i064-plain",
+ "arm": "m13-control2",
+ "kind": "paired",
+ "ckpt": "m13-control2/iter-063",
+ "ref": "m13-control2/iter-064",
+ "opponent": "plain heuristic",
+ "note": null,
+ "n_scored": 4998,
+ "score": 0.6056,
+ "se": 0.0069,
+ "paired_n": 4996,
+ "paired_delta": 0.0206,
+ "paired_se": 0.0064,
+ "t": 3.2,
+ "caps": 41,
+ "voids": 2,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-ctl2-i063arm-s0-20261205-075805",
+  "data/runs/promo-ctl2-i063arm-s1-20261205-075805"
+ ],
+ "seed_base": 20261107,
+ "fork_commit": "24598437de",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-05"
+}

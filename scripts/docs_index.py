@@ -82,7 +82,7 @@ def render(groups: dict[str, list[tuple[str, str, str]]]) -> str:
         '4. [standing-rules.md](standing-rules.md) — every measured rule the milestones have birthed, one line each with its ADR ([standing-rules-retired.md](standing-rules-retired.md) holds the rules whose mechanism left the recipe). Read the relevant section before designing any run, gate, instrument, or curation cycle.',
         '5. [project-map.html](project-map.html) — the dashboard: Now panel, state-of-record table, run ledger, ADR index.',
         '6. [forge-ai-field-guide.md](forge-ai-field-guide.md) — the traps we measured, with detection and fix. Written for other Forge-AI builders.',
-        '7. [status-archive.md](status-archive.md) — every CLAUDE.md Status bullet verbatim at the moment it was archived (closed milestones, track snapshots).',
+        '7. [status-archive.md](status-archive.md) — every CLAUDE.md Status bullet verbatim at the moment it was archived (closed milestones, track snapshots). Frozen 2026-12-05: later text is in the git history of CLAUDE.md.',
         '8. [style-guide.md](style-guide.md) — how each kind of document is written and updated: state, record, reference; comment rules; the glossary.',
         '',
         '## Directories',

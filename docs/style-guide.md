@@ -19,7 +19,7 @@ When a fact changes: rewrite the State doc, append to the Record, and edit the R
 **State documents**
 1. **Rewrite, do not append.** Never keep two sentences about the same thing from different days.
 2. **Say each fact once.** If the state table holds a number, `Now` links to it rather than repeating it.
-3. **Closed work leaves, in the session that closes it.** `Now` covers what is running, what is next, what waits on the user, and active pins. A bullet about closed work moves verbatim to [status-archive.md](status-archive.md) in that session, not at the next documentation pass. A state-table cell holds the current value and a link; its history goes to the archive the same way.
+3. **Closed work leaves, in the session that closes it.** `Now` covers what is running, what is next, what waits on the user, and active pins. A bullet about closed work is deleted in that session, not at the next documentation pass. Git history is the archive: `git log -p -- CLAUDE.md` shows every revision, and `git log -S'<phrase>' -- CLAUDE.md` finds the commit a phrase left in. [status-archive.md](status-archive.md) is frozen at 2026-12-05. A state-table cell holds the current value and a link; its history is in git the same way.
 4. **Shorten by archiving, never by dropping words.** A state document near its cap has stale text in it. Move that text out; do not compress the sentences that stay.
 5. **Stay inside the caps:** `Now` ≤ 800 words (bullet ≤ 120), `README.md` Status ≤ 80 words.
 6. **Date the document, not the sentences.** Copies (`README.md` Status, `project-map.html`) carry their own "as of" date and point back to `CLAUDE.md`.

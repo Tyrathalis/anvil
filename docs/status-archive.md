@@ -1,5 +1,7 @@
 # Status archive — full history of closed tracks (moved verbatim from CLAUDE.md)
 
+> **Frozen 2026-12-05 (the user's decision).** Nothing is appended here any more. Text that leaves the CLAUDE.md Now block after that date is in git history: `git log -p -- CLAUDE.md` shows every revision, and `git log -S'<phrase>' -- CLAUDE.md` finds the commit a phrase left in.
+
 Moved out of CLAUDE.md on 2026-08-01 to keep the working Status section readable.
 Every section below is a CLAUDE.md Status bullet exactly as it stood at archival —
 nothing was rewritten. Sections are in milestone order (M0 → M11), then the two

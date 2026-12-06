@@ -1,0 +1,27 @@
+{
+ "id": "m13-ctl2-i064-mc",
+ "arm": "m13-control2",
+ "kind": "paired",
+ "ckpt": "m13-control2/iter-064",
+ "ref": "big-run/iter-405",
+ "opponent": "Monte Carlo heuristic, 8 rounds",
+ "note": null,
+ "n_scored": 4988,
+ "score": 0.4826,
+ "se": 0.0071,
+ "paired_n": 4984,
+ "paired_delta": -0.0162,
+ "paired_se": 0.0072,
+ "t": -2.26,
+ "caps": 98,
+ "voids": 3,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-ctl2-mcarm-s0-20261205-000919",
+  "data/runs/promo-ctl2-mcarm-s1-20261205-000919"
+ ],
+ "seed_base": 20261107,
+ "fork_commit": "24598437de",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-05"
+}
