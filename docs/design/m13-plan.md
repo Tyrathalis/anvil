@@ -139,6 +139,38 @@ The arm reaches 84 loop hours about 11-29 06:00. The launching session owns the 
 
 [ADR-0125](../decisions/ADR-0125-value-head-track.md) in a worktree: the truth stream, the critic, the student. It opens with the recompute of the Build 1 holdout figure with ties averaged, since the guard floors are in the old unit. Its bars are pinned at its own scoping. It does not enter an arm.
 
+### Proposal for the next scoping (2026-12-07; nothing here is decided)
+
+Written for a scoping session in a fresh context. The evidence is in the [running record](m13-running-record.md) (12-05 to 12-07), [ADR-0135](../decisions/ADR-0135-m13-build3-arms.md) (the addenda of 12-05 and 12-07) and the two reviews ([12-05](../ops/neon-review-2026-12-05.md), [12-07](../ops/neon-review-2026-12-07.md)). The user's leaning (12-07): stop reading checkpoints and carry on; another nine box hours on the promoted checkpoint and earlier search-off windows would help less than the next arm. Both reviewers agree.
+
+**What Build 3 established.**
+
+- No arm moved off `iter-405`'s plateau. The first control, the second control's five-checkpoint average (−0.02 ± 0.69pp) and search off (in-loop reads flat over 178 iterations) all read level with it or within about 1.5 points, after 84 box hours each.
+- Search shows no gain in these arms, at 1.20 hours an iteration against 0.44 for search off (Neon, from the loops' logs). Search off does not lose to the control.
+- A final checkpoint is not a measurement of an arm: two closes were read on a checkpoint 2 to 4 points under its neighbours.
+- Lookahead still lifts `iter-405` (+2.32 ± 0.55pp), and the second control's checkpoints with lookahead read level with their network alone. This is unexplained.
+
+**Proposed, for the user to decide.**
+
+1. **Arms keep starting from, and are read against, `big-run/iter-405`. The promotion of `m13-nosearch/avg-169-173` is withdrawn.** Its reads are kept as exploratory. Neither reviewer would warm-start or ship from it without a fresh-seed read first (a 10,000-game head to head against `iter-405` and a plain read, about 4.7 hours).
+2. **Every arm's verdict is read on the weight average of its last five checkpoints, fixed in the arm's record before launch.** With it: `scripts/avg_ckpts.py` drops `alloc_fit` and compares the frozen card buffers by value; the gate is tested clustered by game index, the head to head's unit. The average absorbs a one-iteration drop and not a four-iteration spike, so a `kl_mu` guard sized on the corrected tree goes with it.
+3. **Search off is the base recipe of the next arm.**
+4. **The next arm is the value-head track ([ADR-0125](../decisions/ADR-0125-value-head-track.md)), not soft targets or another control.** Soft targets is deferred by name: it distills a search that these arms did not learn from.
+5. **The fresh-against-replay reads of iteration 64 are dropped.** Three of four retrains fell whatever was drawn, and the averaging rule absorbs it.
+
+**Not run, on purpose.** Fresh-seed reads of the promoted average; averages of search off's iterations 60 to 64 (the equal-updates checkpoint) and 125 to 129 (the quietest late window). What is lost: whether search off on the old tree broke the plateau or traded passivity for casting more, and its curve by iteration for sizing an arm's length.
+
+**Before any launch (Neon; about 15 minutes, not rechecked here).** One search-off iteration replayed on the corrected tree with a sampled-serve smoke: dropping the search losses re-sizes the trunk's steps (ADR-0119), and there is no corrected-tree search-off telemetry to size the `kl_mu` guard or check the first-iteration gate.
+
+**The scoping session must also decide.**
+
+- **ADR-0125's bars and its goal.** Its Layer 1 overhead bar assumed searched generation; on search off Neon puts one-in-four forks at K=4 near 25 to 30% of generation unless thinned (an extrapolation). The fork rate and K, the window, the holdout, the tie-averaged recompute of the Build 1 figure, and whether the goal is a policy gain, a reopened lookahead or Ante.
+- **One arm or two.** Layer 1 on search off as one arm (loses clean attribution), or a 65-iteration search-off baseline on the corrected tree (about 29 hours, Neon's figure) while Layer 1 is built in its worktree.
+- **Arm length:** 65 iterations (equal updates with the controls) or 84 hours.
+- **A plateau stop rule:** what flat result ends reinforcement learning from `iter-405` in favour of the v2 boundary or pool growth.
+- **Read hygiene:** the 11-07 seed set has carried eleven checkpoint reads against one draw of `iter-405`; rotate it or keep it.
+- **Housekeeping:** the formal deferral of soft targets in ADR-0135; an arm record for `m13-nosearch`; whether the package pins hold through Build 4; the unattributed 3.3pp excess of `v0` over reward.
+
 ### After the arms
 
 - **Straggler carry-over** (pin 3). With one queue, an iteration still drains once: about 15 of generation's 83 minutes per iteration in the big run (*estimate from the cells' idle totals*). Carry-over removes that, and it is what makes a cap raise safe. It changes which checkpoint finishes a game, so it gets its own paired comparison against the winning recipe. It is designed at the desk while the arms run.

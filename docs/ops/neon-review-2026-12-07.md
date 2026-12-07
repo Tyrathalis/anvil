@@ -125,3 +125,44 @@ Neon's log spans 14:07 to 14:26 on 12-07. `git status` in both repositories show
 ## What Could Not Be Checked
 
 Under read-only/no-GPU/no-gameplay limits, I could not: (1) evaluate `ns-avg5` on GPU for holdout Spearman, anchor gap, or `battery.py delta` (only its five constituents' `monitor.jsonl` rows exist on disk); (2) play fresh-seed/H2H games for `ns-avg5`, `d-fresh-only`, `e-replay-only`, `s64-sh2`, `s264-sh2`, or `ctl2/iter-063` with lookahead; or (3) replay `pamcckarm` on post-`3451eb5` Python to quantify the exact `e3941d6f→3451eb5` MC serving delta.
+
+---
+
+## Second opinion on the next-scoping proposal (Neon, 2026-12-07 evening, read-only; verbatim)
+
+The brief gave the user's leaning (stop reading checkpoints) and the five-point proposal now in [m13-plan.md](../design/m13-plan.md), "Proposal for the next scoping". Its timing and overhead figures are Neon's and were not rechecked here.
+
+### a. Skipping the ~9h reads
+
+Yes—**if Point 1 withdraws the promotion cleanly**. My earlier case for fresh-seed reads ([neon-review-2026-12-07.md](neon-review-2026-12-07.md)) was to protect future warm starts and gate references from a fragile promotion. Once arms stay on `big-run/iter-405`, spending ~9h dissecting an old-jar, pre-X-mask run transfers poorly to the corrected tree.
+
+What is lost: knowing whether old-tree search-off truly broke `iter-405`'s plateau versus trading passivity for cast aggression (strong on precons, flat on MC), and its 65/129/173-iter curve for sizing arm length. Neither is worth 9h on a retired tree—just do not later ship or warm-start from `avg-169-173` without paying the fresh-seed read first.
+
+### b. The five points, and `m13-nosearch2` vs. Point 4
+
+1. **Agree, tightened:** **Withdraw** `avg-169-173` outright instead of leaving it "nominal and unused." An unused checkpoint of record invites reference drift; archive its +2.78pp precon read as exploratory.
+2. **Agree, with two fixes:** Update [avg_ckpts.py](../../scripts/avg_ckpts.py) to strip `alloc_fit` and value-check frozen card buffers, and tighten the `kl_mu` guard. Last-5 averaging absorbed `ctl2`'s 1-iter drop, but would not save a 4-iter spike like `ns/174–177`.
+3. **Agree:** At 0.44 vs. 1.20 h/iter with no demonstrated search lift, search-off is the right base. Catch for Point 4: [ADR-0125](../../docs/decisions/ADR-0125-value-head-track.md)'s ≤10% Layer 1 overhead assumed *searched* generation (~3,880 s/iter); on search-off (~1,300 s/iter), 1-in-4 × K=4 forks cost **~25–30% of generation (~24% of iter wall)** unless thinned.
+4. **Agree strategically, with a scope caveat:** Skipping `m13-soft` and searched controls is right, and [m13-plan.md](../../docs/design/m13-plan.md) schedules Layer 1; I no longer put an 84h `m13-nosearch2` ahead of it. **Can `m13-nosearch2` and Layer 1 be one arm? Yes:** Layer 1 uses real-vis rollouts (no search needed), retires the memorizing bank, and produces Layer 2's truth stream. You trade clean attribution—and Layer 1 alone only holds value calibration, while policy gains wait on Layers 2–3. If Layer 1 takes days in a worktree (fork point + forkcheck), run a 65-iter (~29h) `m13-nosearch2` baseline on the idle box; otherwise combine them.
+5. **Agree:** Drop `iter-064`'s fresh-vs-replay reads; 3 of 4 retrains fell regardless ([m13-running-record.md](../../docs/design/m13-running-record.md)), and last-5 averaging absorbs single-iter drops.
+
+### c. One cheapest pre-launch measurement
+
+No multi-hour checkpoint read is needed. Run a **1-iteration search-off replay and sampled smoke on the corrected tree (~15 min)**: per [standing-rules.md](../../docs/standing-rules.md) (ADR-0119), dropping search/distill/alloc losses re-sizes AdamW trunk steps, and we lack corrected-tree search-off telemetry to set the post-X-mask `kl_mu` guard or verify `--first-iter-gate`. (Once Layer 1 builds, add one ~0.5h forked iteration to measure actual rollout overhead.)
+
+### d. What the scoping session must also decide
+
+- **ADR-0125's unpinned bars and goal:** fork rate/`K`, rolling window `W`, holdout size, K=4 RankNet re-base, tie-averaged Build 1 holdout recompute, re-priced search-off overhead bar, and whether the goal is V-trace policy gain (Layers 2–3), reopening lookahead, or Ante.
+- **Length and Build 3 closeout:** 65 equal-update vs. 84h equal-wall iters; formal `m13-soft` deferral ([ADR-0135](../../docs/decisions/ADR-0135-m13-build3-arms.md)); `m13-nosearch` close YAML ([arm_close_report.py](../../scripts/arm_close_report.py)); whether `IgnorePkg` pins hold through Build 4.
+- **Guards and read hygiene:** tightened post-X-mask `kl_mu` line, `--guard-veto-mult 2.5`, `--anchor-every` (if fixed-bank), index-clustered gating (matching H2H), and rotating the overused `20261107` seeds.
+- **Plateau stop rule:** what flat result ends v1 RL at `iter-405` for the v2 boundary or pool growth.
+
+### Where I am unsure
+
+- **Corrected-tree search-off behavior:** `ctl2` drifted passive (62% cast→pass) while old `ns` turned aggressive; without `ns2`, it is unclear which corrected-tree search-off inherits.
+- **Whether value unsticks `iter-405` without search:** value enters only via V-trace baselines, earlier reads found value wasn't the main 1pp cap, and the +3.3pp `v0` bias stays unattributed.
+- **Layer 1's build time, exact overhead** (25–30% is extrapolated), and whether last-5 averaging stays neutral on an improving value head.
+
+### Recommendation
+
+Withdraw `m13-nosearch/avg-169-173`, skip the 9h of old-tree reads, and pivot scoping to search-off plus [ADR-0125](../../docs/decisions/ADR-0125-value-head-track.md) under pre-registered last-5 averaging and a tightened `kl_mu` guard. Run a 15-minute corrected-tree search-off replay/smoke first, then combine search-off with Layer 1 into one arm if the fork point lands quickly—or run a 65-iter (~29h) `m13-nosearch2` baseline on the idle box while Layer 1 is built. Frame Layer 1 as the truth-stream foundation for Layers 2–3, with its search-off overhead bar re-priced, rather than expecting it alone to break `iter-405`'s plateau.
