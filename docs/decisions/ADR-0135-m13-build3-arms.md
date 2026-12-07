@@ -217,3 +217,33 @@ The pins the 11-27 addendum left for launch.
 - **The battery's anomalies belong in the close.** 62% of the changed cast decisions went from cast to pass, against 37% in the first control, and capped games on the plain read rose from 25 to 41 (`iter-063`) and 50 (`iter-064`).
 - **The with-lookahead in-loop reads were level with the network alone** (−0.05 ± 0.70pp over 13 reads, clustered by seed; the first control +1.17 ± 0.72pp). This bears on the soft-target arm and is routed to its scoping with the reads listed in the [running record](../design/m13-running-record.md), 12-05 evening.
 - **The addendum above is otherwise unchanged:** the reads, the level head to head and no promotion.
+
+## Addendum (2026-12-07): search off does not lose to the control; its close was read on a spiked checkpoint, and its pre-spike average is promoted
+
+This corrects the addendum of 2026-11-30 ("search off's close: it loses to the control"). That addendum's figures stand as measured; its verdict does not. The reads are in the [running record](../design/m13-running-record.md), entries of 12-06 and 12-07.
+
+**What was wrong.** The close read `m13-nosearch/iter-177`, the arm's final checkpoint. Iterations 174 to 177 sit in a divergence spike (mean `kl_mu` 0.042 to 0.055, against 0.016 at iteration 173). The verdict was a measurement of that checkpoint, not of the arm.
+
+**The evidence.** Every read is on the pin `24598437de` with the merged ability table.
+
+| read | checkpoint | result |
+|---|---|---|
+| head to head against `m13-control/iter-064`, 10,000 games | `iter-177` | 0.4739 ± 0.0040 |
+| the same | `iter-173` | 0.5131 ± 0.0039 (t +3.35 against a half) |
+| plain against `iter-405`, 5,000 games paired | average of `iter-169` to `iter-173` | +1.44 ± 0.71pp |
+| Monte Carlo, the same | the same | −0.33 ± 0.72pp |
+| held-out precons, the same | the same | +2.78 ± 0.69pp |
+
+- **The serving did not cause it.** The 11-29 head to head on the earlier jar and the checkpoint's own ability table gave 0.4741 ± 0.0028 for `iter-177`; the pin gives 0.4739.
+- **The checkpoint did.** `iter-173` and `iter-177` are 3.92 ± 0.56pp apart against one opponent on one seed base, four iterations apart.
+
+**The verdict, corrected.** Search off does not lose to the control. Out of its spike it scores 1.31 ± 0.39pp over the first control head to head, and its five-checkpoint average clears the promotion gate that neither control cleared. The claim of the 11-30 addendum, that the search produces the recipe's gain, has no support in these arms. The reverse claim, that the search costs strength, is not established either: it rests on one checkpoint and one average, both chosen after the close, against a first control that ran on an earlier jar and trainer.
+
+**The promotion (the user, 12-07).** `m13-nosearch/avg-169-173`, the weight average of `iter-169` to `iter-173` (`scripts/avg_ckpts.py`), is the checkpoint of record. The gate of the 2026-11-22 addendum was written for an arm's final checkpoint. This checkpoint was chosen after the close, on `kl_mu` alone and before it was read; the user promoted with that known.
+
+**What this leaves open, for the next scoping.**
+
+- **The recipe of record is unchanged.** It still includes the search, at about five times the worker time of search off. Whether the next arm keeps it is the user's decision; these arms give no reason for the cost.
+- **The checkpoint an arm is judged on.** Both closed arms after the first control were read on a final checkpoint 2 to 4 points under its neighbours (`m13-control2/iter-064`, `m13-nosearch/iter-177`). Proposed, not decided: every arm's verdict is read on the weight average of its last five checkpoints, fixed in the arm's record before launch. In the second control that average read level with `iter-405` (−0.02 ± 0.69pp) where the final checkpoint read −1.32 ± 0.71pp.
+- **The spike itself.** Why search off diverged over its last four iterations, and whether it recovers, is not read.
+- **Lookahead on the new checkpoint.** `iter-405` with lookahead reads +2.32 ± 0.55pp over its network alone; the second control's checkpoints read level. The promoted checkpoint has no such read.

@@ -668,3 +668,5 @@
   - **The checkpoint** is the weight average of `m13-nosearch/iter-169` to `iter-173`, copied to `data/training/m13-nosearch/avg-169-173/last.pt`. An arm on the pin is read against its figures: 0.6126 plain, 0.4954 Monte Carlo, 0.4373 precon. Its arms on file are `data/runs/promo-ns-avg5*arm-s{0,1}-*`.
   - **What the promotion is not.** The gate was pre-registered on the arm's final checkpoint and this one was chosen after the close, on `kl_mu` alone and before it was read; the user promoted on that basis. Build 3's verdict on search and the recipe of record are unchanged and wait on an ADR-0135 correction. The checkpoint has no with-lookahead read.
   - **Noted.** The precon read's capped games rose from 20 to 46; the census of window-cap draws on precons (routed 11-29) is still open.
+
+- **12-07, ADR-0135 carries the correction of search off's verdict (addendum 2026-12-07, on the user's word).** Search off does not lose to the control; the recipe of record is unchanged; the checkpoint rule and whether the next arm keeps the search are open for the user. The plan's status line and the Now block follow it.
