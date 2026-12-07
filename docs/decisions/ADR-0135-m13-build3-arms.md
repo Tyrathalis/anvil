@@ -247,3 +247,18 @@ This corrects the addendum of 2026-11-30 ("search off's close: it loses to the c
 - **The checkpoint an arm is judged on.** Both closed arms after the first control were read on a final checkpoint 2 to 4 points under its neighbours (`m13-control2/iter-064`, `m13-nosearch/iter-177`). Proposed, not decided: every arm's verdict is read on the weight average of its last five checkpoints, fixed in the arm's record before launch. In the second control that average read level with `iter-405` (−0.02 ± 0.69pp) where the final checkpoint read −1.32 ± 0.71pp.
 - **The spike itself.** Why search off diverged over its last four iterations, and whether it recovers, is not read.
 - **Lookahead on the new checkpoint.** `iter-405` with lookahead reads +2.32 ± 0.55pp over its network alone; the second control's checkpoints read level. The promoted checkpoint has no such read.
+
+## Addendum (2026-12-07, afternoon): corrections to the morning's addendum, after an independent review
+
+The review is [neon-review-2026-12-07](../ops/neon-review-2026-12-07.md); each point below was rechecked by the launching session. The corrected verdict stands and is tighter than written: paired on seed, `iter-173` is +3.91 ± 0.48pp over `iter-177` against the first control (Neon's figure), and the two servings of `iter-177` differ by +0.06 ± 0.30pp.
+
+Four statements about the promoted checkpoint were wrong or incomplete.
+
+- **How it was chosen.** "Chosen on `kl_mu` alone and before it was read" is true of the average and omits that it was built after its endpoint `iter-173` had won its head to head. The plain read is therefore a read of a checkpoint selected on a correlated win.
+- **"Pre-spike."** Iterations 164 to 167 had already spiked (mean `kl_mu` 0.043 to 0.032) and 169 to 172 sat at 0.028 to 0.022, about twice the median of iterations 140 to 154 (0.012). The average lies between two spikes.
+- **The plain pass turns on the unit.** By games it is +1.44 ± 0.71pp (t +2.03). Clustered by game index over the two seatings, the unit the head to head uses, it is +1.42 ± 0.71pp (t +1.99).
+- **The comparison with `iter-177`'s promotion reads.** Those (−1.91, −2.10pp) were on the jar before the pin with its references and scoring rule; they are not on one scale with the average's reads on the pin.
+
+One more fact bears on its use: the checkpoint's config carries `iter-173`'s allocation threshold, fitted 2026-11-07, so a searched read or arm from it must refit the threshold.
+
+The promotion is not withdrawn here; that is the user's decision. The review's proposed test is a head to head of the average against `iter-405` and a plain read, both on fresh seeds.
