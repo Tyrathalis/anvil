@@ -1,6 +1,6 @@
 # M13 plan — WHAT IN THE RECIPE PRODUCES THE GAIN (OPENED 2026-11-18, ADR-0127)
 
-**Doc status:** living · M13 plan (opened 2026-11-18, ADR-0127): Builds 0 to 2 closed; Build 3 open with the control, search off and the second control closed (ADR-0135) and soft targets not launched; the record: m13-running-record.md
+**Doc status:** living · M13 plan (opened 2026-11-18, ADR-0127): Builds 0 to 2 closed; Build 3 open with the control, search off and the second control closed (ADR-0135) and soft targets not launched; the next scoping reads the signal measurements of 12-07 night; the record: m13-running-record.md
 
 *Status: OPEN. Chartered 2026-11-18 ([ADR-0127](../decisions/ADR-0127-m13-charter.md)); the user agreed the order and pinned the seven forks the same day. Builds 0 to 2 are closed ([ADR-0128](../decisions/ADR-0128-m13-upstream-merge-20261118.md) to [ADR-0134](../decisions/ADR-0134-m13-build2-one-queue.md)); each build's section below carries its close. Build 3 is open ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)): the control, search off and the second control are closed and the soft-target arm is not launched. The diagnostic reads of 12-06 corrected search off's verdict (it does not lose to the control), and its pre-spike average `m13-nosearch/avg-169-173` was promoted on 12-07 (ADR-0135, addendum 12-07; review: [neon-review-2026-12-05](../ops/neon-review-2026-12-05.md)). The session-by-session record is [m13-running-record.md](m13-running-record.md).*
 
@@ -150,12 +150,29 @@ Written for a scoping session in a fresh context. The evidence is in the [runnin
 - A final checkpoint is not a measurement of an arm: two closes were read on a checkpoint 2 to 4 points under its neighbours.
 - Lookahead still lifts `iter-405` (+2.32 ± 0.55pp), and the second control's checkpoints with lookahead read level with their network alone. This is unexplained.
 
+**What the signal measurements of 12-07 night add** ([running record](m13-running-record.md), the three entries of 12-07 night; [Neon's signal review](../ops/neon-signal-review-2026-12-07.md)). They change point 4 below and the questions under it; read them first.
+
+- **An iteration's gradient has no detectable mean.** Ten probes at fixed checkpoints find the signal within about one standard error of zero. Two independent batches would agree at cosine 0.5 only above 3,200 trajectories in the trunk at the 2 standard error bound (12,900 by point estimate); an iteration has 720. Neon reaches the same verdict from the weights' path.
+- **More games per update alone is unlikely to be enough.** A search-off arm at 1,300 games an iteration has an expected batch-to-batch cosine of at most 0.38 in the trunk. No such arm is proposed.
+- **The value head's baseline is worth 2.7 times the games of no baseline** (trunk gradient noise on 1,440 on-policy trajectories at `iter-405`), at about 0.44 holdout Spearman. A better critic is therefore a direct route to signal.
+- **Rollouts paired from the game's start are not the route.** Outcomes within a seed correlate at 0.46 ± 0.05 (self-play) and 0.53 ± 0.05 (heuristic), and a leave-one-out baseline cuts gradient noise 1.4 times, less than the value head already does.
+- **The instrument.** `rl.py --grad-probe` (branch `grad-probe`, not merged) reads a baseline's gradient noise on stored games in about four minutes, with no game played. The 960 paired games at `iter-405` are stored (`data/trajectories/crn-s*`) as its fixed test set. `--noise-salt` on the server plays one seed several ways.
+- **Two defects Neon names, checked in part, not yet acted on.** V-trace with `c_bar` 1 at a mean ratio of 0.984 passes little of the outcome to early windows on replay rows; the value head reads 3.4 points above the outcome in every iteration, which with clipped ratios pushes the policy away from the replay's. The sizes are not measured.
+- **The user (12-07 night):** v2 waits until an update shows signal; the value head matters because advantage estimation is one of the few ways to draw more signal from a game this noisy.
+
+**For the fresh session, in order (proposed).**
+
+1. Merge or rebase `grad-probe` (the probe, its report script and tests, the salt flag), with the quickstart's lines for the new flags.
+2. Probe the candidates that need no new training, each against the trainer's 0.0594 on the fixed test set: the full-visibility critic through the trainer's existing critic path (`d4-critic-fullvis` is from an earlier era and may not load on today's observations); the pairing as a control variate on top of the value head; the value head with the 3.4 point bias removed.
+3. Set ADR-0125's layer 2 bar in the probe's unit: a critic clears it by a named factor of gradient-noise reduction on the fixed test set, before any arm.
+4. Decide whether a mid-game fork is measured (it needs layer 1's fork machinery), and whether Neon's two defects get a probe each (replay rows under `c_bar` 1 against on-policy rows).
+
 **Proposed, for the user to decide.**
 
 1. **Arms keep starting from, and are read against, `big-run/iter-405`. The promotion of `m13-nosearch/avg-169-173` is withdrawn.** Its reads are kept as exploratory. Neither reviewer would warm-start or ship from it without a fresh-seed read first (a 10,000-game head to head against `iter-405` and a plain read, about 4.7 hours).
 2. **Every arm's verdict is read on the weight average of its last five checkpoints, fixed in the arm's record before launch.** With it: `scripts/avg_ckpts.py` drops `alloc_fit` and compares the frozen card buffers by value; the gate is tested clustered by game index, the head to head's unit. The average absorbs a one-iteration drop and not a four-iteration spike, so a `kl_mu` guard sized on the corrected tree goes with it.
 3. **Search off is the base recipe of the next arm.**
-4. **The next arm is the value-head track ([ADR-0125](../decisions/ADR-0125-value-head-track.md)), not soft targets or another control.** Soft targets is deferred by name: it distills a search that these arms did not learn from.
+4. **The next arm is the value-head track ([ADR-0125](../decisions/ADR-0125-value-head-track.md)), not soft targets or another control.** Soft targets is deferred by name: it distills a search that these arms did not learn from. *After 12-07 night:* the track's goal is lower gradient noise, measured by the probe, and its critic is scored offline before an arm is spent on it.
 5. **The fresh-against-replay reads of iteration 64 are dropped.** Three of four retrains fell whatever was drawn, and the averaging rule absorbs it.
 
 **Not run, on purpose.** Fresh-seed reads of the promoted average; averages of search off's iterations 60 to 64 (the equal-updates checkpoint) and 125 to 129 (the quietest late window). What is lost: whether search off on the old tree broke the plateau or traded passivity for casting more, and its curve by iteration for sizing an arm's length.
