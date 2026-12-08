@@ -1129,6 +1129,22 @@ def test_quiet_box_is_refused_on_a_loaded_box(state, monkeypatch):
     assert runs.main(["quiet"]) == 0  # a finished run holds nothing
 
 
+def test_a_launch_beside_a_live_run_is_refused_when_memory_is_short(state, monkeypatch, capsys):
+    """12-07: a probe launched beside a game run that was already under its memory floor took both down."""
+    monkeypatch.setattr(runs, "mem_available_gb", lambda: 2.0)
+    assert _launch(state, "alone", ["true"]) == 0  # nothing else is live: low memory alone refuses nothing
+    monkeypatch.setattr(runs, "live_runs", lambda quiet_only=False, but=None: [] if quiet_only else ["big"])
+    assert _launch(state, "second", ["true"]) == 3
+    assert runs.read_run("second") is None
+    assert "big is running" in capsys.readouterr().err
+    assert _launch(state, "second", ["true"], low_memory_ok=True) == 0
+    monkeypatch.setattr(runs, "mem_available_gb", lambda: 30.0)
+    assert _launch(state, "third", ["true"]) == 0
+    monkeypatch.setattr(runs, "mem_available_gb", lambda: 2.0)
+    monkeypatch.setenv("ANVIL_LAUNCH_MEM_FLOOR_GB", "0")
+    assert _launch(state, "fourth", ["true"]) == 0
+
+
 def test_a_command_that_failed_before_the_first_state_read_is_reported_the_same(state, monkeypatch, capsys):
     """The supervisor's first state the launcher sees can already be `failed` (a fast box, a command that
     exits at once). That is still a failure at the launch line, not a LAUNCHED line with exit code 1."""
