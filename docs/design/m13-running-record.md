@@ -740,3 +740,24 @@
   - **The noise also rose.** Per-trajectory trunk noise is two to three times higher at `iter-400` than at the early checkpoints. The weights' step norms hid this, because AdamW rescales the step. The second control's noise is back near the early level; Neon attributes a 35% fall in gradient norm to the X mask, not checked here.
   - **Limits.** Each probe is seven eighths stale rows, which carry less gradient energy than fresh ones (the same review); the early policy moves faster, so its stale rows are truncated more (`kl_mu` 0.032 to 0.046 across the three). The early stores skip 74 to 146 trajectories on `atk_tgt_illegal`. One probe each; no replication.
   - **Surprised.** This session predicted the probe would read no detectable mean even while the run learned, from a per-iteration estimate of the cosine near 0.006. At eight iterations of games it reads one. The per-iteration probes of 12-07 night (720 trajectories) remain too small to tell the two states apart.
+
+- **12-07 22:45, a bootstrapped advantage cuts the trunk's gradient noise up to 29 times and makes a mean detectable; whether that mean is the outcome's gradient is not yet measured (this session's choice under the user's overnight latitude; run `m13-gae-probe`, rc 0, 22 minutes).** The probe on the 1,440 on-policy paired trajectories at `big-run/iter-405`, penalty 0, the policy-gradient advantage replaced by GAE(λ) on the serving head's own values (`--grad-probe-lambda`, new on branch `grad-probe`, uncommitted until the cross-check runs). The 23 tensors at learning rate 0 are left out of the probe (`data/runs/m13-gae-probe/report.md`).
+
+  | λ | trunk S | S / se | noise per trajectory | against λ = 1 | trajectories for cosine 0.5 |
+  |---|---|---|---|---|---|
+  | 1.0 (the outcome minus the value) | 8.27e-06 | +0.4 | 0.0706 | 1.0 | 8,539 |
+  | 0.99 | 5.00e-06 | +0.8 | 0.0214 | 3.3 times lower | 4,276 |
+  | 0.97 | 4.49e-06 | +1.5 | 0.0086 | 8.2 | 1,912 |
+  | 0.95 | 6.35e-06 | +2.4 | 0.0055 | 12.8 | 866 |
+  | 0.9 | 1.32e-05 | +4.3 | 0.0033 | 21.2 | 252 |
+  | 0.8 | 2.66e-05 | +6.1 | 0.0024 | 29.4 | 90 |
+
+  - **What it says.** Neon's claim that bootstrapping is the route past a state baseline's ceiling holds on the noise side, and by more than its 3 to 5 times. At λ of 0.9 an iteration's 720 trajectories would agree with a second draw at cosine about 0.74.
+  - **What it does not say.** S grows as λ falls (1.3e-05 and 2.7e-05 against 4.5e-06 to 8.3e-06), so the low-λ estimators are not estimating the same vector. A bootstrapped advantage follows the value head, and the head reads 3.4 points high and ranks states at 0.44. The consistent direction may be the head's errors. The cosines between the probes' mean gradients (0.73 to 0.99) share the trajectories' noise and decide nothing.
+  - **The check, staged.** `--grad-probe-save-sums trunk` and `scripts/grad_probe_cross.py` cross two probes of the same games on different buckets, so the product estimates the two mean gradients' inner product without the shared noise. It runs after the forced-branch read frees the GPU (`data/runs/m13-gae-cross/`).
+  - **Unexplained.** The λ = 1 row's noise is 0.0706 where last night's V-trace probe on the same games read 0.0594 with the penalty on. Neon sized the penalty's removal at 3.6% in the other direction. V-trace multiplies the advantage by the clipped ratio and the GAE path does not; not followed up.
+
+- **12-07 22:46, the forced-branch sizing read is launched (`m13-fb405`; this session's choice under the user's overnight latitude; exploratory, no verdict rides on it).** `big-run/iter-405` in sampled self-play, 120 games, seed base 20261241, forks at turns 4, 5, 8, 9, 12, 13, 17, 18, 22 and 23, sixteen rolls a point, each roll played with the pass masked at the first window and with the window passed, on one copy and roll seed. It re-measures ADR-0052's contrast on today's policy with a measured pairing noise.
+  - **The jar.** `data/runs/m13-fb405/forge-fbpairs.jar`, fork branch `fb-pair-outcomes` (`52476cafd3`, one commit on the pin `24598437de`, in the worktree `../forge-audit-split`, not pushed). The commit adds each roll's two outcomes to the labels row and changes nothing else; it is not proven under ADR-0025 and no arm or read of record uses it.
+  - **Two things the mode needed on today's serving.** A drill file takes an explicit `--pairs-file` (the pool schedule is not built beside one), and a sampled server answers fork sessions only under `--fork-instrument`. Without the flag every fork ask raised and fell back to a pass: the first smoke read 85,972 model errors and no act branch cast.
+  - **Read.** `data/runs/m13-fb405/read.py`: the variance over points of the mean paired difference, less the measured noise, with a split-half covariance beside it.
