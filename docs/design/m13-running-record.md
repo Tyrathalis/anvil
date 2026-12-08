@@ -761,3 +761,19 @@
   - **The jar.** `data/runs/m13-fb405/forge-fbpairs.jar`, fork branch `fb-pair-outcomes` (`52476cafd3`, one commit on the pin `24598437de`, in the worktree `../forge-audit-split`, not pushed). The commit adds each roll's two outcomes to the labels row and changes nothing else; it is not proven under ADR-0025 and no arm or read of record uses it.
   - **Two things the mode needed on today's serving.** A drill file takes an explicit `--pairs-file` (the pool schedule is not built beside one), and a sampled server answers fork sessions only under `--fork-instrument`. Without the flag every fork ask raised and fell back to a pass: the first smoke read 85,972 model errors and no act branch cast.
   - **Read.** `data/runs/m13-fb405/read.py`: the variance over points of the mean paired difference, less the measured noise, with a split-half covariance beside it.
+
+- **12-07 23:32, the bootstrapped advantage's mean gradient points with the outcome's, at about 2 standard errors (run `m13-gae-cross`, second launch, rc 0, 15 minutes).** The same 1,440 trajectories probed at λ of 1.0, 0.95, 0.9 and 0.8 with the trunk's bucket sums saved (40 buckets by game index), then crossed on different buckets so the noise two estimators share on one game does not enter (`scripts/grad_probe_cross.py`, branch `grad-probe`, `ab88caf`; `data/runs/m13-gae-cross/cross.md`).
+
+  | λ | its own S | S / se | inner product with the λ = 1 mean | / se |
+  |---|---|---|---|---|
+  | 0.95 | 6.35e-06 | +2.4 | 1.09e-05 | +1.7 |
+  | 0.9 | 1.32e-05 | +4.3 | 1.59e-05 | +2.0 |
+  | 0.8 | 2.66e-05 | +6.1 | 2.23e-05 | +2.1 |
+
+  - **What it says.** The unbiased gradient has a positive component along each bootstrapped direction; its size along the unit direction is about 4.3e-03 in all three rows, where the three directions' own lengths are 2.5e-03, 3.6e-03 and 5.2e-03. A bootstrapped update is therefore not orthogonal to improvement on this evidence.
+  - **What it does not say.** The three tests share one reference and are not independent, and 2 standard errors on 1,440 trajectories is weak. The length of the unbiased mean is not resolved (S 8.3e-06 ± 1.9e-05), so the share of a bootstrapped update that is the head's error and not the outcome's gradient is unknown; the growth of S as λ falls says some of it is. The printed cosines exceed 1 for that reason and are not read.
+  - **Next, not run.** More on-policy games at `iter-405` would tighten it at about 22 minutes per 480 games. The decisive test is an arm, which is the user's scoping call.
+
+- **12-07 23:17, the forced-branch read was killed by this session's own probe and is relaunched at 20 workers.** The cross-check's first launch (23:13) ran beside the read. The read's 24 workers already held 46 to 49 GB with 14 to 17 GB of swap in use, and the harness had been yielding to its 4 GB host-memory floor for 591 seconds before the probe started. The probe's loader took the box to 1.2 GB available, the probes were terminated within a minute each (rc 143), and the harness aborted on three workers that finished no game. 47 points were written (`data/runs/fb405-main-*`, kept, not read). Relaunched 23:33 as `fb405-main2-*` with `WORKERS=20`, the same seeds from game 0.
+  - **Surprised.** Forced-branch workers fill their 2 GB heaps where generation workers do not, so 24 of them leave the box no headroom. This session read 4 GB of free GPU memory as room for a second job and did not look at host memory.
+  - **The change that would have absorbed it.** `anvil.runs launch` refusing, or warning, when the memory watchdog of a live run reads under its floor; about 20 lines beside the `--quiet-box` check. Not built.
