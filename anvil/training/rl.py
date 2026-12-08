@@ -999,6 +999,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
                                 )
                     yield {
                         "g": g,
+                        "si": si,
                         "seat": seat,
                         "reward": reward,
                         "t_len": len(plain),
@@ -1294,6 +1295,13 @@ def main() -> None:
         "sharpening)",
     )
     ap.add_argument("--epochs", type=int, default=1)
+    ap.add_argument("--grad-probe", default=None,
+                    help="write the gradient probe here and take no optimizer step (anvil.training.grad_probe); "
+                         "--out is still required and gets no checkpoint")
+    ap.add_argument("--grad-probe-buckets", type=int, default=8, help="buckets per store")
+    ap.add_argument("--grad-probe-term", choices=("total", "pg"), default="total",
+                    help="pg: the policy-gradient term alone; total: the per-trajectory loss as trained "
+                         "(the per-step terms, the value anchor among them, are not in the probe)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument(
         "--shuffle-seed",
@@ -2111,6 +2119,13 @@ def main() -> None:
         tprof[key] = tprof.get(key, 0.0) + (now - t)
         return now
 
+    probe = None
+    if args.grad_probe:
+        from anvil.training.grad_probe import GradProbe
+
+        probe = GradProbe(net, len(stores), args.grad_probe_buckets, scale=float(args.traj_per_step))
+        print(f"[rl] gradient probe: {probe.n_params} parameters, {len(stores)} stores x "
+              f"{args.grad_probe_buckets} buckets, term {args.grad_probe_term}; no optimizer step")
     opt.zero_grad(set_to_none=True)
     for item in timed_loader(loader):
         if item.get("search_counts"):
@@ -2395,6 +2410,8 @@ def main() -> None:
                 loss = loss + distill.w * distill_term / args.traj_per_step
             if alloc_term is not None and alloc is not None and alloc.active:
                 loss = loss + alloc.w * alloc_term / args.traj_per_step
+            if probe is not None and args.grad_probe_term == "pg":
+                loss = pg_loss / args.traj_per_step
             if args.grad_norm_every and step % args.grad_norm_every == 0 and gn_done_step != step:
                 # ADR-0118 addendum: the per-term trunk gradient norms on this
                 # step's first segment (each WEIGHTED term as it enters the
@@ -2423,6 +2440,14 @@ def main() -> None:
             acc["ent_pen"] = acc.get("ent_pen", 0.0) + float(ent_pen)
             off += b
         tphase = tick("fwd_bwd", tphase)
+        if probe is not None:
+            probe.add(item.get("si", 0), item["g"], reward)
+            opt.zero_grad(set_to_none=True)
+            acc["kl_mu_probe"] = acc.get("kl_mu_probe", 0.0) + float((mu_logp - logp_pi).mean())
+            acc["rho_clip_probe"] = acc.get("rho_clip_probe", 0.0) + float((rho >= args.rho_bar).float().mean())
+            if n_traj % 200 == 0:
+                print(f"[rl] probe: {n_traj} trajectories, {time.monotonic() - t0:.0f}s")
+            continue
         acc["rho_mean"] = acc.get("rho_mean", 0.0) + float(rho.mean())
         acc["rho_clip"] = acc.get("rho_clip", 0.0) + float((rho >= args.rho_bar).float().mean())
         if args.search:
@@ -2904,6 +2929,19 @@ def main() -> None:
         if kl_aborted:
             break
 
+    if probe is not None:
+        res = probe.result()
+        res["meta"] = {
+            "ckpt": args.ckpt, "stores": stores, "weights": weights, "term": args.grad_probe_term,
+            "search": bool(args.search), "n_traj": n_traj, "skips": skips, "tripwire_viol": tripwire_viol,
+            "kl_mu": acc.get("kl_mu_probe", 0.0) / max(n_traj, 1),
+            "rho_clip": acc.get("rho_clip_probe", 0.0) / max(n_traj, 1),
+        }
+        torch.save(res, args.grad_probe)
+        torch.save(probe.mean_gradient(), args.grad_probe + ".mean")
+        print(f"[rl] gradient probe written: {args.grad_probe} ({n_traj} trajectories, skips={skips}, "
+              f"tripwire_viol={tripwire_viol}, wall {time.monotonic() - t0:.0f}s)")
+        return
     if args.search:
         # ---- the allocation head's tau, re-derived on the unbiased sample
         # under the TRAINED head (a fixed tau on a moving head has no
