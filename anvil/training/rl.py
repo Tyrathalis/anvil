@@ -1313,6 +1313,13 @@ def main() -> None:
     ap.add_argument("--grad-probe-lambda", type=float, default=None,
                     help="the probe's policy-gradient advantage is GAE(lambda) on the value head's own values "
                          "(1.0 is the outcome minus the value); for on-policy rows only, the ratios are not applied")
+    ap.add_argument("--grad-probe-dump-values", default=None, metavar="JSONL",
+                    help="append one row per probed trajectory: the head's value, the phase index and the "
+                         "active-player flag at every window, and the reward (the input of a value-shift table)")
+    ap.add_argument("--grad-probe-vshift-file", default=None, metavar="JSON",
+                    help="JSON {'<phase>:<is_ap>': shift}: with --grad-probe-lambda, the shift of a window's cell is "
+                         "subtracted from its value before the advantage. A shift is a function of the state alone, "
+                         "so the lambda = 1 gradient's mean is unchanged; a lower lambda loses the cell-mean error")
     ap.add_argument("--grad-probe-term", choices=("total", "pg"), default="total",
                     help="pg: the policy-gradient term alone; total: the per-trajectory loss as trained "
                          "(the per-step terms, the value anchor among them, are not in the probe)")
@@ -2144,6 +2151,13 @@ def main() -> None:
         if frozen:
             print(f"[rl] gradient probe: {len(frozen)} tensors at learning rate 0 left out: {sorted(frozen)}")
         adv_table = json.loads(Path(args.grad_probe_adv_file).read_text()) if args.grad_probe_adv_file else None
+        if args.grad_probe_lambda is not None and args.grad_probe_term != "pg":
+            raise SystemExit("--grad-probe-lambda replaces the policy-gradient advantage only: the value target "
+                             "stays V-trace's, so run it with --grad-probe-term pg")
+        if args.grad_probe_lambda is not None and args.gamma != 1.0:
+            raise SystemExit("--grad-probe-lambda assumes --gamma 1.0")
+        vshift = json.loads(Path(args.grad_probe_vshift_file).read_text()) if args.grad_probe_vshift_file else None
+        vdump = open(args.grad_probe_dump_values, "a") if args.grad_probe_dump_values else None
         print(f"[rl] gradient probe: {probe.n_params} parameters, {len(stores)} stores x "
               f"{args.grad_probe_buckets} buckets, term {args.grad_probe_term}; no optimizer step")
     opt.zero_grad(set_to_none=True)
@@ -2204,6 +2218,20 @@ def main() -> None:
                 f"game {item['g']} seat {item['seat']}: fv window count "
                 f"{len(values)} != masked {len(logp_pi)} — loader misalignment"
             )
+
+        if probe is not None and (vshift is not None or vdump is not None):
+            from anvil.encoder.transform import GLOBAL_SCALE
+
+            gl_ = torch.cat([seg["globals"][:, :3].float().cpu() for seg in segs])
+            ph_ = torch.round(gl_[:, 1] / float(GLOBAL_SCALE[1])).long().tolist()
+            ap_ = (gl_[:, 2] > 0.5).long().tolist()
+            probe_cells = [f"{a}:{b}" for a, b in zip(ph_, ap_)]
+            if len(probe_cells) != len(values):
+                raise RuntimeError("probe cells do not align with the values")
+            if vdump is not None:
+                vdump.write(json.dumps({"si": item.get("si", 0), "g": item["g"], "seat": item["seat"],
+                                        "r": float(reward), "v": [round(float(x), 5) for x in values],
+                                        "ph": ph_, "ap": ap_}) + "\n")
 
         # the acted windows' mu is the search's, not the
         # network's — the tripwire and the KL guard read the un-acted rest
@@ -2271,7 +2299,10 @@ def main() -> None:
             # GAE(lambda) on the head's own values, for on-policy rows: sum_k lambda^k delta_{t+k}.
             r_ = torch.zeros_like(values) if step_r is None else step_r.clone().float()
             r_[-1] += reward
-            delta_ = r_ + torch.cat([values[1:], torch.zeros(1)]) - values
+            v_ = values
+            if vshift is not None:
+                v_ = values - torch.tensor([vshift.get(c, 0.0) for c in probe_cells], dtype=values.dtype)
+            delta_ = r_ + torch.cat([v_[1:], torch.zeros(1)]) - v_
             acc_ = torch.zeros(())
             gae = torch.zeros_like(values)
             for t_ in range(values.shape[0] - 1, -1, -1):
@@ -2975,9 +3006,12 @@ def main() -> None:
         res["meta"] = {
             "ckpt": args.ckpt, "stores": stores, "weights": weights, "term": args.grad_probe_term,
             "search": bool(args.search), "n_traj": n_traj, "skips": skips, "tripwire_viol": tripwire_viol,
+            "lambda": args.grad_probe_lambda, "vshift_file": args.grad_probe_vshift_file,
             "kl_mu": acc.get("kl_mu_probe", 0.0) / max(n_traj, 1),
             "rho_clip": acc.get("rho_clip_probe", 0.0) / max(n_traj, 1),
         }
+        if vdump is not None:
+            vdump.close()
         torch.save(res, args.grad_probe)
         torch.save(probe.mean_gradient(), args.grad_probe + ".mean")
         if args.grad_probe_save_sums:

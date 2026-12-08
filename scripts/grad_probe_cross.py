@@ -35,21 +35,29 @@ def jack(g: torch.Tensor, n: torch.Tensor) -> tuple[float, float]:
     return est, se
 
 
+def gram(x: torch.Tensor, y: torch.Tensor, chunk: int = 200_000) -> torch.Tensor:
+    """x @ y.T in float64, a column chunk at a time (the sums are memory-mapped float32)."""
+    g = torch.zeros(x.shape[0], y.shape[0], dtype=torch.float64)
+    for c in range(0, x.shape[1], chunk):
+        g += x[:, c:c + chunk].double() @ y[:, c:c + chunk].double().T
+    return g
+
+
 def main() -> None:
     paths = sys.argv[1:]
-    loaded = [torch.load(p + ".sums", map_location="cpu") for p in paths]
+    loaded = [torch.load(p + ".sums", map_location="cpu", mmap=True) for p in paths]
     a = loaded[0]
-    sa = a["sums"].double()
+    sa = a["sums"]
     n = a["n_traj"]
-    s_a, se_a = jack(sa @ sa.T, n)
+    s_a, se_a = jack(gram(sa, sa), n)
     print(f"group {a['group']}; reference {paths[0]}: S {s_a:.3e} +- {se_a:.1e}")
     print("| probe | S | S / se | mu . mu_ref | / se | cosine with the reference |")
     print("|---|---|---|---|---|---|")
     for p, b in zip(paths[1:], loaded[1:]):
         assert torch.equal(b["n_traj"], n), "the two probes do not bucket the same trajectories"
-        sb = b["sums"].double()
-        s_b, se_b = jack(sb @ sb.T, n)
-        x = sa @ sb.T
+        sb = b["sums"]
+        s_b, se_b = jack(gram(sb, sb), n)
+        x = gram(sa, sb)
         c, se_c = jack((x + x.T) / 2, n)
         cos = c / (s_a * s_b) ** 0.5 if s_a > 0 and s_b > 0 else float("nan")
         print(f"| {p} | {s_b:.3e} | {s_b / se_b:+.1f} | {c:.3e} | {c / se_c:+.1f} | {cos:+.2f} |")
