@@ -69,3 +69,11 @@ def test_pure_noise_reads_no_signal_and_identical_halves_read_one():
     _feed(probe, net, [g] * 20, lambda i: i % 2, lambda i: i)
     res = probe.result()
     assert abs(cross(res["gram"]["all"], res["n_traj"], [0, 1], [2, 3]) - probe.n_params) < 1e-6
+
+
+def test_skipped_tensors_are_left_out():
+    net = _Net()
+    probe = GradProbe(net, n_stores=1, buckets=2, skip=frozenset({"head.weight", "head.bias"}))
+    assert [n for n, _ in probe.params] == ["trunk.weight", "trunk.bias"]
+    assert probe.n_params == 6 * 5 + 5
+    assert probe.result()["skipped"] == ["head.bias", "head.weight"]

@@ -86,10 +86,10 @@ def main() -> None:
                 print(f"|  | kinds | {sig} | | | {'; '.join(parts)} | |")
             out.append(row)
     if len(args.probes) > 1:
-        print("\n## Cosine between the probes' mean gradients (all parameters; noise not removed)")
+        print("\n## Cosine between the probes' mean gradients (all probed parameters; noise not removed)")
         means = [torch.load(p + ".mean", map_location="cpu").double() for p in args.probes]
         for i, a in enumerate(means):
-            print(Path(args.probes[i]).stem.ljust(28), " ".join(
+            print(Path(args.probes[i]).parent.name.ljust(28), " ".join(
                 f"{float(a @ b / (a.norm() * b.norm())):+.3f}" for b in means))
     if args.json:
         Path(args.json).write_text(json.dumps(out, indent=1) + "\n")

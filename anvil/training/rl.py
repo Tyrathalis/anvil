@@ -1305,7 +1305,14 @@ def main() -> None:
     ap.add_argument("--grad-probe-adv-file", default=None,
                     help="JSON {'<store name>:<game>:<seat>': {'r': reward, 'adv': a}}: the probe's policy-gradient "
                          "advantage is the constant `adv` at every window of that trajectory, in place of "
-                         "V-trace's; a trajectory without a row is skipped, and `r` is checked against the loader's")
+                         "V-trace's; a trajectory without a row is skipped, and `r` is checked against the loader's. The table "
+                         "carries no cast penalty: compare it with a V-trace probe run at --penalty 0")
+    ap.add_argument("--grad-probe-save-sums", default=None, metavar="GROUP",
+                    help="also write the bucket sums of one parameter group (e.g. trunk) beside the probe, so two "
+                         "probes of the same games can be crossed (scripts/grad_probe_cross.py)")
+    ap.add_argument("--grad-probe-lambda", type=float, default=None,
+                    help="the probe's policy-gradient advantage is GAE(lambda) on the value head's own values "
+                         "(1.0 is the outcome minus the value); for on-policy rows only, the ratios are not applied")
     ap.add_argument("--grad-probe-term", choices=("total", "pg"), default="total",
                     help="pg: the policy-gradient term alone; total: the per-trajectory loss as trained "
                          "(the per-step terms, the value anchor among them, are not in the probe)")
@@ -2130,8 +2137,12 @@ def main() -> None:
     if args.grad_probe:
         from anvil.training.grad_probe import GradProbe
 
+        frozen = frozenset(n_ for n_, p_ in net.named_parameters()
+                           if any(p_ is q for grp in opt.param_groups if grp["lr"] == 0 for q in grp["params"]))
         probe = GradProbe(net, 1 if args.grad_probe_pool_stores else len(stores), args.grad_probe_buckets,
-                          scale=float(args.traj_per_step))
+                          scale=float(args.traj_per_step), skip=frozen)
+        if frozen:
+            print(f"[rl] gradient probe: {len(frozen)} tensors at learning rate 0 left out: {sorted(frozen)}")
         adv_table = json.loads(Path(args.grad_probe_adv_file).read_text()) if args.grad_probe_adv_file else None
         print(f"[rl] gradient probe: {probe.n_params} parameters, {len(stores)} stores x "
               f"{args.grad_probe_buckets} buckets, term {args.grad_probe_term}; no optimizer step")
@@ -2256,6 +2267,17 @@ def main() -> None:
                 raise RuntimeError(f"advantage table reward {row['r']} != the loader's {reward} "
                                    f"(store {item.get('si')}, game {item['g']}, seat {item['seat']})")
             pg_adv = torch.full_like(pg_adv, float(row["adv"]))
+        elif probe is not None and args.grad_probe_lambda is not None:
+            # GAE(lambda) on the head's own values, for on-policy rows: sum_k lambda^k delta_{t+k}.
+            r_ = torch.zeros_like(values) if step_r is None else step_r.clone().float()
+            r_[-1] += reward
+            delta_ = r_ + torch.cat([values[1:], torch.zeros(1)]) - values
+            acc_ = torch.zeros(())
+            gae = torch.zeros_like(values)
+            for t_ in range(values.shape[0] - 1, -1, -1):
+                acc_ = delta_[t_] + args.grad_probe_lambda * acc_
+                gae[t_] = acc_
+            pg_adv = gae.to(pg_adv.dtype)
         # ---- pass B (grad): policy gradient + value + entropy ----
         off = 0
         traj_pg = 0.0
@@ -2958,6 +2980,9 @@ def main() -> None:
         }
         torch.save(res, args.grad_probe)
         torch.save(probe.mean_gradient(), args.grad_probe + ".mean")
+        if args.grad_probe_save_sums:
+            torch.save({"sums": probe.group_sums(args.grad_probe_save_sums), "n_traj": res["n_traj"],
+                        "group": args.grad_probe_save_sums}, args.grad_probe + ".sums")
         print(f"[rl] gradient probe written: {args.grad_probe} ({n_traj} trajectories, skips={skips}, "
               f"tripwire_viol={tripwire_viol}, wall {time.monotonic() - t0:.0f}s)")
         return

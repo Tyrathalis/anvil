@@ -22,8 +22,12 @@ def bucket_of(si: int, g: int, buckets: int) -> int:
 
 
 class GradProbe:
-    def __init__(self, net: torch.nn.Module, n_stores: int, buckets: int, scale: float = 1.0):
-        self.params = [(n, p) for n, p in net.named_parameters() if p.requires_grad]
+    def __init__(self, net: torch.nn.Module, n_stores: int, buckets: int, scale: float = 1.0,
+                 skip: frozenset[str] = frozenset()):
+        # `skip` names parameters the optimizer does not move (learning rate 0): a tensor
+        # that never trains can still carry most of the raw gradient norm.
+        self.skipped = sorted(n for n, p in net.named_parameters() if p.requires_grad and n in skip)
+        self.params = [(n, p) for n, p in net.named_parameters() if p.requires_grad and n not in skip]
         self.buckets, self.n_stores, self.scale = buckets, n_stores, scale
         self.groups: dict[str, list[tuple[int, int]]] = {}
         off = 0
@@ -79,7 +83,12 @@ class GradProbe:
             "n_stores": self.n_stores,
             "group_sizes": {k: sum(e - s for s, e in v) for k, v in self.groups.items()},
             "names": [(n, p.numel()) for n, p in self.params],
+            "skipped": self.skipped,
         }
+
+    def group_sums(self, group: str) -> torch.Tensor:
+        """The bucket sums of one parameter group, (buckets, group size), on the CPU."""
+        return torch.cat([self.sums[:, s:e] for s, e in self.groups[group]], dim=1).cpu()
 
     def mean_gradient(self) -> torch.Tensor:
         """The mean per-trajectory gradient over everything seen, flat, on the CPU."""
