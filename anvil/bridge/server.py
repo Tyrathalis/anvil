@@ -557,11 +557,17 @@ class ModelBackend:
                 "without schedule params — no schedule, nothing binds"
             )
         self.mu_file = None
+        self.fork_mu_file = None
         self.mu_lock = threading.Lock()
         if sample:
             if not mu_path:
                 raise ValueError("--sample requires --mu-out")
             self.mu_file = open(mu_path, "a", buffering=1)
+            if instrument:
+                # Forced asks on fork copies (the option-against-option read, 12-08): one row per
+                # ask with the picked option's label and its log-probability among the options
+                # offered. Never training data; the main log stays mainline-only.
+                self.fork_mu_file = open(str(mu_path) + ".forced", "a", buffering=1)
             self.mu_file.write(
                 json.dumps(
                     {
@@ -794,6 +800,19 @@ class ModelBackend:
         clk.mark("sched_after")
         if sampled and not wire_fork:
             self._write_mu(header["g"], dec, task, ex, aux, out, sched=sched_row)
+        if (sampled and wire_fork and task == "priority" and req.forbid_decline
+                and self.fork_mu_file is not None and "logp_choice" in out):
+            c = int(out["choice"][0])
+            # req.options carries the pass at index 0; cand_first_opt is 0-based over the rest
+            opt = aux["cand_first_opt"][c] + 1 if c > 0 else 0
+            row = {
+                "wid": header.get("wid"), "s": dec.get("s"), "retry": bool(req.retry_of),
+                "n_opt": len(req.options), "n_cand": len(aux["cand_first_opt"]) - 1,
+                "opt": opt, "label": req.options[opt].label if 0 <= opt < len(req.options) else None,
+                "logp": round(float(out["logp_choice"][0]), 5),
+            }
+            with self.mu_lock:
+                self.fork_mu_file.write(json.dumps(row) + "\n")
         resp = pb.DecisionResponse(decision_seq=req.decision_seq)
         if task == "priority":
             resp.construct.cast_plan.CopyFrom(self._castplan(out, aux))
