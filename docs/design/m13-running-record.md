@@ -864,3 +864,20 @@
   - **Next, by the user's word:** set up the full-visibility critic. The user's question of whether the served value head should then predict the critic is ADR-0125's layer 3, as designed on 10-29; it is gated there on the critic's bar.
   - **Open from this read:** the fork branch `fb-pair-outcomes` is local and unproven under ADR-0025; `read.py` still writes into the run directory; `AnvilOptions.CACHE` on the search-copy loop is unmeasured.
   - **Surprised:** nothing new since the 15:25 entry.
+- **12-08 evening, the critic's loader, its truth bank and its paired read are built; nothing is trained and no bar is registered (the user's word of 12-08 to build; ADR-0125 layer 2).**
+  - **Why a loader was needed.** `finetune_value --full-vis --trainable all` is the critic trainer, but it reads one corpus with disjoint game indices. A loop writes a store per iteration and opponent kind and each numbers its games from its own stream, so `MultiStore` refuses them. On disk: 31,197 games of `m13-control`, 31,194 of `m13-control2`, 85,431 of `m13-nosearch` and 246,706 of the big run, about 2,740 recorded decisions a game.
+  - **Built.** `anvil/training/critic_data.py` (`StoreSetWindows`): any set of stores of one schema and pool read as windows keyed by store and game, one game in twenty held for validation by a hash of both, a fraction of each game's windows kept, a shuffle buffer per worker. `finetune_value` gains `--store-glob`, `--keep`, `--shuffle-buffer`, `--max-games`, `--val-games` and `--bank` (holdout and contested Spearman against rollout truth at every eval). `PriorityWindows` gains a value-only mode, because the policy loader refuses a loop game whose recorded action matches no candidate (game 82530 of `m13-nosearch`). `value_pretrain bank-run --full-vis` featurizes a bank's draw on full-visibility windows. `scripts/critic_read.py` reads a critic on that bank against a reference head on the masked bank, with a bootstrap over games.
+  - **The truth bank.** `data/runs/run-holdout-seg4-fv`: the same 1,894 rows and labels as `run-holdout-seg4` (checked row by row), 1,869 of them with different entities under full visibility. Its labels are eight rollouts of `iter-405` from a full copy of the game, so they are full-visibility truth.
+  - **Baselines on it** (Spearman against the rollout winrate; bootstrap over the 500 games):
+
+    | checkpoint | windows | holdout (1,894) | contested (698) |
+    |---|---|---|---|
+    | `big-run/iter-405` | masked | 0.764 ± 0.014 | 0.313 ± 0.039 |
+    | `big-run/iter-405` | full visibility, never trained on it | 0.763 | 0.315 |
+    | `m13-nosearch/avg-169-173` | masked | 0.769 | 0.340 |
+    | `d4-critic-fullvis` (an earlier era) | full visibility | 0.720 ± 0.017 | 0.274 ± 0.040 |
+
+    The old critic's margin under `iter-405` is −0.044 ± 0.010 on the holdout and −0.040 ± 0.034 on the contested rows. A rough ceiling for the contested rows under the labels' binomial noise is 0.65 to 0.69 (redrawing the labels at their own K from the observed winrates; not a bound).
+  - **The smoke.** 400 steps from `iter-405` on 600 games of `m13-nosearch` iterations 170 to 177 ran in 84 seconds, about 1,200 windows a second on six loader workers. Its bank read at step 0 reproduces the documented 0.764 and 0.313. At 5% of each game's windows the three M13 arms are about 20 million windows, four to five hours at that rate.
+  - **Not built or not checked.** The gradient probe under a critic (`rl.py --critic` with `--grad-probe-lambda`, on branch `grad-probe`) is read in the code and not run. The Ante read of a critic is not wired here. The pair read's 503 points are not a value-truth set for a critic: the fork copies' windows were not recorded.
+  - **Surprised:** `iter-405` reads the same on full-visibility windows as on masked ones (0.763 against 0.764), so the hidden cards alone move nothing until a net is trained on them.

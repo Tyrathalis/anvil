@@ -452,8 +452,13 @@ class PriorityWindows(IterableDataset):
         full_vis: bool = False,
         abilities_stem: str | Path | None = None,
         game_filter=None,
+        value_only: bool = False,
     ):
         super().__init__()
+        # value_only: windows for a value target alone (a critic, ADR-0125). A priority window's recorded
+        # action is not read, so its action label is left masked and a game whose action does not match a
+        # candidate (which the policy loader refuses) still gives its windows.
+        self.value_only = value_only
         # game_filter(store_name, g) -> bool: an explicit per-game predicate
         # (cross-fit folds by game hash, ADR-0103's standing rule); None = all
         self.game_filter = game_filter
@@ -572,7 +577,7 @@ class PriorityWindows(IterableDataset):
                     cand_sa.append(self.sa_vocab.id(key[1]))
                     cand_kind.append(KINDS.get(o.get("kind"), KINDS["other"]))
                     cand_opts.append([i])
-                if ret is not None:
+                if ret is not None and not self.value_only:
                     plan = ret[0] if isinstance(ret, list) and ret else {}
                     host = plan.get("e")
                     r = row_of.get(host)

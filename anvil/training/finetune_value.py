@@ -26,6 +26,19 @@ its policy heads are off-distribution garbage — never serve from it.
   uv run python -m anvil.training.finetune_value \\
       --ckpt data/training/d2-sa/last.pt --full-vis --trainable all \\
       --lr 1e-4 --steps 100000 --out data/training/d4-critic-fullvis
+
+ADR-0125 layer 2 — the era's critic. A loop's stores number their games from
+overlapping seed streams, so `--store` (one corpus) cannot join them;
+`--store-glob` reads any set of stores through `critic_data.StoreSetWindows`
+(a hash split by store and game, a fraction of each game's windows, a shuffle
+buffer). `--bank` names rollout-truth banks (`value_pretrain bank-run
+--full-vis` for a critic) whose holdout and contested Spearman are logged at
+every eval, so the run reads against truth and not against its own outcomes.
+
+  uv run python -m anvil.training.finetune_value \
+      --ckpt data/training/big-run/iter-405/train/last.pt --full-vis --trainable all \
+      --store-glob 'data/trajectories/m13-nosearch-i*' --keep 0.15 --shuffle-buffer 4096 \
+      --bank data/runs/run-holdout-seg4-fv --lr 1e-4 --steps 60000 --out data/training/m13-critic
 """
 
 from __future__ import annotations
@@ -143,6 +156,43 @@ def eval_value(net, loader, device: str, max_batches: int) -> dict:
     }
 
 
+def bank_rows(bank_dirs: list[str], n_global: int, fmt: str = "Commander") -> list[dict]:
+    """Each bank's examples (re-laid onto the net's globals), labels and split rows, loaded once."""
+    from anvil.training.value_pretrain import eval_split_rows, widen_globals
+
+    out = []
+    for d in bank_dirs:
+        state = torch.load(Path(d) / "bank-state.pt", weights_only=False)
+        meta = state["meta"]
+        out.append({
+            "name": Path(d).name,
+            "examples": widen_globals(state["examples"], n_global, fmt),
+            "idx": np.array([m["idx"] for m in meta]),
+            "wr": np.array([m["wr"] for m in meta], dtype=np.float32),
+            "splits": {sp: eval_split_rows(meta, sp) for sp in ("holdout", "contested")},
+        })
+    return out
+
+
+def eval_banks(net, banks: list[dict], device: str, batch: int = 256, boot: int = 200, seed: int = 0) -> dict:
+    """Spearman of the value head against rollout truth on each bank's holdout and contested rows,
+    with a bootstrap SE over rows. Keys are `<bank>/<split>`."""
+    from anvil.training.value_pretrain import scores, spearman
+
+    out: dict[str, dict] = {}
+    for b in banks:
+        for sp, rows in b["splits"].items():
+            if len(rows) < 3:
+                continue
+            sc = scores(net, b["examples"], b["idx"][rows], device, batch)
+            y = b["wr"][rows]
+            rng = np.random.default_rng(seed)
+            boots = [spearman(sc[r], y[r]) for r in (rng.integers(0, len(y), len(y)) for _ in range(boot))]
+            out[f"{b['name']}/{sp}"] = {"spearman": round(spearman(sc, y), 4), "se_boot": round(float(np.std(boots)), 4),
+                                        "n": int(len(y))}
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default="data/training/d2-sa/last.pt")
@@ -192,6 +242,17 @@ def main() -> None:
         help="every Nth step trains the fork-window aux batch instead of "
         "a corpus batch (ADR-0054: capped ~10%% of critic batches)",
     )
+    ap.add_argument("--store-glob", nargs="+", default=None,
+                    help="globs of stores read as a set keyed by (store, game): for a loop's per-iteration "
+                         "stores, whose game indices overlap (ADR-0125 layer 2); replaces --store")
+    ap.add_argument("--keep", type=float, default=1.0,
+                    help="with --store-glob: the fraction of each game's windows trained on (more games per step)")
+    ap.add_argument("--shuffle-buffer", type=int, default=4096,
+                    help="with --store-glob: windows held per worker and drawn at random (0 = stream order)")
+    ap.add_argument("--max-games", type=int, default=None, help="with --store-glob: a seeded subset of games (smokes)")
+    ap.add_argument("--bank", nargs="*", default=[],
+                    help="rollout-truth bank dirs (bank-state.pt) scored at every eval: holdout and contested Spearman")
+    ap.add_argument("--val-games", type=int, default=2000, help="with --store-glob: validation games read per eval")
     a = ap.parse_args()
     if bool(a.seq_labels) != bool(a.seq_stores):
         ap.error("--seq-labels and --seq-stores go together")
@@ -201,6 +262,8 @@ def main() -> None:
     ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
     store = a.store or cfg["store"]
+    if a.store_glob and a.store:
+        ap.error("--store-glob replaces --store")
     out_dir = Path(a.out or f"data/training/valuefix-{_dt.datetime.now():%Y%m%d-%H%M%S}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -213,12 +276,29 @@ def main() -> None:
         p.requires_grad = a.trainable == "all" or name.startswith("value_head")
     n_train = sum(p.numel() for p in net.parameters() if p.requires_grad)
 
-    train_ds = PriorityWindows(
-        store, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis
-    )
-    val_ds = PriorityWindows(
-        store, cfg["embed"], methods, split="val", shuffle_games=False, full_vis=a.full_vis
-    )
+    if a.store_glob:
+        from anvil.training.critic_data import StoreSetWindows, select_stores
+
+        stores = select_stores(a.store_glob)
+        if not stores:
+            ap.error(f"--store-glob {a.store_glob}: no stores")
+        train_ds = StoreSetWindows(stores, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis,
+                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games)
+        # the validation games are a fixed seeded subset, read in a fixed order and unbuffered
+        val_ds = StoreSetWindows(stores, cfg["embed"], methods, split="val", seed=a.seed, full_vis=a.full_vis,
+                                 keep=a.keep, buffer=0, shuffle=False,
+                                 max_games=min(a.val_games, a.max_games or a.val_games))
+        store = ",".join(stores)
+        print(f"[vfix] store set: {len(stores)} stores, {len(train_ds)} train games, {len(val_ds)} val games "
+              f"(keep {a.keep}, buffer {a.shuffle_buffer})", flush=True)
+    else:
+        train_ds = PriorityWindows(
+            store, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis
+        )
+        val_ds = PriorityWindows(
+            store, cfg["embed"], methods, split="val", shuffle_games=False, full_vis=a.full_vis
+        )
+    banks = bank_rows(a.bank, net.assemble.n_global) if a.bank else []
     train = DataLoader(
         train_ds,
         batch_size=a.batch,
@@ -262,6 +342,7 @@ def main() -> None:
 
     config = {
         **cfg,
+        **({"store": store} if a.store_glob else {}),
         "value_finetune": {
             **vars(a),
             "base_step": ck.get("step"),
@@ -278,7 +359,10 @@ def main() -> None:
         f"bce {base['value_bce']:.4f} auc {base['value_auc']:.4f} "
         f"(n={base['n_value']}, pred_std {base['pred_std']:.4f})"
     )
-    metrics.write(json.dumps({"step": 0, "split": "val", **base}) + "\n")
+    base_bank = eval_banks(net, banks, device, a.batch) if banks else {}
+    for k, v in base_bank.items():
+        print(f"[vfix] baseline {k}: spearman {v['spearman']} ± {v['se_boot']} (n {v['n']})")
+    metrics.write(json.dumps({"step": 0, "split": "val", **base, **({"bank": base_bank} if banks else {})}) + "\n")
     metrics.flush()
 
     step, t0, seen = 0, time.time(), 0
@@ -347,8 +431,11 @@ def main() -> None:
             if step % a.eval_every == 0 or step == a.steps:
                 nb = a.final_eval_batches if step == a.steps else a.eval_batches
                 ev = eval_value(net, val, device, nb)
-                metrics.write(json.dumps({"step": step, "split": "val", **ev}) + "\n")
+                bk = eval_banks(net, banks, device, a.batch) if banks else {}
+                metrics.write(json.dumps({"step": step, "split": "val", **ev, **({"bank": bk} if banks else {})}) + "\n")
                 metrics.flush()
+                for k, v in bk.items():
+                    print(f"[vfix] eval step {step} {k}: spearman {v['spearman']} ± {v['se_boot']}")
                 print(
                     f"[vfix] eval step {step}: bce {ev['value_bce']:.4f} "
                     f"auc {ev['value_auc']:.4f} pred_std {ev['pred_std']:.4f}"

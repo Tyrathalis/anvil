@@ -552,7 +552,7 @@ def _strata_count(cands: list[dict]) -> dict:
 
 def bank_run_holdout(stores: list, out_dir, n: int, seed: int, label_ckpt: str,
                      featurize_ckpt: str = CKPT, device: str = "cpu", min_n: int = 1,
-                     featurize=None, strata_of=None) -> dict:
+                     featurize=None, strata_of=None, full_vis: bool = False) -> dict:
     """Build the run-distribution holdout bank at `out_dir` from rollout-label
     stores (ingested with their labels.jsonl): candidates = every labelled fork
     point, a seeded stratum-balanced draw of `n` by (turn, phase), each state
@@ -560,7 +560,10 @@ def bank_run_holdout(stores: list, out_dir, n: int, seed: int, label_ckpt: str,
     .example at the window, the game's prior decisions as history), every row
     `holdout`. Writes bank-state.pt (the Build 1 layout) + manifest.json and
     returns the manifest. `featurize(store, cand) -> example` and
-    `strata_of(cand) -> key` are injection points (tests)."""
+    `strata_of(cand) -> key` are injection points (tests). `full_vis` featurizes
+    the same draw on full-visibility windows (ADR-0125 layer 2: the bank a
+    critic is read on; the rows and labels are the masked bank's, since the
+    draw does not depend on the featurizer)."""
     from anvil.store.trajectories import TrajectoryStore
 
     out_dir = Path(out_dir)
@@ -598,7 +601,7 @@ def bank_run_holdout(stores: list, out_dir, n: int, seed: int, label_ckpt: str,
     chosen = [cands[i] for i in pick]
 
     if featurize is None:
-        ev = _evaluator_cpu(featurize_ckpt, device)
+        ev = _evaluator_cpu(featurize_ckpt, device, full_vis=full_vis)
 
         def featurize(ts, c):
             traj = ts.game(c["g"])
@@ -641,6 +644,7 @@ def bank_run_holdout(stores: list, out_dir, n: int, seed: int, label_ckpt: str,
         "stratify_by": "turn, phase (the window's glob at the fork point)",
         "perspective": "the model seat of a heuristic-seat store; the window's own player in a mirror store",
         "featurize_ckpt": featurize_ckpt,
+        "full_vis": bool(full_vis),
         "anvil_commit": _git_head(),
         "stores": store_rows,
         "wall_s": round(time.time() - t0, 1),
@@ -658,13 +662,13 @@ def bank_run_holdout(stores: list, out_dir, n: int, seed: int, label_ckpt: str,
     return manifest
 
 
-def _evaluator_cpu(ckpt: str, device: str = "cpu"):
-    """The masked-path featurizer, on CPU by default (a GPU featurizer beside a
-    running fleet trips the harness's yield)."""
+def _evaluator_cpu(ckpt: str, device: str = "cpu", full_vis: bool = False):
+    """The masked-path featurizer (full-visibility when asked: a critic's bank), on CPU by default
+    (a GPU featurizer beside a running fleet trips the harness's yield)."""
     from anvil.ante.ledger import ValueEvaluator
 
-    ev = ValueEvaluator(str(_p(ckpt)), device=device, full_vis=False)
-    assert not ev.full_vis
+    ev = ValueEvaluator(str(_p(ckpt)), device=device, full_vis=full_vis)
+    assert ev.full_vis == full_vis
     return ev
 
 
@@ -685,7 +689,7 @@ def bank_run(args: argparse.Namespace) -> None:
     if not stores:
         raise SystemExit(f"[bank-run] no stores match {args.stores}")
     bank_run_holdout(stores, _p(args.out), args.n, args.seed, args.label_ckpt, args.featurize_ckpt,
-                     args.device, args.min_n)
+                     args.device, args.min_n, full_vis=args.full_vis)
 
 
 # ------------------------------------------------------------- model
@@ -1452,6 +1456,8 @@ def main() -> None:
                    help="the checkpoint whose embed table featurizes the windows (the Build 1 bank's default)")
     p.add_argument("--device", default="cpu")
     p.add_argument("--min-n", type=int, default=1, help="skip fork points with fewer scored completions")
+    p.add_argument("--full-vis", action="store_true",
+                   help="featurize on full-visibility windows: the bank a critic is read on (never a policy input)")
     p.set_defaults(fn=bank_run)
     p = sub.add_parser("fit")
     p.add_argument("--out", required=True)
