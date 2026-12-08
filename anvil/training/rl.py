@@ -1299,6 +1299,13 @@ def main() -> None:
                     help="write the gradient probe here and take no optimizer step (anvil.training.grad_probe); "
                          "--out is still required and gets no checkpoint")
     ap.add_argument("--grad-probe-buckets", type=int, default=8, help="buckets per store")
+    ap.add_argument("--grad-probe-pool-stores", action="store_true",
+                    help="bucket by game index alone, so the same index in every store (one seed played "
+                         "several ways) shares a bucket")
+    ap.add_argument("--grad-probe-adv-file", default=None,
+                    help="JSON {'<store name>:<game>:<seat>': {'r': reward, 'adv': a}}: the probe's policy-gradient "
+                         "advantage is the constant `adv` at every window of that trajectory, in place of "
+                         "V-trace's; a trajectory without a row is skipped, and `r` is checked against the loader's")
     ap.add_argument("--grad-probe-term", choices=("total", "pg"), default="total",
                     help="pg: the policy-gradient term alone; total: the per-trajectory loss as trained "
                          "(the per-step terms, the value anchor among them, are not in the probe)")
@@ -2123,7 +2130,9 @@ def main() -> None:
     if args.grad_probe:
         from anvil.training.grad_probe import GradProbe
 
-        probe = GradProbe(net, len(stores), args.grad_probe_buckets, scale=float(args.traj_per_step))
+        probe = GradProbe(net, 1 if args.grad_probe_pool_stores else len(stores), args.grad_probe_buckets,
+                          scale=float(args.traj_per_step))
+        adv_table = json.loads(Path(args.grad_probe_adv_file).read_text()) if args.grad_probe_adv_file else None
         print(f"[rl] gradient probe: {probe.n_params} parameters, {len(stores)} stores x "
               f"{args.grad_probe_buckets} buckets, term {args.grad_probe_term}; no optimizer step")
     opt.zero_grad(set_to_none=True)
@@ -2237,6 +2246,16 @@ def main() -> None:
             step_r=step_r,
         )
 
+        if probe is not None and adv_table is not None:
+            row = adv_table.get(f"{Path(stores[item.get('si', 0)]).name}:{item['g']}:{item['seat']}")
+            if row is None:
+                skips["probe_no_adv_row"] = skips.get("probe_no_adv_row", 0) + 1
+                n_traj -= 1
+                continue
+            if abs(float(row["r"]) - float(reward)) > 1e-6:
+                raise RuntimeError(f"advantage table reward {row['r']} != the loader's {reward} "
+                                   f"(store {item.get('si')}, game {item['g']}, seat {item['seat']})")
+            pg_adv = torch.full_like(pg_adv, float(row["adv"]))
         # ---- pass B (grad): policy gradient + value + entropy ----
         off = 0
         traj_pg = 0.0
@@ -2441,7 +2460,7 @@ def main() -> None:
             off += b
         tphase = tick("fwd_bwd", tphase)
         if probe is not None:
-            probe.add(item.get("si", 0), item["g"], reward)
+            probe.add(0 if args.grad_probe_pool_stores else item.get("si", 0), item["g"], reward)
             opt.zero_grad(set_to_none=True)
             acc["kl_mu_probe"] = acc.get("kl_mu_probe", 0.0) + float((mu_logp - logp_pi).mean())
             acc["rho_clip_probe"] = acc.get("rho_clip_probe", 0.0) + float((rho >= args.rho_bar).float().mean())
