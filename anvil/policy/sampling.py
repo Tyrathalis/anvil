@@ -43,9 +43,21 @@ def sampled_tasks() -> frozenset:
     return frozenset(_TASK_HEADS)
 
 
+_NOISE_SALT = 0
+
+
+def set_noise_salt(salt: int) -> None:
+    """Key every later noise draw of this process on `salt` as well as the game
+    seed, so one game seed (one pair of decks, one shuffle) can be sampled
+    several ways. Salt 0 is the unsalted stream."""
+    global _NOISE_SALT
+    _NOISE_SALT = int(salt)
+
+
 def noise_seed(game_seed: int, dec_seq: int) -> int:
     """Per-decision noise key, same keyed-stream shape as game_seed()."""
-    return splitmix64((game_seed + (dec_seq + 1) * GOLDEN) & MASK)
+    base = splitmix64((game_seed + _NOISE_SALT) & MASK) if _NOISE_SALT else game_seed
+    return splitmix64((base + (dec_seq + 1) * GOLDEN) & MASK)
 
 
 def make_noise(

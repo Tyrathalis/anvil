@@ -1376,6 +1376,11 @@ def main() -> None:
         "--temperature", type=float, default=1.0, help="sampling temperature (with --sample)"
     )
     ap.add_argument(
+        "--noise-salt", type=int, default=0,
+        help="key the sampling noise on this salt as well as the game seed: the same seeds "
+        "sampled another way (0 = the unsalted stream)",
+    )
+    ap.add_argument(
         "--serve-init-pay", action="store_true",
         help="advertise the pay tag on a checkpoint WITHOUT a pay_fit record (the ablation arm; never a read's default)",
     )
@@ -1526,6 +1531,11 @@ def main() -> None:
         check_ports_free(args.port, max(args.servers, 1))
     except RuntimeError as e:
         raise SystemExit(f"[server] {e}")
+    if args.noise_salt:
+        from anvil.policy.sampling import set_noise_salt
+
+        set_noise_salt(args.noise_salt)
+        print(f"[server] noise salt {args.noise_salt}")
     if args.servers > 1:
         from anvil.bridge.fleet import supervise
 
