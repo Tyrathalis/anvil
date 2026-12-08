@@ -81,6 +81,7 @@ def test_the_paired_read_bootstraps_over_games():
     import numpy as np
 
     spec = importlib.util.spec_from_file_location("critic_read", Path(__file__).parent.parent / "scripts" / "critic_read.py")
+    assert spec is not None and spec.loader is not None
     cr = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cr)
     rng = np.random.default_rng(0)
