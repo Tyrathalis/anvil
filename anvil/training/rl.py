@@ -2301,7 +2301,10 @@ def main() -> None:
             r_[-1] += reward
             v_ = values
             if vshift is not None:
-                v_ = values - torch.tensor([vshift.get(c, 0.0) for c in probe_cells], dtype=values.dtype)
+                # "_folds": n marks an out-of-fold table: a game of fold g % n reads the keys "<fold>/<cell>",
+                # which the fitter filled from the other folds' games
+                pre_ = f"{item['g'] % int(vshift['_folds'])}/" if "_folds" in vshift else ""
+                v_ = values - torch.tensor([vshift.get(pre_ + c, 0.0) for c in probe_cells], dtype=values.dtype)
             delta_ = r_ + torch.cat([v_[1:], torch.zeros(1)]) - v_
             acc_ = torch.zeros(())
             gae = torch.zeros_like(values)
