@@ -1,6 +1,6 @@
 # M13 plan — WHAT IN THE RECIPE PRODUCES THE GAIN (OPENED 2026-11-18, ADR-0127)
 
-**Doc status:** living · M13 plan (opened 2026-11-18, ADR-0127): Builds 0 to 2 closed; Build 3 open with the control, search off and the second control closed (ADR-0135) and soft targets not launched; the next scoping reads the signal measurements of 12-07 night; the record: m13-running-record.md
+**Doc status:** living · M13 plan (opened 2026-11-18, ADR-0127): Builds 0 to 2 closed; Build 3 open with the control, search off and the second control closed (ADR-0135) and soft targets not launched; the next scoping reads the signal measurements of 12-07 night and the critic results of 12-09; the record: m13-running-record.md
 
 *Status: OPEN. Chartered 2026-11-18 ([ADR-0127](../decisions/ADR-0127-m13-charter.md)); the user agreed the order and pinned the seven forks the same day. Builds 0 to 2 are closed ([ADR-0128](../decisions/ADR-0128-m13-upstream-merge-20261118.md) to [ADR-0134](../decisions/ADR-0134-m13-build2-one-queue.md)); each build's section below carries its close. Build 3 is open ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)): the control, search off and the second control are closed and the soft-target arm is not launched. The diagnostic reads of 12-06 corrected search off's verdict (it does not lose to the control), and its pre-spike average `m13-nosearch/avg-169-173` was promoted on 12-07 (ADR-0135, addendum 12-07; review: [neon-review-2026-12-05](../ops/neon-review-2026-12-05.md)). The session-by-session record is [m13-running-record.md](m13-running-record.md).*
 
@@ -192,6 +192,21 @@ Written for a scoping session in a fresh context. The evidence is in the [runnin
 **Not run, on purpose.** Fresh-seed reads of the promoted average; averages of search off's iterations 60 to 64 (the equal-updates checkpoint) and 125 to 129 (the quietest late window). What is lost: whether search off on the old tree broke the plateau or traded passivity for casting more, and its curve by iteration for sizing an arm's length.
 
 **Before any launch (Neon; about 15 minutes, not rechecked here).** One search-off iteration replayed on the corrected tree with a sampled-serve smoke: dropping the search losses re-sizes the trunk's steps (ADR-0119), and there is no corrected-tree search-off telemetry to size the `kl_mu` guard or check the first-iteration gate.
+
+**What the critic's results of 12-08 and 12-09 add** ([running record](m13-running-record.md), 12-08 evening to 12-09 09:17; [ADR-0125](../decisions/ADR-0125-value-head-track.md), the addendum of 12-08 and its results). They bear on point 4 above and on the bootstrapped-advantage candidate; nothing here is decided. Written for a scoping session in a fresh context.
+
+- **A full-visibility critic exists and ranks better.** `m13-critic-2/best.pt` (15,000 steps from `iter-405`, 2% of each game's windows) reads +0.105 ± 0.024 over `iter-405`'s served head on the bank's 698 contested rows (0.426 against 0.321) and is calibrated (temperature 1.02 ± 0.04). The first run failed by fitting the games in its buffers at a high rate; the trainer and loader are repaired and about four times faster.
+- **Its values do not repair the bootstrapped gradient (bar 3 fails).** On the 1,440 on-policy trajectories the trunk's S still grows as λ falls: 2.6 times from 0.97 to 0.9, where the served head read 2.9, and 0 to 20% under the served head's curve throughout. Noise falls 22 times at λ = 0.9. The candidate "a bootstrapped advantage from a new offline full-visibility critic" is therefore closed for this critic. Whether the growth is value error at all is open: two different value functions give the same S at λ = 0.97 to three figures.
+- **It is no better a luck ledger (bar 4).** On 953 games of `iter-405`, Ante's variance ratio is 0.950 [0.926, 0.973] under the critic and 0.937 [0.913, 0.962] under the served head (90% intervals, not paired); the old critic reads 0.985. The state table still names `d4-critic-fullvis` as the Ante critic.
+- **Layer 3 is open by bar 1 and unscheduled.** A caution from the run: with the opponent's hand hidden the critic's contested read peaked at step 3,000 (0.374) and ended at 0.356, so later training leaned on information a masked student cannot see.
+- **Left open by this session.**
+  - `value_pretrain.value_logits`, the loop's anchor path, leaves out the stack rows (up to 0.42 logits on `iter-405`). Fixing it changes the recipe of record. Ante's evaluator is fixed (`3c63ed0`); earlier certifications are not re-read.
+  - Branch `grad-probe` (`6a5cded`, `main` merged in) holds the probe and is local and unreviewed. The fork branch `fb-pair-outcomes` is local and unproven.
+  - The bank is now a development set: six runs have been read on it.
+  - A small positive mean on pooled draw nodes under both current nets (t 3.4 and 4.0), not chased.
+  - About 67 GB of probe outputs, mostly bucket sums, under `data/runs/m13-gae-*` and `data/runs/m13-critic-bar3`, awaiting a keep-or-delete word.
+  - Neon's review of bars 3 and 4 is filed in `docs/ops/` (12-09) when it returns.
+- **Questions for the session.** Whether layer 3 is worth an arm given bars 3 and 4; whether the next signal route is the pivotal-decision candidate above, a different critic target (the on-policy value of one checkpoint, not a mixture), or neither; whether to withdraw or keep the `avg-169-173` promotion; which net is the Ante evaluator of record.
 
 **The scoping session must also decide.**
 
