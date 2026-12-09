@@ -74,6 +74,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from anvil.encoder.stack_fields import stack_fields
 from anvil.encoder.transform import HISTORY_K, assemble, history_tokens
 from anvil.store.trajectories import GameTrajectory
 from anvil.torch.utils import get_torch_device
@@ -358,7 +359,11 @@ class ValueEvaluator:
             emb.append(r)
         task = TASKS.get(TASK_OF_METHOD.get(dec.get("m"), "priority"), 0)
         z = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
+        # The stack rows every training loader gives the net (ADR-0111). No ability table is loaded here,
+        # as in the value trainers, so the entries carry their host, controller and targets alone.
+        stack_ex = {k: torch.from_numpy(a) for k, a in stack_fields(out, None, perspective).items()}
         return {
+            **stack_ex,
             "entities": torch.from_numpy(out["entities"]),
             "ent_emb": torch.tensor(emb, dtype=torch.int64),
             "globals": torch.from_numpy(out["globals"]),
