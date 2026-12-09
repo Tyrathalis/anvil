@@ -115,3 +115,5 @@ The user's word of 12-08, after the fifth Neon review ([filed](../ops/neon-direc
 4. **Reported, not gating:** the same margins on the bank's self-play rows alone; the Ante read (`anvil.ante.certify`) beside the old critic and `iter-405`'s head on one current-pin store; the value-minus-outcome offset by phase.
 
 A failed bar 1 closes this critic and routes to the scoping session. Nothing here changes the recipe of record or the checkpoint of record.
+
+**Result, 12-08 18:57 (`m13-critic`).** Bar 1 is missed: the contested margin is +0.0550 ± 0.0284 (1.94 standard errors) against +0.07 and 2; the holdout margin is +0.0173 ± 0.0080. Bar 2 is missed: validation loss 0.4024 against 0.4025, AUC 0.8937 against 0.8952. Layer 3 stays closed. The run fitted the games in its shuffle buffers at too high a learning rate and recovered only as the rate decayed ([diagnosis](../ops/neon-critic-diagnosis-2026-12-08.md); [record](../design/m13-running-record.md), 12-08 18:57). Bars 3 and 4 are not run.
