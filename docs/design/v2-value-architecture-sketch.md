@@ -46,3 +46,20 @@ A window can hold thousands of joint choices: four permanents from twenty distin
 - Measured: the critic ranks contested positions 0.105 ± 0.024 better than the served head and is calibrated. Raw, its bootstrapped advantage is biased; with offsets by phase and seat removed out of fold, 78% of the bias's growth goes. As a plain baseline it cuts noise 6%.
 - Running on 12-09: a critic trained on self-play alone, and a fresh on-policy test set of 7,680 trajectories (run `m13-critic-sp`).
 - Not measured: a student distilled from the critic, read on fresh rollout truth. An action-value head of any kind. A critic with a consistency term. Whether a loss on any of the three tracks strength; this week the critic passed its ranking and calibration bars and failed the gradient bar, so each loss needs its own check against truth before it becomes the target.
+
+## The decision surface: what is missing and what could be one mechanism
+
+Raised by the user at the same session. The coverage ledger is the design doc's §3d′ (as of 11-16; its traffic figures are a July census on the Duel Commander pool). Nothing here is decided.
+
+**Scoring every candidate is cheap.** A pointer head already produces one number per candidate in a single forward pass. An action-value head is the same computation trained by regression, so every valid candidate in a window is scored at no extra cost, one pick at a time for selections.
+
+**Decisions the model does not make,** by traffic: payment composition (189 a game; a trained head is on file and withheld after five served heads read negative), resolution-effect payments (about 54) and the convoke, delve and combat-cost cousins (about 28 where live); attention and stops (about 39; the engine's auto-pass decides which windows the model is shown); colour picks (about 17); replacement and static ordering and counter-type picks (about 9 each); targets through the generic choosers and divided amounts (under 1); card naming; the untraced class (piles, play or draw, opening-hand Leylines, resolution-time confirms). Concession is answered by neither side.
+
+**Consolidation to weigh.**
+
+- **One option scorer.** The priority pointer, the target decoder, the option-set decoder (five surfaces already), attackers, blockers, the yes/no head and the number head each ask the same question: which of these listed candidates, given this state and this asking callback. With an action-value head that is one function, score(state, context, candidate), and a surface is only its list of candidates and its context.
+- **The small missing surfaces ride it.** Colour, type and counter picks, replacement ordering, piles, play or draw and the confirms are each "pick one of a short list". They need enumeration and a representation of the candidate, not a head of their own.
+- **Dead weight goes.** The plan and schedule heads (the loop config prune, already routed), the allocation head if search stays off, and the payment head's parameters if it stays unserved.
+- **Stops are the largest gap in kind.** They decide what the model is asked at all, so they are a design item of their own and not a row for the option scorer.
+- **Payments last.** They are the most traffic and the worst record. A reason to expect better under this design: the choice would be learned by regression onto the critic's value, not from a policy gradient on a decision with almost no outcome signal. The design doc's §3c still holds: ask only where the engine flags the choice as consequential, over classes of payment.
+- **The attribution rule.** "One decision mechanism per milestone" exists because attribution died at two. A v2 retrain from a fresh network changes every surface at once, so its attribution has to come from the ladder and the per-tag reads with a surface's mask closed, and an untrained surface is never served (the payment head's 2.6-point lesson).
