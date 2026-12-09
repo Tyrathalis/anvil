@@ -26,6 +26,19 @@ its policy heads are off-distribution garbage — never serve from it.
   uv run python -m anvil.training.finetune_value \\
       --ckpt data/training/d2-sa/last.pt --full-vis --trainable all \\
       --lr 1e-4 --steps 100000 --out data/training/d4-critic-fullvis
+
+ADR-0125 layer 2 — the era's critic. A loop's stores number their games from
+overlapping seed streams, so `--store` (one corpus) cannot join them;
+`--store-glob` reads any set of stores through `critic_data.StoreSetWindows`
+(a hash split by store and game, a fraction of each game's windows, a shuffle
+buffer). `--bank` names rollout-truth banks (`value_pretrain bank-run
+--full-vis` for a critic) whose holdout and contested Spearman are logged at
+every eval, so the run reads against truth and not against its own outcomes.
+
+  uv run python -m anvil.training.finetune_value \
+      --ckpt data/training/big-run/iter-405/train/last.pt --full-vis --trainable all \
+      --store-glob 'data/trajectories/m13-nosearch-i*' --keep 0.15 --shuffle-buffer 4096 \
+      --bank data/runs/run-holdout-seg4-fv --lr 1e-4 --steps 60000 --out data/training/m13-critic
 """
 
 from __future__ import annotations
@@ -57,6 +70,39 @@ def _auc(scores: np.ndarray, labels: np.ndarray) -> float:
     return float((r[pos].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
 
 
+VALUE_PATH = ("cards.", "assemble.", "trunk.", "value_head.")
+
+
+def value_logit(net, batch: dict):
+    """The value logit of a batch. A net marked `value_path_only` (--trainable value_path) runs only the
+    modules the value reads (cards, the assembler with its stack rows, the trunk, the value head) and
+    skips the policy, target, combat and surface decoders; main() checks the two agree at start."""
+    if not getattr(net, "value_path_only", False):
+        return net(batch)["value_logit"]
+    net._fill_stack(batch)
+    tokens, pad = net.assemble(net.cards(batch["ent_emb"]), batch)
+    return net.value_head(net.trunk(tokens, src_key_padding_mask=pad)[:, 0]).squeeze(-1)
+
+
+def midrank_spearman(a, b) -> float:
+    """Spearman with tied values given their average rank. Rollout winrates at K = 8 take nine values, and
+    `value_pretrain.spearman` ranks ties in array order: it reads the seg-4 bank about 0.015 low and moves
+    with the rows' order."""
+    from scipy.stats import rankdata
+
+    ra, rb = rankdata(np.asarray(a, dtype=float)), rankdata(np.asarray(b, dtype=float))
+    ra, rb = ra - ra.mean(), rb - rb.mean()
+    den = math.sqrt(float((ra**2).sum() * (rb**2).sum()))
+    return float((ra * rb).sum() / den) if den > 0 else float("nan")
+
+
+def game_groups(games: list[str]) -> list[np.ndarray]:
+    by: dict[str, list[int]] = {}
+    for i, g in enumerate(games):
+        by.setdefault(g, []).append(i)
+    return [np.array(v) for v in by.values()]
+
+
 def _train_batch(net, batch: dict, device: str, denom: int) -> float:
     """Forward+backward one training batch; returns the mean loss value.
 
@@ -68,13 +114,13 @@ def _train_batch(net, batch: dict, device: str, denom: int) -> float:
     b = next(iter(batch.values())).shape[0]
     try:
         with torch.autocast(device, dtype=torch.bfloat16):
-            out = net(batch)
+            vl = value_logit(net, batch)
             m = batch["has_outcome"].bool()
             if not m.any():
                 return 0.0
             loss = (
                 torch.nn.functional.binary_cross_entropy_with_logits(
-                    out["value_logit"][m], batch["won"][m].float(), reduction="sum"
+                    vl[m], batch["won"][m].float(), reduction="sum"
                 )
                 / denom
             )
@@ -105,10 +151,10 @@ def _eval_batch(net, batch: dict, device: str, probs: list, wons: list) -> None:
     b = next(iter(batch.values())).shape[0]
     try:
         with torch.autocast(device, dtype=torch.bfloat16):
-            out = net(batch)
+            vl = value_logit(net, batch)
         m = batch["has_outcome"].bool()
         if m.any():
-            probs.append(torch.sigmoid(out["value_logit"][m].float()).cpu().numpy())
+            probs.append(torch.sigmoid(vl[m].float()).cpu().numpy())
             wons.append(batch["won"][m].cpu().numpy())
     except torch.cuda.OutOfMemoryError:
         torch.cuda.empty_cache()
@@ -143,12 +189,63 @@ def eval_value(net, loader, device: str, max_batches: int) -> dict:
     }
 
 
+def bank_rows(bank_dirs: list[str], n_global: int, fmt: str = "Commander") -> list[dict]:
+    """Each bank's examples (re-laid onto the net's globals), labels and split rows, loaded once."""
+    from anvil.training.value_pretrain import eval_split_rows, widen_globals
+
+    out = []
+    for d in bank_dirs:
+        state = torch.load(Path(d) / "bank-state.pt", weights_only=False)
+        meta = state["meta"]
+        out.append({
+            "name": Path(d).name,
+            "examples": widen_globals(state["examples"], n_global, fmt),
+            "idx": np.array([m["idx"] for m in meta]),
+            "wr": np.array([m["wr"] for m in meta], dtype=np.float32),
+            "games": [m["game"] for m in meta],
+            "splits": {sp: eval_split_rows(meta, sp) for sp in ("holdout", "contested")},
+        })
+    return out
+
+
+def eval_banks(net, banks: list[dict], device: str, batch: int = 256, boot: int = 200, seed: int = 0) -> dict:
+    """Spearman (ties at their average rank) of the value head against rollout truth on each bank's
+    holdout and contested rows, with a bootstrap SE over games. Keys are `<bank>/<split>`. The bank's rows
+    are scored through `value_pretrain.scores`, which does not add stack rows: right for a bank of
+    empty-stack windows (every run-holdout bank), wrong for any other."""
+    from anvil.training.value_pretrain import scores
+
+    out: dict[str, dict] = {}
+    for b in banks:
+        for sp, rows in b["splits"].items():
+            if len(rows) < 3:
+                continue
+            sc = scores(net, b["examples"], b["idx"][rows], device, batch)
+            y = b["wr"][rows]
+            rng = np.random.default_rng(seed)
+            groups = game_groups([b["games"][i] for i in rows])
+            boots = []
+            for _ in range(boot):
+                r = np.concatenate([groups[j] for j in rng.integers(0, len(groups), len(groups))])
+                boots.append(midrank_spearman(sc[r], y[r]))
+            out[f"{b['name']}/{sp}"] = {"spearman": round(midrank_spearman(sc, y), 4),
+                                        "se_boot": round(float(np.nanstd(boots)), 4), "n": int(len(y))}
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default="data/training/d2-sa/last.pt")
     ap.add_argument("--store", default=None, help="default: the ckpt's corpus")
     ap.add_argument("--out", default=None)
     ap.add_argument("--steps", type=int, default=20000)
+    ap.add_argument(
+        "--schedule-steps",
+        type=int,
+        default=0,
+        help="the cosine schedule's horizon when it is longer than --steps (0 = --steps): "
+        "a short arm then follows a long run's learning rate step for step",
+    )
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--warmup", type=int, default=200)
     ap.add_argument("--batch", type=int, default=256)
@@ -166,9 +263,11 @@ def main() -> None:
     ap.add_argument(
         "--trainable",
         default="value_head",
-        choices=["value_head", "all"],
+        choices=["value_head", "all", "value_path"],
         help="value_head = frozen-trunk probe; all = critic tower "
-        "(policy heads in the output ckpt become garbage — never serve)",
+        "(policy heads in the output ckpt become garbage — never serve); value_path = critic tower "
+        "training only what the value reads (cards, assembler, trunk, value head), with the other "
+        "decoders neither run nor in the optimizer (still never serve: the trunk has moved under them)",
     )
     # ---- C2a critic-phase aux (ADR-0054): drilled-point wr_K(fp) value
     # targets at fork first-windows. Pass-A values in the loop come from
@@ -192,6 +291,22 @@ def main() -> None:
         help="every Nth step trains the fork-window aux batch instead of "
         "a corpus batch (ADR-0054: capped ~10%% of critic batches)",
     )
+    ap.add_argument("--store-glob", nargs="+", default=None,
+                    help="globs of stores read as a set keyed by (store, game): for a loop's per-iteration "
+                         "stores, whose game indices overlap (ADR-0125 layer 2); replaces --store")
+    ap.add_argument("--keep", type=float, default=1.0,
+                    help="with --store-glob: the fraction of each game's windows trained on (more games per step)")
+    ap.add_argument("--shuffle-buffer", type=int, default=4096,
+                    help="with --store-glob: windows held per worker and drawn at random (0 = stream order)")
+    ap.add_argument("--max-games", type=int, default=None, help="with --store-glob: a seeded subset of games (smokes)")
+    ap.add_argument("--bank", nargs="*", default=[],
+                    help="rollout-truth bank dirs (bank-state.pt) scored at every eval: holdout and contested Spearman")
+    ap.add_argument("--val-games", type=int, default=600,
+                    help="with --store-glob: validation games, a fixed seeded subset read whole at every eval")
+    ap.add_argument("--val-keep", type=float, default=0.2,
+                    help="with --store-glob: the fraction of each validation game's windows read (the same windows "
+                         "at every eval)")
+    ap.add_argument("--clip", type=float, default=1.0, help="gradient-norm clip (0 = off)")
     a = ap.parse_args()
     if bool(a.seq_labels) != bool(a.seq_stores):
         ap.error("--seq-labels and --seq-stores go together")
@@ -201,6 +316,8 @@ def main() -> None:
     ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
     store = a.store or cfg["store"]
+    if a.store_glob and a.store:
+        ap.error("--store-glob replaces --store")
     out_dir = Path(a.out or f"data/training/valuefix-{_dt.datetime.now():%Y%m%d-%H%M%S}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -210,28 +327,47 @@ def main() -> None:
     ).to(device)
     net.load_compat(ck["model"])
     for name, p in net.named_parameters():
-        p.requires_grad = a.trainable == "all" or name.startswith("value_head")
+        p.requires_grad = (a.trainable == "all" or name.startswith("value_head")
+                           or (a.trainable == "value_path" and name.startswith(VALUE_PATH)))
     n_train = sum(p.numel() for p in net.parameters() if p.requires_grad)
 
-    train_ds = PriorityWindows(
-        store, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis
-    )
-    val_ds = PriorityWindows(
-        store, cfg["embed"], methods, split="val", shuffle_games=False, full_vis=a.full_vis
-    )
+    stores: list[str] = []
+    if a.store_glob:
+        from anvil.training.critic_data import StoreSetWindows, select_stores
+
+        stores = select_stores(a.store_glob)
+        if not stores:
+            ap.error(f"--store-glob {a.store_glob}: no stores")
+        train_ds = StoreSetWindows(stores, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis,
+                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games, cycle=True)
+        # the validation games are a fixed seeded subset, read in a fixed order and unbuffered
+        val_ds = StoreSetWindows(stores, cfg["embed"], methods, split="val", seed=a.seed, full_vis=a.full_vis,
+                                 keep=a.val_keep, buffer=0, shuffle=False,
+                                 max_games=min(a.val_games, a.max_games or a.val_games))
+        # the whole validation subset at every eval, so a mid-run row and the final row are the same read
+        a.eval_batches = a.final_eval_batches = 10**9
+        print(f"[vfix] store set: {len(stores)} stores, {len(train_ds)} train games, {len(val_ds)} val games "
+              f"(keep {a.keep}, buffer {a.shuffle_buffer})", flush=True)
+    else:
+        train_ds = PriorityWindows(
+            store, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis
+        )
+        val_ds = PriorityWindows(
+            store, cfg["embed"], methods, split="val", shuffle_games=False, full_vis=a.full_vis
+        )
+    banks = bank_rows(a.bank, net.assemble.n_global) if a.bank else []
     train = DataLoader(
         train_ds,
         batch_size=a.batch,
         collate_fn=collate,
         num_workers=a.workers,
-        persistent_workers=True,
-        prefetch_factor=4,
+        drop_last=True,  # a stream's last batch can be a handful of windows; it would take a full step
+        **({"persistent_workers": True, "prefetch_factor": 4} if a.workers > 0 else {}),
     )
-    val = DataLoader(val_ds, batch_size=a.batch, collate_fn=collate, num_workers=4)
+    val = DataLoader(val_ds, batch_size=a.batch, collate_fn=collate, num_workers=min(4, a.workers))
 
-    opt = torch.optim.AdamW(
-        [p for p in net.parameters() if p.requires_grad], lr=a.lr, weight_decay=0.01
-    )
+    trainable = [p for p in net.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable, lr=a.lr, weight_decay=0.01)
 
     seq_segs = None
     if a.seq_labels:
@@ -256,8 +392,8 @@ def main() -> None:
 
     def lr_at(step: int) -> float:
         if step < a.warmup:
-            return a.lr * step / a.warmup
-        t = (step - a.warmup) / max(a.steps - a.warmup, 1)
+            return a.lr * (step + 1) / a.warmup
+        t = (step - a.warmup) / max(max(a.schedule_steps, a.steps) - a.warmup, 1)
         return a.lr * 0.5 * (1 + math.cos(math.pi * min(t, 1.0)))
 
     config = {
@@ -266,11 +402,25 @@ def main() -> None:
             **vars(a),
             "base_step": ck.get("step"),
             "trainable_params": n_train,
+            **({"n_stores": len(stores)} if a.store_glob else {}),
             "label_fix": "winner_seat join (2026-07-11)",
         },
     }
     (out_dir / "config.json").write_text(json.dumps(config, indent=1, default=str) + "\n")
     metrics = open(out_dir / "metrics.jsonl", "a")
+
+    if a.trainable == "value_path":
+        # the lean forward must be the full forward's value before anything trains on it
+        net.eval()
+        with torch.no_grad():
+            chk = {k: v.to(device) for k, v in next(iter(val)).items()}
+            full = net(chk)["value_logit"].float()
+            setattr(net, "value_path_only", True)  # noqa: B010 (a plain flag on a Module)
+            lean = value_logit(net, chk).float()
+        gap = float((full - lean).abs().max())
+        if gap > 1e-4:
+            raise SystemExit(f"[vfix] the value-path forward differs from the full forward by {gap:.5f} logits")
+        print(f"[vfix] value-path forward checked against the full forward (max gap {gap:.1e} on {len(full)} windows)")
 
     base = eval_value(net, val, device, a.eval_batches)
     print(
@@ -278,10 +428,13 @@ def main() -> None:
         f"bce {base['value_bce']:.4f} auc {base['value_auc']:.4f} "
         f"(n={base['n_value']}, pred_std {base['pred_std']:.4f})"
     )
-    metrics.write(json.dumps({"step": 0, "split": "val", **base}) + "\n")
+    base_bank = eval_banks(net, banks, device, a.batch) if banks else {}
+    for k, v in base_bank.items():
+        print(f"[vfix] baseline {k}: spearman {v['spearman']} ± {v['se_boot']} (n {v['n']})")
+    metrics.write(json.dumps({"step": 0, "split": "val", **base, **({"bank": base_bank} if banks else {})}) + "\n")
     metrics.flush()
 
-    step, t0, seen = 0, time.time(), 0
+    step, t0, seen, best_bce = 0, time.time(), 0, float("inf")
     while step < a.steps:
         for batch in train:
             if step >= a.steps:
@@ -322,6 +475,11 @@ def main() -> None:
                 continue
             opt.zero_grad(set_to_none=True)
             loss_val = _train_batch(net, batch, device, n_out)
+            if not math.isfinite(loss_val):
+                print(f"[vfix] step {step}: non-finite loss, batch skipped", flush=True)
+                continue
+            if a.clip > 0:
+                torch.nn.utils.clip_grad_norm_(trainable, a.clip)
             opt.step()
             seen += n_out
             step += 1
@@ -347,8 +505,11 @@ def main() -> None:
             if step % a.eval_every == 0 or step == a.steps:
                 nb = a.final_eval_batches if step == a.steps else a.eval_batches
                 ev = eval_value(net, val, device, nb)
-                metrics.write(json.dumps({"step": step, "split": "val", **ev}) + "\n")
+                bk = eval_banks(net, banks, device, a.batch) if banks else {}
+                metrics.write(json.dumps({"step": step, "split": "val", **ev, **({"bank": bk} if banks else {})}) + "\n")
                 metrics.flush()
+                for k, v in bk.items():
+                    print(f"[vfix] eval step {step} {k}: spearman {v['spearman']} ± {v['se_boot']}")
                 print(
                     f"[vfix] eval step {step}: bce {ev['value_bce']:.4f} "
                     f"auc {ev['value_auc']:.4f} pred_std {ev['pred_std']:.4f}"
@@ -356,6 +517,13 @@ def main() -> None:
                 torch.save(
                     {"step": step, "model": net.state_dict(), "config": config}, out_dir / "last.pt"
                 )
+                # best.pt is chosen on the validation games' loss, never on a bank: a checkpoint picked on
+                # the rows it is then judged on reads high
+                if ev["value_bce"] < best_bce:
+                    best_bce = ev["value_bce"]
+                    torch.save({"step": step, "model": net.state_dict(), "config": config, "val_bce": best_bce},
+                               out_dir / "best.pt")
+                    print(f"[vfix] best.pt <- step {step} (val bce {best_bce:.4f})")
     print(f"[vfix] done: {step} steps, {seen} outcome windows, {(time.time() - t0) / 60:.1f} min")
 
 

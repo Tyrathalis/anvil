@@ -67,14 +67,60 @@ class OversizeFrame(ValueError):
     loader's `oversize` skip)."""
 
 
+class LazyObs:
+    """A dec record's observation, still as its JSON bytes. The observation is about four fifths of
+    a frame, and a reader that keeps a few windows of a game need not parse the rest
+    (`decode_frame(lazy_obs=True)`). `obs_of` parses it in place on first use."""
+
+    __slots__ = ("raw",)
+
+    def __init__(self, raw: bytes):
+        self.raw = raw
+
+    def load(self) -> dict:
+        return json.loads(self.raw)
+
+
+def obs_of(dec: dict) -> dict | None:
+    """A decision's observation, parsed in place if `decode_frame(lazy_obs=True)` left it unparsed."""
+    o = dec.get("obs")
+    if isinstance(o, LazyObs):
+        o = dec["obs"] = o.load()
+    return o
+
+
+_OBS_KEY = b',"obs":'
+
+
+def _loads_lazy_obs(line: bytes) -> dict:
+    """One record, with a dec's observation left as bytes. The writer puts `obs` last in a dec record,
+    and a JSON string cannot hold an unescaped quote, so the first `,"obs":` is that key. A record
+    this does not fit (the head does not parse alone, or the tail is not an object) is parsed whole."""
+    if line.startswith(b'{"k":"dec"') and line.endswith(b"}"):
+        i = line.find(_OBS_KEY)
+        if i > 0:
+            tail = line[i + len(_OBS_KEY) : -1]
+            if tail == b"null" or (tail.startswith(b"{") and tail.endswith(b"}")):
+                try:
+                    rec = json.loads(line[:i] + b"}")
+                except ValueError:
+                    return json.loads(line)
+                rec["obs"] = None if tail == b"null" else LazyObs(tail)
+                return rec
+    return json.loads(line)
+
+
 def decode_frame(
-    data: bytes, schema_version: int = OBS_SCHEMA_VERSION
+    data: bytes, schema_version: int = OBS_SCHEMA_VERSION, lazy_obs: bool = False
 ) -> tuple[dict, list[dict], dict | None, list[dict]]:
     """Decode one game frame -> (header, decisions-with-ret-joined, end, marks).
     schema_version: the era the caller expects (a store's manifest value);
-    the default is the current writer version (ingest)."""
+    the default is the current writer version (ingest).
+    lazy_obs: leave each decision's observation unparsed (`LazyObs`); the caller reads
+    observations through `obs_of`."""
+    loads = _loads_lazy_obs if lazy_obs else json.loads
     records = [
-        json.loads(line)
+        loads(line)
         for line in zstandard.ZstdDecompressor()
         .decompress(data, max_output_size=MAX_FRAME_BYTES)
         .splitlines()
@@ -216,7 +262,7 @@ class TrajectoryStore:
     def game_indices(self) -> list[int]:
         return sorted(self._by_game)
 
-    def game(self, g: int) -> GameTrajectory:
+    def game(self, g: int, lazy_obs: bool = False) -> GameTrajectory:
         entry = self._by_game[g]
         if entry.get("rlen", 0) > MAX_FRAME_BYTES:
             raise OversizeFrame(
@@ -226,7 +272,7 @@ class TrajectoryStore:
         with open(self.root / entry["file"], "rb") as f:
             f.seek(entry["off"])
             data = f.read(entry["clen"])
-        header, decisions, end, marks = decode_frame(data, self.schema_version)
+        header, decisions, end, marks = decode_frame(data, self.schema_version, lazy_obs)
         if header["g"] != g:
             raise ValueError(f"index says game {g}, frame header says {header['g']}")
         return GameTrajectory(header, decisions, end, entry, marks)

@@ -684,6 +684,29 @@ def _base_state(a: argparse.Namespace, cmd: list[str], run_dir: Path, log: Path)
 QUIET_LOAD_MAX = 2.0
 
 
+# a launch beside a live run is refused while the host's available memory is under this many GB
+LAUNCH_MEM_FLOOR_GB = 8.0
+
+
+def mem_available_gb(meminfo: str = "/proc/meminfo") -> float | None:
+    """MemAvailable in GB; None where /proc/meminfo is absent (macOS)."""
+    try:
+        for line in open(meminfo):
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1048576
+    except OSError:
+        pass
+    return None
+
+
+def launch_mem_floor_gb() -> float:
+    """$ANVIL_LAUNCH_MEM_FLOOR_GB, default 8; 0 turns the check off."""
+    try:
+        return float(os.environ.get("ANVIL_LAUNCH_MEM_FLOOR_GB", LAUNCH_MEM_FLOOR_GB))
+    except ValueError:
+        return LAUNCH_MEM_FLOOR_GB
+
+
 def live_runs(quiet_only: bool = False, but: str | None = None) -> list[str]:
     """Names of the launched runs still live (supervised or orphaned), other than `but`."""
     out = []
@@ -917,6 +940,15 @@ def launch(a: argparse.Namespace, cmd: list[str]) -> int:
     held = live_runs(quiet_only=True, but=a.name)
     if held:
         print(f"launch: {', '.join(held)} holds the box quiet (a calibrated timing); launch after it closes",
+              file=sys.stderr)
+        return 3
+    # a second job on a box whose live run is already short of memory takes both down (12-07): refuse it.
+    # The sweep's own resume (a resume count over 0) is not a second job and is let through.
+    others, avail, floor = live_runs(but=a.name), mem_available_gb(), launch_mem_floor_gb()
+    if (others and avail is not None and avail < floor and not getattr(a, "low_memory_ok", False)
+            and not getattr(a, "resume_count", 0)):
+        print(f"launch: refused: {', '.join(others)} is running and the box has {avail:.1f} GB of memory available "
+              f"(the floor beside a live run is {floor:.0f} GB); wait for it, shrink it, or pass --low-memory-ok",
               file=sys.stderr)
         return 3
     quiet_note = ""
@@ -1505,6 +1537,9 @@ def main(argv: list[str] | None = None) -> int:
     la.add_argument("--quiet-box", action="store_true",
                     help="a calibrated timing: refused unless the box is idle (no other launched run, 1-minute "
                          "load under 2); while it runs, other launches are refused and the pre-push hook waits")
+    la.add_argument("--low-memory-ok", action="store_true",
+                    help="launch beside a live run even when available memory is under the floor "
+                         "($ANVIL_LAUNCH_MEM_FLOOR_GB, default 8)")
     pa = sub.add_parser("pause", help="write STOP for the run's command, mark it paused when it exits (no FAILED push)")
     pa.add_argument("--name", required=True)
     pa.add_argument("--now", action="store_true", help="also SIGTERM the command's process group: every process of the run's tree gets it itself")

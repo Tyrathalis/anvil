@@ -98,7 +98,7 @@ from anvil.encoder.transform import (
     player_target_position,
 )
 from anvil.policy.surfaces import SURF_BUILT, SURF_MAX, AbilityCache, surface_fields, surface_task
-from anvil.store.trajectories import open_store
+from anvil.store.trajectories import obs_of, open_store
 
 PRIORITY = "chooseSpellAbilityToPlay"
 T_MAX = 4  # target slots (100% coverage measured on the pilot; +1 STOP slot)
@@ -288,7 +288,7 @@ def _combat_label_window(decs: list[dict], i: int, turn: int, flag: str) -> dict
     for d in decs[i + 1 :]:
         if d.get("m") == "declareAttackers":
             return None
-        obs = d.get("obs")
+        obs = obs_of(d)
         if obs is None:
             continue
         if obs["glob"].get("turn") != turn:
@@ -452,8 +452,21 @@ class PriorityWindows(IterableDataset):
         full_vis: bool = False,
         abilities_stem: str | Path | None = None,
         game_filter=None,
+        value_only: bool = False,
     ):
         super().__init__()
+        # value_only: windows for a value target alone (a critic, ADR-0125). A priority window's recorded
+        # action is not read, so its action label is left masked and a game whose action does not match a
+        # candidate (which the policy loader refuses) still gives its windows.
+        self.value_only = value_only
+        # A caller that walks games itself (critic_data.StoreSetWindows) may set, per game: only_seats, the
+        # seats whose windows are yielded (None = every seat), and window_keep with keep_rng, the fraction
+        # of the remaining windows featurized. Both are applied before assemble(); a skipped window still
+        # enters the history of later ones.
+        self.only_seats: set[int] | None = None
+        self.window_keep: float = 1.0
+        self.keep_rng: random.Random | None = None
+        self.lazy_obs = False
         # game_filter(store_name, g) -> bool: an explicit per-game predicate
         # (cross-fit folds by game hash, ADR-0103's standing rule); None = all
         self.game_filter = game_filter
@@ -479,7 +492,8 @@ class PriorityWindows(IterableDataset):
         self._epoch = 0  # per-worker: persistent workers re-call __iter__ each epoch
 
     def _examples(self, store, g: int) -> Iterator[dict[str, Any]]:
-        traj = store.game(g)
+        # lazy_obs: a caller that keeps a fraction of a game's windows parses only their observations
+        traj = store.game(g, lazy_obs=True) if self.lazy_obs else store.game(g)
         # TRUE winner via the store's outcome records (games.jsonl): the frame
         # end-record's "winner" was derived from the post-elimination live
         # player list in the fork (~always 0, wrong ~50% of games), so a
@@ -511,6 +525,12 @@ class PriorityWindows(IterableDataset):
                 prior.append(dec)
                 continue
             p = dec["p"]
+            if (self.only_seats is not None and p not in self.only_seats) or (
+                self.window_keep < 1.0 and self.keep_rng is not None and self.keep_rng.random() >= self.window_keep
+            ):
+                prior.append(dec)
+                continue
+            obs_of(dec)
             if "hist" in dec:
                 # Fork frames (M4 D3) store the serve-time wire hist verbatim:
                 # the first windows' history includes parent-game entries a
@@ -529,7 +549,7 @@ class PriorityWindows(IterableDataset):
             cand_kind = [-1]
             cand_opts: list[list[int]] = [[]]  # ADR-0122: wire options per candidate
             ak_of_cand: dict[int, int] = {}  # candidate index -> ability-table row
-            label = 0
+            label = -1 if self.value_only else 0
             label_row = -1
             tgt_kind = np.full(T_MAX + 1, -1, dtype=np.int64)
             tgt_idx = np.full(T_MAX + 1, -1, dtype=np.int64)
@@ -572,7 +592,7 @@ class PriorityWindows(IterableDataset):
                     cand_sa.append(self.sa_vocab.id(key[1]))
                     cand_kind.append(KINDS.get(o.get("kind"), KINDS["other"]))
                     cand_opts.append([i])
-                if ret is not None:
+                if ret is not None and not self.value_only:
                     plan = ret[0] if isinstance(ret, list) and ret else {}
                     host = plan.get("e")
                     r = row_of.get(host)

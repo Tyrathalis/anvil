@@ -438,6 +438,10 @@ uv run python -m anvil.runs relaunch --name mydecks-loop       # the same comman
 
 A command that exits within 8 seconds of its launch fails at the launch line (`[runs] FAILED AT LAUNCH`, exit 1) with the log's tail; `--settle-sec` sets the window.
 
+A launch beside a live run is refused while the box has under 8 GB of memory available
+(`$ANVIL_LAUNCH_MEM_FLOOR_GB`; 0 turns the check off). Pass `--low-memory-ok` to launch anyway. The sweep's own resume
+of a run is not refused.
+
 A timing you mean to compare against another is launched with `--quiet-box`. The launch is refused
 unless the box is idle (no other launched run, 1-minute load under 2). While it runs, other launches
 are refused and the pre-push hook waits, so a test run cannot land on the measurement.
