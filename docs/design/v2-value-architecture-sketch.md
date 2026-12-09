@@ -1,0 +1,46 @@
+# v2 value architecture sketch: a full-visibility critic, a student, and an action-value head
+
+**Doc status:** sketch · 2026-12-09, from the M13 scoping session (the user and the session). Nothing here is decided or scheduled. It is the list of considerations to carry into the v2 boundary's scoping. Evidence is in the [M13 running record](m13-running-record.md) (12-07 to 12-09) and [ADR-0125](../decisions/ADR-0125-value-head-track.md).
+
+## The design in one paragraph
+
+Three parts, each trained by a regression loss. A full-visibility critic predicts the win probability from the whole game state. A student value head predicts the critic from the acting player's own observation. An action-value head scores each candidate at a decision by the critic's value of what follows, and the policy acts on those scores. The user's reason (12-09): a loss is a more precise thing to measure and push on than a winrate, and the three parts make one coherent architecture, if the critic can be made strong enough.
+
+## What it would replace
+
+The value anchor and its bank, the outcome-based value targets (V-trace's), and the outcome-minus-value advantage of the present policy gradient. On the search-off recipe the allocation machinery is already idle.
+
+## Considerations
+
+1. **Something has to judge actions, not states.** A value head scores a position. Three routes give a score per candidate: a bootstrapped advantage (the value after the action taken, minus the value before; it scores only the action played), an action-value head (one predicted value per candidate, regressed onto the critic's value of the position that followed), and forking each candidate (the search, at about five times the worker time). The action-value head is the one this design means. It is the amortized advantage head that [ADR-0119](../decisions/ADR-0119-value-function-first-before-the-big-run.md) deferred and ADR-0125 folded into layer 3.
+2. **The training signal comes from the critic directly.** The critic never serves, so training may use it at full strength. The student is for serve time only: the search's leaf, Ante, any value needed with the opponent's hand hidden. The action-value head makes the student unnecessary for choosing actions.
+3. **The critic has its own tower.** `m13-critic-2` is `iter-405`'s value path fine-tuned, with weights moved about 3%. A critic everything rests on has its own capacity and no latency limit. It is told who the opponent is, since a critic trained blind to its mixture of opponents carried offsets by phase and seat (record, 12-09).
+4. **The critic's loss constrains differences between consecutive positions.** Outcome regression alone does not, and advantages and action values are exactly those differences. This was bar 3's failure. A consistency term in the loss is the structural fix; the 26-cell table of 12-09 is a patch for the same defect.
+5. **The critic tracks the current policy.** It is the value of whoever generated its games. In a loop it trains on a rolling window of recent iterations, weighted by recency, and never on an offline mixture of arms.
+6. **The stop-gradient between the value head and the trunk is reopened.** The value head was cut off from the trunk when its targets were single outcomes. A student with low-noise targets may be a useful shaping signal for the trunk. This is an arm, not an assumption.
+7. **A hidden-card head is the same pattern.** The gap between critic and student is what the hidden cards are worth. Predicting the opponent's cards from full-visibility labels is another teacher and student pair, already routed with Tutor in the [M13 plan](m13-plan.md).
+8. **The real outcome stays in the target.** The policy will exploit whatever the critic gets wrong; a bias toward casting is the example on file. The outcome keeps some weight in the target, and the rollout audit (invariant 4) stays the standing check.
+
+## Pushing the policy's exploitation back into the critic
+
+The user's aim (12-09): when the policy exploits a mistake of the critic's, that should correct the critic. Part of this is free and part needs building.
+
+- **Free, if consideration 5 holds.** A policy that leans into an overvalued kind of position makes that position common in the next iterations' games, where its real outcomes train the critic down. The loop corrects itself at the speed the critic follows the policy, so the rolling window and the critic's update size set how long an exploit lives.
+- **Sharper: spend truth where the claims are largest.** The action-value head names the decisions where it claims a large gap between two candidates. Those are the windows to fork and play out, both candidates to the game's end with paired seeds (the pair fork of 12-08, branch `fb-pair-outcomes`). The rollouts either confirm the gap or give the critic a labelled error at exactly the place the policy is about to exploit. This is the finder the pivotal-decision candidate lacked, and it is invariant 1 applied to the critic: the engine adjudicates the claim.
+- **A meter.** The critic's value minus the outcome, by cell and by how far the policy has moved toward that cell since the critic last trained on it. A cell that grows on both is an exploit in progress.
+
+## Decisions with many candidates
+
+A window can hold thousands of joint choices: four permanents from twenty distinct ones is 4,845 sets. The action-value head does not score them jointly.
+
+- **The decision is already taken one pick at a time.** The policy's decoder is an autoregressive pointer. The action-value head follows it: at each pick it scores the remaining candidates, given the picks so far. Four from twenty is at most 74 scores (20 + 19 + 18 + 17), not 4,845.
+- **Every pick in a selection regresses onto the same target,** the critic's value after the whole selection resolves. A partial selection's score then means the value of finishing it as the policy would.
+- **Identical permanents are one candidate,** as the present deduplication has it, and picks are taken in a fixed order over candidates so that one set is not learned as 24 orderings.
+- **Attackers and blockers** take the same shape: one creature at a time, in or out.
+- **What it costs.** A score for a partial selection is harder to learn than a score for a whole action, since it has to stand for the completions it leads to. Whether the early picks carry usable signal is a thing to measure, on the pair fork's stored points first.
+
+## What is measured, and what is not
+
+- Measured: the critic ranks contested positions 0.105 ± 0.024 better than the served head and is calibrated. Raw, its bootstrapped advantage is biased; with offsets by phase and seat removed out of fold, 78% of the bias's growth goes. As a plain baseline it cuts noise 6%.
+- Running on 12-09: a critic trained on self-play alone, and a fresh on-policy test set of 7,680 trajectories (run `m13-critic-sp`).
+- Not measured: a student distilled from the critic, read on fresh rollout truth. An action-value head of any kind. A critic with a consistency term. Whether a loss on any of the three tracks strength; this week the critic passed its ranking and calibration bars and failed the gradient bar, so each loss needs its own check against truth before it becomes the target.
