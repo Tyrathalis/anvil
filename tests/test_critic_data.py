@@ -139,3 +139,28 @@ def test_midrank_spearman_averages_ties():
     a = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
     assert midrank_spearman(a, y) == midrank_spearman(a[::-1], y[::-1])  # row order does not matter
     assert 0.87 < midrank_spearman(a, y) < 0.89
+
+
+def test_lazy_obs_frame_matches_the_eager_parse():
+    """`decode_frame(lazy_obs=True)` leaves a dec's observation as bytes and `obs_of` parses it in
+    place to the same value; a record the split does not fit is parsed whole."""
+    import zstandard
+
+    from anvil.store.trajectories import OBS_SCHEMA_VERSION, LazyObs, decode_frame, obs_of
+
+    obs = {"glob": {"turn": 3}, "players": [{"life": 40}], "ents": [{"e": 1, "n": 'say ,"obs": twice'}]}
+    recs = [
+        {"k": "game", "sv": OBS_SCHEMA_VERSION, "g": 7},
+        {"k": "dec", "s": 1, "p": 0, "m": "chooseSpellAbilityToPlay", "args": {"t": 'a "quoted" ,"obs": text'}, "obs": obs},
+        {"k": "ret", "s": 1, "v": 2},
+        {"k": "dec", "s": 2, "p": 1, "m": "declareAttackers", "obs": None},
+        # obs is not the last key: the split's tail is not an object, so the record is parsed whole
+        {"k": "dec", "s": 3, "p": 0, "m": "x", "obs": obs, "late": 1},
+        {"k": "end"},
+    ]
+    data = zstandard.ZstdCompressor().compress("\n".join(json.dumps(r, separators=(",", ":")) for r in recs).encode())
+    _, eager, _, _ = decode_frame(data)
+    _, lazy, _, _ = decode_frame(data, lazy_obs=True)
+    assert isinstance(lazy[0]["obs"], LazyObs) and lazy[1]["obs"] is None and lazy[2]["obs"] == obs
+    assert obs_of(lazy[0]) == obs and lazy[0]["obs"] == obs
+    assert lazy == eager

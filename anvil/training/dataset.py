@@ -98,7 +98,7 @@ from anvil.encoder.transform import (
     player_target_position,
 )
 from anvil.policy.surfaces import SURF_BUILT, SURF_MAX, AbilityCache, surface_fields, surface_task
-from anvil.store.trajectories import open_store
+from anvil.store.trajectories import obs_of, open_store
 
 PRIORITY = "chooseSpellAbilityToPlay"
 T_MAX = 4  # target slots (100% coverage measured on the pilot; +1 STOP slot)
@@ -288,7 +288,7 @@ def _combat_label_window(decs: list[dict], i: int, turn: int, flag: str) -> dict
     for d in decs[i + 1 :]:
         if d.get("m") == "declareAttackers":
             return None
-        obs = d.get("obs")
+        obs = obs_of(d)
         if obs is None:
             continue
         if obs["glob"].get("turn") != turn:
@@ -466,6 +466,7 @@ class PriorityWindows(IterableDataset):
         self.only_seats: set[int] | None = None
         self.window_keep: float = 1.0
         self.keep_rng: random.Random | None = None
+        self.lazy_obs = False
         # game_filter(store_name, g) -> bool: an explicit per-game predicate
         # (cross-fit folds by game hash, ADR-0103's standing rule); None = all
         self.game_filter = game_filter
@@ -491,7 +492,8 @@ class PriorityWindows(IterableDataset):
         self._epoch = 0  # per-worker: persistent workers re-call __iter__ each epoch
 
     def _examples(self, store, g: int) -> Iterator[dict[str, Any]]:
-        traj = store.game(g)
+        # lazy_obs: a caller that keeps a fraction of a game's windows parses only their observations
+        traj = store.game(g, lazy_obs=True) if self.lazy_obs else store.game(g)
         # TRUE winner via the store's outcome records (games.jsonl): the frame
         # end-record's "winner" was derived from the post-elimination live
         # player list in the fork (~always 0, wrong ~50% of games), so a
@@ -528,6 +530,7 @@ class PriorityWindows(IterableDataset):
             ):
                 prior.append(dec)
                 continue
+            obs_of(dec)
             if "hist" in dec:
                 # Fork frames (M4 D3) store the serve-time wire hist verbatim:
                 # the first windows' history includes parent-game entries a

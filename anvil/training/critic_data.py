@@ -20,6 +20,8 @@ cannot join them. `StoreSetWindows` reads any set of stores of one
 - a game that fails to featurize is skipped and counted, and the stream
   stops if more than one game in a hundred does;
 - stores open lazily behind a small cache, so thousands can be named.
+- with `keep` under 1 a frame's observations are parsed only for the windows kept, and a loader
+  worker runs the garbage collector on a count of games; both are speed alone.
 
 The windows themselves are `PriorityWindows._examples`' (the same featurizer
 the trainers and the bank use), full-visibility when asked, in its value-only
@@ -28,6 +30,7 @@ mode: priority action labels are left masked, since a critic trains on the outco
 
 from __future__ import annotations
 
+import gc
 import glob as _glob
 import hashlib
 import json
@@ -44,6 +47,7 @@ from anvil.store.trajectories import OBS_SCHEMA_VERSION, TrajectoryStore
 from anvil.training.dataset import PriorityWindows
 
 VAL_MOD = 20  # one game in twenty is validation
+GC_EVERY = 1024  # games between collections in a loader worker (see `_windows`)
 
 
 def select_stores(patterns: list[str]) -> list[str]:
@@ -131,7 +135,18 @@ class StoreSetWindows(IterableDataset):
         order = self._order()
         epoch = self._epoch if self.shuffle else 0
         self.pw.window_keep = self.keep
+        # only the kept windows' observations are parsed (four fifths of a frame is observations)
+        self.pw.lazy_obs = self.keep < 1.0
+        # A loader worker holds a shuffle buffer of thousands of windows, and the collector walks all
+        # of it each time a frame's parse allocates enough: measured at twice the loader's whole cost
+        # with 10,000 windows held. The featurizer leaves almost no cycles (about one object in three
+        # windows), so a worker collects every GC_EVERY games instead. The main process is left alone.
+        in_worker = get_worker_info() is not None
+        if in_worker:
+            gc.disable()
         for n, (si, g) in enumerate(order):
+            if in_worker and n % GC_EVERY == GC_EVERY - 1:
+                gc.collect()
             st = opened.pop(si, None) or TrajectoryStore(self.stores[si])
             opened[si] = st
             while len(opened) > self.cache:
