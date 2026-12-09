@@ -239,6 +239,13 @@ def main() -> None:
     ap.add_argument("--store", default=None, help="default: the ckpt's corpus")
     ap.add_argument("--out", default=None)
     ap.add_argument("--steps", type=int, default=20000)
+    ap.add_argument(
+        "--schedule-steps",
+        type=int,
+        default=0,
+        help="the cosine schedule's horizon when it is longer than --steps (0 = --steps): "
+        "a short arm then follows a long run's learning rate step for step",
+    )
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--warmup", type=int, default=200)
     ap.add_argument("--batch", type=int, default=256)
@@ -385,7 +392,7 @@ def main() -> None:
     def lr_at(step: int) -> float:
         if step < a.warmup:
             return a.lr * (step + 1) / a.warmup
-        t = (step - a.warmup) / max(a.steps - a.warmup, 1)
+        t = (step - a.warmup) / max(max(a.schedule_steps, a.steps) - a.warmup, 1)
         return a.lr * 0.5 * (1 + math.cos(math.pi * min(t, 1.0)))
 
     config = {
