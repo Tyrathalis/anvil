@@ -910,4 +910,27 @@
   - **The change from Neon's flags.** Neon's arms ran a cosine schedule over their own 6,000 steps, so the learning rate would have halved by step 3,000 and a recovery under it could not be told from the fix. `finetune_value` gains `--schedule-steps`; the arms use 40,000 with 1,000 warmup steps, so each follows `m13-critic`'s learning rate step for step (scaled a fifth in the two low-rate arms) and is compared with that run's rows at steps 1,000 to 6,000. `m13-critic` evaluated every 2,000 steps, so its rows exist at 2,000, 4,000 and 6,000.
   - **What each outcome would say** is in the diagnosis, question 4. `m13-critic` read 0.4138, 0.4626 and 0.4898 on validation at those steps, from 0.4025.
   - **The launcher's coverage line:** "stall alarm 60 min on .../data/runs/m13-critic-diag + data/training/m13-critic-diag-*, sinks queue+desk, check-in claude (self-test OK, 1 s), relay to claude [a968a19e], memory watchdog: ARMED".
+- **12-08 22:13, the three diagnostic arms are closed: either change alone removes the collapse, and the sampling change gains the most (run `m13-critic-diag`, launched and closed by this session; rc 0; exploratory, no bar).** Figures are from each arm's `metrics.jsonl` and `critic-read.jsonl` under `data/training/m13-critic-diag-<arm>`.
+  - **Validation loss** (600 games, 50,572 windows; 0.4025 at the start):
+
+    | step | `m13-critic` | `decorr` (2%, 16,384, 5e-5) | `lr1e5` (10%, 4,096, 1e-5) | `both` (2%, 16,384, 1e-5) |
+    |---|---|---|---|---|
+    | 2,000 | 0.4138 | 0.3962 | 0.3984 | 0.3947 |
+    | 4,000 | 0.4626 | 0.3879 | 0.3959 | 0.3905 |
+    | 6,000 | 0.4898 | 0.3901 | 0.3930 | 0.3905 |
+
+    No arm reads above the start at any of its six evals. AUC at step 6,000 is 0.9011, 0.8995 and 0.9008, from 0.8952.
+  - **The paired read at step 6,000** (`last.pt` of each arm against `iter-405`'s served head; bootstrap over games):
+
+    | arm | holdout margin (1,894) | contested margin (698) | contested, self-play (369) |
+    |---|---|---|---|
+    | `decorr` | +0.0330 ± 0.0079 | +0.0934 ± 0.0256 | +0.1077 ± 0.0385 |
+    | `lr1e5` | +0.0169 ± 0.0060 | +0.0564 ± 0.0201 | +0.0682 ± 0.0307 |
+    | `both` | +0.0261 ± 0.0060 | +0.0792 ± 0.0203 | +0.0817 ± 0.0299 |
+
+    The critic's own reads are 0.8114 and 0.4143 (`decorr`), 0.7954 and 0.3772 (`lr1e5`), 0.8045 and 0.4001 (`both`), against 0.7784 and 0.3209. The arms are not paired with each other; `decorr` over `both` is +0.014 on the contested rows, inside either one's error.
+  - **Reading.** The collapse needs both the bunched sampling and the high rate: removing either one removes it. With the sampling fixed, 5e-5 does no damage through 6,000 steps and learns more than 1e-5 does. `lr1e5` at 6,000 steps matches `m13-critic` at 40,000 (+0.056 against +0.055 on the contested rows). `decorr`'s figures would clear bar 1's numbers; they are not a bar read, since the arm is 6,000 steps, is one of three looked at, and its learning rate never decayed.
+  - **Speed.** `decorr` and `both` ran 71 and 68 minutes for 1.5 million windows (about 350 a second, the loaders decoding about 42 games a second with the GPU near 11%); `lr1e5` ran 22 minutes. Filling the 16,384-window buffers took about six minutes. A 40,000-step run at 2% is about eight hours as the loader stands.
+  - **Open.** A registered full run at the fixed sampling; whether to cheapen the loader first (a pre-extracted window shard, or a fixed count of windows a game); bars 3 and 4; the stack rows in Ante's evaluator.
+  - **Surprised:** the system update at 19:23 broke `node` (Arch's rebuild against `simdjson` 5.4.1 while the CachyOS repository holds 5.2.0), which stopped the pre-push type check; the user installed `extra/simdjson`. Neon's arm flags decayed the learning rate inside each arm, which would have hidden the result the arms were for; `--schedule-steps` holds it to the long run's schedule.
 
