@@ -946,4 +946,20 @@
   - **Two loader changes from the review.** The training stream now runs pass after pass with the buffer kept full (`StoreSetWindows(cycle=True)`), and the training loader drops a short last batch. Before, each pass ended in up to twelve batches of a few windows, each taking a full step, and a buffer refill.
   - **The run** is registered in [ADR-0125](../decisions/ADR-0125-value-head-track.md) before its launch: 2%, a 16,384 buffer, 2.5e-5 decaying to zero over 15,000 steps (about 3.1 passes), 2,000 validation games, the four bars unchanged. It is launched without a fresh word from the user, on the standing preference for overnight runs and the user's 22:20 word to review and speed up first; it is about an hour at the new loader rate. Neon's two proposed additions to the bars are reported and not adopted.
   - **The launcher's coverage line:** "stall alarm 60 min on .../data/training/m13-critic-2, sinks queue+desk, check-in claude (self-test OK, 2 s), relay to claude [a968a19e], memory watchdog: ARMED".
+- **12-09 00:00, the second critic run is closed: bars 1 and 2 pass, the calibration gate included (run `m13-critic-2`, launched and closed by this session; rc 0, 15,000 steps, 47 minutes).** It is a critic trainer with no arm file, so there is no close packet; figures are from `run.log`, `metrics.jsonl`, `critic-read.jsonl` and `temperature.jsonl` under `data/training/m13-critic-2`.
+  - **Bar 1 passes.** `best.pt` (step 15,000) against `iter-405`'s served head, paired, bootstrap over games:
+
+    | rows | n | games | critic | reference | margin |
+    |---|---|---|---|---|---|
+    | holdout | 1,894 | 500 | 0.8158 ± 0.0122 | 0.7784 ± 0.0148 | +0.0374 ± 0.0073 |
+    | contested | 698 | 331 | 0.4255 ± 0.0384 | 0.3209 ± 0.0391 | +0.1046 ± 0.0237 |
+    | holdout, self-play | 941 | 250 | 0.8097 ± 0.0177 | 0.7707 ± 0.0209 | +0.0390 ± 0.0103 |
+    | contested, self-play | 369 | 175 | 0.4259 ± 0.0495 | 0.3076 ± 0.0524 | +0.1183 ± 0.0362 |
+
+    The bar was +0.07 at 2 standard errors on the contested rows and a holdout margin of at least −0.01. The stretch of 0.50 is not met.
+  - **Bar 2 passes.** On 1,974 validation games (50,877 windows): loss 0.4037 against 0.4272 at the start, AUC 0.8947 against 0.8817. The gate added on 12-08: the temperature is 1.0239 ± 0.0399, inside [0.85, 1.15]; the starting checkpoint reads 1.1264 ± 0.0421 on the same windows, so the critic is the better calibrated of the two (`scripts/critic_temperature.py`).
+  - **The path.** Validation loss fell at every eval but one (0.4062 to 0.4067 at step 8,000) and never read above the start. The bank's contested read rose to 0.428 at step 10,000 and sat at 0.423 to 0.425 from there. The masked read of the same checkpoints (the opponent's hand hidden) peaked at step 3,000 (0.374 contested) and ended at 0.356, against 0.321 for `iter-405`; both are in-run and unpaired, about ± 0.038.
+  - **Not run.** Bars 3 and 4. Bar 3 (the gradient probe under this critic's values) still gates any training use; the Ante read waits on the stack rows in `ValueEvaluator.example`. Layer 3 is open to scheduling by bar 1's pass and is not scheduled.
+  - **Limits.** One seed. The bank has now been read in-run by five runs; this run's settings were chosen after three arms read on it, though `best.pt` was chosen on validation loss alone and the reviewer sized the selection effect over the arms at under 0.008. The bank is first-main, empty-stack windows of 500 games.
+  - **Surprised:** the masked read fell while the full-visibility read rose, after step 3,000. The critic leans more on the opponent's hand as it trains, which is its job, but it means a student distilled from it sees a teacher that knows things the student's input does not hold. This session's new script was first saved over an older instrument of the same name (`scripts/critic_calibration.py`); the pre-push type check caught it through three scripts that import the original, and it was restored before any push.
 
