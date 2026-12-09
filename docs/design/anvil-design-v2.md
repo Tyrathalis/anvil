@@ -83,7 +83,8 @@ last column names; the audit that fixed the list is
 | Mid-resolution object choices: tutor and fetch targets, discard, sacrifice, destroy, zone-change and spell picks (`chooseSingleEntityForEffect`, `chooseCardsForEffect`, `chooseCardsToDiscard`, …) | — | **Model** — the entity-one and entity-set surfaces of the option-set decoder | [ADR-0105](../decisions/ADR-0105-m12-build3-decision-surfaces-and-ability-representation.md), [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md) |
 | Modal choice (`chooseModeForAbility`) | — | **Model** — the mode surface, served without the playability gate | [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md), [ADR-0111](../decisions/ADR-0111-m12-build4-opening-targets-surface-site.md) (09-16 addendum) |
 | Trigger ordering (`orderSimultaneousSa`, `orderAndPlay…`) | ~12.6/g, every game | **Model** — the order surface, fit by imitation | [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md) |
-| Library ordering (scry, surveil, `orderMoveToZoneList`) | — | **Model** — scry and surveil on the entity-set surface, move-to-zone on the order surface | [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md) |
+| Library ordering (`orderMoveToZoneList`) | — | **Model** — the order surface | [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md) |
+| Scry and surveil (`arrangeForScry`, `arrangeForSurveil`) | about 1.4/g (Neon's census of 120 games on the pin, 12-09) | **Heuristic** — `surf_scry` is not among the built surfaces (`anvil/policy/surfaces.py`, `SURF_BUILT`); this ledger said Model until 12-09 | [review](../ops/neon-scoping-review-2026-12-09.md), finding 13 |
 | Combat damage assignment | — | **Model** — the damage surface, fit by imitation | [ADR-0108](../decisions/ADR-0108-m12-build3-closeout.md) |
 | Targets chosen outside a cast: the AI's own trigger preparation (`preparedTrigger`, `playTriggerTargets`) | ~22/g (a 4-game smoke) | **Model** — the target surface | [ADR-0111](../decisions/ADR-0111-m12-build4-opening-targets-surface-site.md), [ADR-0116](../decisions/ADR-0116-player-target-positions.md) |
 | Targets through the generic choosers (`chooseTargetsFor`, `chooseNewTargetsFor`, `chooseTarget`) and divided-amount targeting | under 1/g (the same smoke) | Not established for the generic choosers — see [ADR-0111](../decisions/ADR-0111-m12-build4-opening-targets-surface-site.md) decision 5. **Heuristic** for divided amounts (no window is opened) | [ADR-0111](../decisions/ADR-0111-m12-build4-opening-targets-surface-site.md) |
@@ -97,6 +98,8 @@ last column names; the audit that fixed the list is
 | Concession (§3d) | — | Neither — designed and gated, not built | [ADR-0109](../decisions/ADR-0109-prelaunch-completeness-audit.md) |
 
 A dash in the traffic column means this ledger carries no census figure for the row.
+
+**Outside the player controller (found 12-09, [review](../ops/neon-scoping-review-2026-12-09.md), finding 13).** Additional costs of a spell or ability the seat plays (which permanent to sacrifice or tap, which card to discard or exile, counters, life) are chosen by the heuristic's `AiCostDecision`, which `ComputerUtil` constructs directly; no callback is asked and no census counts it. Neon's census also reads `chooseOptionalCosts` as heuristic at about 16 a game, against the first row above; that is not rechecked here.
 
 **Under the search** (§3e). Which windows are searched is itself a model head,
 `anvil.alloc` ([ADR-0112](../decisions/ADR-0112-m12-build4-allocation-head-served.md)).
