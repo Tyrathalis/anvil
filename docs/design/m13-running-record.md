@@ -971,3 +971,20 @@
   - **The run.** Five probes on the 1,440 on-policy trajectories at `big-run/iter-405`, the flags of `m13-gae-cross` plus `--critic-ckpt data/training/m13-critic-2/best.pt`: λ of 1.0, 0.97 and 0.9 for the bar, 0.95 and 0.8 for the curve; then the report and two crosses (`data/runs/m13-critic-bar3/chain.sh`).
   - **How the bar's two loose terms are read, written in the chain before the run.** "Noise under λ = 1" is read against this run's own λ = 1 probe, which has the critic as its baseline; the ratio against the served head's λ = 1 noise (7.064e-02, `m13-gae-probe`) is reported beside it. The cross-check is the λ = 0.9 mean against this run's λ = 1 mean on different buckets; the cross against the served head's λ = 1 sums is reported beside it.
   - **The launcher's coverage line:** "stall alarm 60 min on .../data/runs/m13-critic-bar3, sinks queue+desk, check-in claude (self-test OK, 1 s), relay to claude [a968a19e], memory watchdog: ARMED".
+- **12-09 08:35, bar 3 fails on two of its three terms: under the critic's values the bootstrapped mean still grows as λ falls, almost as it did under the served head (run `m13-critic-bar3`, launched and closed by this session; rc 0, 26 minutes).** A probe has no arm file, so there is no close packet; figures are from `report.md`, `cross.md` and `cross-served.md` under `data/runs/m13-critic-bar3`. Each probe read 1,440 trajectories of 240 games with no skips and no tripwire.
+  - **The trunk rows,** beside the served head's from `m13-gae-probe`:
+
+    | λ | S, critic | S / se | noise per trajectory, critic | S, served head | noise, served head |
+    |---|---|---|---|---|---|
+    | 1.0 | 3.22e-06 | +0.2 | 6.61e-02 | 8.27e-06 | 7.06e-02 |
+    | 0.97 | 4.50e-06 | +1.6 | 8.37e-03 | 4.49e-06 | 8.59e-03 |
+    | 0.95 | 6.18e-06 | +2.6 | 5.23e-03 | 6.35e-06 | 5.50e-03 |
+    | 0.9 | 1.17e-05 | +4.7 | 2.96e-03 | 1.32e-05 | 3.34e-03 |
+    | 0.8 | 2.12e-05 | +6.5 | 1.96e-03 | 2.66e-05 | 2.40e-03 |
+
+  - **Term 1 fails.** S at λ = 0.9 is 2.6 times S at λ = 0.97, against a bar of 1.5; the served head read 2.9. The ratio is loose: S at 0.97 is 1.6 standard errors from zero. The curve is not: S rises at every step down in λ, to 6.5 standard errors at 0.8, and sits 0 to 20% under the served head's.
+  - **Term 2 passes.** The noise at λ = 0.9 is 22 times under this run's λ = 1 and 24 times under the served head's λ = 1, against a bar of 10.
+  - **Term 3 fails.** The λ = 0.9 mean against the λ = 1 mean on different buckets is positive at 1.8 standard errors (this run's λ = 1) and 2.0 (the served head's), against a bar of 2.5. The served head read 2.0 on 12-07. The two readings of each loose term agree on the verdict.
+  - **Reading.** A critic that ranks contested positions 0.10 better and sees the opponent's hand moves the bootstrapped gradient's mean very little. Either the part of the value error that drives the mean is not what the bank's first-main rows measure, or the growth with falling λ is partly not value error at all. The critic is also the value of a mixture of policies and opponents, not of `iter-405` on its own games (ADR-0125's note on what it is a value of); the probe cannot separate that from plain error. Term 3 has little power at this size: the λ = 1 reference's own S is 0.2 standard errors from zero.
+  - **What it closes.** The critic's values stay out of training advantages. Layer 3 is not gated by bar 3 and stays open to scheduling. Bar 4 is not run.
+  - **Surprised:** S at λ = 0.97 is the same to three figures under two different value functions (4.495e-06 and 4.494e-06). The values differ by 0.067 a window on average, so this is not one function read twice; it suggests the mean at high λ is set by something the two share.
