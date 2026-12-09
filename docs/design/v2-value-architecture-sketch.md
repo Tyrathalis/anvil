@@ -63,3 +63,15 @@ Raised by the user at the same session. The coverage ledger is the design doc's 
 - **Stops are the largest gap in kind.** They decide what the model is asked at all, so they are a design item of their own and not a row for the option scorer.
 - **Payments last.** They are the most traffic and the worst record. A reason to expect better under this design: the choice would be learned by regression onto the critic's value, not from a policy gradient on a decision with almost no outcome signal. The design doc's §3c still holds: ask only where the engine flags the choice as consequential, over classes of payment.
 - **The attribution rule.** "One decision mechanism per milestone" exists because attribution died at two. A v2 retrain from a fresh network changes every surface at once, so its attribution has to come from the ladder and the per-tag reads with a surface's mask closed, and an untrained surface is never served (the payment head's 2.6-point lesson).
+
+## The direction the user set (12-09), and the session's conditions on it
+
+**The user's aim.** v2 is a fundamentally simpler model: complete by default, so the heuristic answers nothing except where control is handed over by an explicit choice, and trained against a focused loss. Since v2 partly starts over, it should do so in the most canonical form available. Attribution by surface is given up knowingly for that.
+
+**The session's reading: viable, on three conditions.** None is decided.
+
+1. **The architecture and the training method are kept separable.** A single option scorer over every engine question is mostly engineering and carries little research risk. Training it by regression onto a critic is a research bet that this week's evidence leaves open. The scorer's outputs can be read as logits, so the same network trains under the present policy gradient. If the critic fails, v2 keeps its architecture.
+2. **The first rung is equivalence.** The v2 network is first distilled from `iter-405`'s games until it matches `iter-405` on the pin. That is a loss with a known target, it is the first step of the ladder, and it separates "the new architecture lost strength" from "the new training lost strength".
+3. **Two cheap gates before the critic becomes the keystone.** A student read on fresh rollout truth, and an action-value head fitted offline on existing stores and scored against the pair fork's 503 points: whether the gap it claims between two options predicts the gap the rollouts found.
+
+**Complete by default, concretely.** The bridge refuses by default: every engine callback is routed to the model as a list of candidates unless it is on a written handover list. The list starts with payment composition where the engine does not flag the choice as consequential, and card naming. Most of the work is in the fork, enumerating each callback's candidates, and it is a dataset boundary.
