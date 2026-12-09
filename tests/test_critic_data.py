@@ -10,10 +10,18 @@ from anvil.training import critic_data as cd
 class _PW:
     def __init__(self, *a, **k):
         self.full_vis = k.get("full_vis")
+        self.only_seats, self.window_keep, self.keep_rng = None, 1.0, None
 
     def _examples(self, store, g):
+        if g == 666:
+            raise ValueError("a game the featurizer refuses")
         for w in range(4):
-            yield {"store": store.name, "g": g, "w": w}
+            seat = w % 2
+            if self.only_seats is not None and seat not in self.only_seats:
+                continue
+            if self.window_keep < 1.0 and self.keep_rng.random() >= self.window_keep:
+                continue
+            yield {"store": store.name, "g": g, "w": w, "seat": seat}
 
 
 class _TS:
@@ -94,3 +102,40 @@ def test_the_paired_read_bootstraps_over_games():
     assert r["margin"] > 3 * r["margin_se"] > 0
     same = cr.paired_read(good, good, y, games, boot=50)
     assert same["margin"] == 0 and same["margin_se"] == 0
+
+
+def test_only_the_models_seats_give_windows_and_validation_repeats(tmp_path, fake):
+    assert cd.model_seats("m13-nosearch-i177h0-20261129-070854") == {0}
+    assert cd.model_seats("m13-nosearch-i177m1-20261129-070854") == {1}
+    assert cd.model_seats("m13-nosearch-i177-20261129-070854") is None
+    assert cd.model_seats("m13-control2-i060-20261204-120832") is None
+    stores = [_store(tmp_path, "x-i000h1-20261129-070854", range(50)), _store(tmp_path, "x-i000-20261129-070854", range(50))]
+    got = list(cd.StoreSetWindows(stores, "stem", split=None))
+    assert {x["seat"] for x in got if "h1" in x["store"]} == {1}
+    assert {x["seat"] for x in got if "h1" not in x["store"]} == {0, 1}
+    val = cd.StoreSetWindows(stores, "stem", split=None, shuffle=False, keep=0.5)
+    first = [(x["store"], x["g"], x["w"]) for x in val]
+    assert first == [(x["store"], x["g"], x["w"]) for x in val] and 100 < len(first) < 200
+    assert len({x[0] for x in first[:20]}) == 2  # an early stop has read both stores
+    tr = cd.StoreSetWindows(stores, "stem", split=None, keep=0.5)
+    assert sorted((x["store"], x["g"], x["w"]) for x in tr) != sorted((x["store"], x["g"], x["w"]) for x in tr)
+
+
+def test_a_refused_game_is_skipped_and_many_stop_the_stream(tmp_path, fake):
+    ok = cd.StoreSetWindows([_store(tmp_path, "y-i000", list(range(600)) + [666])], "stem", split=None)
+    assert len(list(ok)) == 4 * 600 and ok.skipped == 1
+    bad = cd.StoreSetWindows([_store(tmp_path, "y-i002", list(range(10)))], "stem", split=None)
+    bad.pw._examples = lambda st, g: (_ for _ in ()).throw(ValueError("all bad"))
+    with pytest.raises(RuntimeError, match="failed to featurize"):
+        list(bad)
+
+
+def test_midrank_spearman_averages_ties():
+    import numpy as np
+
+    from anvil.training.finetune_value import midrank_spearman
+
+    y = np.array([0, 0, 0, 1, 1, 1], dtype=float)
+    a = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
+    assert midrank_spearman(a, y) == midrank_spearman(a[::-1], y[::-1])  # row order does not matter
+    assert 0.87 < midrank_spearman(a, y) < 0.89

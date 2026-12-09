@@ -98,3 +98,20 @@ draw from the true posterior and carries the opponents' tells. Belief sampling s
   argmax) as a recorded choice with one paired read.
 - No standing rule yet: nothing here is measured. The rule candidate ("value truth is a stream the loop generates, never
   a fixed set") is written when layer 1 clears its bars.
+
+## Addendum 2026-12-08: layer 2 opens offline, before layer 1; its bars
+
+The user's word of 12-08, after the fifth Neon review ([filed](../ops/neon-direction-review-2026-12-08.md)): the critic is trained first, offline, on game outcomes already on disk. Layer 1 (the truth stream) is not built; rollout truth enters as the judge, not as a training target. Layer 3 (the student) stays gated on bar 1 below.
+
+**The run (`m13-critic`).** `finetune_value --full-vis --trainable value_path` from `big-run/iter-405`, on the model seats' windows of every store of `m13-control`, `m13-control2` and `m13-nosearch` (about 148,000 games; one in twenty held for validation), 10% of each game's windows per pass, 40,000 steps at batch 256, learning rate 5e-5. The checkpoint judged is `best.pt`, chosen on the validation games' loss and never on a bank.
+
+**What it is a value of.** The win probability of the model's seat, with the opponent's hand visible, under the mixture of policies and opponents those three arms played: searched and search-off checkpoints near `iter-405`'s strength, in self-play and against the heuristic and Monte-Carlo opponents. It is not the value of one policy. Bar 3 is what tests whether that is close enough for a bootstrapped advantage on search-off self-play.
+
+**Bars, registered before the run.** Spearman is against the rollout winrate on `data/runs/run-holdout-seg4-fv` (the critic) and `run-holdout-seg4` (the reference, `iter-405`'s served head), with ties at their average rank and a bootstrap over games (`scripts/critic_read.py`). In that unit the reference reads 0.778 ± 0.015 on the holdout (1,894 rows, 500 games) and 0.321 ± 0.039 on the contested rows (698 rows, 331 games).
+
+1. **Ranking against truth (gates layer 3).** On the contested rows the critic's margin over the reference is at least +0.07 and at least 2 standard errors of the paired margin. On the holdout its margin is not under −0.01. An absolute 0.50 on the contested rows is the stretch target, not the gate.
+2. **No memorization.** On the validation games `best.pt` reads a lower loss and an AUC no lower than the starting net's on the same windows.
+3. **Gradient direction (gates any use of the critic's values in training; not required for layer 3).** The gradient probe on the 1,440 on-policy trajectories at `iter-405` with the critic's values in a bootstrapped advantage: the trunk's S at λ = 0.9 is at most 1.5 times its S at λ = 0.97 (the served head read 2.9 times); the noise per trajectory at λ = 0.9 is at least 10 times under λ = 1; the cross-check against the λ = 1 mean is positive at 2.5 standard errors or more.
+4. **Reported, not gating:** the same margins on the bank's self-play rows alone; the Ante read (`anvil.ante.certify`) beside the old critic and `iter-405`'s head on one current-pin store; the value-minus-outcome offset by phase.
+
+A failed bar 1 closes this critic and routes to the scoping session. Nothing here changes the recipe of record or the checkpoint of record.

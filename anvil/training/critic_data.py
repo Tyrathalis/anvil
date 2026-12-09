@@ -7,9 +7,18 @@ cannot join them. `StoreSetWindows` reads any set of stores of one
 
 - the split is a hash of (store name, game), so a game is in one split for
   good, whatever other stores are named beside it;
+- only the model's seats give windows: a store whose name marks a heuristic
+  or Monte-Carlo opponent (`...h0`, `...m1`) records that opponent's windows
+  too, and a value trained on them is the opponent's, with no input that says
+  which is which (the loop's own trainer and the truth banks read model seats);
 - each worker walks its share of the games in a seeded order, keeps a
-  fraction `keep` of each game's windows, and passes them through a shuffle
-  buffer, so a batch is not eight games' worth of consecutive windows;
+  fraction `keep` of each game's windows (drawn before a window is
+  featurized), and passes them through a shuffle buffer, so a batch is not
+  eight games' worth of consecutive windows;
+- without `shuffle` (validation) the game order and each game's kept windows
+  are the same on every pass, so two evals read the same windows;
+- a game that fails to featurize is skipped and counted, and the stream
+  stops if more than one game in a hundred does;
 - stores open lazily behind a small cache, so thousands can be named.
 
 The windows themselves are `PriorityWindows._examples`' (the same featurizer
@@ -23,6 +32,8 @@ import glob as _glob
 import hashlib
 import json
 import random
+import re
+import sys
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterator
@@ -50,6 +61,14 @@ def split_of(store_name: str, g: int) -> str:
     """`val` for one game in twenty, by a hash of the store's name and the game index."""
     h = hashlib.sha256(f"critic:{store_name}:{g}".encode()).digest()
     return "val" if h[0] % VAL_MOD == 0 else "train"
+
+
+def model_seats(store_name: str) -> set[int] | None:
+    """The model's seats by the loop's store naming: `<loop>-iNNNh0-<stamp>` and `...m0-...` seat the model
+    first against a heuristic or Monte-Carlo opponent, `...h1` / `...m1` second; any other store is
+    self-play (None = every seat)."""
+    m = re.search(r"([hm])([01])-\d{8}-\d{6}$", store_name)
+    return {int(m.group(2))} if m else None
 
 
 def store_games(root: str) -> tuple[tuple[int, str | None], list[int]]:
@@ -83,10 +102,14 @@ class StoreSetWindows(IterableDataset):
         if len(eras) > 1:
             # ADR-0102: one featurizer reads one (schema, pool) pair
             raise ValueError(f"StoreSetWindows refuses to join stores of different (obs_schema, pool_version): {sorted(eras, key=str)}")
-        if max_games is not None:
+        if max_games is not None or not shuffle:
+            # a seeded order: a subset is a sample of every store, and an unshuffled pass that stops early
+            # has not read the stores in name order
             random.Random(seed).shuffle(pairs)
-            pairs = sorted(pairs[:max_games])
+            pairs = pairs[:max_games] if max_games is not None else pairs
         self.pairs = pairs
+        self.seats = [model_seats(Path(r).name) for r in self.stores]
+        self.skipped = 0
         # the featurizer; its own store spec is never opened
         self.pw = PriorityWindows(self.stores[0], embedding_stem, methods, shuffle_games=False,
                                   full_vis=full_vis, abilities_stem=abilities_stem, value_only=True)
@@ -104,22 +127,27 @@ class StoreSetWindows(IterableDataset):
         return pairs
 
     def _windows(self) -> Iterator[dict[str, Any]]:
-        info = get_worker_info()
-        rng = random.Random(self.seed * 7919 + self._epoch * 31 + (info.id if info else 0))
         opened: OrderedDict[int, TrajectoryStore] = OrderedDict()
-        for si, g in self._order():
+        order = self._order()
+        epoch = self._epoch if self.shuffle else 0
+        self.pw.window_keep = self.keep
+        for n, (si, g) in enumerate(order):
             st = opened.pop(si, None) or TrajectoryStore(self.stores[si])
             opened[si] = st
             while len(opened) > self.cache:
                 opened.popitem(last=False)
+            self.pw.only_seats = self.seats[si]
+            # a game's kept windows depend on the game and the epoch alone, not on the worker or the order
+            self.pw.keep_rng = random.Random(f"{self.seed}:{epoch}:{Path(self.stores[si]).name}:{g}")
             try:
-                for ex in self.pw._examples(st, g):
-                    if self.keep >= 1.0 or rng.random() < self.keep:
-                        yield ex
+                yield from self.pw._examples(st, g)
             except Exception as e:
-                if "did not decompress" in str(e):
-                    continue  # a quarantined frame (store policy)
-                raise
+                # a quarantined frame (store policy) or a game the featurizer refuses: skip it, loudly
+                self.skipped += 1
+                print(f"[critic-data] skipped {Path(self.stores[si]).name}:{g}: {type(e).__name__}: {str(e)[:120]}",
+                      file=sys.stderr, flush=True)
+                if self.skipped > 5 and self.skipped > 0.01 * (n + 1):
+                    raise RuntimeError(f"critic_data: {self.skipped} of {n + 1} games failed to featurize") from e
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
         if self.buffer <= 1:
