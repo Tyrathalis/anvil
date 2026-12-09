@@ -324,6 +324,7 @@ def main() -> None:
                            or (a.trainable == "value_path" and name.startswith(VALUE_PATH)))
     n_train = sum(p.numel() for p in net.parameters() if p.requires_grad)
 
+    stores: list[str] = []
     if a.store_glob:
         from anvil.training.critic_data import StoreSetWindows, select_stores
 
@@ -406,7 +407,7 @@ def main() -> None:
         with torch.no_grad():
             chk = {k: v.to(device) for k, v in next(iter(val)).items()}
             full = net(chk)["value_logit"].float()
-            net.value_path_only = True
+            setattr(net, "value_path_only", True)  # noqa: B010 (a plain flag on a Module)
             lean = value_logit(net, chk).float()
         gap = float((full - lean).abs().max())
         if gap > 1e-4:

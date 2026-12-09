@@ -19,7 +19,7 @@ class _PW:
             seat = w % 2
             if self.only_seats is not None and seat not in self.only_seats:
                 continue
-            if self.window_keep < 1.0 and self.keep_rng.random() >= self.window_keep:
+            if self.window_keep < 1.0 and self.keep_rng is not None and self.keep_rng.random() >= self.window_keep:
                 continue
             yield {"store": store.name, "g": g, "w": w, "seat": seat}
 
@@ -125,7 +125,7 @@ def test_a_refused_game_is_skipped_and_many_stop_the_stream(tmp_path, fake):
     ok = cd.StoreSetWindows([_store(tmp_path, "y-i000", list(range(600)) + [666])], "stem", split=None)
     assert len(list(ok)) == 4 * 600 and ok.skipped == 1
     bad = cd.StoreSetWindows([_store(tmp_path, "y-i002", list(range(10)))], "stem", split=None)
-    bad.pw._examples = lambda st, g: (_ for _ in ()).throw(ValueError("all bad"))
+    setattr(bad.pw, "_examples", lambda st, g: (_ for _ in ()).throw(ValueError("all bad")))  # noqa: B010
     with pytest.raises(RuntimeError, match="failed to featurize"):
         list(bad)
 
