@@ -87,3 +87,9 @@ Raised by the user at the same session. The coverage ledger is the design doc's 
 - **Loss is the working target; winrate and rolled-out win chance stay the calibration.**
 - **Keeping the critic and the policy from degenerating against each other** is named as one of the hard parts.
 - **Whether M13 closes shortly or does more first** is open, and is a question for Neon's review.
+
+## The completeness requirement (the user, 12-09)
+
+- **The model can do everything itself.** Every decision the engine asks of the seat has a path into the model and is trainable. The model can run a whole game with no heuristic behind it.
+- **Serving with the heuristic is a choice, not a gap.** A decision may be handed to the heuristic in serving, and even in training, where that is the better trade. The handover is written down, counted in every game, and can be switched off.
+- **The surface is declared complete only after the hidden paths are found.** The heuristic decides some things without any callback being asked (additional costs, through `AiCostDecision`), and the engine short-cuts some asks for AI players. An audit of the fork lists every such path before the surface is called complete; it was started 12-09 and its result is filed when it returns.
