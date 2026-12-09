@@ -75,3 +75,11 @@ Raised by the user at the same session. The coverage ledger is the design doc's 
 3. **Two cheap gates before the critic becomes the keystone.** A student read on fresh rollout truth, and an action-value head fitted offline on existing stores and scored against the pair fork's 503 points: whether the gap it claims between two options predicts the gap the rollouts found.
 
 **Complete by default, concretely.** The bridge refuses by default: every engine callback is routed to the model as a list of candidates unless it is on a written handover list. The list starts with payment composition where the engine does not flag the choice as consequential, and card naming. Most of the work is in the fork, enumerating each callback's candidates, and it is a dataset boundary.
+
+## How v2 would be built (the user, 12-09; not scheduled)
+
+- **Scope leans inclusive,** so that v2 is coherent and complete enough to be tested as a whole.
+- **The work runs in parallel.** A supervising session starts several sessions, one per piece. The session's notes on that: the contract between the pieces (the candidate-list schema the bridge sends and the scorer reads) is fixed by the supervisor before any piece starts, since every piece depends on it; two sessions never write the same files, and the fork has one writer at a time; code can be written in parallel, but the box has one GPU and its runs go one after another.
+- **Loss is the working target; winrate and rolled-out win chance stay the calibration.**
+- **Keeping the critic and the policy from degenerating against each other** is named as one of the hard parts.
+- **Whether M13 closes shortly or does more first** is open, and is a question for Neon's review.
