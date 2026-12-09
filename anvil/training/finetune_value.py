@@ -339,7 +339,7 @@ def main() -> None:
         if not stores:
             ap.error(f"--store-glob {a.store_glob}: no stores")
         train_ds = StoreSetWindows(stores, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis,
-                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games)
+                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games, cycle=True)
         # the validation games are a fixed seeded subset, read in a fixed order and unbuffered
         val_ds = StoreSetWindows(stores, cfg["embed"], methods, split="val", seed=a.seed, full_vis=a.full_vis,
                                  keep=a.val_keep, buffer=0, shuffle=False,
@@ -361,6 +361,7 @@ def main() -> None:
         batch_size=a.batch,
         collate_fn=collate,
         num_workers=a.workers,
+        drop_last=True,  # a stream's last batch can be a handful of windows; it would take a full step
         **({"persistent_workers": True, "prefetch_factor": 4} if a.workers > 0 else {}),
     )
     val = DataLoader(val_ds, batch_size=a.batch, collate_fn=collate, num_workers=min(4, a.workers))

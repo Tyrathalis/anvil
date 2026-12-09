@@ -19,6 +19,8 @@ cannot join them. `StoreSetWindows` reads any set of stores of one
   are the same on every pass, so two evals read the same windows;
 - a game that fails to featurize is skipped and counted, and the stream
   stops if more than one game in a hundred does;
+- with `cycle` the stream runs pass after pass and the buffer is never flushed, each pass in a new
+  order with a new draw of each game's windows;
 - stores open lazily behind a small cache, so thousands can be named.
 - with `keep` under 1 a frame's observations are parsed only for the windows kept, and a loader
   worker runs the garbage collector on a count of games; both are speed alone.
@@ -90,13 +92,14 @@ class StoreSetWindows(IterableDataset):
     def __init__(self, stores: list[str], embedding_stem: str | Path, methods: list[str] | None = None,
                  split: str | None = "train", seed: int = 0, full_vis: bool = False, keep: float = 1.0,
                  buffer: int = 0, shuffle: bool = True, max_games: int | None = None,
-                 abilities_stem: str | Path | None = None, cache: int = 32):
+                 abilities_stem: str | Path | None = None, cache: int = 32, cycle: bool = False):
         super().__init__()
         if not stores:
             raise ValueError("StoreSetWindows: no stores")
         self.stores = list(stores)
         self.split, self.seed, self.keep, self.buffer, self.shuffle = split, seed, keep, buffer, shuffle
         self.cache = cache
+        self.cycle = cycle
         eras, pairs = set(), []
         for si, root in enumerate(self.stores):
             era, games = store_games(root)
@@ -164,14 +167,28 @@ class StoreSetWindows(IterableDataset):
                 if self.skipped > 5 and self.skipped > 0.01 * (n + 1):
                     raise RuntimeError(f"critic_data: {self.skipped} of {n + 1} games failed to featurize") from e
 
+    def _stream(self) -> Iterator[dict[str, Any]]:
+        """One pass over the games, or with `cycle` pass after pass without end: the shuffle buffer then
+        stays full across passes, where a stream that ends flushes it (a run of short batches of the
+        last games, then a refill before the next step)."""
+        while True:
+            n = 0
+            for ex in self._windows():
+                n += 1
+                yield ex
+            if not self.cycle:
+                return
+            if n == 0:
+                raise RuntimeError("critic_data: a pass gave no windows; cycle would spin")
+
     def __iter__(self) -> Iterator[dict[str, Any]]:
         if self.buffer <= 1:
-            yield from self._windows()
+            yield from self._stream()
             return
         info = get_worker_info()
         rng = random.Random(self.seed * 104729 + self._epoch + (info.id if info else 0))
         buf: list[dict[str, Any]] = []
-        for ex in self._windows():
+        for ex in self._stream():
             if len(buf) < self.buffer:
                 buf.append(ex)
                 continue

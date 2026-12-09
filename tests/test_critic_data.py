@@ -164,3 +164,22 @@ def test_lazy_obs_frame_matches_the_eager_parse():
     assert isinstance(lazy[0]["obs"], LazyObs) and lazy[1]["obs"] is None and lazy[2]["obs"] == obs
     assert obs_of(lazy[0]) == obs and lazy[0]["obs"] == obs
     assert lazy == eager
+
+
+def test_cycle_runs_pass_after_pass_with_the_buffer_kept(tmp_path, fake):
+    """With `cycle` the stream does not end: every game comes round again in each pass, a pass draws
+    its own windows, and the buffer is never flushed between passes."""
+    import itertools
+
+    stores = [_store(tmp_path, "z-i000", list(range(50)))]
+    one = list(cd.StoreSetWindows(stores, "stem", split=None, keep=0.5, buffer=16))
+    ds = cd.StoreSetWindows(stores, "stem", split=None, keep=0.5, buffer=16, cycle=True)
+    got = list(itertools.islice(iter(ds), 3 * len(one)))
+    assert len(got) == 3 * len(one)  # it did not stop at one pass
+    per_game = {}
+    for x in got:
+        per_game.setdefault(x["g"], []).append(x["w"])
+    assert len(per_game) >= 45  # at half the windows a game can draw none in a pass, rarely in three
+    assert len({tuple(sorted(v)) for v in per_game.values()}) > 1
+    with pytest.raises(RuntimeError, match="no windows"):
+        list(itertools.islice(iter(cd.StoreSetWindows(stores, "stem", split=None, keep=0.0, cycle=True)), 5))
