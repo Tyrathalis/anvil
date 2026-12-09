@@ -1,6 +1,8 @@
 # v2 value architecture sketch: a full-visibility critic, a student, and an action-value head
 
-**Doc status:** sketch · 2026-12-09, from the M13 scoping session (the user and the session). Nothing here is decided or scheduled. It is the list of considerations to carry into the v2 boundary's scoping. Evidence is in the [M13 running record](m13-running-record.md) (12-07 to 12-09) and [ADR-0125](../decisions/ADR-0125-value-head-track.md).
+**Doc status:** living · sketch of 2026-12-09 from the M13 scoping session: the considerations to carry into the v2 boundary's scoping; nothing decided or scheduled
+
+Evidence is in the [M13 running record](m13-running-record.md) (12-07 to 12-09) and [ADR-0125](../decisions/ADR-0125-value-head-track.md).
 
 ## The design in one paragraph
 
