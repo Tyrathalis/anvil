@@ -104,3 +104,20 @@ Raised by the user at the same session. The coverage ledger is the design doc's 
 - **A decline is a random answer.** When the server declines a window the bridge answers with its local echo, which is random for most surfaces, not the heuristic's.
 - **Two overloads bypass the bridge and the census both** (`chooseNumber` and `chooseBinary` with parameters).
 - Not covered: the 150 or so per-effect AI classes one by one, traffic counts, and twelve items the audit lists as unsure.
+
+## Inputs that are cut or compressed (raised by the user, 12-09)
+
+To be gone through with the audit before the v2 structure is signed off. Read from the code on 12-09; none is measured for how often it binds.
+
+- **Rules text is not cut, it is compressed.** Each card's whole text goes through a frozen text embedder (`anvil/encoder/__main__.py`, Qwen3-Embedding-4B) and arrives as one vector a card, with one more vector for each ability. The embedding code sets no length limit; that card texts sit under the embedder's own limit is assumed, not checked. The model never reads the words, and a candidate's ability vector passes through a 64-wide projection (`cand_abil_proj`).
+- **Cut by a fixed size:** the last 8 action records as history (`HISTORY_K`), the top 8 stack entries (`STACK_K`), 4 target slots (`T_MAX`), 12 for a combat count and for a set answer (`COMBAT_COUNT_MAX`, `SURF_MAX`), numbers at 17 (`X_CLASSES`), 8 entities of a payment plan (`PAY_SET_K`).
+- **Does text fidelity matter?** It does more than identify a card: giving unseen precon cards their text was worth +12.80 ± 0.72pp with no training ([ADR-0130](../decisions/ADR-0130-m13-held-out-precon-read.md)). Inside the pool each card also has a learned row of its own, so the text matters most for cards the model has not trained on, which is what pool growth is.
+
+## Learning card effects from state changes (raised by the user, 12-09; not scheduled)
+
+The idea: the model predicts what an action does to the state, and a card's effect embedding is learned from the changes it is seen to cause. "Learned dynamics" and "the learned ability encoding" are on the plan's re-deferred list.
+
+- **For.** It is a dense regression target with no outcome noise: every transition in every stored game is a label, and the engine supplies it exactly. It grounds a card's embedding in what the card does, which is what lets text carry over to unseen cards. It fits the action-value head: the value of an action is the value of the state it leads to, so a predicted next state is the natural input to that score.
+- **Against.** The engine still resolves everything, so nothing depends on it for correctness. A full next state is not predictable: draws, hidden cards and the opponent's choices sit between two of a seat's windows. A prediction in a learned latent space can collapse without care. It is one more thing in a v2 that is already wide.
+- **The form the session would weigh.** Not a world model. An auxiliary loss on the trunk: predict the engine-labelled, structured change an action causes by the time it has resolved (zone moves, life, counters, tapped state), restricted to what follows from the action itself. It is separable from the rest of v2, like the training method.
+- **Its test before it is built in.** Offline, on stored games: whether the auxiliary loss improves the critic or the action-value score on fresh rollout truth, and whether it improves either on cards held out of training.
