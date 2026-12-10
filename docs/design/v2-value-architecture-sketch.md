@@ -146,3 +146,13 @@ Neon's proposal keeps the architecture (one option scorer, complete by default, 
 
 Two facts it found bear on v2 directly: `cand_abil_proj` is zero in `iter-405`, so the pointer has never read an ability's text; and M13's generation appears to have run with the heuristic's mode gate on.
 
+### Decided 12-10: one training signal at a time, with three sources built to be swapped (the user)
+
+v2 does not train on a sum of policy-improvement terms. Three sources are set up behind one interface, one is chosen to train on after testing, and the choice can change later as the sources are measured again.
+
+- **The outcome.** The whole-decision policy gradient of today's recipe, at λ of 0.97 or more.
+- **The engine.** Values for the options at a window from lookahead or paired rollouts; the two-option pair loss is this source's two-option case and is not a separate term.
+- **The full-visibility critic.** Kept as a source even though it failed gates 2 and 3 in their first form. It returns as a candidate when a critic shows no dip after a pass and ranks the pair-fork points better than the policy.
+
+What this asks of the build: each source yields the same thing for a window, a target over that window's options with a weight, so the trainer's loss does not change when the source does. Regularisers (the anchor to the previous checkpoint, the entropy bonus) are not sources and stay. The supervised first rung is unchanged. The test that picks the first source is not written yet; the lookahead-distillation pilot is its first piece.
+
