@@ -121,3 +121,11 @@ The idea: the model predicts what an action does to the state, and a card's effe
 - **Against.** The engine still resolves everything, so nothing depends on it for correctness. A full next state is not predictable: draws, hidden cards and the opponent's choices sit between two of a seat's windows. A prediction in a learned latent space can collapse without care. It is one more thing in a v2 that is already wide.
 - **The form the session would weigh.** Not a world model. An auxiliary loss on the trunk: predict the engine-labelled, structured change an action causes by the time it has resolved (zone moves, life, counters, tapped state), restricted to what follows from the action itself. It is separable from the rest of v2, like the training method.
 - **Its test before it is built in.** Offline, on stored games: whether the auxiliary loss improves the critic or the action-value score on fresh rollout truth, and whether it improves either on cards held out of training.
+
+### Decided 12-09: the next-event head is left out of v2 and v2 is made ready for it
+
+The user's decision. The head is not built in v2's first whole test. Two things are in v2's scope so that adding it later fills a slot and reworks nothing.
+
+- **The interface is one question.** From the seat's point of view, what is the distribution over the next event? A card going on the stack is a near-certain event; the opponent responding is an uncertain one, and the head puts probability on it. Limiting scope means limiting which event types are scored, never a separate mechanism for the predictable ones. Predicting the opponent's next action without seeing their hand has the same teacher-and-student shape as the value side.
+- **v2's stores keep what the labels need.** v2 is a dataset boundary. The stores hold the engine's event stream between a seat's windows, the opponent's actions included. How much of this the stores hold today is not checked; the check goes with the decision-surface audit.
+- **Its entry condition** is the offline test above: it improves the critic or the action-value score on rollout truth, and it helps on cards held out of training.
