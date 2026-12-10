@@ -48,8 +48,8 @@ A window can hold thousands of joint choices: four permanents from twenty distin
 ## What is measured, and what is not
 
 - Measured: the critic ranks contested positions 0.105 ± 0.024 better than the served head and is calibrated. Its bootstrapped advantage is biased, whether trained on the arms' mixture or on self-play alone. As a plain baseline it cuts noise 6%.
-- Running on 12-09: the probe of a fresh on-policy set of 7,680 trajectories, for how much of the bootstrapped mean lies along the outcome's gradient (run `m13-onp-probe`).
-- Not measured: a student distilled from the critic, read on fresh rollout truth. An action-value head of any kind. A critic with a consistency term. Whether a loss on any of the three tracks strength; this week the critic passed its ranking and calibration bars and failed the gradient bar, so each loss needs its own check against truth before it becomes the target.
+- Measured 12-09 and 12-10: on a fresh on-policy set the bootstrapped mean is resolved and is not shown to lie along the outcome's gradient. An action-value head on the frozen trunk does not rank options better than the policy. A consistency target scales the bootstrapped bias down by a third and leaves its direction. The sections at the end hold the figures.
+- Not measured: a student distilled from the critic, read on fresh rollout truth. An action-value head with a separate state-value term, a trained trunk or a loss on pairs. A consistency target at full weight without `--cap-as-loss`. Whether any loss on these tracks strength.
 
 ## The decision surface: what is missing and what could be one mechanism
 
@@ -127,7 +127,7 @@ The idea: the model predicts what an action does to the state, and a card's effe
 The user's decision. The head is not built in v2's first whole test. Two things are in v2's scope so that adding it later fills a slot and reworks nothing.
 
 - **The interface is one question.** From the seat's point of view, what is the distribution over the next event? A card going on the stack is a near-certain event; the opponent responding is an uncertain one, and the head puts probability on it. Limiting scope means limiting which event types are scored, never a separate mechanism for the predictable ones. Predicting the opponent's next action without seeing their hand has the same teacher-and-student shape as the value side.
-- **v2's stores keep what the labels need.** v2 is a dataset boundary. The stores hold the engine's event stream between a seat's windows, the opponent's actions included. How much of this the stores hold today is not checked; the check goes with the decision-surface audit.
+- **v2's stores keep what the labels need.** v2 is a dataset boundary. The stores hold the engine's event stream between a seat's windows, the opponent's actions included. Today's stores hold decision snapshots and no events between windows (Neon, 12-10; not rechecked here), so the event record is new work at the boundary.
 - **Its entry condition** is the offline test above: it improves the critic or the action-value score on rollout truth, and it helps on cards held out of training.
 
 ### Measured 12-09: an action-value head on the frozen trunk does not rank options better than the policy
@@ -137,3 +137,12 @@ Gate 3 ([record](m13-running-record.md), 12-09 18:26). A head of the pointer's s
 ### Measured 12-10: a consistency target keeps the critic's ranking and removes a third of the bootstrapped mean's rise
 
 Gate 2 ([record](m13-running-record.md), 12-10 00:50). The self-play critic retrained with half its loss on a stopped-gradient 8-step λ = 0.9 target ranks as well as before (contested Spearman 0.426 ± 0.038 against 0.415 ± 0.038). The rise of the trunk's squared mean gradient from λ = 0.97 to 0.8 falls from +1.055e-05 to +7.13e-06 ± 5.8e-07, a ratio of 0.68 against a pass line of 0.5. The target is cheap and does no harm, and it does not make a bootstrapped advantage safe to train on. One weight was run.
+
+### Neon's review of 12-10: what it changes in this sketch (not decided)
+
+[Review](../ops/neon-gates-review-2026-12-10.md). Its checks of the two gates narrow what they show. Gate 3's head had no separate state-value term and most of its rows trained only the pass head, so it tested one weak form of an action value. Gate 2 changed two things at once and its target cannot penalise a short dip. Both results still point the same way: a critic fitted to single trajectories is mostly a state value, and its differences between options at one window are small and carry a known bias after a pass.
+
+Neon's proposal keeps the architecture (one option scorer, complete by default, the clean retrain ladder, the event record) and changes the target. The scorer's outputs are policy logits. Rung 1 is supervised: match the present model on today's surfaces and the heuristic on the new ones. Later rungs add a whole-decision policy gradient at λ of 0.97 or more, distillation onto lookahead values where the engine has adjudicated the options, and a loss on paired rollouts. The full-visibility critic stays as a diagnostic, a miner for drills and a teacher for hidden-card heads. The pilot that decides the later rungs is whether lookahead's +2.32 ± 0.55pp on `iter-405` distils into the network alone.
+
+Two facts it found bear on v2 directly: `cand_abil_proj` is zero in `iter-405`, so the pointer has never read an ability's text; and M13's generation appears to have run with the heuristic's mode gate on.
+
