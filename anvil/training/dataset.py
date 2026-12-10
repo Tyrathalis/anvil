@@ -467,6 +467,11 @@ class PriorityWindows(IterableDataset):
         self.window_keep: float = 1.0
         self.keep_rng: random.Random | None = None
         self.lazy_obs = False
+        # emit_meta: each example also carries the window's identity and its candidate-to-option map
+        # (`meta_s` the decision's sequence number, `meta_p` the seat, `meta_t` the turn, `meta_ph` the
+        # phase name, `meta_cand_opts` the wire option indices per candidate). `collate` ignores them;
+        # a caller that joins windows to another record by decision reads them (anvil.training.qhead).
+        self.emit_meta = False
         # game_filter(store_name, g) -> bool: an explicit per-game predicate
         # (cross-fit folds by game hash, ADR-0103's standing rule); None = all
         self.game_filter = game_filter
@@ -753,6 +758,11 @@ class PriorityWindows(IterableDataset):
                 "won": torch.tensor(1 if winner == p else 0, dtype=torch.int64),
                 **{k: torch.tensor(v, dtype=torch.int64) for k, v in cmb.items()},
                 **{k: torch.tensor(v, dtype=torch.int64) for k, v in surf_scalars.items()},
+                **(
+                    {"meta_s": int(dec["s"]), "meta_p": int(p), "meta_t": int(dec.get("t", -1)),
+                     "meta_ph": dec.get("ph"), "meta_cand_opts": cand_opts}
+                    if self.emit_meta else {}
+                ),
             }
             prior.append(dec)
 
