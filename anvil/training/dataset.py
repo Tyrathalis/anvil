@@ -78,6 +78,7 @@ nothing to learn, and serve answers them without the model.
 
 from __future__ import annotations
 
+import bisect
 import json
 import random
 import re
@@ -467,6 +468,14 @@ class PriorityWindows(IterableDataset):
         self.window_keep: float = 1.0
         self.keep_rng: random.Random | None = None
         self.lazy_obs = False
+        # The same caller may also set: successors, the number of the seat's following windows each
+        # yielded window carries under `succ` (0 = none, and the examples are those of before), with
+        # succ_seqs, a game's bitmask of the decision sequence numbers that count as following windows
+        # (None = every window); and no_winner_is_loss, which keeps a game that ended without a winner
+        # as a loss for every seat and adds the key `decisive` to every example (see `_outcome`).
+        self.successors: int = 0
+        self.succ_seqs: int | None = None
+        self.no_winner_is_loss = False
         # game_filter(store_name, g) -> bool: an explicit per-game predicate
         # (cross-fit folds by game hash, ADR-0103's standing rule); None = all
         self.game_filter = game_filter
@@ -491,270 +500,354 @@ class PriorityWindows(IterableDataset):
         self._methods_wanted = {m for m, t in TASK_OF_METHOD.items() if t in self.tasks}
         self._epoch = 0  # per-worker: persistent workers re-call __iter__ each epoch
 
-    def _examples(self, store, g: int) -> Iterator[dict[str, Any]]:
-        # lazy_obs: a caller that keeps a fraction of a game's windows parses only their observations
-        traj = store.game(g, lazy_obs=True) if self.lazy_obs else store.game(g)
+    def _task_of(self, dec: dict) -> str | None:
+        """The task of a decision that can give a window, by the checks made before it is featurized;
+        None for a decision that gives none."""
+        m = dec.get("m")
+        task = TASK_OF_METHOD.get(m) if m is not None else None
+        if task is None:
+            task = surface_task(dec)  # by args.surf
+        # combat rets are null by construction (labels come from the
+        # obs-side join), so the ret-None skip exempts attack/block
+        if (
+            task is None
+            or task not in self.tasks
+            or dec.get("obs") is None
+            or dec.get("ret") is None
+            and task not in ("priority", "attack", "block")
+        ):
+            return None
+        if task == "trigger" and (dec.get("args") or {}).get("isMandatory"):
+            # 99.7% of playTrigger calls; forced = no decision content, and
+            # they'd flood the bool head with trivially-true labels. The
+            # honest per-tag basis excludes forced either way.
+            return None
+        return task
+
+    def _outcome(self, store, g: int) -> tuple[int, int, int]:
+        """(has_outcome, winner, decisive) of a game. The winner is -1 without one. With
+        `no_winner_is_loss`, a game that ended without a winner (the outcome record's status is `draw`,
+        which covers the game-length cap, or `won` with no readable winner) keeps has_outcome = 1 and
+        every seat reads `won` = 0: the policy trainer's reward (`rl.game_trajectories`), which also
+        leaves out every other status (a crash, a clock yield)."""
         # TRUE winner via the store's outcome records (games.jsonl): the frame
         # end-record's "winner" was derived from the post-elimination live
         # player list in the fork (~always 0, wrong ~50% of games), so a
         # value label read from it is seat noise.
         winner = store.winner_seat(g)
-        has_outcome = 1 if winner is not None else 0
-        winner = -1 if winner is None else winner
+        if winner is not None:
+            return 1, winner, 1
+        if self.no_winner_is_loss:
+            outcomes = getattr(store, "outcomes", None)
+            if outcomes is None and hasattr(store, "_store_of"):  # MultiStore
+                outcomes = store._store_of[g].outcomes
+            if ((outcomes or {}).get(g) or {}).get("status") in ("won", "draw"):
+                return 1, -1, 0
+        return 0, -1, 0
+
+    def _examples(self, store, g: int) -> Iterator[dict[str, Any]]:
+        # lazy_obs: a caller that keeps a fraction of a game's windows parses only their observations
+        traj = store.game(g, lazy_obs=True) if self.lazy_obs else store.game(g)
+        has_outcome, winner, decisive = self._outcome(store, g)
+        if self.successors > 0:
+            yield from self._examples_with_successors(traj, g, has_outcome, winner, decisive)
+            return
         prior: list[dict] = []
-        decs = traj.decisions
-        for i, dec in enumerate(decs):
-            task = TASK_OF_METHOD.get(dec.get("m"))
-            if task is None:
-                task = surface_task(dec)  # by args.surf
-            # combat rets are null by construction (labels come from the
-            # obs-side join), so the ret-None skip exempts attack/block
+        for i, dec in enumerate(traj.decisions):
+            task = self._task_of(dec)
             if (
                 task is None
-                or task not in self.tasks
-                or dec.get("obs") is None
-                or dec.get("ret") is None
-                and task not in ("priority", "attack", "block")
+                or (self.only_seats is not None and dec["p"] not in self.only_seats)
+                or (self.window_keep < 1.0 and self.keep_rng is not None
+                    and self.keep_rng.random() >= self.window_keep)
             ):
                 prior.append(dec)
                 continue
-            if task == "trigger" and (dec.get("args") or {}).get("isMandatory"):
-                # 99.7% of playTrigger calls; forced = no decision content, and
-                # they'd flood the bool head with trivially-true labels. The
-                # honest per-tag basis excludes forced either way.
-                prior.append(dec)
-                continue
-            p = dec["p"]
-            if (self.only_seats is not None and p not in self.only_seats) or (
-                self.window_keep < 1.0 and self.keep_rng is not None and self.keep_rng.random() >= self.window_keep
-            ):
-                prior.append(dec)
-                continue
-            obs_of(dec)
-            if "hist" in dec:
-                # Fork frames (M4 D3) store the serve-time wire hist verbatim:
-                # the first windows' history includes parent-game entries a
-                # reconstruction from this frame's records could never see.
-                from anvil.bridge.featurize import wire_history
-
-                hist = wire_history(dec["hist"], p, self.history_k)
-            else:
-                hist = history_tokens(prior, p, self.history_k, now_pos=dec.get("_pos"))
-            out = assemble(dec, traj.header, perspective=p, history=hist, full_vis=self.full_vis)
-            row_of = out["entity_row_of"]
-
-            # ---- shared pad values; each task fills its own labels ----
-            cand_rows = [-1]
-            cand_sa = [-1]
-            cand_kind = [-1]
-            cand_opts: list[list[int]] = [[]]  # ADR-0122: wire options per candidate
-            ak_of_cand: dict[int, int] = {}  # candidate index -> ability-table row
-            label = -1 if self.value_only else 0
-            label_row = -1
-            tgt_kind = np.full(T_MAX + 1, -1, dtype=np.int64)
-            tgt_idx = np.full(T_MAX + 1, -1, dtype=np.int64)
-            x_val = -1
-            bool_label = -1
-            num_label, num_lo, num_hi = -1, 0, X_CLASSES - 1
-            ctx_row = -1
-            forced = 0
-            cmb = {
-                "cmb_rows": [],
-                "cmb_count": [],
-                "atk_label": [],
-                "cmb_count_label": [],
-                "atk_tgt_kind": [],
-                "atk_tgt_idx": [],
-                "blk_label": [],
-                "blk_atk_rows": [],
-            }
-            ret = dec.get("ret")
-            args = dec.get("args") or {}
-            surf_scalars: dict = {}
-
-            if task == "priority":
-                # candidates: PASS first, then (host row, SA) pairs in option
-                # order; identical (row, normalized-sa) pairs collapse
-                opts = dec.get("opts") or []
-                key_of: dict[tuple[int, str], int] = {}
-                for i, o in enumerate(opts):
-                    r = row_of.get(o.get("e"))
-                    if r is None:
-                        continue
-                    key = (r, norm_sa(o.get("sa", "")))
-                    if key in key_of:
-                        cand_opts[key_of[key]].append(i)
-                        continue
-                    key_of[key] = len(cand_rows)
-                    if self.abil is not None and o.get("ak"):
-                        ak_of_cand[len(cand_rows)] = self.abil.index(o.get("ak"))
-                    cand_rows.append(r)
-                    cand_sa.append(self.sa_vocab.id(key[1]))
-                    cand_kind.append(KINDS.get(o.get("kind"), KINDS["other"]))
-                    cand_opts.append([i])
-                if ret is not None and not self.value_only:
-                    plan = ret[0] if isinstance(ret, list) and ret else {}
-                    host = plan.get("e")
-                    r = row_of.get(host)
-                    if r is None or all(k[0] != r for k in key_of):
-                        raise ValueError(
-                            f"game {g} s={dec['s']}: chosen host {host} not among candidate "
-                            "rows — ADR-0005 superset violated; run `anvil.store validate`"
-                        )
-                    label_row = r
-                    # SA-level label: exact oi -> exact string -> prefix-min -> masked
-                    label = -1
-                    oi = dec.get("oi")
-                    if oi is not None and 0 <= oi < len(opts):
-                        o = opts[oi]
-                        label = key_of.get(
-                            (row_of.get(o.get("e"), -1), norm_sa(o.get("sa", ""))), -1
-                        )
-                    if label < 0:
-                        psa = norm_sa(plan.get("sa", ""))
-                        keys = [k for k in key_of if k[0] == r]
-                        hit = [k for k in keys if k[1] == psa]
-                        if not hit:
-                            hit = [k for k in keys if _prefix_eq(k[1], psa)]
-                        if len(hit) == 1:
-                            label = key_of[hit[0]]
-                    if label >= 0:
-                        # target/X labels condition on the chosen candidate;
-                        # masked windows leave them padded
-                        refs = list(plan.get("tgt") or [])
-                        for sb in plan.get("sub") or []:
-                            refs.extend(sb.get("tgt") or [])
-                        slot = 0
-                        for ref in refs[:T_MAX]:
-                            if "e" in ref and ref["e"] in row_of:
-                                tgt_kind[slot], tgt_idx[slot] = 0, row_of[ref["e"]]
-                                slot += 1
-                            elif "pi" in ref:
-                                # ADR-0116: the registered seat -> the
-                                # model's self-first position; a bare copy
-                                # of ref["pi"] points at the wrong row from
-                                # seat 1 (a coin-flip label)
-                                tgt_kind[slot], tgt_idx[slot] = 1, player_target_position(
-                                    int(ref["pi"]), p, len(traj.header["players"]))
-                                slot += 1
-                            # "str" refs (non-card/player/SA oddities) are unpointable; skipped
-                        tgt_kind[slot], tgt_idx[slot] = 2, 0  # STOP
-                        if plan.get("x") is not None:
-                            x_val = min(int(plan["x"]), X_CLASSES - 1)
-            elif task in ("mull_keep", "trigger", "binary"):
-                bool_label = 1 if ret else 0
-                if task == "trigger":  # mandatory ones skipped above
-                    m = _HOST_ID.search(args.get("host") or "")
-                    if m and int(m.group(1)) in row_of:
-                        ctx_row = row_of[int(m.group(1))]
-            elif task == "mull_tuck":
-                # select-K via the target decoder: returned cards as entity
-                # slots + STOP (cardsToReturn > T_MAX truncates; deep mulls rare)
-                slot = 0
-                for ref in (ret if isinstance(ret, list) else [])[:T_MAX]:
-                    if isinstance(ref, dict) and ref.get("e") in row_of:
-                        tgt_kind[slot], tgt_idx[slot] = 0, row_of[ref["e"]]
-                        slot += 1
-                tgt_kind[slot], tgt_idx[slot] = 2, 0  # STOP
-            elif task == "number":
-                num_lo = max(0, min(int(args.get("min", 0)), X_CLASSES - 1))
-                num_hi = max(num_lo, min(int(args.get("max", X_CLASSES - 1)), X_CLASSES - 1))
-                num_label = max(num_lo, min(int(ret), num_hi))
-                forced = 1 if num_lo == num_hi else 0
-            elif task in SURF_BUILT:
-                surf = surface_fields(
-                    dec, row_of, self.abil, self.methods.id(dec["m"]), True,
-                    perspective=p, n_players=len(traj.header["players"]),
-                )
-                if surf is None:
-                    prior.append(dec)
-                    continue
-                self.surf_counts["ak_miss"] = self.surf_counts.get("ak_miss", 0) + surf["_ak_miss"]
-                self.surf_counts["ent_miss"] = self.surf_counts.get("ent_miss", 0) + surf["_ent_miss"]
-                if surf.get("_miss") and surf["_miss"] != "label_truncated":
-                    self.surf_counts[surf["_miss"]] = self.surf_counts.get(surf["_miss"], 0) + 1
-                    prior.append(dec)
-                    continue
-                self.surf_counts[task] = self.surf_counts.get(task, 0) + 1
-                cmb.update(
-                    {
-                        "opt_row": surf["opt_row"],
-                        "opt_pi": surf["opt_pi"],
-                        "opt_ak": surf["opt_ak"],
-                        "opt_kind": surf["opt_kind"],
-                        "surf_labels": surf["surf_labels"],
-                    }
-                )
-                surf_scalars = {
-                    "opt_min": surf["opt_min"],
-                    "opt_max": surf["opt_max"],
-                    "opt_repeat": surf["opt_repeat"],
-                    "surf_ctx_ak": surf["surf_ctx_ak"],
-                    "surf_method": surf["surf_method"],
-                }
-            elif task in ("attack", "block"):
-                f = (
-                    attack_fields(decs, i, dec, row_of, len(traj.header["players"]), g)
-                    if task == "attack"
-                    else block_fields(decs, i, dec, row_of, g)
-                )
-                if f is None:  # forced-empty window (no candidates/attackers)
-                    prior.append(dec)
-                    continue
-                cmb.update(f)
-
-            hist = np.full((self.history_k, 3), -1, dtype=np.int64)
-            for i, h in enumerate(out["history"][-self.history_k :]):
-                hist[i] = (self.methods.id(h["m"]), h["self"], row_of.get(h["e"], -1))
-
-            cand_ak = [-1] * len(cand_rows)
-            for ci, ar in ak_of_cand.items():
-                cand_ak[ci] = ar
-            stack_ex = {k: torch.from_numpy(a) for k, a in stack_fields(out, self.abil, p).items()}
-            tgt_mask_ex: dict = {}
-            if task == "priority":
-                # ADR-0122: BC trains the target pointer under the record's
-                # union mask (older stores carry none -> unmasked, as before);
-                # pruning unfit candidates is a serve rule, never a label rule
-                ta = target_allow(
-                    dec.get("opts") or [], cand_opts, row_of, p,
-                    out["players"].shape[0], out["entities"].shape[0],
-                )
-                if ta is not None:
-                    tgt_mask_ex["tgt_allow"] = torch.from_numpy(ta[0])
-            yield {
-                "entities": torch.from_numpy(out["entities"]),
-                "atk_tgt_ok": torch.from_numpy(out["atk_tgt_ok"]),
-                "ent_emb": torch.tensor(
-                    [self.embed.row(n) for n in out["entity_names"]], dtype=torch.int64
-                ),
-                "globals": torch.from_numpy(out["globals"]),
-                "players": torch.from_numpy(out["players"]),
-                "history": torch.from_numpy(hist),
-                "cand_rows": torch.tensor(cand_rows, dtype=torch.int64),
-                "cand_sa": torch.tensor(cand_sa, dtype=torch.int64),
-                "cand_kind": torch.tensor(cand_kind, dtype=torch.int64),
-                "cand_ak": torch.tensor(cand_ak, dtype=torch.int64),
-                **stack_ex,
-                **tgt_mask_ex,
-                "label": torch.tensor(label, dtype=torch.int64),
-                "label_row": torch.tensor(label_row, dtype=torch.int64),
-                "tgt_kind": torch.from_numpy(tgt_kind),
-                "tgt_idx": torch.from_numpy(tgt_idx),
-                "x_val": torch.tensor(x_val, dtype=torch.int64),
-                "task": torch.tensor(TASKS[task], dtype=torch.int64),
-                "bool_label": torch.tensor(bool_label, dtype=torch.int64),
-                "num_label": torch.tensor(num_label, dtype=torch.int64),
-                "num_lo": torch.tensor(num_lo, dtype=torch.int64),
-                "num_hi": torch.tensor(num_hi, dtype=torch.int64),
-                "ctx_row": torch.tensor(ctx_row, dtype=torch.int64),
-                "forced": torch.tensor(forced, dtype=torch.int64),
-                "has_outcome": torch.tensor(has_outcome, dtype=torch.int64),
-                "won": torch.tensor(1 if winner == p else 0, dtype=torch.int64),
-                **{k: torch.tensor(v, dtype=torch.int64) for k, v in cmb.items()},
-                **{k: torch.tensor(v, dtype=torch.int64) for k, v in surf_scalars.items()},
-            }
+            ex = self._window(traj, i, task, prior, g, has_outcome, winner, decisive)
+            if ex is not None:
+                yield ex
             prior.append(dec)
+
+    def _examples_with_successors(
+        self, traj, g: int, has_outcome: int, winner: int, decisive: int
+    ) -> Iterator[dict[str, Any]]:
+        """The windows `_examples` yields (the same seats, the same keep draws in the same order), each
+        with `succ`: the windows of up to `successors` of its seat's following decisions, in order.
+
+        A seat's following decisions are those that give a window here and, when `succ_seqs` is set,
+        whose sequence number is in it. The caller passes the game's behaviour-policy records there, so
+        the sequence is the one the policy trainer bootstraps over (`rl.game_trajectories`: a seat's
+        decisions with a mu record and an observation), less the decisions this featurizer gives no
+        window for. A list shorter than `successors` means the seat's game ended there. A game with
+        no outcome gets empty lists: its windows are in no loss."""
+        decs = traj.decisions
+        tasks: dict[int, str] = {}
+        seat_seq: dict[int, list[int]] = {}
+        kept: list[int] = []
+        for i, dec in enumerate(decs):
+            task = self._task_of(dec)
+            if task is None or (self.only_seats is not None and dec["p"] not in self.only_seats):
+                continue
+            tasks[i] = task
+            if self.succ_seqs is None or (self.succ_seqs >> int(dec["s"])) & 1:
+                seat_seq.setdefault(dec["p"], []).append(i)
+            if self.window_keep < 1.0 and self.keep_rng is not None and self.keep_rng.random() >= self.window_keep:
+                continue
+            kept.append(i)
+        built: dict[int, dict | None] = {}
+
+        def window(i: int) -> dict | None:
+            if i not in built:
+                built[i] = self._window(traj, i, tasks[i], decs[:i], g, has_outcome, winner, decisive)
+            return built[i]
+
+        for i in kept:
+            ex = window(i)
+            if ex is None:
+                continue
+            succ: list[dict] = []
+            if has_outcome:
+                seq = seat_seq.get(decs[i]["p"], [])
+                for j in seq[bisect.bisect_right(seq, i):]:
+                    if len(succ) >= self.successors:
+                        break
+                    nxt = window(j)
+                    if nxt is not None:
+                        succ.append(nxt)
+            yield {**ex, "succ": succ}
+
+    def _window(
+        self, traj, i: int, task: str, prior: list[dict], g: int, has_outcome: int, winner: int,
+        decisive: int = 1,
+    ) -> dict[str, Any] | None:
+        """The example of decision `i` of a game, whose task `_task_of` gave; `prior` is the game's
+        decisions before it. None for a window dropped while it is built (a surface whose options do
+        not resolve, a combat window with no candidates)."""
+        decs = traj.decisions
+        dec = decs[i]
+        p = dec["p"]
+        obs_of(dec)
+        if "hist" in dec:
+            # Fork frames (M4 D3) store the serve-time wire hist verbatim:
+            # the first windows' history includes parent-game entries a
+            # reconstruction from this frame's records could never see.
+            from anvil.bridge.featurize import wire_history
+
+            hist = wire_history(dec["hist"], p, self.history_k)
+        else:
+            hist = history_tokens(prior, p, self.history_k, now_pos=dec.get("_pos"))
+        out = assemble(dec, traj.header, perspective=p, history=hist, full_vis=self.full_vis)
+        row_of = out["entity_row_of"]
+
+        # ---- shared pad values; each task fills its own labels ----
+        cand_rows = [-1]
+        cand_sa = [-1]
+        cand_kind = [-1]
+        cand_opts: list[list[int]] = [[]]  # ADR-0122: wire options per candidate
+        ak_of_cand: dict[int, int] = {}  # candidate index -> ability-table row
+        label = -1 if self.value_only else 0
+        label_row = -1
+        tgt_kind = np.full(T_MAX + 1, -1, dtype=np.int64)
+        tgt_idx = np.full(T_MAX + 1, -1, dtype=np.int64)
+        x_val = -1
+        bool_label = -1
+        num_label, num_lo, num_hi = -1, 0, X_CLASSES - 1
+        ctx_row = -1
+        forced = 0
+        cmb = {
+            "cmb_rows": [],
+            "cmb_count": [],
+            "atk_label": [],
+            "cmb_count_label": [],
+            "atk_tgt_kind": [],
+            "atk_tgt_idx": [],
+            "blk_label": [],
+            "blk_atk_rows": [],
+        }
+        ret = dec.get("ret")
+        args = dec.get("args") or {}
+        surf_scalars: dict = {}
+
+        if task == "priority":
+            # candidates: PASS first, then (host row, SA) pairs in option
+            # order; identical (row, normalized-sa) pairs collapse
+            opts = dec.get("opts") or []
+            key_of: dict[tuple[int, str], int] = {}
+            for i, o in enumerate(opts):
+                r = row_of.get(o.get("e"))
+                if r is None:
+                    continue
+                key = (r, norm_sa(o.get("sa", "")))
+                if key in key_of:
+                    cand_opts[key_of[key]].append(i)
+                    continue
+                key_of[key] = len(cand_rows)
+                if self.abil is not None and o.get("ak"):
+                    ak_of_cand[len(cand_rows)] = self.abil.index(o.get("ak"))
+                cand_rows.append(r)
+                cand_sa.append(self.sa_vocab.id(key[1]))
+                cand_kind.append(KINDS.get(o.get("kind"), KINDS["other"]))
+                cand_opts.append([i])
+            if ret is not None and not self.value_only:
+                plan = ret[0] if isinstance(ret, list) and ret else {}
+                host = plan.get("e")
+                r = row_of.get(host)
+                if r is None or all(k[0] != r for k in key_of):
+                    raise ValueError(
+                        f"game {g} s={dec['s']}: chosen host {host} not among candidate "
+                        "rows — ADR-0005 superset violated; run `anvil.store validate`"
+                    )
+                label_row = r
+                # SA-level label: exact oi -> exact string -> prefix-min -> masked
+                label = -1
+                oi = dec.get("oi")
+                if oi is not None and 0 <= oi < len(opts):
+                    o = opts[oi]
+                    label = key_of.get(
+                        (row_of.get(o.get("e"), -1), norm_sa(o.get("sa", ""))), -1
+                    )
+                if label < 0:
+                    psa = norm_sa(plan.get("sa", ""))
+                    keys = [k for k in key_of if k[0] == r]
+                    hit = [k for k in keys if k[1] == psa]
+                    if not hit:
+                        hit = [k for k in keys if _prefix_eq(k[1], psa)]
+                    if len(hit) == 1:
+                        label = key_of[hit[0]]
+                if label >= 0:
+                    # target/X labels condition on the chosen candidate;
+                    # masked windows leave them padded
+                    refs = list(plan.get("tgt") or [])
+                    for sb in plan.get("sub") or []:
+                        refs.extend(sb.get("tgt") or [])
+                    slot = 0
+                    for ref in refs[:T_MAX]:
+                        if "e" in ref and ref["e"] in row_of:
+                            tgt_kind[slot], tgt_idx[slot] = 0, row_of[ref["e"]]
+                            slot += 1
+                        elif "pi" in ref:
+                            # ADR-0116: the registered seat -> the
+                            # model's self-first position; a bare copy
+                            # of ref["pi"] points at the wrong row from
+                            # seat 1 (a coin-flip label)
+                            tgt_kind[slot], tgt_idx[slot] = 1, player_target_position(
+                                int(ref["pi"]), p, len(traj.header["players"]))
+                            slot += 1
+                        # "str" refs (non-card/player/SA oddities) are unpointable; skipped
+                    tgt_kind[slot], tgt_idx[slot] = 2, 0  # STOP
+                    if plan.get("x") is not None:
+                        x_val = min(int(plan["x"]), X_CLASSES - 1)
+        elif task in ("mull_keep", "trigger", "binary"):
+            bool_label = 1 if ret else 0
+            if task == "trigger":  # mandatory ones skipped above
+                m = _HOST_ID.search(args.get("host") or "")
+                if m and int(m.group(1)) in row_of:
+                    ctx_row = row_of[int(m.group(1))]
+        elif task == "mull_tuck":
+            # select-K via the target decoder: returned cards as entity
+            # slots + STOP (cardsToReturn > T_MAX truncates; deep mulls rare)
+            slot = 0
+            for ref in (ret if isinstance(ret, list) else [])[:T_MAX]:
+                if isinstance(ref, dict) and ref.get("e") in row_of:
+                    tgt_kind[slot], tgt_idx[slot] = 0, row_of[ref["e"]]
+                    slot += 1
+            tgt_kind[slot], tgt_idx[slot] = 2, 0  # STOP
+        elif task == "number":
+            num_lo = max(0, min(int(args.get("min", 0)), X_CLASSES - 1))
+            num_hi = max(num_lo, min(int(args.get("max", X_CLASSES - 1)), X_CLASSES - 1))
+            num_label = max(num_lo, min(int(ret), num_hi))
+            forced = 1 if num_lo == num_hi else 0
+        elif task in SURF_BUILT:
+            surf = surface_fields(
+                dec, row_of, self.abil, self.methods.id(dec["m"]), True,
+                perspective=p, n_players=len(traj.header["players"]),
+            )
+            if surf is None:
+                return None
+            self.surf_counts["ak_miss"] = self.surf_counts.get("ak_miss", 0) + surf["_ak_miss"]
+            self.surf_counts["ent_miss"] = self.surf_counts.get("ent_miss", 0) + surf["_ent_miss"]
+            if surf.get("_miss") and surf["_miss"] != "label_truncated":
+                self.surf_counts[surf["_miss"]] = self.surf_counts.get(surf["_miss"], 0) + 1
+                return None
+            self.surf_counts[task] = self.surf_counts.get(task, 0) + 1
+            cmb.update(
+                {
+                    "opt_row": surf["opt_row"],
+                    "opt_pi": surf["opt_pi"],
+                    "opt_ak": surf["opt_ak"],
+                    "opt_kind": surf["opt_kind"],
+                    "surf_labels": surf["surf_labels"],
+                }
+            )
+            surf_scalars = {
+                "opt_min": surf["opt_min"],
+                "opt_max": surf["opt_max"],
+                "opt_repeat": surf["opt_repeat"],
+                "surf_ctx_ak": surf["surf_ctx_ak"],
+                "surf_method": surf["surf_method"],
+            }
+        elif task in ("attack", "block"):
+            f = (
+                attack_fields(decs, i, dec, row_of, len(traj.header["players"]), g)
+                if task == "attack"
+                else block_fields(decs, i, dec, row_of, g)
+            )
+            if f is None:  # forced-empty window (no candidates/attackers)
+                return None
+            cmb.update(f)
+
+        hist = np.full((self.history_k, 3), -1, dtype=np.int64)
+        for i, h in enumerate(out["history"][-self.history_k :]):
+            hist[i] = (self.methods.id(h["m"]), h["self"], row_of.get(h["e"], -1))
+
+        cand_ak = [-1] * len(cand_rows)
+        for ci, ar in ak_of_cand.items():
+            cand_ak[ci] = ar
+        stack_ex = {k: torch.from_numpy(a) for k, a in stack_fields(out, self.abil, p).items()}
+        tgt_mask_ex: dict = {}
+        if task == "priority":
+            # ADR-0122: BC trains the target pointer under the record's
+            # union mask (older stores carry none -> unmasked, as before);
+            # pruning unfit candidates is a serve rule, never a label rule
+            ta = target_allow(
+                dec.get("opts") or [], cand_opts, row_of, p,
+                out["players"].shape[0], out["entities"].shape[0],
+            )
+            if ta is not None:
+                tgt_mask_ex["tgt_allow"] = torch.from_numpy(ta[0])
+        return {
+            "entities": torch.from_numpy(out["entities"]),
+            "atk_tgt_ok": torch.from_numpy(out["atk_tgt_ok"]),
+            "ent_emb": torch.tensor(
+                [self.embed.row(n) for n in out["entity_names"]], dtype=torch.int64
+            ),
+            "globals": torch.from_numpy(out["globals"]),
+            "players": torch.from_numpy(out["players"]),
+            "history": torch.from_numpy(hist),
+            "cand_rows": torch.tensor(cand_rows, dtype=torch.int64),
+            "cand_sa": torch.tensor(cand_sa, dtype=torch.int64),
+            "cand_kind": torch.tensor(cand_kind, dtype=torch.int64),
+            "cand_ak": torch.tensor(cand_ak, dtype=torch.int64),
+            **stack_ex,
+            **tgt_mask_ex,
+            "label": torch.tensor(label, dtype=torch.int64),
+            "label_row": torch.tensor(label_row, dtype=torch.int64),
+            "tgt_kind": torch.from_numpy(tgt_kind),
+            "tgt_idx": torch.from_numpy(tgt_idx),
+            "x_val": torch.tensor(x_val, dtype=torch.int64),
+            "task": torch.tensor(TASKS[task], dtype=torch.int64),
+            "bool_label": torch.tensor(bool_label, dtype=torch.int64),
+            "num_label": torch.tensor(num_label, dtype=torch.int64),
+            "num_lo": torch.tensor(num_lo, dtype=torch.int64),
+            "num_hi": torch.tensor(num_hi, dtype=torch.int64),
+            "ctx_row": torch.tensor(ctx_row, dtype=torch.int64),
+            "forced": torch.tensor(forced, dtype=torch.int64),
+            "has_outcome": torch.tensor(has_outcome, dtype=torch.int64),
+            "won": torch.tensor(1 if winner == p else 0, dtype=torch.int64),
+            **({"decisive": torch.tensor(decisive, dtype=torch.int64)} if self.no_winner_is_loss else {}),
+            **{k: torch.tensor(v, dtype=torch.int64) for k, v in cmb.items()},
+            **{k: torch.tensor(v, dtype=torch.int64) for k, v in surf_scalars.items()},
+        }
 
     def _epoch_games(self, store) -> list[int]:
         """Shard + shuffle this epoch's game order. Multi-epoch runs must not
@@ -816,6 +909,7 @@ def collate(batch: list[dict[str, Any]]) -> dict[str, torch.Tensor]:
         "x_val": torch.stack([x["x_val"] for x in batch]),
         "has_outcome": torch.stack([x["has_outcome"] for x in batch]),
         "won": torch.stack([x["won"] for x in batch]),
+        **({"decisive": torch.stack([x["decisive"] for x in batch])} if "decisive" in batch[0] else {}),
         **{
             k: torch.stack([x[k] for x in batch])
             for k in ("task", "bool_label", "num_label", "num_lo", "num_hi", "ctx_row", "forced")

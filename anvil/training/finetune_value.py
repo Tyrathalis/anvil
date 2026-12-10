@@ -39,6 +39,14 @@ every eval, so the run reads against truth and not against its own outcomes.
       --ckpt data/training/big-run/iter-405/train/last.pt --full-vis --trainable all \
       --store-glob 'data/trajectories/m13-nosearch-i*' --keep 0.15 --shuffle-buffer 4096 \
       --bank data/runs/run-holdout-seg4-fv --lr 1e-4 --steps 60000 --out data/training/m13-critic
+
+A multi-step target (with --store-glob). The outcome alone never constrains V(s_t+1) - V(s_t): a critic
+trained on it is calibrated and still moves from one window to the next, which biases a bootstrapped
+advantage. `--td-weight W` mixes the outcome with a truncated lambda-return over the same seat's next
+`--td-horizon` windows, valued without gradient by a target network (an exponential moving average of
+the trainable parameters, `--td-ema`); the loss stays cross-entropy against the mixed target.
+`--cap-as-loss` keeps the games that ended without a winner as a loss for both seats, the policy
+trainer's reward. Every eval logs the value's mean one-step change on the validation windows.
 """
 
 from __future__ import annotations
@@ -55,6 +63,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from anvil.torch.utils import get_torch_device
+from anvil.training.critic_data import split_successors
 from anvil.training.dataset import PriorityWindows, collate, default_methods
 from anvil.training.train import build_net
 from anvil.training.vram import park_for_cotenant
@@ -118,9 +127,12 @@ def _train_batch(net, batch: dict, device: str, denom: int) -> float:
             m = batch["has_outcome"].bool()
             if not m.any():
                 return 0.0
+            # `td_target` (--td-weight) is a soft target in [0, 1] the training loop computed; without
+            # it the target is the game's outcome
+            target = batch["td_target"][m] if "td_target" in batch else batch["won"][m].float()
             loss = (
                 torch.nn.functional.binary_cross_entropy_with_logits(
-                    vl[m], batch["won"][m].float(), reduction="sum"
+                    vl[m], target, reduction="sum"
                 )
                 / denom
             )
@@ -144,41 +156,81 @@ def _train_batch(net, batch: dict, device: str, denom: int) -> float:
 
 
 @torch.no_grad()
-def _eval_batch(net, batch: dict, device: str, probs: list, wons: list) -> None:
-    """One eval forward with the same OOM elasticity as _train_batch —
-    eval batches carry no hyperparameter semantics, so splitting is free;
-    at b=1 park for the cotenant (scale-to-zero)."""
+def value_probs(net, batch: dict, device: str, what: str = "critic eval", chunk: int = 0) -> torch.Tensor:
+    """The value probability of every row of a batch, without gradient, with the same OOM elasticity
+    as _train_batch — a forward without gradient carries no hyperparameter semantics, so splitting is
+    free; at b=1 park for the cotenant (scale-to-zero). `chunk` above 0 runs the rows that many at a
+    time: a batch of successors is K times the training batch."""
     b = next(iter(batch.values())).shape[0]
+    if 0 < chunk < b:
+        return torch.cat([
+            value_probs(net, {k: v[i:i + chunk] for k, v in batch.items()}, device, what)
+            for i in range(0, b, chunk)
+        ])
     try:
         with torch.autocast(device, dtype=torch.bfloat16):
             vl = value_logit(net, batch)
-        m = batch["has_outcome"].bool()
-        if m.any():
-            probs.append(torch.sigmoid(vl[m].float()).cpu().numpy())
-            wons.append(batch["won"][m].cpu().numpy())
+        return torch.sigmoid(vl.float())
     except torch.cuda.OutOfMemoryError:
         torch.cuda.empty_cache()
         if b < 2:
-            if park_for_cotenant("critic eval"):
-                return _eval_batch(net, batch, device, probs, wons)
+            if park_for_cotenant(what):
+                return value_probs(net, batch, device, what)
             raise
-        print(f"[vfix] eval OOM at batch {b} -> halves")
+        print(f"[vfix] {what}: OOM at batch {b} -> halves")
         h = b // 2
-        _eval_batch(net, {k: v[:h] for k, v in batch.items()}, device, probs, wons)
-        _eval_batch(net, {k: v[h:] for k, v in batch.items()}, device, probs, wons)
+        return torch.cat([
+            value_probs(net, {k: v[:h] for k, v in batch.items()}, device, what),
+            value_probs(net, {k: v[h:] for k, v in batch.items()}, device, what),
+        ])
+
+
+def lambda_return(v: torch.Tensor, lam: float) -> torch.Tensor:
+    """The truncated lambda-return of each row of `v` (B, K): `v[:, n-1]` is the value n windows on,
+    already the game's outcome wherever the seat's game has ended by then.
+
+        G = (1 - lam) * sum_{n=1..K-1} lam^(n-1) v_n + lam^(K-1) v_K
+
+    The weights sum to 1; K = 1 is the one-step target and lam = 1 the K-step one."""
+    k = v.shape[1]
+    w = torch.tensor([(1.0 - lam) * lam ** n for n in range(k - 1)] + [lam ** (k - 1)], dtype=v.dtype, device=v.device)
+    return v @ w
+
+
+def successor_values(p_succ: torch.Tensor | None, succ_n: torch.Tensor, outcome: torch.Tensor, k: int) -> torch.Tensor:
+    """(B, K) values of each window's K following windows: its successors' values in order
+    (`collate_successors`' row order, `succ_n` of them a window), then the game's outcome for every
+    index past the seat's last window."""
+    v = outcome.float().unsqueeze(1).repeat(1, k)
+    if p_succ is not None and p_succ.numel():
+        rows = torch.repeat_interleave(torch.arange(succ_n.shape[0], device=succ_n.device), succ_n)
+        first = torch.cumsum(succ_n, 0) - succ_n
+        cols = torch.arange(rows.shape[0], device=succ_n.device) - first[rows]
+        v[rows, cols] = p_succ.to(v.dtype)
+    return v
 
 
 @torch.no_grad()
-def eval_value(net, loader, device: str, max_batches: int) -> dict:
-    net.eval()
-    probs, wons = [], []
-    for i, batch in enumerate(loader):
-        if i >= max_batches:
-            break
-        batch = {k: v.to(device) for k, v in batch.items()}
-        _eval_batch(net, batch, device, probs, wons)
-    p = np.concatenate(probs)
-    y = np.concatenate(wons).astype(np.float64)
+def td_target(target_net, batch: dict, succ: dict, succ_n: torch.Tensor, device: str,
+              weight: float, lam: float, k: int) -> torch.Tensor:
+    """(1 - weight) * outcome + weight * G: G is the truncated lambda-return over the seat's next k
+    windows, valued by the target network (no gradient reaches either network through it)."""
+    won = batch["won"].float()
+    p_succ = value_probs(target_net, succ, device, "critic td target", chunk=won.shape[0]) if succ else None
+    g = lambda_return(successor_values(p_succ, succ_n, won, k), lam)
+    return (1.0 - weight) * won + weight * g
+
+
+@torch.no_grad()
+def ema_update(target_net, net, decay: float) -> None:
+    """target <- decay * target + (1 - decay) * online, over the online network's trainable parameters
+    (every other parameter is the starting checkpoint's in both)."""
+    for pt, p in zip(target_net.parameters(), net.parameters()):
+        if p.requires_grad:
+            pt.mul_(decay).add_(p.detach(), alpha=1.0 - decay)
+
+
+def _value_stats(p: np.ndarray, y: np.ndarray) -> dict:
     eps = 1e-7
     pc = np.clip(p, eps, 1 - eps)
     return {
@@ -187,6 +239,55 @@ def eval_value(net, loader, device: str, max_batches: int) -> dict:
         "n_value": int(len(y)),
         "pred_std": float(p.std()),
     }
+
+
+@torch.no_grad()
+def eval_value(net, loader, device: str, max_batches: int) -> dict:
+    """Loss, AUC and spread of the value on the loader's windows with an outcome.
+
+    A loader of `collate_successors` batches adds the value's one-step change over the windows that
+    have a following window of their seat: `step_abs`, the mean of |V(s_t+1) - V(s_t)|, and
+    `step_mean`, the mean of V(s_t+1) - V(s_t), which is near zero for a value consistent on its own
+    policy's games (`n_step` windows). Examples that carry `decisive` (--cap-as-loss) add the same four
+    statistics on the decisive games' windows under `decisive`."""
+    net.eval()
+    probs, wons, decisive, steps = [], [], [], []
+    for i, batch in enumerate(loader):
+        if i >= max_batches:
+            break
+        batch, succ, succ_n = split_successors({k: v.to(device) for k, v in batch.items()})
+        p = value_probs(net, batch, device)
+        m = batch["has_outcome"].bool()
+        if m.any():
+            probs.append(p[m].cpu().numpy())
+            wons.append(batch["won"][m].cpu().numpy())
+            if "decisive" in batch:
+                decisive.append(batch["decisive"][m].cpu().numpy())
+        if succ and succ_n is not None:
+            # each window's first successor is the row at its offset
+            first = (torch.cumsum(succ_n, 0) - succ_n)[succ_n > 0]
+            p_next = value_probs(net, succ, device)[first]
+            steps.append((p_next - p[succ_n > 0]).cpu().numpy())
+    p = np.concatenate(probs)
+    y = np.concatenate(wons).astype(np.float64)
+    out = _value_stats(p, y)
+    if decisive:
+        d = np.concatenate(decisive).astype(bool)
+        out["decisive"] = _value_stats(p[d], y[d])
+    if steps:
+        s = np.concatenate(steps)
+        out.update({"step_abs": float(np.abs(s).mean()), "step_mean": float(s.mean()), "n_step": int(len(s))})
+    return out
+
+
+def _eval_line(ev: dict) -> str:
+    line = f"bce {ev['value_bce']:.4f} auc {ev['value_auc']:.4f} pred_std {ev['pred_std']:.4f}"
+    if "decisive" in ev:
+        d = ev["decisive"]
+        line += f" | decisive games: bce {d['value_bce']:.4f} auc {d['value_auc']:.4f} (n={d['n_value']})"
+    if "step_abs" in ev:
+        line += f" | one-step change: abs {ev['step_abs']:.4f} mean {ev['step_mean']:+.4f} (n={ev['n_step']})"
+    return line
 
 
 def bank_rows(bank_dirs: list[str], n_global: int, fmt: str = "Commander") -> list[dict]:
@@ -307,9 +408,28 @@ def main() -> None:
                     help="with --store-glob: the fraction of each validation game's windows read (the same windows "
                          "at every eval)")
     ap.add_argument("--clip", type=float, default=1.0, help="gradient-norm clip (0 = off)")
+    ap.add_argument("--td-weight", type=float, default=0.0,
+                    help="with --store-glob: W in the training target (1 - W) * outcome + W * G, where G is the "
+                         "truncated lambda-return over the same seat's following windows, valued by a target "
+                         "network without gradient (0 = the outcome alone, and no successor is loaded)")
+    ap.add_argument("--td-lambda", type=float, default=0.9, help="with --td-weight: lambda of the return")
+    ap.add_argument("--td-horizon", type=int, default=8,
+                    help="with --td-weight: K, the following windows the return reads; an index past the seat's "
+                         "last window takes the game's outcome")
+    ap.add_argument("--td-ema", type=float, default=0.999,
+                    help="with --td-weight: decay of the target network, an exponential moving average of the "
+                         "trainable parameters that starts at --ckpt")
+    ap.add_argument("--cap-as-loss", action="store_true",
+                    help="with --store-glob: keep the games that ended without a winner (the game-length cap, a "
+                         "rules draw) with outcome 0 for both seats, as rl.py rewards them; evals then report "
+                         "all games and decisive games")
     a = ap.parse_args()
     if bool(a.seq_labels) != bool(a.seq_stores):
         ap.error("--seq-labels and --seq-stores go together")
+    if (a.td_weight > 0 or a.cap_as_loss) and not a.store_glob:
+        ap.error("--td-weight and --cap-as-loss need --store-glob")
+    if not 0.0 <= a.td_weight <= 1.0 or not 0.0 <= a.td_lambda <= 1.0 or not 0.0 <= a.td_ema < 1.0 or a.td_horizon < 1:
+        ap.error("--td-weight and --td-lambda are in [0, 1], --td-ema in [0, 1), --td-horizon at least 1")
 
     torch.manual_seed(a.seed)
     device = get_torch_device()
@@ -332,18 +452,26 @@ def main() -> None:
     n_train = sum(p.numel() for p in net.parameters() if p.requires_grad)
 
     stores: list[str] = []
+    collate_train = collate_val = collate
     if a.store_glob:
-        from anvil.training.critic_data import StoreSetWindows, select_stores
+        from anvil.training.critic_data import StoreSetWindows, collate_successors, select_stores
 
         stores = select_stores(a.store_glob)
         if not stores:
             ap.error(f"--store-glob {a.store_glob}: no stores")
         train_ds = StoreSetWindows(stores, cfg["embed"], methods, split="train", seed=a.seed, full_vis=a.full_vis,
-                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games, cycle=True)
+                                   keep=a.keep, buffer=a.shuffle_buffer, max_games=a.max_games, cycle=True,
+                                   successors=a.td_horizon if a.td_weight > 0 else 0,
+                                   no_winner_is_loss=a.cap_as_loss)
         # the validation games are a fixed seeded subset, read in a fixed order and unbuffered
         val_ds = StoreSetWindows(stores, cfg["embed"], methods, split="val", seed=a.seed, full_vis=a.full_vis,
                                  keep=a.val_keep, buffer=0, shuffle=False,
-                                 max_games=min(a.val_games, a.max_games or a.val_games))
+                                 max_games=min(a.val_games, a.max_games or a.val_games),
+                                 successors=1, no_winner_is_loss=a.cap_as_loss)
+        # a validation window carries its seat's next window, for the one-step change every eval logs
+        collate_val = collate_successors
+        if a.td_weight > 0:
+            collate_train = collate_successors
         # the whole validation subset at every eval, so a mid-run row and the final row are the same read
         a.eval_batches = a.final_eval_batches = 10**9
         print(f"[vfix] store set: {len(stores)} stores, {len(train_ds)} train games, {len(val_ds)} val games "
@@ -359,12 +487,12 @@ def main() -> None:
     train = DataLoader(
         train_ds,
         batch_size=a.batch,
-        collate_fn=collate,
+        collate_fn=collate_train,
         num_workers=a.workers,
         drop_last=True,  # a stream's last batch can be a handful of windows; it would take a full step
         **({"persistent_workers": True, "prefetch_factor": 4} if a.workers > 0 else {}),
     )
-    val = DataLoader(val_ds, batch_size=a.batch, collate_fn=collate, num_workers=min(4, a.workers))
+    val = DataLoader(val_ds, batch_size=a.batch, collate_fn=collate_val, num_workers=min(4, a.workers))
 
     trainable = [p for p in net.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(trainable, lr=a.lr, weight_decay=0.01)
@@ -413,7 +541,7 @@ def main() -> None:
         # the lean forward must be the full forward's value before anything trains on it
         net.eval()
         with torch.no_grad():
-            chk = {k: v.to(device) for k, v in next(iter(val)).items()}
+            chk = {k: v.to(device) for k, v in next(iter(val)).items() if not k.startswith("succ")}
             full = net(chk)["value_logit"].float()
             setattr(net, "value_path_only", True)  # noqa: B010 (a plain flag on a Module)
             lean = value_logit(net, chk).float()
@@ -428,11 +556,24 @@ def main() -> None:
         f"bce {base['value_bce']:.4f} auc {base['value_auc']:.4f} "
         f"(n={base['n_value']}, pred_std {base['pred_std']:.4f})"
     )
+    if "decisive" in base or "step_abs" in base:
+        print(f"[vfix] baseline: {_eval_line(base)}")
     base_bank = eval_banks(net, banks, device, a.batch) if banks else {}
     for k, v in base_bank.items():
         print(f"[vfix] baseline {k}: spearman {v['spearman']} ± {v['se_boot']} (n {v['n']})")
     metrics.write(json.dumps({"step": 0, "split": "val", **base, **({"bank": base_bank} if banks else {})}) + "\n")
     metrics.flush()
+
+    target_net = None
+    if a.td_weight > 0:
+        import copy
+
+        # the target network starts as the checkpoint and is never in train mode
+        target_net = copy.deepcopy(net).eval()
+        for p in target_net.parameters():
+            p.requires_grad = False
+        print(f"[vfix] td target: weight {a.td_weight}, lambda {a.td_lambda}, horizon {a.td_horizon}, "
+              f"target-network decay {a.td_ema}", flush=True)
 
     step, t0, seen, best_bce = 0, time.time(), 0, float("inf")
     while step < a.steps:
@@ -473,6 +614,11 @@ def main() -> None:
             n_out = int(batch["has_outcome"].sum())
             if n_out == 0:
                 continue
+            if target_net is not None:
+                batch, succ, succ_n = split_successors(batch)
+                assert succ_n is not None
+                batch["td_target"] = td_target(target_net, batch, succ, succ_n, device,
+                                               a.td_weight, a.td_lambda, a.td_horizon)
             opt.zero_grad(set_to_none=True)
             loss_val = _train_batch(net, batch, device, n_out)
             if not math.isfinite(loss_val):
@@ -481,6 +627,8 @@ def main() -> None:
             if a.clip > 0:
                 torch.nn.utils.clip_grad_norm_(trainable, a.clip)
             opt.step()
+            if target_net is not None:
+                ema_update(target_net, net, a.td_ema)
             seen += n_out
             step += 1
             if step % 200 == 0:
@@ -510,15 +658,13 @@ def main() -> None:
                 metrics.flush()
                 for k, v in bk.items():
                     print(f"[vfix] eval step {step} {k}: spearman {v['spearman']} ± {v['se_boot']}")
-                print(
-                    f"[vfix] eval step {step}: bce {ev['value_bce']:.4f} "
-                    f"auc {ev['value_auc']:.4f} pred_std {ev['pred_std']:.4f}"
-                )
+                print(f"[vfix] eval step {step}: {_eval_line(ev)}")
                 torch.save(
                     {"step": step, "model": net.state_dict(), "config": config}, out_dir / "last.pt"
                 )
                 # best.pt is chosen on the validation games' loss, never on a bank: a checkpoint picked on
-                # the rows it is then judged on reads high
+                # the rows it is then judged on reads high. The loss is against the outcome whatever the
+                # training target, and with --cap-as-loss it is over all the games kept.
                 if ev["value_bce"] < best_bce:
                     best_bce = ev["value_bce"]
                     torch.save({"step": step, "model": net.state_dict(), "config": config, "val_bce": best_bce},
