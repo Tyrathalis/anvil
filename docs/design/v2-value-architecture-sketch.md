@@ -133,3 +133,7 @@ The user's decision. The head is not built in v2's first whole test. Two things 
 ### Measured 12-09: an action-value head on the frozen trunk does not rank options better than the policy
 
 Gate 3 ([record](m13-running-record.md), 12-09 18:26). A head of the pointer's shape, fitted by regression on the taken candidate with the trunk frozen, correlates with rollout truth at +0.117 ± 0.049 on 466 pair-fork points; the policy's own log-odds read +0.172 ± 0.040, and the ceiling is 0.818. A head regressed on the game's outcome reads the same as one regressed on the critic (+0.128 ± 0.049). The heads fit their targets well on held-out games, so what is missing is the difference between two options at one window, which the taken-candidate loss never asks for directly. It does not test a trained trunk, a head given the candidate's resulting state, or a loss on pairs.
+
+### Measured 12-10: a consistency target keeps the critic's ranking and removes a third of the bootstrapped mean's rise
+
+Gate 2 ([record](m13-running-record.md), 12-10 00:50). The self-play critic retrained with half its loss on a stopped-gradient 8-step λ = 0.9 target ranks as well as before (contested Spearman 0.426 ± 0.038 against 0.415 ± 0.038). The rise of the trunk's squared mean gradient from λ = 0.97 to 0.8 falls from +1.055e-05 to +7.13e-06 ± 5.8e-07, a ratio of 0.68 against a pass line of 0.5. The target is cheap and does no harm, and it does not make a bootstrapped advantage safe to train on. One weight was run.
