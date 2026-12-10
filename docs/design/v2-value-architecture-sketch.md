@@ -92,4 +92,15 @@ Raised by the user at the same session. The coverage ledger is the design doc's 
 
 - **The model can do everything itself.** Every decision the engine asks of the seat has a path into the model and is trainable. The model can run a whole game with no heuristic behind it.
 - **Serving with the heuristic is a choice, not a gap.** A decision may be handed to the heuristic in serving, and even in training, where that is the better trade. The handover is written down, counted in every game, and can be switched off.
-- **The surface is declared complete only after the hidden paths are found.** The heuristic decides some things without any callback being asked (additional costs, through `AiCostDecision`), and the engine short-cuts some asks for AI players. An audit of the fork lists every such path before the surface is called complete; it was started 12-09 and its result is filed when it returns.
+- **The surface is declared complete only after the hidden paths are found.** The heuristic decides some things without any callback being asked (additional costs, through `AiCostDecision`), and the engine short-cuts some asks for AI players. An audit of the fork lists every such path before the surface is called complete.
+
+**The audit's first pass (12-09, [filed](../ops/decision-surface-audit-2026-12-09.md); mostly unverified).** What it adds to §3d′:
+
+- About 53 player-controller methods are real decisions answered by the heuristic. Most are a pick from a short list: optional "you may" effects and optional replacements (about 10 a game together), colours, counter types, which replacement applies, piles, votes, play or draw (forced: the seat always plays first), opening-hand actions.
+- **Decisions with no callback.** Every additional cost of the seat's own spells (sacrifice, discard, exile, tap, counters: about 25 cost types with a real choice); keyword costs with a count (multikicker, replicate); the split of divided damage (forced even); targets of the seat's mandatory triggers and of charm modes.
+- **Filters before the model sees its options.** Only one optional-cost variant of each ability is offered, chosen by the heuristic (kicker, buyback); alternative costs are hidden when the base cost is payable; payability runs through the heuristic's auto-payer, which carries reservation and worth judgments; a failed-cast memory removes options.
+- **Truncations.** A number answer stops at 17. A set answer stops at 12 picks, and ordering or damage windows with more than 12 items go to the heuristic. A single pick cannot be declined, so the model cannot fail to find.
+- **Overrides after the model chooses.** The heuristic can veto a chosen cast, drop attackers it judges unpayable, and re-plan a cast for splice.
+- **A decline is a random answer.** When the server declines a window the bridge answers with its local echo, which is random for most surfaces, not the heuristic's.
+- **Two overloads bypass the bridge and the census both** (`chooseNumber` and `chooseBinary` with parameters).
+- Not covered: the 150 or so per-effect AI classes one by one, traffic counts, and twelve items the audit lists as unsure.
