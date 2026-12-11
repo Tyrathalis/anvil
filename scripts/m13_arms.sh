@@ -47,7 +47,7 @@ NAME=${NAME:-m13-$ARM}; OUT=$REPO/data/runs/$NAME
 DUMP=${DUMP_RECIPE:-}   # set: print the loop's command, one argument a line, and run nothing (scripts/recipe_dump.py)
 [[ -n "$DUMP" ]] || mkdir -p "$OUT"
 START=data/training/big-run/iter-405/train/last.pt
-JAR=${JAR:-data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}   # the research fork pin (docs/data/state.yaml)
+JAR=${JAR:-data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}   # fork pin 2d10c8b369
 ABIL="--abilities data/embeddings/abil-cf2ca6ba-m13-qwen3"            # the merged jar's ability table
 BANK=data/runs/m12-build1; RUN_BANK=data/runs/run-holdout-seg4
 SEED=${SEED:-$SEED_DEFAULT}; PORT=${PORT:-$PORT_DEFAULT}
