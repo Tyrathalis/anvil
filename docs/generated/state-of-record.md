@@ -21,4 +21,4 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 - `O-059` The rest of the M12 stale-data list. Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
 - `O-060` Pin 6's rules and reference opponents. The benchmark's rules are wanted at v2's scoping. Source: ADR-0139, v2-scoping table; m13-plan, pin 6.
 
-The registry holds 50 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 49 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

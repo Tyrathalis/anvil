@@ -5,8 +5,8 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Destination | Waiting on the user | Open | Deferred |
 |---|---|---|---|
-| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 12 | 0 |
-| v2's own scoping, as candidates | 0 | 13 | 0 |
+| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 10 | 0 |
+| v2's own scoping, as candidates | 0 | 14 | 0 |
 | Before v2's first long launch | 0 | 5 | 0 |
 | With v2's loop definition | 0 | 5 | 0 |
 | Housekeeping, in a gap | 0 | 4 | 0 |
@@ -19,18 +19,16 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
-| `O-001` | The audit's 12 open items, and a traffic count of the about 53 heuristic-answered callbacks and the no-callback cost choices, on pool decks and held-out precons. | ADR-0139, pre-charter table; [audit](../ops/decision-surface-audit-2026-12-09.md) | open | The user, 12-09, asked for a thorough look before the v2 structure is signed off. The arms' census (92 GiB) is the count's input. |
-| `O-002` | How often each input cut binds (history 8, stack 8, targets 4, sets 12, X classes 18, payment sets 8). | ADR-0139, pre-charter table; [sketch](../design/v2-value-architecture-sketch.md), "Inputs that are cut or compressed" | open | With the traffic count of O-001. |
-| `O-003` | `cand_abil_proj` is zero in `iter-405`; why it never updated. | ADR-0139, pre-charter table; Neon, 12-10, confirmed | open | Traced before the equivalence pilot, which would otherwise copy a model that never read ability text at the pointer. |
-| `O-004` | Whether M13's generation ran with the heuristic's mode gate on. | ADR-0139, pre-charter table; Neon, 12-10 | open | The scripts are confirmed and the manifests are not read. It is settled from the store manifests. |
 | `O-005` | One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads. | ADR-0139, pre-charter table; Neon, 12-09 and 12-10 | open | Its absence made three false readings in M13's last week. |
-| `O-006` | The event record between a seat's windows. | ADR-0139, pre-charter table; the user, 12-09 16:40 | open | Today's stores hold none (Neon, not rechecked). It is designed before v2's store format is fixed. |
+| `O-006` | The event record between a seat's windows. | ADR-0139, pre-charter table; the user, 12-09 16:40 | open | Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](../ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. |
 | `O-007` | The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw. | ADR-0139, pre-charter table; audit | open | These are v2's bridge contract. |
 | `O-008` | The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask. | ADR-0139, pre-charter table; m13-plan routed table (three rows) | open | The plan had them with the play-or-draw boundary; v2 is that boundary. |
 | `O-009` | The loop config prune; `tuck_filled`, the uncounted model errors, the gradient-norm rows' scale, and the mode probe's partial restore. | ADR-0139, pre-charter table; m13-plan routed table (two rows); [Neon's review](../ops/neon-review-2026-11-30.md), 9.1, 9.2, 9.4, 9.5 | open | v2 retrains from a fresh network, so the prune is its model definition. |
 | `O-010` | The lookahead-distillation pilot (16 to 18 box hours, Neon's figure). | ADR-0139, pre-charter table and decision 4; Neon, three reviews | open | It picks whether the engine is v2's first source, and it carries the deferred soft-target arm's question. Its pass and fail lines are written before it launches. |
 | `O-011` | The test that picks v2's first training source. | ADR-0139, pre-charter table; the user, 12-10 | open | Not written. |
 | `O-055` | A larger sample or a smoothed tau for the allocation threshold's fit (4,000 windows with about 350 positives). | m13-plan, Build 3 | open | The plan sends it to the loop config prune (O-009). |
+| `O-067` | A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 4 | open | Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. |
+| `O-068` | The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 6 | open | Read in code; its rate is not measured. With v2's bridge contract (O-007). |
 
 ## v2's own scoping, as candidates
 
@@ -49,6 +47,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-048` | Retrain from a fresh network with the checkpoint of record as an imitation source, for a ladder of comparable checkpoints; how the imitation sources are mixed, and a source marker in the input. | m13-plan routed table; the user, 11-30 | open | The plan's row holds the design notes. The marker labels whose play is imitated and never the engine's version. |
 | `O-049` | The value architecture for v2: a full-visibility critic with its own tower, a student value head, and an action-value head the policy acts on. | m13-plan routed table; the user, 12-09; [sketch](../design/v2-value-architecture-sketch.md) | open | ADR-0139 keeps the critic as a diagnostic and as one of three training sources, and Neon's 12-10 review advises against a critic the policy acts on. |
 | `O-056` | A guard that sees an iteration which loses about 2pp to its batch order. | m13-plan, Build 3; the record, 12-06 | open | The plan sends it to the next arm's scoping. |
+| `O-066` | What the census and the stores do not record, and this count needed - a row for each `AiCostDecision` pick, the payment's amount, the option list of each heuristic-answered callback, a probe flag on asks made while the mask is built, and the two overloads that bypass the census. | [full audit](../ops/decision-surface-audit-full-2026-12.md), 'What was not settled' | open | With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game). |
 
 ## Before v2's first long launch
 
@@ -120,6 +119,10 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
+| `O-001` | The audit's 12 open items, and a traffic count of the about 53 heuristic-answered callbacks and the no-callback cost choices, on pool decks and held-out precons. | ADR-0139, pre-charter table; [audit](../ops/decision-surface-audit-2026-12-09.md) | done | Done 12-10 in the [full audit](../ops/decision-surface-audit-full-2026-12.md). All 12 items are settled in code. Traffic is counted on 85,438 pool seat-games in two disjoint samples and 10,000 precon seat-games. What it could not count is O-066. |
+| `O-002` | How often each input cut binds (history 8, stack 8, targets 4, sets 12, X classes 18, payment sets 8). | ADR-0139, pre-charter table; [sketch](../design/v2-value-architecture-sketch.md), "Inputs that are cut or compressed" | done | Done 12-10 in the [full audit](../ops/decision-surface-audit-full-2026-12.md). History binds at 99.7% of bridged windows, and every other cut in under 2% of its windows. The payment-set cut is not measurable, since the payment tag is not served. |
+| `O-003` | `cand_abil_proj` is zero in `iter-405`; why it never updated. | ADR-0139, pre-charter table; Neon, 12-10, confirmed | done | Traced 12-10 in the [full audit](../ops/decision-surface-audit-full-2026-12.md). The trainer never loaded the ability table, so every candidate's row was masked and the gradient was exactly zero (1,063 logged rows of `m13-control2` read 0.0). Why the Build 4 re-warm also left it at zero is not traced. |
+| `O-004` | Whether M13's generation ran with the heuristic's mode gate on. | ADR-0139, pre-charter table; Neon, 12-10 | done | Settled 12-10 in the [full audit](../ops/decision-surface-audit-full-2026-12.md). The gate was on - `-modegate` is in none of 3,085 `run.json` and 296,329 `cmd.txt` files of the M13 arms and the big run. It replaced the model's answer in 18.2% of bridged mode windows. |
 | `O-021` | Unmerged work: `grad-probe`, the two gate branches, `audit-arms`, and the fork branch `fb-pair-outcomes`. | ADR-0139, housekeeping table | done | The four Anvil branches merged 12-10 (599 passed). The fork branch merged on a 500 of 500 proof and the pin moved to `2d10c8b369`. Four other branches were deleted unmerged with their hashes in the record (12-10 20:49). |
 | `O-022` | An arm record for `m13-nosearch`, and the formal deferral of soft targets in ADR-0135. | ADR-0139, housekeeping table | done | Both landed with the acceptance commit of 12-10. |
 | `O-025` | The infrastructure survey's remaining findings; the project map, the standing-rules prune, and the design doc's §3d′ and §13. | ADR-0139, housekeeping table; m13-plan routed table | done | The documentation pass of 12-10 did the map, the prune and the design doc, and routed the survey's findings as O-029 to O-042. |

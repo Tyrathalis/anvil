@@ -28,26 +28,26 @@ items:
     item: The audit's 12 open items, and a traffic count of the about 53 heuristic-answered callbacks and the no-callback cost choices, on pool decks and held-out precons.
     source: ADR-0139, pre-charter table; [audit](docs/ops/decision-surface-audit-2026-12-09.md)
     destination: v2-pre-charter
-    state: open
-    note: The user, 12-09, asked for a thorough look before the v2 structure is signed off. The arms' census (92 GiB) is the count's input.
+    state: done
+    note: Done 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). All 12 items are settled in code. Traffic is counted on 85,438 pool seat-games in two disjoint samples and 10,000 precon seat-games. What it could not count is O-066.
   - id: O-002
     item: How often each input cut binds (history 8, stack 8, targets 4, sets 12, X classes 18, payment sets 8).
     source: ADR-0139, pre-charter table; [sketch](docs/design/v2-value-architecture-sketch.md), "Inputs that are cut or compressed"
     destination: v2-pre-charter
-    state: open
-    note: With the traffic count of O-001.
+    state: done
+    note: Done 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). History binds at 99.7% of bridged windows, and every other cut in under 2% of its windows. The payment-set cut is not measurable, since the payment tag is not served.
   - id: O-003
     item: "`cand_abil_proj` is zero in `iter-405`; why it never updated."
     source: ADR-0139, pre-charter table; Neon, 12-10, confirmed
     destination: v2-pre-charter
-    state: open
-    note: Traced before the equivalence pilot, which would otherwise copy a model that never read ability text at the pointer.
+    state: done
+    note: Traced 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). The trainer never loaded the ability table, so every candidate's row was masked and the gradient was exactly zero (1,063 logged rows of `m13-control2` read 0.0). Why the Build 4 re-warm also left it at zero is not traced.
   - id: O-004
     item: Whether M13's generation ran with the heuristic's mode gate on.
     source: ADR-0139, pre-charter table; Neon, 12-10
     destination: v2-pre-charter
-    state: open
-    note: The scripts are confirmed and the manifests are not read. It is settled from the store manifests.
+    state: done
+    note: Settled 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). The gate was on - `-modegate` is in none of 3,085 `run.json` and 296,329 `cmd.txt` files of the M13 arms and the big run. It replaced the model's answer in 18.2% of bridged mode windows.
   - id: O-005
     item: One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads.
     source: ADR-0139, pre-charter table; Neon, 12-09 and 12-10
@@ -59,7 +59,7 @@ items:
     source: ADR-0139, pre-charter table; the user, 12-09 16:40
     destination: v2-pre-charter
     state: open
-    note: Today's stores hold none (Neon, not rechecked). It is designed before v2's store format is fixed.
+    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed.
   - id: O-007
     item: The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw.
     source: ADR-0139, pre-charter table; audit
@@ -429,4 +429,22 @@ items:
     destination: user
     state: open
     note: Not adopted in the pass. Now still states M13's figures by hand.
-
+  # The full decision-surface audit, 12-10
+  - id: O-066
+    item: What the census and the stores do not record, and this count needed - a row for each `AiCostDecision` pick, the payment's amount, the option list of each heuristic-answered callback, a probe flag on asks made while the mask is built, and the two overloads that bypass the census.
+    source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), 'What was not settled'"
+    destination: v2-scoping
+    state: open
+    note: With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game).
+  - id: O-067
+    item: A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one.
+    source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
+    destination: v2-pre-charter
+    state: open
+    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off.
+  - id: O-068
+    item: The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn.
+    source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 6"
+    destination: v2-pre-charter
+    state: open
+    note: Read in code; its rate is not measured. With v2's bridge contract (O-007).
