@@ -15,18 +15,20 @@ Convention per entry: **Now** (the staged form and why it's enough) /
 **Canonical** (the correct endpoint) / **Funds it** (the named
 instrument, measurement, or evidence bar).
 
-*Reviewed 2026-11-16 at the M12 closeout documentation pass. The M10
+*Reviewed 2026-12-10 at the M13 closeout documentation pass. The M10
 planner route entries 1–8 were written against closed negative
 ([ADR-0096](../decisions/ADR-0096-m10-closeout.md)). M12 re-founded the
 project on search as the behavior policy
 ([ADR-0101](../decisions/ADR-0101-architecture-review-m12-recharter.md), design
 [§3e](anvil-design-v2.md)) and closed positive on scale and open on
-mechanism ([ADR-0126](../decisions/ADR-0126-m12-closeout.md)): the network
-gained +9.46 ± 0.77pp, and whether search teaches is not attributed. Each
-of entries 1–8 carries a **M12** line: what the staged form is now, and
-whether the canonical endpoint moved. Entries 9–11 were named during M12.
-No entry is promoted or dropped here; the next review is the M13 scoping
-session, which reads ADR-0126's routing table.*
+mechanism ([ADR-0126](../decisions/ADR-0126-m12-closeout.md)). M13 asked
+what in that recipe produces the gain and found none to attribute on the
+plateau ([ADR-0139](../decisions/ADR-0139-m13-closeout.md)). Each of
+entries 1–8 carries a **M12** line: what the staged form was at M12's
+close, and whether the canonical endpoint moved. Entries 9–11 were named
+during M12. Entries 2, 5, 9, 10 and 11 carry a **M13** line. No entry is
+promoted or dropped here; the next review is the v2 scoping session, which
+reads ADR-0139's routing tables.*
 
 ## 1. Expectation watch-sets (model-placed revision triggers)
 
@@ -87,6 +89,15 @@ session, which reads ADR-0126's routing table.*
   ADR-0111's dose-scaled loss of up to 47pp. The search's wall cost was
   2.1× per game at Build 2 and is re-measured first. Ponder-time search
   follows the arms' decision.
+- **M13: the arms did not decide between the two forms.** Search off did
+  not lose to the control from `iter-405`'s plateau, at 0.44 hours an
+  iteration against 1.20, and the control gained nothing either. The
+  soft-target arm was built and not launched. Its question moved to the
+  lookahead-distillation pilot: lookahead adds +2.32 ± 0.55pp to
+  `iter-405` on 5,000 paired games, and the pilot asks whether that
+  distils into the network alone. The pilot comes before the v2 charter,
+  and ponder-time search waits on v2's decision on search
+  ([ADR-0139](../decisions/ADR-0139-m13-closeout.md), decisions 4 and 6).
 
 ## 3. Belief-state opponent modeling
 
@@ -173,6 +184,19 @@ session, which reads ADR-0126's routing table.*
   priced against the per-candidate target-setup cost and is not
   scheduled. Its measured size is 57 of 107,247 heuristic casts the scan
   never offered, some of them phantom (the running record, 2026-10-05).
+- **M13: the canonical form widened to every engine decision.** A
+  read-only audit lists about 53 player-controller decisions the heuristic
+  still answers for the model's seat, and additional costs chosen with no
+  callback asked
+  ([audit](../ops/decision-surface-audit-2026-12-09.md); a first pass, no
+  traffic measured). The user's requirement for v2 is that the model can
+  run a game with no heuristic, and that a handover to the heuristic is a
+  written, counted choice ([sketch](v2-value-architecture-sketch.md)). The
+  attack-target head is masked to legal defenders
+  ([ADR-0137](../decisions/ADR-0137-m13-attack-target-mask.md)). The audit's
+  full pass with a traffic count, and the late-payability scan with it, are
+  routed to the v2 pre-charter work
+  ([ADR-0139](../decisions/ADR-0139-m13-closeout.md)).
 
 ## 6. Combat-inclusive turn plans
 
@@ -280,6 +304,20 @@ status proposed; a candidate center of M13 (ADR-0126, decision 6).
   (ADR-0126). The amortized advantage head of
   [ADR-0119](../decisions/ADR-0119-value-function-first-before-the-big-run.md)
   item 4 is folded in.
+- **M13: layer 2 was built first and offline, and its critic is not yet a
+  training signal.** `m13-critic-2` reads +0.105 ± 0.024 over the served
+  head on contested positions and is calibrated; it passes the track's
+  bars 1 and 2, fails bar 3 and is level with the served head on bar 4.
+  Its bootstrapped advantage cuts gradient noise more than twenty times
+  and adds a mean that grows as λ falls and is not shown to lie along the
+  outcome's gradient. A consistency target scaled that mean down by a
+  third, and an action-value head on the frozen trunk ranked options no
+  better than the policy; both gates tested a first form only. Layer 1,
+  the truth stream, is not built. ADR-0125 stays proposed: the critic is
+  kept as a diagnostic and as one of v2's three swappable training
+  sources, layer 1's fork machinery goes with the engine source, and
+  layer 3 is unscheduled
+  ([ADR-0139](../decisions/ADR-0139-m13-closeout.md), decision 5).
 
 ## 10. A learned, in-model ability encoding
 
@@ -304,6 +342,15 @@ from-scratch recipe-trimming stage.
   vectors zeroed sits inside a pre-registered margin. The removal is an
   input change, so that paired read is the bridge across it. The record
   gives no box-time price.
+- **M13: the staged form is weaker than this entry says.** The projection
+  that reads a candidate's ability vector at the pointer, `cand_abil_proj`,
+  is exactly zero in `big-run/iter-405`, so the candidate's ability text
+  has not reached the pointer. The [11-27 audit](anvil-audit-2026-11-27.md)
+  attributes it to a trainer that loaded no ability table; ADR-0139 lists
+  the cause as not traced, and it is traced before v2's equivalence pilot
+  ([ADR-0139](../decisions/ADR-0139-m13-closeout.md), routing). A switch
+  that loads the table in the trainer is merged and untested as an arm
+  (`scripts/m13_arms.sh`, `+abil`).
 
 ## 11. Learned dynamics as a search accelerator
 
@@ -330,3 +377,8 @@ needs entry 10 first, and search's place in training is itself open
   measurement: transition error against parameter count on our pool. The
   standing monitor is the gap between a dreamed lookahead's value and the
   engine-played returns.
+- **M13: no change, and its premise is weaker.** A searched iteration took
+  1.20 hours against 0.44 without the search, and the search did not earn
+  that cost on the plateau
+  ([ADR-0139](../decisions/ADR-0139-m13-closeout.md)). An accelerator for
+  the search waits on v2's decision to keep one.
