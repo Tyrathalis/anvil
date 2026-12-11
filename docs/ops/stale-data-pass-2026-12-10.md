@@ -65,6 +65,6 @@ Proposed: keep every read on the pin `24598437de` whole, and for reads on earlie
 **Two corrections to this list, found by the check before deleting.**
 
 - **Decision 2's second option was mis-sized and mis-described.** The arms' `workers/` output is 108 GiB, not about 185, and only 7.6 GiB of it duplicated the ingested stores. The rest is `census.jsonl` (92 GiB, one line per engine decision callback), `labels.jsonl` (7 GiB) and logs (1.4 GiB), none of which is in a store. They are kept. The census is the input a traffic count of the decision surface would read, which is the first piece of the v2 pre-charter work. It is uncompressed text and could be compressed in place rather than deleted.
-- **Decision 3 named four groups and the rule matched more.** Fifty more read directories on earlier jars hold 17.8 GiB of `workers/` and were not named in the list put to the user: `b1tape-srch`, `h2h-ns-ctl`, `maskproof-*`, `mcck`, `pc-asis`, `pc-idmean`, `pc-idnull`, `rf-*`, `rgate`. They are held for the user's word.
+- **Decision 3 named four groups and the rule matched more.** Fifty more read directories on earlier jars hold 17.8 GiB of `workers/` and were not named in the list put to the user: `b1tape-srch`, `h2h-ns-ctl`, `maskproof-*`, `mcck`, `pc-asis`, `pc-idmean`, `pc-idnull`, `rf-*`, `rgate`. They were held for the user's word and their `workers/` was deleted on it the same evening ("Delete them", 20:39); the same four files stay in each.
 
-**Still open:** the per-iteration weights (about 95 GiB), and the held reads above.
+**Still open:** the per-iteration weights (about 95 GiB), and whether the census is compressed.
