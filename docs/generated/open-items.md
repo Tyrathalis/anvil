@@ -5,14 +5,14 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Destination | Waiting on the user | Open | Deferred |
 |---|---|---|---|
-| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 10 | 0 |
+| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 10 | 1 |
 | v2's own scoping, as candidates | 0 | 15 | 0 |
 | Before v2's first long launch | 0 | 5 | 0 |
 | With v2's loop definition | 0 | 5 | 0 |
 | Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 2 | 6 | 0 |
+| The user's call | 0 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## Before v2's charter is drafted (ADR-0139, decision 6)
@@ -29,6 +29,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-055` | A larger sample or a smoothed tau for the allocation threshold's fit (4,000 windows with about 350 positives). | m13-plan, Build 3 | open | The plan sends it to the loop config prune (O-009). |
 | `O-067` | A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 4 | open | Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. |
 | `O-068` | The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 6 | open | Read in code; its rate is not measured. With v2's bridge contract (O-007). |
+| `O-059` | Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | deferred | Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed. |
 
 ## v2's own scoping, as candidates
 
@@ -98,8 +99,6 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
-| `O-059` | Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user | The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written. |
-| `O-069` | Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files). | the record, 12-10 23:15 | waiting-user | Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break. |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
 | `O-041` | Stale launcher state. | ADR-0139, addendum 12-10 | open | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568, checked 12-10. `prune` is not scheduled. |
@@ -134,3 +133,4 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-057` | Whether the arms' per-iteration weights are deleted (about 95 GiB). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last. |
 | `O-058` | Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069. |
 | `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | done | Pinned 12-10 in [ADR-0140](../decisions/ADR-0140-precon-benchmark-pins.md) - decks as printed, Forge's default rules per player count, cumulative era tiers, three fixed reference opponents. |
+| `O-069` | Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files). | the record, 12-10 23:15 | dropped | Not compressed, on the user's word, 12-10. The volume already compresses at zstd level 1, so the files hold about 11 GiB on disk; compressing them frees about 8 and breaks six older scripts that open `census.jsonl` by name. |

@@ -17,7 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-059` Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
-- `O-069` Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files). Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break. Source: the record, 12-10 23:15.
+Nothing waits on the user.
 
-The registry holds 50 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 50 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

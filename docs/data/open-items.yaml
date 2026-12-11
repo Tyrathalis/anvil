@@ -394,9 +394,9 @@ items:
   - id: O-059
     item: Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk).
     source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
-    destination: user
-    state: waiting-user
-    note: The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written.
+    destination: v2-pre-charter
+    state: deferred
+    note: Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed.
   - id: O-060
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
@@ -413,8 +413,8 @@ items:
     item: Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files).
     source: the record, 12-10 23:15
     destination: user
-    state: waiting-user
-    note: Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break.
+    state: dropped
+    note: Not compressed, on the user's word, 12-10. The volume already compresses at zstd level 1, so the files hold about 11 GiB on disk; compressing them frees about 8 and breaks six older scripts that open `census.jsonl` by name.
 
   # The deeper documentation pass of 12-10: what it left
   - id: O-062
