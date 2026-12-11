@@ -262,3 +262,9 @@ Four statements about the promoted checkpoint were wrong or incomplete.
 One more fact bears on its use: the checkpoint's config carries `iter-173`'s allocation threshold, fitted 2026-11-07, so a searched read or arm from it must refit the threshold.
 
 The promotion is not withdrawn here; that is the user's decision. The review's proposed test is a head to head of the average against `iter-405` and a plain read, both on fresh seeds.
+
+## Addendum (2026-12-10): the soft-target arm is deferred by name, and search off has an arm record
+
+**The soft-target arm (`m13-soft`) and its dose ladder were not launched and are deferred** ([ADR-0139](ADR-0139-m13-closeout.md), decision 4; the user's acceptance of 12-10). The arm distils a search that the control and search-off arms did not learn from. Its question moves to the lookahead-distillation pilot of the v2 pre-charter work: whether the +2.32 ± 0.55pp that lookahead adds to `iter-405` distils into the network alone. The term stays built and off by default (`rl.py --soft-frac`); seed base 20261212 is unused.
+
+**Search off's arm record is [m13-nosearch.yaml](../data/arms/m13-nosearch.yaml), written at the close and not at launch**; its packet is [docs/generated/arms/m13-nosearch.md](../generated/arms/m13-nosearch.md). Its rules resolve as the addenda of 12-06 and 12-07 decided them.

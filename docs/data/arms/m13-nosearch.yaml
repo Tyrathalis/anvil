@@ -1,0 +1,92 @@
+# Search off (ADR-0135, addenda of 11-22, 11-24, 12-06 and 12-07; closed by ADR-0139).
+# Written at M13's close, not at launch: the arm ran before these records began.
+# The reads of iter-177 against the plain, Monte Carlo and precon opponents (11-29) were on the jar
+# before the pin and are not on one scale with the reads below; they are left out.
+arm: m13-nosearch
+loop: m13-nosearch
+adr: ADR-0135
+verdict_ckpt: m13-nosearch/iter-177
+reference_ckpt: big-run/iter-405
+
+reads:
+  - id: m13-ns-avg5-plain
+    kind: paired
+    ckpt: m13-nosearch/avg-169-173
+    opponent: plain heuristic
+    a: [data/runs/promo-ns-avg5arm-s0-20261206-182215, data/runs/promo-ns-avg5arm-s1-20261206-182215]
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the average was built after iter-173 won its head to head
+  - id: m13-ns-avg5-mc
+    kind: paired
+    ckpt: m13-nosearch/avg-169-173
+    opponent: Monte Carlo heuristic, 8 rounds
+    a: [data/runs/promo-ns-avg5-mcarm-s0-20261206-192912, data/runs/promo-ns-avg5-mcarm-s1-20261206-192912]
+    b: [data/runs/pamcckarm-s0-20261130-103806, data/runs/pamcckarm-s1-20261130-103806]
+    ref: big-run/iter-405
+  - id: m13-ns-avg5-precon
+    kind: paired
+    ckpt: m13-nosearch/avg-169-173
+    opponent: plain heuristic, held-out precons
+    a: [data/runs/promo-ns-avg5-pcarm-s0-20261207-092607, data/runs/promo-ns-avg5-pcarm-s1-20261207-092607]
+    b: [data/runs/promo-i405pin-pcarm-s0-20261130-210253, data/runs/promo-i405pin-pcarm-s1-20261130-210253]
+    ref: big-run/iter-405
+  - id: m13-ns-i177-h2h-ctl
+    kind: h2h
+    ckpt: m13-nosearch/iter-177
+    ref: m13-control/iter-064
+    report: data/runs/h2h-ns177pin-ctl-h2h.json
+    note: the close; read inside a kl_mu spike
+  - id: m13-ns-i173-h2h-ctl
+    kind: h2h
+    ckpt: m13-nosearch/iter-173
+    ref: m13-control/iter-064
+    report: data/runs/h2h-ns173-ctl-h2h.json
+    note: chosen after the fact, before the spike
+
+rules:
+  - id: promotion-gate
+    source: ADR-0135, addendum 11-22 and second addendum
+    read: m13-ns-avg5-plain
+    stat: t
+    min: 2
+    then: the checkpoint is promoted unless the run itself is suspect
+  - id: promotion-hold-mc
+    source: ADR-0135, addendum 11-22
+    read: m13-ns-avg5-mc
+    stat: t
+    max: -2
+    then: a promotion is held for the user's call
+  - id: promotion-hold-precon
+    source: ADR-0135, addendum 11-22
+    read: m13-ns-avg5-precon
+    stat: t
+    max: -2
+    then: a promotion is held for the user's call
+  - id: h2h-bar
+    source: ADR-0135, section 4 and addendum 11-24
+    read: m13-ns-i177-h2h-ctl
+    stat: t
+    abs: true
+    min: 2
+    then: the arm differs from the control
+  - id: extension
+    source: ADR-0135, addendum 11-24
+    read: m13-ns-i177-h2h-ctl
+    stat: t
+    abs: true
+    min: 1
+    max: 2
+    then: the arm and the control both continue to 168 loop hours and are read again
+
+resolutions:
+  - rule: promotion-gate
+    action: acted
+    by: the user
+    date: 2026-12-07
+    note: avg-169-173 is promoted on the gate; a review of the same day holds the promotion fragile (ADR-0135, addendum 12-07), and the user left it alone on 12-09
+  - rule: h2h-bar
+    action: acted
+    by: the user
+    date: 2026-12-10
+    note: iter-177 loses to the control inside a kl_mu spike and iter-173 beats it; the arm is read as not losing to the control (ADR-0135, addendum 12-07; ADR-0139)

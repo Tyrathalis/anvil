@@ -1,0 +1,27 @@
+{
+ "id": "m13-ns-avg5-precon",
+ "arm": "m13-nosearch",
+ "kind": "paired",
+ "ckpt": "m13-nosearch/avg-169-173",
+ "ref": "big-run/iter-405",
+ "opponent": "plain heuristic, held-out precons",
+ "note": null,
+ "n_scored": 5000,
+ "score": 0.4373,
+ "se": 0.007,
+ "paired_n": 5000,
+ "paired_delta": 0.0278,
+ "paired_se": 0.0069,
+ "t": 4.05,
+ "caps": 46,
+ "voids": 0,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-ns-avg5-pcarm-s0-20261207-092607",
+  "data/runs/promo-ns-avg5-pcarm-s1-20261207-092607"
+ ],
+ "seed_base": 20261121,
+ "fork_commit": "24598437de",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-10"
+}

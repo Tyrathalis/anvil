@@ -1,0 +1,24 @@
+{
+ "id": "m13-ns-i177-h2h-ctl",
+ "arm": "m13-nosearch",
+ "kind": "h2h",
+ "ckpt": "m13-nosearch/iter-177",
+ "ref": "m13-control/iter-064",
+ "opponent": null,
+ "note": "the close; read inside a kl_mu spike",
+ "n_scored": 9997,
+ "score": 0.4739,
+ "se": 0.004,
+ "paired_delta": -0.0261,
+ "paired_se": 0.004,
+ "t": -6.57,
+ "caps": 99,
+ "voids": 2,
+ "scoring_rule": "win 1, draw or cap 0.5, void out",
+ "seed_base": 20261211,
+ "source": [
+  "data/runs/h2h-ns177pin-ctl-h2h.json"
+ ],
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-10"
+}

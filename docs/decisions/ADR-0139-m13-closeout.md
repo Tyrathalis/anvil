@@ -1,7 +1,7 @@
 # ADR-0139: M13 closeout — on `iter-405`'s plateau no part of the recipe produced a gain the reads can see; search did not earn its cost; the value track found why a critic's bootstrap is not yet a training signal; v2 follows
 
 - **Date:** 2026-12-10
-- **Status:** proposed (a draft for the user's adjudication; nothing in it is in force until the user accepts it. The user answered five of the six questions at the end on 12-10; the answers are written beside them.)
+- **Status:** accepted (the user, 2026-12-10: "Drop it, accept", after answering the six questions at the end; the answers are written beside them)
 - **Design-doc anchor:** m13-plan.md (the doc of record, closed by this ADR when accepted); anvil-design-v2 §3e (search as the behavior policy), §4 (the critic), §6 (the loop); [ADR-0127](ADR-0127-m13-charter.md) (the charter), [ADR-0135](ADR-0135-m13-build3-arms.md) (the arms), [ADR-0125](ADR-0125-value-head-track.md) (the value-head track)
 
 ## Verdict
@@ -34,9 +34,9 @@ Three things are not known.
 | 7 | The value-head track's first layer is read on its bar | Not met as written. Layer 1, the truth stream, was not built. Layer 2 opened first and offline (ADR-0125, addendum 12-08): its critic passes bars 1 and 2, fails bar 3, and is level with the served head on bar 4. |
 | 8 | The closeout routes the deferred items by name | This ADR, below. |
 
-**The kill conditions.** The era bridge did not trip ([ADR-0128](ADR-0128-m13-upstream-merge-20261118.md), fourth addendum). "Control falls" did not trip as written: the first control's read nearest 84 loop hours was 2.75pp below day zero's 0.5825 ± 0.0247, under one standard error of the difference ([record](../design/m13-running-record.md), 11-25). The soft-target dose ladder was never run, so its condition has no reading. Whether any arm tripped a run guard twice on one row was not rechecked for this draft; the accepting session checks it before the status line changes.
+**The kill conditions.** The era bridge did not trip ([ADR-0128](ADR-0128-m13-upstream-merge-20261118.md), fourth addendum). "Control falls" did not trip as written: the first control's read nearest 84 loop hours was 2.75pp below day zero's 0.5825 ± 0.0247, under one standard error of the difference ([record](../design/m13-running-record.md), 11-25). The soft-target dose ladder was never run, so its condition has no reading. No arm tripped a run guard twice on one row: the three arms' `monitor.jsonl` files hold one guard entry between them, the first control's `kl_mu` 0.062 against 0.06 at iteration 60 (checked at acceptance, 12-10).
 
-## Decisions (proposed)
+## Decisions
 
 1. **M13 closes.** No further arm or probe extension runs inside it. The fresh on-policy set is not extended: resolving its cross at λ = 0.9 needs about six times the games, and no result there changes what is built next.
 2. **The recipe of record stays as written and is marked as not attributed.** It is the recipe that produced `iter-405`. The arms give a reason to drop the search on a plateau and no reason for any other part. v2 writes its own recipe; this one is the reference it is compared with.
@@ -95,17 +95,17 @@ Three things are not known.
 ## Consequences
 
 - **A milestone that set out to attribute a gain found there was none to attribute where it looked.** The lesson for v2's ladder: a recipe question is asked from a checkpoint that is still improving.
-- **One standing rule is proposed with this close** (added to [standing-rules.md](../standing-rules.md) at acceptance, not before): a sizing claim gets a subsample check on data already on disk.
+- **One standing rule is born with this close** ([standing-rules.md](../standing-rules.md)): a sizing claim gets a subsample check on data already on disk.
 - **A note in place of a rule (the user, 12-10).** The variance between one iteration and the next was high in M13 and probably in earlier arms: `m13-control2/iter-063` and `iter-064` read 2.06 ± 0.64pp apart, and search off's `iter-173` and `iter-177` read 0.5131 ± 0.0039 and 0.4739 ± 0.0040 against the same opponent, `m13-control/iter-064`. A read of one checkpoint may not be the read to prefer for an arm. The draft's rule (verdicts on a last-five average named before launch) is not adopted.
 - **Not adopted (the user, 12-10):** a rule against launching a GPU run beside a generation. The mistake is inelegant and did no measured harm.
-- **Open with the user:** whether a cell mean of value minus outcome is split by decisive and capped games before it is read. The three false readings it answers came from the trainer and the critic scoring a capped game differently (0 against about 0.5), and the pre-charter outcome contract removes that cause; the rule would cover the time until the contract is built.
+- **Not adopted (the user, 12-10):** a rule that a cell mean of value minus outcome is split by decisive and capped games before it is read. The three false readings it answers came from the trainer and the critic scoring a capped game differently (0 against about 0.5); the pre-charter outcome contract removes that cause.
 - **No number of M13 is compared with a v2 number** except through a bridge read made for the purpose.
 
-## For the user before acceptance
+## The user's answers (12-10)
 
 1. Is the verdict's wording right, in particular "answered in the negative for the plateau"? **The user, 12-10: the draft reads as reasonable; no change asked.**
 2. Decision 2: does the recipe of record stay as written, or is search off named as the base recipe now? **As drafted.**
 3. Decision 6: is the order of the three pre-charter pieces right, and is the next milestone numbered M14? **As drafted.**
 4. Decision 7: do the package pins lift now? **Yes (the user leans so; this session agrees: nothing is running and no arm is planned on this kernel).**
 5. Which of the unmerged branches merge? **All of them, and the work is cleaned up.**
-6. Do the four proposed standing rules go in? **The sizing rule goes in. The GPU rule does not. The last-five rule becomes a note. The split rule is open.**
+6. Do the four proposed standing rules go in? **The sizing rule goes in. The GPU rule does not. The last-five rule becomes a note. The split rule is dropped.**

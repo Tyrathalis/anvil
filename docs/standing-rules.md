@@ -68,6 +68,7 @@ Maintenance: when an ADR births a rule, add it here in the same commit batch; wh
 - **The allocation head's tau is re-derived every cycle on the searched windows weighted to the population**, and written into the checkpoint's fit record. The floor's windows alone are not an unbiased sample ([ADR-0113](decisions/ADR-0113-m12-loop-wiring.md)).
 - **A gated search keeps a uniform exploration floor.** Pivotality labels are the search's own margins, era-scoped and regenerated per cycle ([ADR-0101](decisions/ADR-0101-architecture-review-m12-recharter.md)).
 - **The search values only what the decoder can plan, so the void class is a coverage bound.** Read it by reason (`vr`) before sizing an arm; close it via on-policy gradient, never offline rescue ([ADR-0114](decisions/ADR-0114-m12-route-b-rescoped-void-rescue.md)).
+- **A sizing claim gets a subsample check on data already on disk before it is written.** How a standard error falls with more games is measured on the buckets in hand, not recalled: on 12-10 a correction made from memory was wrong and the first figure (about six times the games) was right ([ADR-0139](decisions/ADR-0139-m13-closeout.md)).
 
 ## Scoping and routing
 

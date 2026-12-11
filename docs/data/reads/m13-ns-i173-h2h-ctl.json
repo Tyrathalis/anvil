@@ -1,0 +1,24 @@
+{
+ "id": "m13-ns-i173-h2h-ctl",
+ "arm": "m13-nosearch",
+ "kind": "h2h",
+ "ckpt": "m13-nosearch/iter-173",
+ "ref": "m13-control/iter-064",
+ "opponent": null,
+ "note": "chosen after the fact, before the spike",
+ "n_scored": 9998,
+ "score": 0.5131,
+ "se": 0.0039,
+ "paired_delta": 0.0131,
+ "paired_se": 0.0039,
+ "t": 3.35,
+ "caps": 85,
+ "voids": 1,
+ "scoring_rule": "win 1, draw or cap 0.5, void out",
+ "seed_base": 20261211,
+ "source": [
+  "data/runs/h2h-ns173-ctl-h2h.json"
+ ],
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-10"
+}
