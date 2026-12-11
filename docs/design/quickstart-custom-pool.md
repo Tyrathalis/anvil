@@ -265,11 +265,14 @@ uses it depends on the checkpoint and the engine: about +3pp in the five-week ru
 +1.2 ± 0.7pp and −0.05 ± 0.70pp in the two M13 controls
 ([review](../ops/neon-review-2026-12-05.md), 1.4). Training under it has taken the network *alone* from 53.8% to
 62.1% against the heuristic over four weeks of box time (2,000-game reads; +9.5 ± 0.8pp on a
-5,000-game paired read). An 84-hour arm without the search lost 2.6pp head to head to the searched
-control ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)); that arm also made 2.7 times the
-updates and was read on a checkpoint inside a divergence spike, so the search's share of the gain
-is not separated yet. It has not been run outside
-this project, so start with a 20-game smoke.
+5,000-game paired read). It has not earned its cost where we tested it. From that run's plateau, an
+84-hour arm without the search did not lose to the searched control: its checkpoint `iter-173`
+scored 0.5131 ± 0.0039 head to head on 9,998 games, and a searched iteration took 1.20 hours
+against 0.44 ([ADR-0139](../decisions/ADR-0139-m13-closeout.md)). A later checkpoint of the same
+arm, inside a divergence spike, scored 0.4739 ± 0.0040 against the same opponent, so read more than
+one checkpoint of an arm before you judge it. No arm without the search exists from a checkpoint
+that was still improving, so whether the search taught during the four-week climb is not separated.
+It has not been run outside this project, so start with a 20-game smoke.
 
 **What it does.** At some of a seat's decision points, before choosing, the worker tries every
 legal option on copies of the game and lets the network's value head judge where each one leads.
@@ -308,6 +311,19 @@ string of our recipe of record (the search recipe plus the loop's value-head set
 [ADR-0123](../decisions/ADR-0123-big-run-launch.md), with the departures of
 [ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)) is the loop command in
 `scripts/m13_arms.sh`, arm `control2`: read it for every flag the recipe passes.
+That script also takes untested recipe changes as switches, each off unless named as a `+name`
+argument, so one arm changes one thing against a control. None has been run as an arm.
+
+| Switch | Loop flag it adds | What it changes |
+|---|---|---|
+| `+abil` | `--train-abilities` | the trainer loads the ability table the servers serve, so the text projections train; without it they stay at zero. `+abil=<lr>` also gives `cand_abil_proj` its own learning-rate group (`--abil-lr`) |
+| `+surf` | `--surf-distill-frac 0.05 --surf-distill-carry-w` | the served surface heads train on the search's follow-up rows at a share of the policy loss; needs `+abil` and a searched arm |
+| `+optstate` | drops `--no-opt-state` | AdamW's moments carry across accepted iterations (`opt_state.pt` beside `last.pt`; a rollback clears them). The loop carries them by default; the arms script turns that off unless this switch is named |
+| `+detach` | `--alloc-stopgrad-trunk` | the allocation head's loss stops at the trunk |
+| `+penalty0` | `--penalty 0` | no cost on vetoed attempts; a reward change, so start a fresh replay store |
+
+`rl.py --abilities <stem>` is the trainer's own flag: it loads an ability table only when the flag
+names one, and a table named in a checkpoint's config is not a default.
 `scripts/big_run_chain.sh` is the chain of our five-week run, which closed 2026-11-16. Nothing runs from it now, and it stays as
 the reference for a run of several segments: one loop, stopped at each segment's end by
 `--wall-hours`, read there, and resumed by `anvil.runs relaunch`. Its paths and checkpoints are
@@ -664,6 +680,76 @@ It draws 20 taped games, runs the run's own jar under each worker's own flags wi
 behavior-identical on the game path. `--no-tape` on the harness turns recording off. A replay
 keeps the run's search flags: the search does on the replayed game what it did on the live one and
 plays no copy ([ADR-0132](../decisions/ADR-0132-m13-build1-forced-decision-replay.md)).
+
+### 8a. Optional: diagnostic instruments
+
+These three answer "why is the loop not improving" and none is needed for a normal run. Each was
+built for one measurement of ours and is exploratory: we have used them and have not made them
+part of any gate.
+
+**The gradient probe.** `rl.py --grad-probe <file>` runs the trainer's own loss over its stores at a
+fixed checkpoint, takes no optimizer step, and writes per-bucket gradient sums. `--out` is still
+required and gets no checkpoint. Pass the other `rl.py` flags as the loop passed them for the
+iteration you are probing (the loop prints each command it runs as a `[selfplay] $` line).
+
+```bash
+uv run python -m anvil.training.rl --store <store>[,<store>...] --ckpt <ckpt> <the iteration's rl.py flags> --out <dir> --grad-probe <dir>/probe.pt --grad-probe-term pg --grad-probe-buckets 40 --grad-probe-save-sums trunk
+uv run python scripts/grad_probe_report.py <dir>/probe.pt
+```
+
+The report prints, per parameter group, the squared norm of the mean gradient, the per-trajectory
+variance around it, and how many trajectories two independent batches need before they agree. A
+mean within two standard errors of zero says the iteration's update is mostly noise there. On our
+plateau checkpoint the trunk read 0.3 standard errors from zero on 7,677 trajectories
+([ADR-0139](../decisions/ADR-0139-m13-closeout.md)).
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--grad-probe-term total\|pg` | `total` | probe the per-trajectory loss as trained, or the policy-gradient term alone |
+| `--grad-probe-buckets N` | 8 | buckets per store; both seats of a game share a bucket |
+| `--grad-probe-pool-stores` | off | bucket by game index alone, for stores that play the same seeds several ways |
+| `--grad-probe-lambda L` | off | the advantage is GAE(L) on the value head's own values, on-policy rows only; 1.0 is the outcome minus the value |
+| `--grad-probe-save-sums <group>` | off | also write one group's bucket sums, so two probes of the same games can be crossed |
+| `--grad-probe-dump-values <jsonl>` | off | one row per trajectory: the head's value, phase and active-player flag at every window, and the reward |
+| `--grad-probe-vshift-file <json>` | off | with `--grad-probe-lambda`: subtract a per-cell shift (`'<phase>:<is_ap>'`) from each value before the advantage |
+| `--grad-probe-adv-file <json>` | off | replace the advantage with a constant per trajectory from a table; compare it with a probe run at `--penalty 0` |
+
+`scripts/grad_probe_cross.py A/probe.pt B/probe.pt` asks whether two estimators' mean gradients
+point the same way. Both probes need `--grad-probe-save-sums` on the same stores and bucketing.
+
+**A full-visibility critic with a multi-step target.** `anvil.training.finetune_value --full-vis
+--trainable all --store-glob '<stores>'` trains a critic that sees both hands; its policy heads are
+not usable, so never serve it. Trained on outcomes alone, a critic can be calibrated and still
+move from one window to the next. Two flags address that:
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--td-weight W` | 0 | the target is (1 − W) × outcome + W × a truncated λ-return over the same seat's following windows, valued by a target network; 0 is the outcome alone |
+| `--td-lambda` | 0.9 | λ of that return |
+| `--td-horizon K` | 8 | the following windows the return reads; past the seat's last window it takes the game's outcome |
+| `--td-ema` | 0.999 | decay of the target network, a moving average that starts at `--ckpt` |
+| `--cap-as-loss` | off | keep games that ended without a winner, scored 0 for both seats as `rl.py` rewards them; evals then report all games and decisive games |
+
+In our one run (`--td-weight 0.5` with `--cap-as-loss`) the critic kept its ranking and its
+window-to-window movement fell by about a third, short of the half we had set as the pass line
+([running record](m13-running-record.md), 12-10 00:50). That run changed both flags at once.
+
+**The action-value gate.** `scripts/qhead_gate.py` fits a per-option value head on a frozen policy
+checkpoint and asks whether it ranks two options as rollouts do. It has three subcommands, run in
+order: `values` caches a critic's value at every window of a set of self-play stores, `fit` trains
+the head, and `score` compares it with rollout truth.
+
+```bash
+uv run python scripts/qhead_gate.py values --store-glob '<self-play stores>' --cache <dir>/values
+uv run python scripts/qhead_gate.py fit --store-glob '<self-play stores>' --cache <dir>/values --target lam --out <dir>/fit-lam
+uv run python scripts/qhead_gate.py score --head <dir>/fit-lam/head.pt --out <dir>/gate
+```
+
+Its defaults (the policy, the critic, the ability table and the truth set) are paths in our data
+tree, so pass your own; `--help` on each subcommand lists them. The truth set is a run of forced
+option pairs, which needs the fork's `-forcebranch` pair mode
+([running record](m13-running-record.md), 12-08). In our run the head ranked pairs no better than
+the policy's own log-odds (+0.117 ± 0.049 against +0.172 ± 0.040 on 466 points).
 
 ## 9. What it costs
 

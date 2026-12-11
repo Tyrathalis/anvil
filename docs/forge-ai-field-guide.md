@@ -177,6 +177,39 @@ Treat that flip rate as the floor under any game-for-game comparison, and run a
 control-versus-control arm before attributing flips to a change
 ([running record](design/m12-running-record.md), 2026-10-29 23:33 and 2026-11-15 22:12).
 
+**A game copy can write to the live game.** Two paths did in our search. A
+payment that a copy rolled back refunded its mana into the real player's pool,
+and a copied effect card's prompt was asked of the real controller. It is rare:
+5 of 881 searched windows in self-play, and none in 4,506 against the heuristic.
+Compare the live game's observed state before and after each window's copies,
+and count every difference. Our guard prints one line per leak and found none
+in 5,379 windows after the fix
+([ADR-0133](decisions/ADR-0133-m13-search-copies-leak.md)).
+
+**`GameCopier` fails in multiplayer once a player has left the game.**
+Survivors still refer to that player's commander (commander damage) and effect
+cards (the command zone), and the copier copies neither. That was 94% of our
+failed four-player rollouts. The fix is two skips
+([ADR-0131](decisions/ADR-0131-m13-copier-cause.md)).
+
+**A rollout copies your bridged seat too; decide what plays it.** In a Flat
+Monte Carlo rollout our model's seat kept its bridge and had no observation, so
+the server declined every ask and the seat passed. The Monte Carlo opponent
+planned against a player who never acts: 33,503 declined asks in 480 games. The
+seat now plays the heuristic inside a rollout
+([ADR-0138](decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)).
+
+**The heuristic decides more than the callbacks show.** A controller that
+overrides `PlayerControllerAi` method by method inherits every method it does
+not override. Our audit lists about 53 such decisions, and the count is a hand
+tally. Additional costs (which permanent to sacrifice, which card to discard)
+are chosen by `AiCostDecision`, which `ComputerUtil` constructs directly: no
+callback is asked, so a callback census never counts them. The priority options
+hold one optional-cost variant of each ability, picked by the heuristic before
+the model sees the list. The audit measured no traffic, and most of it is not
+rechecked
+([decision-surface-audit-2026-12-09.md](ops/decision-surface-audit-2026-12-09.md)).
+
 **TestNG interleaves classes; core code reads the LAST `StaticData` built.**
 Adding any test class reshuffles the suite order. `DeckRecognizer` resolves
 cards through `StaticData.instance()`, so a mock-based test class (Forge's
@@ -275,6 +308,20 @@ self-play store, where every cast is an option by construction; the right store
 read 4 in 6,240, the same rate
 ([running record](design/m12-running-record.md), 2026-10-05 10:21 and 2026-10-21).
 
+**Write one outcome contract for a game without a winner, and use it
+everywhere.** Our policy trainer scored a capped or drawn game 0 for both seats.
+Our critic trainer left those games out, so the critic read about 0.5 there.
+Three capped games in 480 then made a pattern of value offsets by phase that
+three of our readings took for a property of the critic
+([running record](design/m13-running-record.md), 2026-12-09 15:35).
+
+**A card outside the checkpoint's table is served as "no card", silently.** On
+Commander precons our checkpoint won 0.2798 ± 0.0063 as served and
+0.4078 ± 0.0069 once the unseen cards' text and features were added to its
+table, with no weight trained (5,000 games each, +12.80 ± 0.72pp paired). Count
+unknown cards at serve time before reading a model on new decks
+([ADR-0130](decisions/ADR-0130-m13-held-out-precon-read.md)).
+
 **Bound the size of one game's record before you decode it.** One game in
 212,149 decoded to 1.07 GB and stopped a training step: the engine asked the
 unbridged seat `chooseSingleStaticAbility`, with one possible answer, 38,756
@@ -345,13 +392,28 @@ search acted on and nothing held the other 93%; the shared heads generalized
 freely into a pass-happy policy (−47pp at serve). With a frozen-teacher KL on
 the un-acted windows the harm shrank but scaled with the dose; the in-loop form
 (the search as the behavior policy, distillation on acted windows beside the
-policy gradient on all) is the one that does no harm. Whether it teaches is not
-measured: our 247K-game run gained +9.46 ± 0.77pp with no search-off arm beside
-it, the search acted on 0.4% of windows, and its distillation gradient on the
-trunk was 0.005 against the policy gradient's 0.07
+policy gradient on all) is the one that does no harm. Whether it taught during
+that run's climb is not measured: our 247K-game run gained +9.46 ± 0.77pp with
+no search-off arm beside it, the search acted on 0.4% of windows, and its
+distillation gradient on the trunk was 0.005 against the policy gradient's 0.07
 ([ADR-0111](decisions/ADR-0111-m12-build4-opening-targets-surface-site.md)
 addenda, [ADR-0113](decisions/ADR-0113-m12-loop-wiring.md),
-[ADR-0126](decisions/ADR-0126-m12-closeout.md)).
+[ADR-0126](decisions/ADR-0126-m12-closeout.md)). On the plateau it did not earn
+its cost: an 84-hour arm without the search did not lose to the searched
+control (0.5131 ± 0.0039 head to head on 9,998 games), at 0.44 hours an
+iteration against 1.20
+([ADR-0139](decisions/ADR-0139-m13-closeout.md)).
+
+**A calibrated critic that ranks positions well is not yet a training signal.**
+Our full-visibility critic ranked contested positions better than the served
+value head (+0.105 ± 0.024) and was calibrated. Used as a bootstrapped
+advantage it cut gradient noise more than twenty times, and it added a mean
+that grew as λ fell and was not shown to lie along the outcome's gradient. A
+multi-step consistency target scaled that mean down by a third and left its
+direction. Before training a policy on a critic, check on fresh on-policy games
+that the bootstrapped gradient points where the outcome's does
+([ADR-0139](decisions/ADR-0139-m13-closeout.md),
+[ADR-0125](decisions/ADR-0125-value-head-track.md) addenda).
 
 ## Evaluation
 
@@ -385,6 +447,15 @@ the candidate. The card-table race under "Long unattended runs" cost affected
 exception beside every winrate
 ([running record](design/m12-running-record.md), 2026-11-13 10:30).
 
+**One checkpoint is not a measurement of a run.** Neighbouring iterations of
+one loop read 2.06 ± 0.64pp apart, paired on 5,000 games. Two checkpoints four
+iterations apart in another loop scored 0.5131 ± 0.0039 and 0.4739 ± 0.0040
+against the same opponent, on about 10,000 games each; the later one sat inside
+a divergence spike. Two of our arm verdicts were first written from such a
+checkpoint and then corrected. Read more than one checkpoint, or an average of
+several fixed before any is read
+([ADR-0139](decisions/ADR-0139-m13-closeout.md)).
+
 ## Reinforcement learning
 
 **An always-on entropy bonus has no equilibrium under near-zero advantages.**
@@ -408,6 +479,17 @@ serve/train skew tripwire ([d6-vtrace-loop.md](design/d6-vtrace-loop.md)).
 This caught real bugs (a duplicate-game join chimera, a terminal-bootstrap
 double-count in V-trace targets — the latter by unit test before any training
 run).
+
+**Ask a recipe question from a checkpoint that is still improving.** We spent
+three 84-hour arms asking which part of a recipe produced its gain, starting
+from the end of a long run. None produced a gain to attribute. A probe then
+showed why: on 7,677 fresh on-policy trajectories the outcome's gradient in the
+trunk read 0.3 standard errors from zero. Early in the same run consecutive
+25-iteration weight steps agreed at cosine +0.164, and late they agreed at
+about +0.003. The probe is the trainer's own loss with no optimizer step and
+per-game gradient buckets (`rl.py --grad-probe`); run it before funding an
+arm ([ADR-0139](decisions/ADR-0139-m13-closeout.md);
+[quickstart](design/quickstart-custom-pool.md), section 8a).
 
 **Search inside the worker beats search outside it, and it is not MCTS.** Our
 lookahead is one ply of legal options played on determinized copies to the
@@ -510,6 +592,16 @@ warm-up; six reads after it lost no game
   same-checkpoint symmetry control.
 - **The state-ranking audit** (`value_pretrain eval`) — score any checkpoint's
   value head on a frozen rollout-labelled holdout in seconds, on CPU.
+- **The answer tape and its replay** (`scripts/tape_replay.py`,
+  [ADR-0132](decisions/ADR-0132-m13-build1-forced-decision-replay.md)) — every
+  answer a served game took, recorded at the bridge, and a replay with no
+  server and no GPU that compares each game record by record.
+- **The gradient probe** (`rl.py --grad-probe`, `scripts/grad_probe_report.py`)
+  — the signal and noise of one iteration's gradient per parameter group, and a
+  cross between two estimators on the same games.
+- **The copy-leak guard** (`-Danvil.search.leakcheck`,
+  [ADR-0133](decisions/ADR-0133-m13-search-copies-leak.md)) — the live game's
+  observed state compared before and after each window's copies.
 - **[The upstream worklist](design/upstream-worklist.md)** — what we've sent
   or plan to send to Card-Forge, including the merged #11203 fidelity fixes
   and the queued determinism-hooks PR.
