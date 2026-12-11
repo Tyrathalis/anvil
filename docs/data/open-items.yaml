@@ -59,7 +59,7 @@ items:
     source: ADR-0139, pre-charter table; the user, 12-09 16:40
     destination: v2-pre-charter
     state: open
-    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed.
+    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream.
   - id: O-007
     item: The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw.
     source: ADR-0139, pre-charter table; audit
