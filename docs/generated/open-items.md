@@ -5,9 +5,9 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Destination | Waiting on the user | Open | Deferred |
 |---|---|---|---|
-| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 10 | 1 |
-| v2's own scoping, as candidates | 0 | 15 | 0 |
-| Before v2's first long launch | 0 | 5 | 0 |
+| Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 11 | 1 |
+| v2's own scoping, as candidates | 0 | 18 | 0 |
+| Before v2's first long launch | 0 | 6 | 0 |
 | With v2's loop definition | 0 | 5 | 0 |
 | Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
@@ -21,14 +21,15 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 |---|---|---|---|---|
 | `O-005` | One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads. | ADR-0139, pre-charter table; Neon, 12-09 and 12-10 | open | Its absence made three false readings in M13's last week. |
 | `O-006` | The event record between a seat's windows. | ADR-0139, pre-charter table; the user, 12-09 16:40 | open | Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](../ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream. |
-| `O-007` | The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw. | ADR-0139, pre-charter table; audit | open | These are v2's bridge contract. |
-| `O-008` | The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask. | ADR-0139, pre-charter table; m13-plan routed table (three rows) | open | The plan had them with the play-or-draw boundary; v2 is that boundary. |
+| `O-007` | The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw. | ADR-0139, pre-charter table; audit | open | These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed. |
+| `O-008` | The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask. | ADR-0139, pre-charter table; m13-plan routed table (three rows) | open | The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item. |
 | `O-009` | The loop config prune; `tuck_filled`, the uncounted model errors, the gradient-norm rows' scale, and the mode probe's partial restore. | ADR-0139, pre-charter table; m13-plan routed table (two rows); [Neon's review](../ops/neon-review-2026-11-30.md), 9.1, 9.2, 9.4, 9.5 | open | v2 retrains from a fresh network, so the prune is its model definition. |
 | `O-010` | The lookahead-distillation pilot (16 to 18 box hours, Neon's figure). | ADR-0139, pre-charter table and decision 4; Neon, three reviews | open | It picks whether the engine is v2's first source, and it carries the deferred soft-target arm's question. Its pass and fail lines are written before it launches. |
 | `O-011` | The test that picks v2's first training source. | ADR-0139, pre-charter table; the user, 12-10 | open | Not written. |
 | `O-055` | A larger sample or a smoothed tau for the allocation threshold's fit (4,000 windows with about 350 positives). | m13-plan, Build 3 | open | The plan sends it to the loop config prune (O-009). |
 | `O-067` | A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 4 | open | Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. |
 | `O-068` | The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn. | [full audit](../ops/decision-surface-audit-full-2026-12.md), open item 6 | open | Read in code; its rate is not measured. With v2's bridge contract (O-007). |
+| `O-071` | The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin. | ADR-0139, decision 6; [plan](../design/v2-scorer-pilot.md) | open | Planned 12-11, not built. Its lines get their numbers after the budget is sized, and go to the user before the fit launches. |
 | `O-059` | Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | deferred | Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed. |
 
 ## v2's own scoping, as candidates
@@ -50,6 +51,9 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-056` | A guard that sees an iteration which loses about 2pp to its batch order. | m13-plan, Build 3; the record, 12-06 | open | The plan sends it to the next arm's scoping. |
 | `O-066` | What the census and the stores do not record, and this count needed - a row for each `AiCostDecision` pick, the payment's amount, the option list of each heuristic-answered callback, a probe flag on asks made while the mask is built, and the two overloads that bypass the census. | [full audit](../ops/decision-surface-audit-full-2026-12.md), 'What was not settled' | open | With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game). The record's entry of 12-11 00:20 splits the no-stack calls by caller and lists the fields the census row needs. |
 | `O-070` | The precon benchmark's own document, with each track's rules written out. | [ADR-0140](../decisions/ADR-0140-precon-benchmark-pins.md), decision 2 | open | Written when the first tiered read is designed. The first-turn draw and the commander-damage rule were not read in the fork for ADR-0140. |
+| `O-072` | A payability check of the project's own, built on the payment's enumeration, with the auto-payer as its cross-check. | the user, 12-11; [sketch](../design/v2-value-architecture-sketch.md), 'the charter decisions' | open | Not sized. How the M9 payment enumerator handles cost reductions, restricted mana, convoke and delve is not checked. The silent decline of an unpayable trigger cost and the cost picks with no callback go with it. |
+| `O-073` | Whether Forge's card-naming heuristic reads the opponent's deck. | the record, 12-11 00:45 | open | If it does, its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018). |
+| `O-075` | Where revealed cards are carried - as known cards in the observation, or by the hidden-card head. | the user, 12-10 23:50 | open | With O-006 and O-018. What the encoder carries of this today is not checked. |
 
 ## Before v2's first long launch
 
@@ -60,6 +64,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-031` | Survey finding 4's leftovers. The supervisor's pid is checked by number alone; a reboot without `pause` reads `failed` and is not resumed; a supervisor killed alone can read `gone`. | ADR-0139, addendum 12-10 | open | Not built. The reboot and the lone-kill cases are not rechecked. |
 | `O-032` | Survey finding 6. Deliberate waits are unbounded and silent. | ADR-0139, addendum 12-10 | open | Not built. The supervisor raises no `waiting` alert. |
 | `O-033` | Survey finding 8. A pause line records `done`. | ADR-0139, addendum 12-10 | open | Not built in the launcher. The line belongs to the value anchor, which v2's recipe may not carry. |
+| `O-074` | An upstream merge as part of v2's setup, after both pilots read and before any v2 fork work. | the user, 12-11 | open | Upstream was 260 commits ahead of the pin's base on 12-11. The references are re-read on the new pin. |
 
 ## With v2's loop definition
 

@@ -156,3 +156,22 @@ v2 does not train on a sum of policy-improvement terms. Three sources are set up
 
 What this asks of the build: each source yields the same thing for a window, a target over that window's options with a weight, so the trainer's loss does not change when the source does. Regularisers (the anchor to the previous checkpoint, the entropy bonus) are not sources and stay. The supervised first rung is unchanged. The test that picks the first source is not written yet; the lookahead-distillation pilot is its first piece.
 
+### Decided 12-10 and 12-11: the charter decisions of the full audit (the user)
+
+The ten decisions are the [full audit](../ops/decision-surface-audit-full-2026-12.md)'s list. Each line says whether the user decided it or accepted the session's lean without discussion; the [record](m13-running-record.md) has the talk (12-10 23:22 to 12-11 00:45).
+
+1. **The handover list starts empty (decided).** Payment is in v2: built and trained at rung 1 by imitation, one pick at a time through the option scorer, with the colour of produced mana, floating mana, convoke and delve as picks in the same sequence. Card naming is in, after a check of whether Forge's naming heuristic reads the opponent's deck. A handover is a serving switch decided by a read with that surface's mask closed. This replaces "Payments last" and the two-entry list above.
+2. **Optional-cost variants become mask options (lean accepted).**
+3. **One-option asks are not shown to the model and are stored as counted non-decisions (lean accepted).**
+4. **History is a filtered list of events, by turn (decided in outline).** It holds the events the snapshot cannot show. Revealed cards are carried as known cards in the observation or by the hidden-card head; which is open. The store keeps the whole event stream. The event record's length is not measured.
+5. **Pass-only priority asks are skipped at the bridge, counted, and stored as non-decisions so the value side keeps its positions (the user's lean, not objected to).** Stops stay a design item of their own.
+6. **The mode gate is off and the model aims its own modes' targets (decided).**
+7. **v2 reads ability text at the pointer; the pilot does not (lean accepted).**
+8. **A decline option wherever the engine allows one (lean accepted).**
+9. **The four missing store records are added at the boundary (lean accepted),** with the fields the no-stack read asks for (registry `O-066`).
+10. **No fixed caps.** The scorer decodes an answer of any length and a number of any size. Three cuts are enforced in the fork and are removed there (orderings and damage windows above 12, the history ring of 8); the fork gains a range check on a number reply and the legal maximum of X (a subagent's reading, record 12-11 00:20).
+
+**The masks are the project's own (the user).** A mask is the engine's legality: it never hides a legal option and has no side effects. Payability is a feasibility check built on the payment's own enumeration, with the engine's refusal and a rollback, counted, where the check is not exact. The heuristic's auto-payer is the cross-check. The silent decline of an unpayable trigger cost, the cost picks with no callback and the dropped static trigger are the same family and go with it.
+
+**An upstream merge is part of v2's setup (agreed).** It comes after both pilots read and before any v2 fork work. Upstream was 260 commits ahead of the pin's base on 12-11.
+
