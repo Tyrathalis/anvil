@@ -85,8 +85,8 @@ class _Acc:
 
 
 def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "", train: bool = True) -> None:
-    """The four combat factors of `logits` (the scorer's layouts) against the
-    teacher's heads."""
+    """The combat factors of `logits` (the scorer's layouts) against the
+    teacher's heads. A row's second factor is read only when it is there."""
     task = batch["task"]
     k = logits["atk_n_logits"].shape[-1] - 1
     real = batch["cmb_rows"] >= 0
@@ -94,9 +94,11 @@ def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "",
     blk_rows = real & (task == TASKS["block"]).unsqueeze(-1)
     t_n = teacher_attack_number(t_out["atk_logits"], t_out["cmb_count_logits"], batch["cmb_count"], k)
     acc.lp("atk_n" + suffix, t_n, logits["atk_n_logits"], atk_rows, train)
+    acc.cat("blk" + suffix, t_out["blk_logits"], logits["blk_logits"], blk_rows, train)
+    if "atk_tgt_logits" not in logits:
+        return
     acc.cat("atk_tgt" + suffix, t_out["atk_tgt_logits"], logits["atk_tgt_logits"],
             atk_rows & (batch["atk_label"] == 1), train)
-    acc.cat("blk" + suffix, t_out["blk_logits"], logits["blk_logits"], blk_rows, train)
     t_c = torch.log_softmax(t_out["cmb_count_logits"].float(), -1)[..., :k]
     t_c = t_c.masked_fill(t_c < _OPEN, -math.inf)
     t_c = torch.cat([torch.full_like(t_c[..., :1], -math.inf), t_c], dim=-1)

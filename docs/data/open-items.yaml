@@ -478,7 +478,7 @@ items:
     source: the record, 12-11 00:45
     destination: v2-scoping
     state: open
-    note: If it does, its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018).
+    note: It does - `PlayerControllerAi.chooseCardName` reads the opponent's library (GPT review, 12-11, checked in the fork). How often that changes the name is not measured. So its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018).
   - id: O-074
     item: An upstream merge as part of v2's setup, after both pilots read and before any v2 fork work.
     source: the user, 12-11
@@ -492,3 +492,27 @@ items:
     state: open
     note: With O-006 and O-018. What the encoder carries of this today is not checked.
 
+  - id: O-076
+    item: ADR-0139's "the signal shrank; the noise did not grow" is not supported by the gradient probe, whose per-trajectory trunk variance is 2.8 times larger at iteration 400 than at 25. A low-dimensional projection of the outcome gradient (sharpening the priority pick) read +0.057 +/- 0.021 on the fresh games and could serve as the probe's positive control.
+    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 1"
+    destination: v2-scoping
+    state: open
+    note: The variance figures are confirmed in the probe's report; the projection is not recomputed. The charter states the diagnosis without the sentence, or an ADR amends it.
+  - id: O-077
+    item: Reconcile sampled, returned and applied decisions in the stores, by factor and reason. The loader builds a window's forced path from the controller's return, not from the sampled pick.
+    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 3"
+    destination: v2-pre-charter
+    state: open
+    note: Astra counts 2.62% of sampled non-pass picks with an empty return and 14.19% of targeted picks with a different target count in the eight `onp405` stores; neither is recomputed. `--check-mu` drops mismatched windows uncounted. To be read before the scorer pilot's target and surface diagnoses are trusted.
+  - id: O-078
+    item: Report a paired read's standard error clustered by matchup beside the per-game one, and separate game, deck and training-run variance in a read's report.
+    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), findings 4 and question 5"
+    destination: v2-scoping
+    state: open
+    note: Astra reads the promoted average's plain gain at 1.99 standard errors by matchup and lookahead's at 3.77; not recomputed.
+  - id: O-079
+    item: The sketch's single interface for the three training sources (a target distribution and a weight) is underspecified - a negative advantage, a two-option comparison and a full distribution do not reduce to it alike - and the trainer's division by trajectory length is part of the objective.
+    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 5"
+    destination: v2-scoping
+    state: open
+    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided.

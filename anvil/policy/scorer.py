@@ -145,7 +145,9 @@ class ScorerNet(nn.Module):
         self.count_proj = nn.Linear(D_NUM, d)  # how many picks this decode has made
         self.query = nn.Sequential(nn.Linear(3 * d, d), nn.GELU(), nn.Linear(d, d))
         # a pick fed back: the context candidate it answered, and the pick
-        self.pick_proj = nn.Linear(2 * d, d)
+        # not linear: a sum of linear maps of (context, pick) pairs is the same sum when two
+        # contexts swap their picks, and would forget which blocker took which attacker
+        self.pick_proj = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, d))
 
         self.value_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
         self.register_buffer("abil_vec", torch.zeros(1, d_abil), persistent=False)
@@ -551,10 +553,12 @@ class ScorerNet(nn.Module):
         picks, as act() does, in place of the stored ones. A diagnostic: a
         teacher that decides its rows independently has the same distribution
         at a row whatever the earlier rows picked, so these compare with it
-        directly. Number widths are count_max + 1."""
+        directly. Only a row's first factor is returned (how many attack, which
+        attacker is blocked): its second is asked after the net's own first pick,
+        which need not be the stored one the teacher's rows are indexed by."""
         state, _, ent_out = self._encode(batch)
         out = self._combat(state, ent_out, batch)
-        return {k: out[k] for k in ("atk_n_logits", "atk_tgt_logits", "blk_logits", "blk_n_logits")}
+        return {k: out[k] for k in ("atk_n_logits", "blk_logits")}
 
     def forward(self, batch: dict) -> dict:
         state, plan, ent_out = self._encode(batch)

@@ -116,7 +116,7 @@ def test_distill_loss_counts_real_choices_and_trains():
     assert stats["surf_set"][1] == 3
     # every parameter of the scorer that a decision reads gets a gradient
     loss.backward()
-    for name in ("query.0.weight", "key.0.weight", "pick_proj.weight", "num_proj.0.weight",
+    for name in ("query.0.weight", "key.0.weight", "pick_proj.0.weight", "num_proj.0.weight",
                  "lit_emb.weight", "factor_emb.weight", "ctx_proj.weight", "value_head.0.weight"):
         g = dict(student.named_parameters())[name].grad
         assert g is not None and float(g.abs().sum()) > 0, name
@@ -213,3 +213,15 @@ def test_split_holds_a_deck_pair_out_together_and_stores_take_a_seat():
     assert held_out(0, 2) and held_out(1, 2) and not held_out(2, 2) and held_out(100, 2) and held_out(101, 2)
     assert sum(held_out(g, 2) for g in range(480)) == 10
     assert parse_stores("a,b:0,c:1") == [("a", None), ("b", 0), ("c", 1)]
+
+
+def test_fed_picks_remember_which_context_took_which_pick():
+    net = _net(ScorerNet, seed=5)
+    d = net.d
+    g = torch.Generator().manual_seed(0)
+    c1, c2, p1, p2 = (torch.randn(1, d, generator=g) for _ in range(4))
+    on = torch.ones(1, dtype=torch.bool)
+    zero = torch.zeros(1, d)
+    a = net._feed(net._feed(zero, c1, p1, on), c2, p2, on)
+    b = net._feed(net._feed(zero, c1, p2, on), c2, p1, on)
+    assert float((a - b).abs().max()) > 1e-4
