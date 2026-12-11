@@ -1,7 +1,7 @@
 # ADR-0139: M13 closeout — on `iter-405`'s plateau no part of the recipe produced a gain the reads can see; search did not earn its cost; the value track found why a critic's bootstrap is not yet a training signal; v2 follows
 
 - **Date:** 2026-12-10
-- **Status:** proposed (a draft for the user's adjudication; nothing in it is in force until the user accepts it. The six questions at the end are the user's.)
+- **Status:** proposed (a draft for the user's adjudication; nothing in it is in force until the user accepts it. The user answered five of the six questions at the end on 12-10; the answers are written beside them.)
 - **Design-doc anchor:** m13-plan.md (the doc of record, closed by this ADR when accepted); anvil-design-v2 §3e (search as the behavior policy), §4 (the critic), §6 (the loop); [ADR-0127](ADR-0127-m13-charter.md) (the charter), [ADR-0135](ADR-0135-m13-build3-arms.md) (the arms), [ADR-0125](ADR-0125-value-head-track.md) (the value-head track)
 
 ## Verdict
@@ -83,7 +83,7 @@ Three things are not known.
 
 | Item | Note |
 |---|---|
-| Unmerged work: `grad-probe`; the two gate branches (`worktree-agent-a3c3bb016dd0f2d54`, `worktree-agent-a4d224b6f54a96fb9`); `audit-arms`; fork branch `fb-pair-outcomes` | Merge or archive, on the user's word for each. The gate tools were built by subagents and reviewed by Neon, not line by line here. |
+| Unmerged work: `grad-probe`; the two gate branches (`worktree-agent-a3c3bb016dd0f2d54`, `worktree-agent-a4d224b6f54a96fb9`); `audit-arms`; fork branch `fb-pair-outcomes` | All merge (the user, 12-10). The four Anvil branches merge to `main` with the suite run. The fork branch moves the research pin, so it merges with a `forkcheck` proof under ADR-0025 or at the next boundary. The gate tools were built by subagents and reviewed by Neon, not line by line here. Three more unmerged branches are not named by the user: `anvil-audit-fixes`, `abl-dropx`, `abl-no-lossweight` (and the backup `audit-arms-pre-rebase-20261130`). |
 | An arm record for `m13-nosearch`; the formal deferral of soft targets in ADR-0135 | With acceptance. |
 | Probe fixes: `grad_probe_report.py`'s groups; `value_pretrain.value_logits` leaving out the stack rows (changes the recipe of record); `avg_ckpts.py` (`alloc_fit`, frozen buffers); `anvil.ante.certify` clustering by seed; the ledger's draw-node mean | From the reviews of 12-07 to 12-10. |
 | Read hygiene: the bank has carried six or more reads and the 11-07 seed set eleven | Rotate both before v2's first read. |
@@ -95,14 +95,17 @@ Three things are not known.
 ## Consequences
 
 - **A milestone that set out to attribute a gain found there was none to attribute where it looked.** The lesson for v2's ladder: a recipe question is asked from a checkpoint that is still improving.
-- **Standing rules proposed with this close** (added to [standing-rules.md](../standing-rules.md) at acceptance, not before): an arm's verdict is read on the average of its last five checkpoints, named before launch; a cell mean of value minus outcome is split by decisive and capped games before it is read; a run that needs the GPU is not launched beside a generation; a sizing claim gets a subsample check on data already on disk.
+- **One standing rule is proposed with this close** (added to [standing-rules.md](../standing-rules.md) at acceptance, not before): a sizing claim gets a subsample check on data already on disk.
+- **A note in place of a rule (the user, 12-10).** The variance between one iteration and the next was high in M13 and probably in earlier arms: `m13-control2/iter-063` and `iter-064` read 2.06 ± 0.64pp apart, and search off's `iter-173` and `iter-177` read 0.5131 ± 0.0039 and 0.4739 ± 0.0040 against the same opponent, `m13-control/iter-064`. A read of one checkpoint may not be the read to prefer for an arm. The draft's rule (verdicts on a last-five average named before launch) is not adopted.
+- **Not adopted (the user, 12-10):** a rule against launching a GPU run beside a generation. The mistake is inelegant and did no measured harm.
+- **Open with the user:** whether a cell mean of value minus outcome is split by decisive and capped games before it is read. The three false readings it answers came from the trainer and the critic scoring a capped game differently (0 against about 0.5), and the pre-charter outcome contract removes that cause; the rule would cover the time until the contract is built.
 - **No number of M13 is compared with a v2 number** except through a bridge read made for the purpose.
 
 ## For the user before acceptance
 
-1. Is the verdict's wording right, in particular "answered in the negative for the plateau"?
-2. Decision 2: does the recipe of record stay as written, or is search off named as the base recipe now?
-3. Decision 6: is the order of the three pre-charter pieces right, and is the next milestone numbered M14?
-4. Decision 7: do the package pins lift now?
-5. Which of the unmerged branches merge?
-6. Do the four proposed standing rules go in?
+1. Is the verdict's wording right, in particular "answered in the negative for the plateau"? **The user, 12-10: the draft reads as reasonable; no change asked.**
+2. Decision 2: does the recipe of record stay as written, or is search off named as the base recipe now? **As drafted.**
+3. Decision 6: is the order of the three pre-charter pieces right, and is the next milestone numbered M14? **As drafted.**
+4. Decision 7: do the package pins lift now? **Yes (the user leans so; this session agrees: nothing is running and no arm is planned on this kernel).**
+5. Which of the unmerged branches merge? **All of them, and the work is cleaned up.**
+6. Do the four proposed standing rules go in? **The sizing rule goes in. The GPU rule does not. The last-five rule becomes a note. The split rule is open.**
