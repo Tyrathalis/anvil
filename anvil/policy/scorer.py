@@ -18,7 +18,10 @@ COMBAT_COUNT_MAX) belong to today's batch layout and to the server's reply
 shape, and are read from the batch or passed in by `act`.
 
 The trunk, the card encoder and the state assembler are AnvilNet's classes at
-a fresh initialisation. The value head stays: it is an output, not a decision.
+a fresh initialisation, with a layer norm on the trunk's output that AnvilNet
+does not have. The assembler's plan and schedule parameters are built and
+never read (about 2.2M of the count). The value head stays: it is an output,
+not a decision.
 
 `forward` returns teacher-forced logits in the layouts AnvilNet.forward uses,
 so a distillation loss compares the two factor by factor. The two combat
@@ -62,12 +65,13 @@ D_NUM = 2 * N_FREQ + 2  # number_features' width
 
 def number_features(v: torch.Tensor, n_freq: int = N_FREQ) -> torch.Tensor:
     """A number as a feature vector: its value at several scales, with no
-    largest representable value. (…,) -> (…, 2 * n_freq + 2)."""
+    largest representable value. The periodic part repeats every 2^n_freq;
+    the signed logarithm tells such values apart. (…,) -> (…, 2 * n_freq + 2)."""
     v = v.to(torch.float32)
     freqs = torch.pi / (2.0 ** torch.arange(n_freq, device=v.device, dtype=torch.float32))
     ang = v.unsqueeze(-1) * freqs
     return torch.cat(
-        [ang.sin(), ang.cos(), torch.log1p(v).unsqueeze(-1), (v == 0).float().unsqueeze(-1)],
+        [ang.sin(), ang.cos(), (torch.sign(v) * torch.log1p(v.abs())).unsqueeze(-1), (v == 0).float().unsqueeze(-1)],
         dim=-1,
     )
 
@@ -146,12 +150,13 @@ class ScorerNet(nn.Module):
         self.value_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
         self.register_buffer("abil_vec", torch.zeros(1, d_abil), persistent=False)
 
-        # the reply shape the server expects of act(); not read by the scorer
+        # today's batch layout and the server's reply shape: the number list a
+        # number or X ask is scored over (x_classes), the decode lengths act()
+        # replies with, the largest group. The scorer itself takes any list.
         self.t_max = T_MAX
         self.surf_max = SURF_MAX
         self.x_classes = X_CLASSES
         self.count_max = COMBAT_COUNT_MAX
-        self._pay_task = TASKS["pay_class"]
         # switches the trainer and server set on AnvilNet; no effect here
         self.value_stopgrad = False
         self.alloc_stopgrad = False
@@ -455,8 +460,8 @@ class ScorerNet(nn.Module):
                 # the attack number is decoded as AnvilNet decodes it: attack
                 # or not, then how many, so one noise layout serves both nets
                 lgf = n_lg.float()
-                p0 = torch.log_softmax(lgf, dim=-1)[:, 0]
-                yes_logit = torch.log1p(-p0.exp().clamp(max=1 - 1e-7)) - p0
+                # log-odds of sending at least one; closed numbers add nothing
+                yes_logit = torch.logsumexp(lgf[:, 1:], dim=-1) - lgf[:, 0]
                 rest = lgf.clone()
                 rest[:, 0] = NEG
                 if noise is None:
@@ -539,6 +544,17 @@ class ScorerNet(nn.Module):
     # ------------------------------------------------------------------
     # AnvilNet's two entry points
     # ------------------------------------------------------------------
+
+    @torch.no_grad()
+    def combat_free(self, batch: dict) -> dict:
+        """The combat logits when the rows are decoded on the net's own greedy
+        picks, as act() does, in place of the stored ones. A diagnostic: a
+        teacher that decides its rows independently has the same distribution
+        at a row whatever the earlier rows picked, so these compare with it
+        directly. Number widths are count_max + 1."""
+        state, _, ent_out = self._encode(batch)
+        out = self._combat(state, ent_out, batch)
+        return {k: out[k] for k in ("atk_n_logits", "atk_tgt_logits", "blk_logits", "blk_n_logits")}
 
     def forward(self, batch: dict) -> dict:
         state, plan, ent_out = self._encode(batch)

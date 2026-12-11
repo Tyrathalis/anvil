@@ -47,7 +47,7 @@ def test_a_stalled_game_is_not_dropped_from_the_pairing(tmp_path):
     assert "paired games: 4" in out  # the crashed game leaves; the capped ones stay
     assert "A - B: -25.00pp" in out  # 1 of 4 against 2 of 4
     assert "capped games at a half: +0.00pp" in out
-    assert "A: 2 capped, 0 rules draws, 1 void" in out
+    assert "A: 2 capped and 0 rules draws among the paired games; 1 void in the run" in out
 
 
 def test_a_fresh_attempt_drops_the_server_counts_with_the_mu_file(tmp_path):

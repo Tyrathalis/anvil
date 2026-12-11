@@ -16,7 +16,7 @@
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"   # a worktree reads on its own tree
-JAR=${JAR:-$REPO/data/runs/m13-pin-a/forge-audit-a2.jar}
+JAR=${JAR:-$REPO/data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}
 GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 # iter-405's arms on file

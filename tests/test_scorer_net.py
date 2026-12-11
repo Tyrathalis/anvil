@@ -101,7 +101,7 @@ def test_forward_matches_the_teachers_layouts():
     assert (s["blk_n_logits"][5, 0] > -1e8).tolist() == [False, True, True, False]
 
 
-def test_distill_loss_is_zero_only_against_itself_and_trains():
+def test_distill_loss_counts_real_choices_and_trains():
     batch = _batch()
     teacher, student = _net(AnvilNet), _net(ScorerNet, seed=3)
     with torch.no_grad():
@@ -186,3 +186,30 @@ def test_act_replies_in_anvilnets_shape_greedy_and_sampled():
     for k in ("logp_choice", "logp_tgt", "logp_x", "logp_bool", "logp_num", "logp_atk", "logp_cnt",
               "logp_atk_tgt", "logp_blk"):
         assert bool(torch.isfinite(sn[k]).all()) and bool((sn[k] <= 1e-6).all()), k
+
+
+def test_attack_yes_odds_hold_far_from_even():
+    # the log-odds of attacking, from the number logits, where float32 loses 1 - p(0)
+    lgf = torch.tensor([[30.0, 0.0, -1e9], [0.0, 30.0, 29.0]])
+    yes = torch.logsumexp(lgf[:, 1:], dim=-1) - lgf[:, 0]
+    assert abs(float(yes[0]) + 30.0) < 1e-4 and float(yes[1]) > 30.0
+
+
+def test_free_combat_reads_out_without_training():
+    batch = _batch()
+    teacher, student = _net(AnvilNet), _net(ScorerNet, seed=3)
+    with torch.no_grad():
+        t_out = teacher(dict(batch))
+    s_out = student(dict(batch))
+    base, _ = distill_loss(t_out, s_out, batch)
+    loss, stats = distill_loss(t_out, s_out, batch, free_combat=student.combat_free(dict(batch)))
+    assert float(loss) == float(base)
+    assert stats["atk_n_free"][1] == stats["atk_n"][1] and stats["blk_free"][1] == stats["blk"][1]
+
+
+def test_split_holds_a_deck_pair_out_together_and_stores_take_a_seat():
+    from anvil.training.scorer_distill import held_out, parse_stores
+
+    assert held_out(0, 2) and held_out(1, 2) and not held_out(2, 2) and held_out(100, 2) and held_out(101, 2)
+    assert sum(held_out(g, 2) for g in range(480)) == 10
+    assert parse_stores("a,b:0,c:1") == [("a", None), ("b", 0), ("c", 1)]

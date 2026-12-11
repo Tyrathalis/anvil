@@ -29,14 +29,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from anvil.evals.game_score import CAP, RULES_DRAW, VOID, game_kind, game_score  # noqa: E402
 
 
-def _scores(run_dir: Path) -> tuple[dict[int, float], dict[int, float], Counter]:
+def _scores(run_dir: Path) -> tuple[dict[int, float], dict[int, float], dict[int, str]]:
     """Per game index: the gate's score (a capped game 0), the same with a
-    capped game at a half, and the count of each kind. A void game (a crash,
+    capped game at a half, and each game's kind. A void game (a crash,
     a yield void) is in neither map, so it leaves the pairing."""
-    gate, half, kinds = {}, {}, Counter()
+    gate, half, kinds = {}, {}, {}
     for line in (run_dir / "games.jsonl").read_text().splitlines():
         g = json.loads(line)
-        kinds[game_kind(g)] += 1
+        kinds[g["i"]] = game_kind(g)
         s = game_score(g)
         if s is None:
             continue
@@ -69,8 +69,6 @@ def main() -> None:
     for ad, bd in zip(a_dirs, b_dirs):
         aw, ah, ka = _scores(ad)
         bw, bh, kb = _scores(bd)
-        kinds_a += ka
-        kinds_b += kb
         # seed sanity: same index must mean the same seeded game
         sa = json.loads((ad / "run.json").read_text())
         sb = json.loads((bd / "run.json").read_text())
@@ -83,6 +81,9 @@ def main() -> None:
         common = sorted(set(aw) & set(bw))
         diffs += [aw[i] - bw[i] for i in common]
         diffs_half += [ah[i] - bh[i] for i in common]
+        # the kinds of the paired games; a void game is in no pair and is counted on its own
+        kinds_a += Counter(ka[i] for i in common) + Counter(VOID for i in ka if ka[i] == VOID)
+        kinds_b += Counter(kb[i] for i in common) + Counter(VOID for i in kb if kb[i] == VOID)
 
     n = len(diffs)
     mean, se = _paired(diffs)
@@ -97,7 +98,7 @@ def main() -> None:
     # beside the gate's figure: what the same pairing reads if a capped game scores a half
     print(f"capped games at a half: {mean_h * 100:+.2f}pp ± {se_h * 100:.2f}")
     for side, k in (("A", kinds_a), ("B", kinds_b)):
-        print(f"{side}: {k[CAP]} capped, {k[RULES_DRAW]} rules draws, {k[VOID]} void")
+        print(f"{side}: {k[CAP]} capped and {k[RULES_DRAW]} rules draws among the paired games; {k[VOID]} void in the run")
 
 
 if __name__ == "__main__":
