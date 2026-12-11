@@ -36,7 +36,7 @@
 - [playable-fork-worklist.md](design/playable-fork-worklist.md) — playable-track doc of record
 - [run-analysis-protocol.md](design/run-analysis-protocol.md) — the standing post-run analysis battery (anvil/evals/battery.py)
 - [upstream-worklist.md](design/upstream-worklist.md) — the submission plan (2026-09-27, first section; first PR day 10-06) + queued upstream contributions + diagnosed engine classes
-- [v2-scorer-pilot.md](design/v2-scorer-pilot.md) — the second of [ADR-0139](decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the fit is not launched, and its budget and lines are proposed below and wait on the user
+- [v2-scorer-pilot.md](design/v2-scorer-pilot.md) — the second of [ADR-0139](decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the user agreed the data, budget and lines 12-11; the fit is not launched and waits on a Neon review and the teacher games
 - [v2-value-architecture-sketch.md](design/v2-value-architecture-sketch.md) — sketch of 2026-12-09 from the M13 scoping session: the considerations to carry into the v2 boundary's scoping; nothing decided or scheduled
 
 **Reference (stable, still load-bearing):**

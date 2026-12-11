@@ -1,6 +1,6 @@
 # The v2 scorer pilot: a unified option scorer distilled from `iter-405`
 
-**Doc status:** living · the second of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the fit is not launched, and its budget and lines are proposed below and wait on the user
+**Doc status:** living · the second of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the user agreed the data, budget and lines 12-11; the fit is not launched and waits on a Neon review and the teacher games
 
 The pilot asks one question: does a fresh network whose every decision is one function, score(state, context, candidate), reach `iter-405`'s strength when it is trained only to match `iter-405`? It is v2's first rung run on today's inputs. The direction is in the [sketch](v2-value-architecture-sketch.md); the sessions that planned and built it are in the [record](m13-running-record.md), 12-10 23:22 to 12-11.
 
@@ -31,7 +31,7 @@ The pilot asks one question: does a fresh network whose every decision is one fu
 - **By factor at step 12,000, held-out agreement and count:** cast targets 0.971 (5,416); the attack number 0.938 (1,671); the defender 0.989 (1,379); the block pick 0.715 (491); the surfaces between 0.79 and 0.91 (71 to 1,406 each); yes-or-no 0.959 (196); the tuck 0.77 (66); X 0.46 (54); the block number 0.55 (20); the number ask 0.55 (11). The last five are too rare in 77 held-out games to read.
 - **The server plays it.** The step-12,000 checkpoint read 0.5271 ± 0.0224 against the plain heuristic on 499 games on the pin's jar, with no crash; paired with `iter-405`'s arms on file it is −3.61 ± 2.26pp (run `v2-scorer-size-read`). This is a smoke of the serving path on a 37-minute fit, not the pilot's read.
 
-## Proposed for the fit (the session's proposal; the user decides)
+## The fit's data, budget and lines (the session's proposal; agreed by the user 12-11, before Neon's review)
 
 **Data.** The eight stores of 12-09 and 24 new ones on the pin's jar `2d10c8b369`, seed base 20270211: 16 of self-play and 8 with `iter-405` against the plain heuristic, four a seat, all sampled at temperature 1 (`scripts/v2_scorer_gen.sh`; run `v2-scorer-gen`, launched 12-11 10:59). The read is against the heuristic, and the first eight stores hold no game against it. The read's own seeds (20261107) are in no store. That is 15,360 games, about four times the windows.
 
@@ -50,6 +50,6 @@ The pilot asks one question: does a fresh network whose every decision is one fu
 
 ## Before the fit launches
 
-1. The user agrees or changes the data, the budget and the lines above.
+1. Neon's independent review of the build and the lines is read (asked for by the user 12-11; brief in `data/runs/neon-2026-12-11-scorer/`), and what it changes is put to the user.
 2. `v2-scorer-gen` closes and its 24 stores are checked (games, crashes, windows per store).
 3. The arm's file is written under `docs/data/arms/` with the lines as its rules.
