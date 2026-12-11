@@ -22,7 +22,7 @@ class _TinyCardEnc(torch.nn.Module):
 def _tiny_net(n_entity_features=10, n_global=6, n_methods=12, history_k=4, n_sa=4):
     torch.manual_seed(0)
     net = AnvilNet(
-        _TinyCardEnc(8, 16),
+        _TinyCardEnc(8, 16),  # pyright: ignore[reportArgumentType]  (a stand-in encoder)
         n_entity_features=n_entity_features,
         n_global=n_global,
         n_players=2,

@@ -2292,6 +2292,8 @@ def main() -> None:
         return now
 
     probe = None
+    adv_table = vshift = vdump = None  # set with the probe; None when it is off
+    probe_cells: list[str] = []
     if args.grad_probe:
         from anvil.training.grad_probe import GradProbe
 
