@@ -1,6 +1,6 @@
 # Infrastructure survey, 2026-11-09 — run supervision, monitoring and automation
 
-**Doc status:** survey · read-only audit of the run launcher, watchers, GPU / memory coordination, alert paths, user units and loop guards, taken 2026-11-09 17:30–17:50 PST beside the live big run (segment 5); findings, routing and the boundary procedure; five of the fixes are built and tested on the branch `infra-boundary-fixes`, nothing is applied to main or the box
+**Doc status:** survey · read-only audit of the run launcher, watchers, GPU / memory coordination, alert paths, user units and loop guards, taken 2026-11-09 17:30–17:50 PST beside the live big run (segment 5); findings, routing and the boundary procedure; the text below is as written on 11-09 and 11-10; the fixes it built are on `main` since the 11-10 merge, and the findings still open on 2026-12-10 are routed in [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s addendum
 
 ## Verdict
 

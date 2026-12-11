@@ -109,3 +109,38 @@ Three things are not known.
 4. Decision 7: do the package pins lift now? **Yes (the user leans so; this session agrees: nothing is running and no arm is planned on this kernel).**
 5. Which of the unmerged branches merge? **All of them, and the work is cleaned up.**
 6. Do the four proposed standing rules go in? **The sizing rule goes in. The GPU rule does not. The last-five rule becomes a note. The split rule is dropped.**
+
+## Addendum (2026-12-10, the documentation pass): the infrastructure survey's remaining findings, routed
+
+The housekeeping table sends the [11-09 survey](../ops/infra-survey-2026-11-09.md)'s remaining findings to the documentation pass. The pass routes them below. The routing is the pass's own and no user decision is behind it; the next scoping session can amend it. "Checked" means read against `main` or the box on 12-10; nothing was built or changed.
+
+**Before v2's first long launch.** Each of these decides whether an unattended run is covered, and the box is quiet until then.
+
+| Finding | State, 12-10 |
+|---|---|
+| 3. The phone path | Not built. `alert()` reads `ANVIL_NOTIFY_CMD` from the environment only, and the user manager's environment does not set it (checked). The ntfy topic is the user's to give. |
+| 10. The memory watchdog picks its kill set by command-line substring; a sampler unit that dies mid-run | Not built: `scripts/memory_sampler.sh` still classes a process by `anvil.training.rl` in its command line (checked). [ADR-0134](ADR-0134-m13-build2-one-queue.md)'s addendum found the classes cover the learner's workers, so this is hardening and not a hole. |
+| Finding 4's leftovers: the supervisor's pid is checked by number alone; a reboot without `pause` reads `failed` and is not resumed; a supervisor killed alone can read `gone` | Not built: `_alive` takes a pid only, while the command's pid carries its start time (checked). The reboot and the lone-kill cases are not rechecked. |
+| 6. Deliberate waits are unbounded and silent | Not built: the supervisor raises no `waiting` alert (checked by grep; the heartbeat's fields are not read here). |
+| 8. A pause line records `done` | Not built in the launcher: `anvil/runs.py` does not read the loop's self-written stop mark (checked by grep). The line belongs to the value anchor, which v2's recipe may not carry. |
+
+**With v2's loop definition** (the pre-charter table's "loop config prune" row). Each changes what the loop counts or guards, and v2 rewrites the loop.
+
+| Finding | State, 12-10 |
+|---|---|
+| 11. The multi-row form of the casts, share, entropy and veto guards | Not built. M13 added `--guard-action rollback`, which absorbs a one-off breach without a human; the baselines are still single-row. |
+| 12. Wall accounting counts some waits and not others | Not rechecked. |
+| The paired read's progress rows written on a timer | Not rechecked. The read is schedule-head machinery and goes with the prune. |
+| A game that never ends but keeps asking | Not rechecked. |
+| R3. Double notifications | Not rechecked. |
+
+**The user's call, any time.**
+
+| Finding | State, 12-10 |
+|---|---|
+| R1. The standing watcher's full retirement | `anvil-watch.timer` still ticks every ten minutes; `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it; the unit copies are in `scripts/systemd/` (checked). |
+| R4. Two remote-control units | Both `anvil-rc-server.service` and `anvil-remote-control.service` are loaded (checked). |
+| Stale launcher state | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568 in the queue (checked). `prune` is not scheduled. |
+| A hook that warns on a launch without `--launched-by` | Not built. |
+
+**Closed since the survey.** The `anvil.runs stop` verb, the generation-phase memory hold and the port check were built in M13's Build 2 ([plan](../design/m13-plan.md), routed table). The launcher refuses a launch beside a live run under 8 GB of available memory (the record, 12-08 15:38). Findings 1, 2, 4, 7, 9, 13 and R2 landed with `infra-boundary-fixes`. The `orphaned` state and its refusals are described in [run-checkin.md](../ops/run-checkin.md). The two stale docstrings ADR-0126 named are not rechecked beyond a grep that finds no "no timer" text in `anvil/runs.py`.
