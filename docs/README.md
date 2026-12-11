@@ -30,7 +30,7 @@
 - [chronicle-mvp-plan.md](design/chronicle-mvp-plan.md) — Chronicle side-stream implementation plan (D5 dogfood open)
 - [fork-lineage.md](design/fork-lineage.md) — the research fork's commit chain with each tip's ADR-0025 proof (the current pin lives in CLAUDE.md)
 - [format-onboarding.md](design/format-onboarding.md) — what a "format" is in Anvil, which ones run today, and the checklist for adding one
-- [m13-prescoping-measurements.md](design/m13-prescoping-measurements.md) — draft designs for the ladder of own checkpoints, the search-ranking gate and the search's wall cost ([ADR-0126](../decisions/ADR-0126-m12-closeout.md) decision 3); the ladder closed 11-17 (its result is in §1); the precon cost measurement is done (§4); the gate closed 11-18 (§2: the soft-target arm runs); the wall cost closed 11-18 (§3: the search costs 5.2 times the worker time of a game)
+- [m13-prescoping-measurements.md](design/m13-prescoping-measurements.md) — draft designs for the ladder of own checkpoints, the search-ranking gate and the search's wall cost ([ADR-0126](decisions/ADR-0126-m12-closeout.md) decision 3); the ladder closed 11-17 (its result is in §1); the precon cost measurement is done (§4); the gate closed 11-18 (§2: the soft-target arm runs); the wall cost closed 11-18 (§3: the search costs 5.2 times the worker time of a game)
 - [m13-running-record.md](design/m13-running-record.md) — M13's session-by-session record (opened 2026-11-18, ADR-0127; M13 closed 2026-12-10, ADR-0139; it takes entries until the next milestone opens its own)
 - [m13-upstream-merge-scoping.md](design/m13-upstream-merge-scoping.md) — scoping of the upstream merge that opens M13: its size, the Flat Monte Carlo heuristic mode, and the opponent question; three points pinned by the user 11-16, one revised 11-17; the merge landed 11-18 with the count budget (ADR-0128)
 - [playable-fork-worklist.md](design/playable-fork-worklist.md) — playable-track doc of record
@@ -52,7 +52,7 @@
 - [observation-schema-v1.md](design/observation-schema-v1.md) — trajectory/obs format
 - [playercontroller-override-plan.md](design/playercontroller-override-plan.md) — the 109-method decision surface
 - [quickstart-custom-pool.md](design/quickstart-custom-pool.md) — run the BC → self-play loop (and, optionally, the search) on your own decklists in a supported format, with the defaults that worked externally
-- [run-holdout-bank-read.md](design/run-holdout-bank-read.md) — the segment-boundary recipe for the second, frozen state-ranking holdout ([ADR-0124](../decisions/ADR-0124-anchor-bank-refresh.md) 11-02 addendum); the per-bank `read.md` is this file filled in
+- [run-holdout-bank-read.md](design/run-holdout-bank-read.md) — the segment-boundary recipe for the second, frozen state-ranking holdout ([ADR-0124](decisions/ADR-0124-anchor-bank-refresh.md) 11-02 addendum); the per-bank `read.md` is this file filled in
 
 **Surveys (ecosystem intelligence, dated snapshots):**
 
@@ -66,7 +66,7 @@
 
 **Historical (closed-milestone plans, adopted drafts, forensics — kept for provenance; the closeout ADRs supersede them):**
 
-- [anvil-audit-2026-11-27.md](design/anvil-audit-2026-11-27.md) — the 11-27 audit of the Python tree and the fork, by a separate session; its fixes were split and landed as `audit-land-now` and `audit-arms` (record, 11-27; [review](../ops/audit-review-2026-11-27.md)); copied to main from branch `anvil-audit-fixes` at `cc0d7d1` on 2026-12-10, text unchanged below this line
+- [anvil-audit-2026-11-27.md](design/anvil-audit-2026-11-27.md) — the 11-27 audit of the Python tree and the fork, by a separate session; its fixes were split and landed as `audit-land-now` and `audit-arms` (record, 11-27; [review](ops/audit-review-2026-11-27.md)); copied to main from branch `anvil-audit-fixes` at `cc0d7d1` on 2026-12-10, text unchanged below this line
 - [card-addition-pipeline-sketch.md](design/card-addition-pipeline-sketch.md) — 2026-07-23 upstream-track sketch; nothing scheduled
 - [d5-combat-executor-notes.md](design/d5-combat-executor-notes.md) — M2 D5 fork archaeology for the combat executor
 - [flat-mc-count-budget-brief.md](design/flat-mc-count-budget-brief.md) — the brief for the separate session that builds upstream-worklist Tier 0.10; written 11-17 and carried out the same day by a background agent; the result is in upstream-worklist.md, Tier 0.10
@@ -84,7 +84,7 @@
 - [m11-routing-probes-spec.md](design/m11-routing-probes-spec.md) — resolved at ADR-0080 (both re-deferred)
 - [m12-plan.md](design/m12-plan.md) — M12 plan (closed 2026-11-16, ADR-0126; the record: m12-running-record.md)
 - [m12-running-record.md](design/m12-running-record.md) — M12's session-by-session record (closed 2026-11-16, ADR-0126; split from m12-plan.md 2026-09-23)
-- [m13-plan.md](design/m13-plan.md) — M13 plan (opened 2026-11-18, ADR-0127; closed 2026-12-10, [ADR-0139](../decisions/ADR-0139-m13-closeout.md)): Builds 0 to 2 closed; Build 3 closed with the control, search off and the second control read (ADR-0135) and soft targets deferred; every open item is routed by name in ADR-0139; the record: m13-running-record.md
+- [m13-plan.md](design/m13-plan.md) — M13 plan (opened 2026-11-18, ADR-0127; closed 2026-12-10, [ADR-0139](decisions/ADR-0139-m13-closeout.md)): Builds 0 to 2 closed; Build 3 closed with the control, search off and the second control read (ADR-0135) and soft targets deferred; every open item is routed by name in ADR-0139; the record: m13-running-record.md
 - [m2-rl-plan.md](design/m2-rl-plan.md) — M2 plan (closed 2026-07-17, ADR-0020)
 - [m3-candidates.md](design/m3-candidates.md) — M3 pre-planning menu (2026-07-17)
 - [m3-plan.md](design/m3-plan.md) — M3 plan (closed 2026-07-28, ADR-0026)

@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 
 import docs_build  # noqa: E402
+import docs_index  # noqa: E402
 import project_map  # noqa: E402
 import recipe_dump  # noqa: E402
 
@@ -172,6 +173,19 @@ def test_map_renders_every_panel_from_its_source(repo: Path) -> None:
     assert "<b>M1</b>" in page and "BC agent at 46.8%" in page  # the milestones, from README.md
     assert "The engine adjudicates every claim." in page  # the invariants
     assert page.index("<b>M1</b>") < page.index("<b>M0</b>")  # newest first
+
+
+def test_index_hooks_keep_their_links_one_directory_up() -> None:
+    hook = "see [ADR](../decisions/ADR-0001-a.md#x), [the plan](m1-plan.md) and [web](https://e.org)"
+    assert docs_index.relink(hook) == (
+        "see [ADR](decisions/ADR-0001-a.md#x), [the plan](design/m1-plan.md) and [web](https://e.org)")
+
+
+def test_index_links_resolve() -> None:
+    import re  # noqa: PLC0415
+    text = (REPO / "docs/README.md").read_text()
+    urls = [u.split("#")[0] for u in re.findall(r"\]\(([^)\s]+)\)", text) if not re.match(r"[a-z]+:|#", u)]
+    assert urls and not [u for u in urls if not (REPO / "docs" / u).exists()]
 
 
 def test_committed_views_match_their_sources() -> None:

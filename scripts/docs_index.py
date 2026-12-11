@@ -33,6 +33,16 @@ TIERS = [
 ]
 
 
+def relink(hook: str) -> str:
+    """A hook is written in a file under docs/design/; the index is one directory up, so its links move with it."""
+    def fix(m: re.Match) -> str:
+        url, _, frag = m.group(2).partition('#')
+        if re.match(r'[a-z]+:', url) or not url:
+            return m.group(0)
+        return f"{m.group(1)}({os.path.normpath(os.path.join('design', url))}{'#' + frag if frag else ''})"
+    return re.sub(r'(\])\(([^)\s]+)\)', fix, hook)
+
+
 def scan() -> tuple[dict[str, list[tuple[str, str, str]]], list[str]]:
     groups: dict[str, list[tuple[str, str, str]]] = {k: [] for k, _ in TIERS}
     missing: list[str] = []
@@ -45,7 +55,7 @@ def scan() -> tuple[dict[str, list[tuple[str, str, str]]], list[str]]:
         if not m:
             missing.append(name)
             continue
-        tier, hook = m.group(1), m.group(2)
+        tier, hook = m.group(1), relink(m.group(2))
         key = 'superseded' if tier.startswith('superseded') else tier
         hook = hook if key != 'superseded' else f'{tier} — {hook}'
         groups[key].append((name, title, hook))
