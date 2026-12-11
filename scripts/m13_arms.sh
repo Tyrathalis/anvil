@@ -4,7 +4,7 @@
 # lines marked ARM below and in nothing else:
 #   control   the recipe of record (scripts/recipe.sh RECIPE + the ADR-0119 rung-2 value recipe)
 #   control2  the same flags as control, on the corrected trainer and server (the X mask, the loss weighting, the
-#             two model corrections; ADR-0135, addendum 11-27) and the pin 24598437de. Its own name, seed and port.
+#             two model corrections; ADR-0135, addendum 11-27) and the research fork pin. Its own name, seed and port.
 #   nosearch  no search in generation: no acting by it, no labels from it, no search-row terms in the trainer
 #   soft      the control plus the soft-target term on the searched, un-acted windows (rl.py --soft-frac);
 #             its weight is pinned from the dose ladder before the arm launches (SOFT_FRAC, no default)
@@ -47,7 +47,7 @@ NAME=${NAME:-m13-$ARM}; OUT=$REPO/data/runs/$NAME
 DUMP=${DUMP_RECIPE:-}   # set: print the loop's command, one argument a line, and run nothing (scripts/recipe_dump.py)
 [[ -n "$DUMP" ]] || mkdir -p "$OUT"
 START=data/training/big-run/iter-405/train/last.pt
-JAR=${JAR:-data/runs/m13-pin-a/forge-audit-a2.jar}                   # fork pin 24598437de
+JAR=${JAR:-data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}   # the research fork pin (docs/data/state.yaml)
 ABIL="--abilities data/embeddings/abil-cf2ca6ba-m13-qwen3"            # the merged jar's ability table
 BANK=data/runs/m12-build1; RUN_BANK=data/runs/run-holdout-seg4
 SEED=${SEED:-$SEED_DEFAULT}; PORT=${PORT:-$PORT_DEFAULT}
