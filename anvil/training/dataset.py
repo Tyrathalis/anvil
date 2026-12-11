@@ -468,6 +468,11 @@ class PriorityWindows(IterableDataset):
         self.window_keep: float = 1.0
         self.keep_rng: random.Random | None = None
         self.lazy_obs = False
+        # emit_meta: each example also carries the window's identity and its candidate-to-option map
+        # (`meta_s` the decision's sequence number, `meta_p` the seat, `meta_t` the turn, `meta_ph` the
+        # phase name, `meta_cand_opts` the wire option indices per candidate). `collate` ignores them;
+        # a caller that joins windows to another record by decision reads them (anvil.training.qhead).
+        self.emit_meta = False
         # The same caller may also set: successors, the number of the seat's following windows each
         # yielded window carries under `succ` (0 = none, and the examples are those of before), with
         # succ_seqs, a game's bitmask of the decision sequence numbers that count as following windows
@@ -847,6 +852,11 @@ class PriorityWindows(IterableDataset):
             **({"decisive": torch.tensor(decisive, dtype=torch.int64)} if self.no_winner_is_loss else {}),
             **{k: torch.tensor(v, dtype=torch.int64) for k, v in cmb.items()},
             **{k: torch.tensor(v, dtype=torch.int64) for k, v in surf_scalars.items()},
+            **(
+                {"meta_s": int(dec["s"]), "meta_p": int(p), "meta_t": int(dec.get("t", -1)),
+                 "meta_ph": dec.get("ph"), "meta_cand_opts": cand_opts}
+                if self.emit_meta else {}
+            ),
         }
 
     def _epoch_games(self, store) -> list[int]:
