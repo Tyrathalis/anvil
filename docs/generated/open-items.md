@@ -9,10 +9,10 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | v2's own scoping, as candidates | 0 | 13 | 0 |
 | Before v2's first long launch | 0 | 5 | 0 |
 | With v2's loop definition | 0 | 5 | 0 |
-| Housekeeping, in a gap | 0 | 2 | 0 |
+| Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 4 | 4 | 0 |
+| The user's call | 4 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## Before v2's charter is drafted (ADR-0139, decision 6)
@@ -76,6 +76,8 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 |---|---|---|---|---|
 | `O-023` | Probe fixes: `grad_probe_report.py`'s groups; `value_pretrain.value_logits` leaving out the stack rows; `avg_ckpts.py` (`alloc_fit`, frozen buffers); `anvil.ante.certify` clustering by seed; the ledger's draw-node mean. | ADR-0139, housekeeping table; the reviews of 12-07 to 12-10 | open | The `value_logits` fix changes the recipe of record. |
 | `O-024` | Read hygiene: rotate the state bank and the 11-07 seed set. | ADR-0139, housekeeping table | open | The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. |
+| `O-063` | A pre-commit hook that runs `scripts/docs_build.py --check`. | the record, 12-10 22:11 | open | The check runs in the test suite today, so a stale view is caught at the suite and not at the commit. |
+| `O-064` | Read records for `iter-405`'s reference figures on the pin (plain, Monte Carlo, precon and with lookahead). | the record, 12-10 22:11 | open | They are typed in the state row's note, three of them without a standard error. With records the state view prints them like the checkpoint of record's. |
 
 ## Before a named arm or change
 
@@ -104,6 +106,8 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
 | `O-041` | Stale launcher state. | ADR-0139, addendum 12-10 | open | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568, checked 12-10. `prune` is not scheduled. |
 | `O-042` | A hook that warns on a launch without `--launched-by`. | ADR-0139, addendum 12-10 | open | Not built. |
+| `O-062` | How the phone opens the generated project map. | the record, 12-10 22:11 | open | A repository host shows an HTML file as source unless it is served. The page is one self-contained file. |
+| `O-065` | Whether a state document takes its numbers only from generated views. | [brainstorm](../ops/docs-brainstorm-2026-12-05.md), synthesis; the record, 12-10 22:11 | open | Not adopted in the pass. Now still states M13's figures by hand. |
 
 ## Deferred with no slot
 

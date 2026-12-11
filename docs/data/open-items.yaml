@@ -401,3 +401,30 @@ items:
     destination: user
     state: waiting-user
     note: The benchmark's rules are wanted at v2's scoping.
+
+  # The deeper documentation pass of 12-10: what it left
+  - id: O-062
+    item: How the phone opens the generated project map.
+    source: the record, 12-10 22:11
+    destination: user
+    state: open
+    note: A repository host shows an HTML file as source unless it is served. The page is one self-contained file.
+  - id: O-063
+    item: A pre-commit hook that runs `scripts/docs_build.py --check`.
+    source: the record, 12-10 22:11
+    destination: housekeeping
+    state: open
+    note: The check runs in the test suite today, so a stale view is caught at the suite and not at the commit.
+  - id: O-064
+    item: Read records for `iter-405`'s reference figures on the pin (plain, Monte Carlo, precon and with lookahead).
+    source: the record, 12-10 22:11
+    destination: housekeeping
+    state: open
+    note: They are typed in the state row's note, three of them without a standard error. With records the state view prints them like the checkpoint of record's.
+  - id: O-065
+    item: Whether a state document takes its numbers only from generated views.
+    source: "[brainstorm](docs/ops/docs-brainstorm-2026-12-05.md), synthesis; the record, 12-10 22:11"
+    destination: user
+    state: open
+    note: Not adopted in the pass. Now still states M13's figures by hand.
+
