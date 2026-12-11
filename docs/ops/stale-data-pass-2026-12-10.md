@@ -47,3 +47,24 @@ Three options, each for the user's yes or no:
 ## Decision 3 — the reads (79 GiB)
 
 Proposed: keep every read on the pin `24598437de` whole, and for reads on earlier jars (the ladder, the era bridge, the 11-25 and 11-29 promotion reads; not summed here) keep `games.jsonl`, the reports and the server logs and delete `workers/`. No figure from an earlier jar compares with one on the pin (ADR-0138), so their games are evidence of record and not inputs to a new read.
+
+## Outcome (2026-12-10, on the user's sign-off: "I agree with those deletion recommendations, I lean towards deleting the unneeded worker output")
+
+**Deleted, about 92 GiB by `du` before each removal:**
+
+| What | GiB | Note |
+|---|---|---|
+| `probe.pt.sums` and `probe.pt.mean` in the nine probe directories of decision 1 (55 files) | 49.7 | Each directory keeps its `probe.pt`, config, logs, reports and tables |
+| The 85 smoke entries | 3.2 | None held a `drills.jsonl` |
+| The three critic diagnostics under `data/training` | 1.7 | |
+| `obs.zst` and `obs.idx.jsonl` under `workers/` of the arms' 1,540 generation runs | 8.2 | Every game was first matched to its ingested store by seed, record count and raw and compressed length; 1,540 of 1,540 runs matched |
+| `workers/` of 37 reads on earlier jars: the ladder (`lad-*`), the era bridge (`eb-*`), and the 11-25 and 11-29 promotion reads (`promo-ctl*`, `promo-ns*` without `avg5`) | 27.0 | `games.jsonl`, `pairs.txt`, `run.json` and `summary.json` stay |
+
+**Kept against the list:** `data/training/d4-critic-fullvis` (0.2 GiB), since old Ante certs name it as their evaluator.
+
+**Two corrections to this list, found by the check before deleting.**
+
+- **Decision 2's second option was mis-sized and mis-described.** The arms' `workers/` output is 108 GiB, not about 185, and only 7.6 GiB of it duplicated the ingested stores. The rest is `census.jsonl` (92 GiB, one line per engine decision callback), `labels.jsonl` (7 GiB) and logs (1.4 GiB), none of which is in a store. They are kept. The census is the input a traffic count of the decision surface would read, which is the first piece of the v2 pre-charter work. It is uncompressed text and could be compressed in place rather than deleted.
+- **Decision 3 named four groups and the rule matched more.** Fifty more read directories on earlier jars hold 17.8 GiB of `workers/` and were not named in the list put to the user: `b1tape-srch`, `h2h-ns-ctl`, `maskproof-*`, `mcck`, `pc-asis`, `pc-idmean`, `pc-idnull`, `rf-*`, `rgate`. They are held for the user's word.
+
+**Still open:** the per-iteration weights (about 95 GiB), and the held reads above.
