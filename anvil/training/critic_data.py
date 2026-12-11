@@ -25,6 +25,14 @@ cannot join them. `StoreSetWindows` reads any set of stores of one
 - with `keep` under 1 a frame's observations are parsed only for the windows kept, and a loader
   worker runs the garbage collector on a count of games; both are speed alone.
 
+- with `successors` K above 0 each window carries, under `succ`, the windows of its seat's next K
+  decisions that the policy trainer would bootstrap over (those with a behaviour-policy record in the
+  store's `mu.jsonl`; every window of the seat in a store without that file), for a multi-step value
+  target. The windows yielded, their order and their keep draws are those of K = 0. `collate_successors`
+  batches the two together;
+- with `no_winner_is_loss` a game that ended without a winner is kept as a loss for every seat (the
+  policy trainer's reward) and every example says whether its game was decisive.
+
 The windows themselves are `PriorityWindows._examples`' (the same featurizer
 the trainers and the bank use), full-visibility when asked, in its value-only
 mode: priority action labels are left masked, since a critic trains on the outcome.
@@ -43,10 +51,11 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterator
 
+import torch
 from torch.utils.data import IterableDataset, get_worker_info
 
 from anvil.store.trajectories import OBS_SCHEMA_VERSION, TrajectoryStore
-from anvil.training.dataset import PriorityWindows
+from anvil.training.dataset import PriorityWindows, collate
 
 VAL_MOD = 20  # one game in twenty is validation
 GC_EVERY = 1024  # games between collections in a loader worker (see `_windows`)
@@ -86,13 +95,69 @@ def store_games(root: str) -> tuple[tuple[int, str | None], list[int]]:
     return (int(man.get("obs_schema") or OBS_SCHEMA_VERSION), man.get("pool_version")), games
 
 
+_MU_HEAD = re.compile(rb'\{"g": (\d+), "s": (\d+)[,}]')
+
+
+def mu_seqs(root: str | Path, games) -> dict[int, int] | None:
+    """Per game of `games`, the decision sequence numbers with a behaviour-policy record in the store's
+    `mu.jsonl`, as a bitmask (bit s set = a record for sequence s); None when the store has no such file.
+
+    The loop copies an iteration's whole mu file into each of its stores (42 MB, 200,000 rows), and
+    `TrajectoryStore.mu_for_game` parses every row to find a store's own (0.8 s a store). Only the two
+    leading keys are needed here, so a row is read by its head (0.2 s) and parsed whole only when the head
+    is not in the written order. A bitmask keeps a store's index near 70 kB, so one can be held for every
+    store named."""
+    path = Path(root) / "mu.jsonl"
+    if not path.exists():
+        return None
+    own = set(games)
+    out: dict[int, int] = {}
+    with open(path, "rb") as fh:
+        for line in fh:
+            m = _MU_HEAD.match(line)
+            if m is not None:
+                g, s_ = int(m.group(1)), int(m.group(2))
+            else:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                if "g" not in r or "s" not in r:  # the meta row
+                    continue
+                g, s_ = int(r["g"]), int(r["s"])
+            if g in own:
+                out[g] = out.get(g, 0) | (1 << s_)
+    return out
+
+
+def collate_successors(batch: list[dict[str, Any]]) -> dict[str, torch.Tensor]:
+    """`collate` of the windows, plus their successors as a second padded batch under `succ.<key>` (the
+    successors of window 0 in order, then window 1's, ...) and `succ_n`, the number each window has.
+    `split_successors` takes the two apart again."""
+    out = collate(batch)
+    succ = [s for x in batch for s in x["succ"]]
+    out["succ_n"] = torch.tensor([len(x["succ"]) for x in batch], dtype=torch.int64)
+    if succ:
+        out.update({f"succ.{k}": v for k, v in collate(succ).items()})
+    return out
+
+
+def split_successors(batch: dict[str, torch.Tensor]) -> tuple[dict, dict, torch.Tensor | None]:
+    """(windows, successors, succ_n) of a `collate_successors` batch; (the batch, {}, None) of any
+    other. The windows' dict then slices along the batch like any `collate` batch."""
+    if "succ_n" not in batch:
+        return batch, {}, None
+    main = {k: v for k, v in batch.items() if k != "succ_n" and not k.startswith("succ.")}
+    return main, {k[5:]: v for k, v in batch.items() if k.startswith("succ.")}, batch["succ_n"]
+
+
 class StoreSetWindows(IterableDataset):
     """A stream of windows over (store, game) pairs; see the module docstring."""
 
     def __init__(self, stores: list[str], embedding_stem: str | Path, methods: list[str] | None = None,
                  split: str | None = "train", seed: int = 0, full_vis: bool = False, keep: float = 1.0,
                  buffer: int = 0, shuffle: bool = True, max_games: int | None = None,
-                 abilities_stem: str | Path | None = None, cache: int = 32, cycle: bool = False):
+                 abilities_stem: str | Path | None = None, cache: int = 32, cycle: bool = False,
+                 successors: int = 0, no_winner_is_loss: bool = False):
         super().__init__()
         if not stores:
             raise ValueError("StoreSetWindows: no stores")
@@ -120,6 +185,11 @@ class StoreSetWindows(IterableDataset):
         # the featurizer; its own store spec is never opened
         self.pw = PriorityWindows(self.stores[0], embedding_stem, methods, shuffle_games=False,
                                   full_vis=full_vis, abilities_stem=abilities_stem, value_only=True)
+        self.successors = successors
+        self.pw.successors = successors
+        self.pw.no_winner_is_loss = no_winner_is_loss
+        # store number -> its mu index (`mu_seqs`), read on a worker's first game of the store and kept
+        self._mu: dict[int, dict[int, int] | None] = {}
         self._epoch = 0
 
     def __len__(self) -> int:  # games, not windows
@@ -155,6 +225,11 @@ class StoreSetWindows(IterableDataset):
             while len(opened) > self.cache:
                 opened.popitem(last=False)
             self.pw.only_seats = self.seats[si]
+            if self.successors > 0:
+                if si not in self._mu:
+                    self._mu[si] = mu_seqs(self.stores[si], st.game_indices())
+                seqs = self._mu[si]
+                self.pw.succ_seqs = None if seqs is None else seqs.get(g, 0)
             # a game's kept windows depend on the game and the epoch alone, not on the worker or the order
             self.pw.keep_rng = random.Random(f"{self.seed}:{epoch}:{Path(self.stores[si]).name}:{g}")
             try:
