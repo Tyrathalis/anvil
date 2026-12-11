@@ -447,7 +447,7 @@ items:
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
     destination: v2-pre-charter
     state: open
-    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off.
+    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question.
   - id: O-068
     item: The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn.
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 6"
