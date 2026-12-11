@@ -86,3 +86,19 @@ About 240 GiB, sized by `du` or file size before each removal. The hourly backup
 - Four generation runs with no ingested store, left whole: `big-run-i139`, `big-run-i139h0`, `big-run-i139h1` and `d6-run2-i006`.
 - The older loops' in-loop reads (`*-arm-*`, `*-armla-*`): they have no store and are each loop's strength series.
 - The M10 and M11 stores (`sched-*` paired reads, `choice-probes-m11`, the planner checkpoints), `critic-lookahead-cl2` and its forks, the `d6` ingested stores, and the M12 label corpora (`b3-surflab*`, `b4-tgtlab`). The first three are reads or corpora of record; the label corpora are the only supervised labels of the heuristic's choices on the served surfaces, and v2's first rung trains new surfaces against the heuristic.
+
+## Executed 2026-12-10, 23:02 (on the user's word: "removing the previously-discussed old data from M10 through M12")
+
+190 entries, 62.8 GiB by `du` before the removal. The hourly backup of 22:00 holds all of it for the backup's retention window.
+
+| What | GiB | Note |
+|---|---|---|
+| The `sched-*` reads, mint, sweep and harvests under `data/runs` and `data/trajectories` (29 entries) | 21.1 | ADR-0096's paired reads of record are among them |
+| `data/runs/choice-probes-m11` and `m11-mining`, and the six `m11-scorer-*` entries under `data/training` | 5.4 | |
+| `m10-*` under `data/runs`, `data/training` and `data/trajectories` (141 entries) | 19.9 | `m10-planner-distill-hand2/last.pt`, which ADR-0096 kept by name, is gone with them |
+| `critic-lookahead-cl2` and its forks | 1.9 | `value_pretrain`'s `bank_leaf` can no longer be rerun; the Build 1 bank in `data/runs/m12-build1` is untouched |
+| The M12 label corpora `b3-surflab*` and `b4-tgtlab` | 14.7 | The only supervised labels of the heuristic's choices on the served surfaces. `search_distill` and `pay_fit` cannot be refit without a new label run |
+
+- **Checked before:** no test, state row or data file names any of the paths. `selfplay.py`'s `--sched-reliance-store` default still names `m10-reliance-pop-20260827`, which is gone.
+- **Checked after:** none of the 190 paths exists, and the three checkpoints of record are present.
+- **Held, not deleted:** the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB). The user's word named M10 to M12, and neither is clearly inside it.

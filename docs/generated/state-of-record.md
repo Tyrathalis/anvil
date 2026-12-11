@@ -17,8 +17,7 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-058` Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). The census is the input of the traffic count (O-001). Source: [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open.
-- `O-059` The rest of the M12 stale-data list. Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
-- `O-060` Pin 6's rules and reference opponents. The benchmark's rules are wanted at v2's scoping. Source: ADR-0139, v2-scoping table; m13-plan, pin 6.
+- `O-059` The rest of the M12 stale-data list - the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB). The M10 and M11 stores, `critic-lookahead-cl2` and the M12 label corpora were deleted 12-10 on the user's word (62.8 GiB; the pass's third outcome section). The user named M10 to M12; the d6 stores are older and the big run is the run of record, so both were held for a word of their own. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
+- `O-060` Pin 6's rules and reference opponents. The benchmark's rules are wanted at v2's scoping. The questions were put to the user 12-10 (the record, 23:15). Two of the 178 lists hold a card on Forge's Commander banned list - Trade Secrets in Political Puppets (2011) and Dockside Extortionist in Mystic Intellect (2019). Source: ADR-0139, v2-scoping table; m13-plan, pin 6.
 
-The registry holds 49 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 50 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

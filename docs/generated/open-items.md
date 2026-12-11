@@ -12,7 +12,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 3 | 6 | 0 |
+| The user's call | 2 | 7 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## Before v2's charter is drafted (ADR-0139, decision 6)
@@ -97,15 +97,15 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
-| `O-058` | Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | waiting-user | The census is the input of the traffic count (O-001). |
-| `O-059` | The rest of the M12 stale-data list. | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user | Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels. |
-| `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | waiting-user | The benchmark's rules are wanted at v2's scoping. |
+| `O-059` | The rest of the M12 stale-data list - the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB). | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user | The M10 and M11 stores, `critic-lookahead-cl2` and the M12 label corpora were deleted 12-10 on the user's word (62.8 GiB; the pass's third outcome section). The user named M10 to M12; the d6 stores are older and the big run is the run of record, so both were held for a word of their own. |
+| `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | waiting-user | The benchmark's rules are wanted at v2's scoping. The questions were put to the user 12-10 (the record, 23:15). Two of the 178 lists hold a card on Forge's Commander banned list - Trade Secrets in Political Puppets (2011) and Dockside Extortionist in Mystic Intellect (2019). |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
 | `O-041` | Stale launcher state. | ADR-0139, addendum 12-10 | open | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568, checked 12-10. `prune` is not scheduled. |
 | `O-042` | A hook that warns on a launch without `--launched-by`. | ADR-0139, addendum 12-10 | open | Not built. |
 | `O-062` | How the phone opens the generated project map. | the record, 12-10 22:11 | open | A repository host shows an HTML file as source unless it is served. The page is one self-contained file. |
 | `O-065` | Whether a state document takes its numbers only from generated views. | [brainstorm](../ops/docs-brainstorm-2026-12-05.md), synthesis; the record, 12-10 22:11 | open | Not adopted in the pass. Now still states M13's figures by hand. |
+| `O-069` | Whether the other runs' census is compressed too (114.7 GiB in 36,051 files - the reads, the promotion reads and the older loops' in-loop reads). | the record, 12-10 23:15 | open | O-058 covered the big run and the M13 arms. `scripts/census_compress.sh` takes any run directories. Six older scripts open `census.jsonl` by name and would need `anvil/store/census.py` first. |
 
 ## Deferred with no slot
 
@@ -132,3 +132,4 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-053` | The promotion gate's pairing, `arms_report.py` and the head to head scored a drawn or crashed game three ways. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 5 | done | Decided and built 11-30 (ADR-0135, late addendum). A rules draw is a half, a cap against a fixed opponent is not a win, and crashes are void. |
 | `O-054` | The dose ladder's selection rule. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 4 | done | Decided 11-30 (ADR-0135, late addendum). The ladder never ran; the soft-target arm is deferred. |
 | `O-057` | Whether the arms' per-iteration weights are deleted (about 95 GiB). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last. |
+| `O-058` | Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069. |

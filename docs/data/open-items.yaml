@@ -389,20 +389,26 @@ items:
     item: Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run).
     source: "[M13 stale-data pass](docs/ops/stale-data-pass-2026-12-10.md), still open"
     destination: user
-    state: waiting-user
-    note: The census is the input of the traffic count (O-001).
+    state: done
+    note: Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069.
   - id: O-059
-    item: The rest of the M12 stale-data list.
+    item: The rest of the M12 stale-data list - the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB).
     source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
     destination: user
     state: waiting-user
-    note: Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels.
+    note: The M10 and M11 stores, `critic-lookahead-cl2` and the M12 label corpora were deleted 12-10 on the user's word (62.8 GiB; the pass's third outcome section). The user named M10 to M12; the d6 stores are older and the big run is the run of record, so both were held for a word of their own.
   - id: O-060
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
     destination: user
     state: waiting-user
-    note: The benchmark's rules are wanted at v2's scoping.
+    note: The benchmark's rules are wanted at v2's scoping. The questions were put to the user 12-10 (the record, 23:15). Two of the 178 lists hold a card on Forge's Commander banned list - Trade Secrets in Political Puppets (2011) and Dockside Extortionist in Mystic Intellect (2019).
+  - id: O-069
+    item: Whether the other runs' census is compressed too (114.7 GiB in 36,051 files - the reads, the promotion reads and the older loops' in-loop reads).
+    source: the record, 12-10 23:15
+    destination: user
+    state: open
+    note: O-058 covered the big run and the M13 arms. `scripts/census_compress.sh` takes any run directories. Six older scripts open `census.jsonl` by name and would need `anvil/store/census.py` first.
 
   # The deeper documentation pass of 12-10: what it left
   - id: O-062

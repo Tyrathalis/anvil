@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from anvil.evals.game_score import CAP, RULES_DRAW, VOID, WIN, game_kind, game_score  # noqa: E402
+from anvil.store.census import census_files, census_lines  # noqa: E402
 
 PRIORITY = "chooseSpellAbilityToPlay"
 
@@ -82,8 +83,8 @@ def aggregate(run_dirs: list[Path]) -> dict:
                     model_wins += 1
             elif "(1)" in winner:
                 seat0_wins += 1
-        for cf in sorted(rd.glob("workers/inv-*/census.jsonl")):
-            for line in cf.read_text().splitlines():
+        for cf in census_files(rd):
+            for line in census_lines(cf):
                 try:
                     r = json.loads(line)
                 except json.JSONDecodeError:

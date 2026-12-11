@@ -8,12 +8,14 @@ its dump when present. Usage:
 """
 from __future__ import annotations
 
-import glob
 import json
 import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from anvil.store.census import census_files, census_lines  # noqa: E402
 
 SURF = {"chooseSingleEntityForEffect", "chooseSingleCardForZoneChange", "chooseSingleSpellForEffect",
         "chooseEntitiesForEffect", "chooseCardsForEffect", "chooseCardsToDiscardFrom",
@@ -24,12 +26,12 @@ SURF = {"chooseSingleEntityForEffect", "chooseSingleCardForZoneChange", "chooseS
 
 def main() -> None:
     run = Path(sys.argv[1])
-    files = [run / "census.jsonl"] if (run / "census.jsonl").exists() else [Path(p) for p in glob.glob(str(run / "workers/inv-*/census.jsonl"))]
+    files = census_files(run)
     by: dict[str, Counter] = defaultdict(Counter)
     pay: dict[str, Counter] = defaultdict(Counter)  # evening 4: payManaCost by=bridge (mainline) / copy rows
     games = 0
     for f in files:
-        for ln in open(f):
+        for ln in census_lines(f):
             if '"payManaCost"' in ln and ('"by":' in ln) and ('"conseq":true' in ln or '"reff":true' in ln):
                 try:
                     r = json.loads(ln)
