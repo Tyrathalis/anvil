@@ -55,8 +55,8 @@ def load_arm(name: str) -> dict:
         check_keys(f"rule {rule.get('id')}", rule, RULE_KEYS, {"id", "source", "read", "stat", "then"})
         if rule["read"] not in ids:
             raise SystemExit(f"rule {rule['id']}: no read {rule['read']}")
-        if rule["stat"] != "t" or ("min" not in rule and "max" not in rule):
-            raise SystemExit(f"rule {rule['id']}: stat is t, with min, max or both")
+        if rule["stat"] not in ("t", "delta_pp") or ("min" not in rule and "max" not in rule):
+            raise SystemExit(f"rule {rule['id']}: stat is t or delta_pp, with min, max or both")
     for w in arm.get("resolutions") or []:
         check_keys(f"resolution of {w.get('rule')}", w, RESOLUTION_KEYS, RESOLUTION_KEYS)
         if w["action"] not in ("acted", "waived"):
@@ -66,7 +66,8 @@ def load_arm(name: str) -> dict:
 
 def paired_read(spec: dict) -> dict | None:
     a_dirs, b_dirs = [REPO / p for p in spec["a"]], [REPO / p for p in spec["b"]]
-    if not all((d / "games.jsonl").exists() for d in a_dirs + b_dirs):
+    # a read not yet run has no directories
+    if not a_dirs or not b_dirs or not all((d / "games.jsonl").exists() for d in a_dirs + b_dirs):
         return None
     diffs, a_all, kinds_a, meta = [], [], Counter(), {}
     for ad, bd in zip(a_dirs, b_dirs, strict=True):
@@ -77,7 +78,7 @@ def paired_read(spec: dict) -> dict | None:
             if ra.get(key) != rb.get(key):
                 raise SystemExit(f"{spec['id']}: {ad.name} and {bd.name} differ in {key}; not paired")
         meta = {"seed_base": int(ra["seed_base"]), "fork_commit": ra.get("fork_commit", "")[:10]}
-        kinds_a += ka
+        kinds_a += Counter(ka.values())
         a_all += list(aw.values())
         diffs += [aw[i] - bw[i] for i in sorted(set(aw) & set(bw))]
     score = sum(a_all) / len(a_all)
@@ -108,9 +109,11 @@ def h2h_read(spec: dict) -> dict | None:
 def rule_outcome(rule: dict, read: dict | None, waivers: dict) -> tuple[str, str]:
     if read is None:
         return "NOT READ", ""
-    x = abs(read["t"]) if rule.get("abs") else read["t"]
+    name = "t" if rule["stat"] == "t" else "the paired difference in points"
+    v = read["t"] if rule["stat"] == "t" else read["paired_delta"] * 100
+    x = abs(v) if rule.get("abs") else v
     lo, hi = rule.get("min", -math.inf), rule.get("max", math.inf)
-    test = f"{'|t|' if rule.get('abs') else 't'} = {x:+.2f}" if not rule.get("abs") else f"|t| = {x:.2f}"
+    test = f"|{name}| = {x:.2f}" if rule.get("abs") else f"{name} = {x:+.2f}"
     if not lo <= x < hi:
         return "not triggered", test
     if rule["id"] in waivers:

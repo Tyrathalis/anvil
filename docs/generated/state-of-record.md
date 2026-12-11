@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-071` The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin. Built and sized 12-11; a 12,000-step sizing fit read -3.61 +/- 2.26pp on 499 games. A Neon review of 12-11 found defects in the trainer's data path and read-outs, all fixed, and gaps in the lines. The user is asked to agree the plan's five amendments (the annealed-branch schedule, line 2a on real choices, the drift protocol, the budget line's standard error, a carry-off read of `iter-405` on a fail). The fit also waits on run `v2-scorer-gen`. Source: ADR-0139, decision 6; [plan](../design/v2-scorer-pilot.md).
+Nothing waits on the user.
 
-The registry holds 54 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 55 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

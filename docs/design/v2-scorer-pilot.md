@@ -1,6 +1,6 @@
 # The v2 scorer pilot: a unified option scorer distilled from `iter-405`
 
-**Doc status:** living · the second of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the user agreed the data, budget and lines 12-11; a [Neon review](../ops/neon-scorer-review-2026-12-11.md) of 12-11 found defects in the trainer's data path and read-outs, fixed the same day, and gaps in the lines; the amended lines wait on the user; the fit is not launched
+**Doc status:** living · the second of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-071`); built and sized 2026-12-11; the user agreed the data, budget and lines 12-11; a [Neon review](../ops/neon-scorer-review-2026-12-11.md) of 12-11 found defects in the trainer's data path and read-outs, fixed the same day, and gaps in the lines; the user agreed the amended lines 12-11, with the carry-off read run only on a fail; the arm's file is written; the fit is not launched and waits on the teacher games
 
 The pilot asks one question: does a fresh network whose every decision is one function, score(state, context, candidate), reach `iter-405`'s strength when it is trained only to match `iter-405`? It is v2's first rung run on today's inputs. The direction is in the [sketch](v2-value-architecture-sketch.md); the sessions that planned and built it are in the [record](m13-running-record.md), 12-10 23:22 to 12-11.
 
@@ -32,7 +32,7 @@ The pilot asks one question: does a fresh network whose every decision is one fu
 - **Combat decoded on the student's own picks reads about the same** as on the stored ones: the attack number 0.941 against 0.946 and the block pick 0.696 against 0.694.
 - **The server plays it.** The step-12,000 checkpoint read 0.5271 ± 0.0224 against the plain heuristic on 499 games on the pin's jar; game 218 of seat 0 ran out of heap twice and was skipped, which the read's report does not count as a crash. Paired with `iter-405`'s arms on file it is −3.61 ± 2.26pp (run `v2-scorer-size-read`). This is a smoke of the serving path on a 37-minute fit, not the pilot's read.
 
-## The fit's data, budget and lines (agreed by the user 12-11 before Neon's review; the amendments below it wait on the user)
+## The fit's data, budget and lines (agreed by the user 12-11 before Neon's review; amended below)
 
 **Data.** The eight stores of 12-09 and 24 new ones on the pin's jar `2d10c8b369`, seed base 20270211: 16 of self-play and 8 with `iter-405` against the plain heuristic, four a seat, all sampled at temperature 1 (`scripts/v2_scorer_gen.sh`; run `v2-scorer-gen`, launched 12-11 10:59). The read is against the heuristic, and the first eight stores hold no game against it. The read's own seeds (20261107) are in no store. That is 15,360 games, about four times the windows.
 
@@ -49,7 +49,7 @@ The pilot asks one question: does a fresh network whose every decision is one fu
    - **Budget.** The gap is read at the three checkpoints. If the gap is still closing (the 96,000-step gap is better than the 48,000-step gap by more than one standard error of their difference) the budget is doubled once, and the fitted curve is rung 1's cost estimate.
 3. **A gap worse than −1.0pp that is flat across the three checkpoints and traces to neither a surface nor drift changes course:** rung 1 starts from `iter-405`'s weights.
 
-## Amendments after Neon's review (the session's proposal, 12-11; waits on the user)
+## Amendments after Neon's review (the session's proposal; agreed by the user 12-11)
 
 The pass line, the data and the read stand. Five things change.
 
@@ -57,12 +57,11 @@ The pass line, the data and the read stand. Five things change.
 2. **Line 2a, a surface's form,** is read on real choices, between the 48,000 and 96,000 branches' `eval.json` (the same held-out games, both annealed). It covers the combat and surface factors, cast targets and the tuck, not the priority pick. The floor is 300 real choices, which at about 307 held-out games every factor above is expected to clear but the block number. Agreement under 0.90 and a divergence that fell by less than a tenth flags it, as before. Combat is read on the student's own picks.
 3. **Line 2b, drift,** names its protocol: the 96,000 checkpoint plays 480 self-play games sampled at temperature 1 on a seed base no store uses, as the teacher's stores were made, and `iter-405` labels all of them (`--eval-only --split all`). The fall of 2 points is in agreement where the teacher acts, against the held-out figure of the self-play stores.
 4. **Line 2c, budget,** takes its standard error from pairing the two checkpoints' arms directly. The three diagnoses are all read whenever line 1 fails, and they are acted on in the order written. A 96,000 gap that is no better than the 48,000 gap by more than that standard error, a regression included, is "not closing" and goes to line 3 when nothing is flagged.
-5. **A new first diagnosis, the carry.** `iter-405`'s arms on file were served with its plan vector and schedule tokens. The student's teacher had neither. If line 1 fails, `iter-405` is read without them on the same 5,000 games (about 2.5 hours; the server needs a switch for it) before anything else, and the student's gap is taken against that read. Running it only on a fail is the cheaper choice; running it beside the fit would make line 1 itself read against the fairer reference.
+5. **A new first diagnosis, the carry.** `iter-405`'s arms on file were served with its plan vector and schedule tokens. The student's teacher had neither. If line 1 fails, `iter-405` is read without them on the same 5,000 games (about 2.5 hours; the server needs a switch for it) before anything else, and the student's gap is taken against that read. The user chose to run it only on a fail (12-11).
 
 The arm's file also carries the exception to `O-024` (the 11-07 seeds are kept so the read pairs with arms on file), the veto rate at each checkpoint, and each read's `skips.json`.
 
 ## Before the fit launches
 
-1. The user agrees or changes the amendments above.
-2. `v2-scorer-gen` closes and its 24 stores are checked (games, crashes, windows per store). The eight heuristic stores are read with their model seat named.
-3. The arm's file is written under `docs/data/arms/` with the lines as its rules.
+1. `v2-scorer-gen` closes and its 24 stores are checked (games, crashes, windows per store). The eight heuristic stores are read with their model seat named.
+2. The fit launches through the launcher: the held run to 93,000 steps, then the three annealed branches. The arm's file is [`v2-scorer-pilot.yaml`](../data/arms/v2-scorer-pilot.yaml), with the pass line and the budget line as its rules and the other diagnoses in its header.

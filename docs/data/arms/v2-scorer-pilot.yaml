@@ -1,0 +1,68 @@
+# The scorer pilot (registry O-071; plan docs/design/v2-scorer-pilot.md). Written 12-11 before the fit's launch.
+# The lines are the plan's, agreed by the user 12-11 with the amendments after Neon's review. Only the pass
+# line and the budget line are rules this file can test; the rest are read by hand at the close, in this order
+# whenever the pass line fails:
+#   0. Carry: iter-405 is read without its plan vector and schedule tokens on the same 5,000 games, and the
+#      student's gap is taken against that read.
+#   2a. A surface's form: a combat, surface, target or tuck factor with 300 or more real held-out choices,
+#      agreement under 0.90 in the 96,000 branch's eval.json and a divergence that fell by less than a tenth
+#      from the 48,000 branch's, is flagged (combat on the student's own picks). The charter keeps a joint form.
+#   2b. Drift: the 96,000 checkpoint plays 480 self-play games at temperature 1 on an unused seed base and
+#      iter-405 labels all of them; a fall of 2 points or more in agreement where the teacher acts, against the
+#      held-out figure of the self-play stores, is drift.
+#   2c. Budget: rule `budget-closing` below. Not closing with nothing flagged is line 3: rung 1 starts from
+#      iter-405's weights.
+# Exception to O-024: the 11-07 seeds are kept, so that the reads pair with iter-405's arms on file.
+# Each read's veto rate and skips.json are read beside its packet; the report counts no skipped game.
+arm: v2-scorer-pilot
+adr: ADR-0139
+verdict_ckpt: v2-scorer-pilot/b96k
+reference_ckpt: big-run/iter-405
+
+reads:
+  - id: v2-scorer-24k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot/b24k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the branch annealed over 3,000 steps from step 21,000 of the held run
+  - id: v2-scorer-48k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot/b48k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the branch annealed over 3,000 steps from step 45,000 of the held run
+  - id: v2-scorer-96k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot/b96k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the pilot's read; the branch annealed over 3,000 steps from step 93,000 of the held run
+  - id: v2-scorer-96k-over-48k
+    kind: paired
+    ckpt: v2-scorer-pilot/b96k
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: v2-scorer-pilot/b48k
+    note: the two checkpoints' arms paired directly, for the budget line's standard error
+
+rules:
+  - id: below-the-pass-line
+    source: the plan, line 1 (the user, 12-11)
+    read: v2-scorer-96k-plain
+    stat: delta_pp
+    max: -1.0
+    then: the pilot has not passed; the carry read, the surface, drift and budget diagnoses are all read, in that order
+  - id: budget-closing
+    source: the plan, line 2c as amended (the user, 12-11)
+    read: v2-scorer-96k-over-48k
+    stat: t
+    min: 1
+    then: if the pass line failed, the held run is extended to twice the budget, once

@@ -24,6 +24,6 @@ One fact has one home. A view of it is generated and never edited.
 
 **At a close:** `uv run python scripts/arm_close_report.py --arm <arm>`. A rule that reads `TRIGGERED` gets an entry under `resolutions:` in the arm's file (`action: acted` or `waived`, with who, when and a note) before the close is written; until then the script exits 3. The record quotes the packet; it does not retype it.
 
-A rule is `stat` of a read tested against `min` and `max` (`min <= stat < max`; `abs: true` tests the magnitude). `stat` is `t` (the paired difference over its standard error, or a head to head's distance from a half over its standard error).
+A rule is `stat` of a read tested against `min` and `max` (`min <= stat < max`; `abs: true` tests the magnitude). `stat` is `t` (the paired difference over its standard error, or a head to head's distance from a half over its standard error) or `delta_pp` (the paired difference itself, in points).
 
 Records start with M13's second control. Earlier reads are not backfilled. The project map as it was written by hand to 2026-12-10 is frozen at [project-map-archive-2026-12-10.html](../project-map-archive-2026-12-10.html); its watch list, earlier run ledger and milestone blocks have no data source and are not regenerated.
