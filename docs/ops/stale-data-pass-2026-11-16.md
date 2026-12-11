@@ -102,3 +102,16 @@ About 240 GiB, sized by `du` or file size before each removal. The hourly backup
 - **Checked before:** no test, state row or data file names any of the paths. `selfplay.py`'s `--sched-reliance-store` default still names `m10-reliance-pop-20260827`, which is gone.
 - **Checked after:** none of the 190 paths exists, and the three checkpoints of record are present.
 - **Held, not deleted:** the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB). The user's word named M10 to M12, and neither is clearly inside it.
+## Sizes in this document are logical (found 2026-12-10, 23:30)
+
+`/home` is btrfs mounted `compress=zstd:1`, and `du` on it reports a file's uncompressed length. Every GiB figure above is therefore what the files held, not what the disk gave back. Text compresses about 10 times at that setting (a sample of census files: 10.7; of label files: 8.2); weights, `obs.zst` and jars do not compress and their figures are real.
+
+- The 114.3 GiB of older loops' census and labels deleted on 12-10 freed about 11 GiB (*estimate*, the same ratio).
+
+## Executed 2026-12-10, 23:35 (on the user's word on the d6 stores: "I think deleting probably makes sense")
+
+- **Deleted: 509 d6 stores under `data/trajectories`, 18.8 GiB.** Their game records are `obs.zst`, so the figure is close to real.
+- **Kept: 14 d6 stores that code reads by name.** `d6-run6-i019` and `d6-run18-i000` are test fixtures (both tests pass after the deletion); the twelve `d6-run8` stores of iterations 2 to 5 are `scripts/bench_learner.py`'s fixed input.
+- **Not touched:** `data/runs/d6-*` (the loops' in-loop reads and run records, 19.8 GiB by `du`) and `data/training/d6-*`, which the list's item did not name. `d6-run11/iter-019` is present.
+- **The big run's labels are held** (23.5 GiB by `du`, about 3 on disk). They are the search's value for each option at each searched window, which the lookahead-distillation pilot may read. `O-059`.
+

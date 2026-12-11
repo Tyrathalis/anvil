@@ -392,23 +392,23 @@ items:
     state: done
     note: Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069.
   - id: O-059
-    item: The rest of the M12 stale-data list - the d6 stores (19.6 GiB) and the big run's labels (23.5 GiB).
+    item: Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk).
     source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
     destination: user
     state: waiting-user
-    note: The M10 and M11 stores, `critic-lookahead-cl2` and the M12 label corpora were deleted 12-10 on the user's word (62.8 GiB; the pass's third outcome section). The user named M10 to M12; the d6 stores are older and the big run is the run of record, so both were held for a word of their own.
+    note: The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written.
   - id: O-060
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
     destination: user
     state: waiting-user
-    note: The benchmark's rules are wanted at v2's scoping. The questions were put to the user 12-10 (the record, 23:15). Two of the 178 lists hold a card on Forge's Commander banned list - Trade Secrets in Political Puppets (2011) and Dockside Extortionist in Mystic Intellect (2019).
+    note: The benchmark's rules are wanted at v2's scoping. The user's word, 12-10 - decks are played as printed and no ban list applies; each track's rules are written out, taken from Forge's defaults; the fixed Anvil reference is `iter-405` served with the extended card and ability tables (ADR-0130's text arm). Open - whether pairs mix eras, the Monte Carlo budget, and the four-player track. The pin gets an ADR when these close.
   - id: O-069
-    item: Whether the other runs' census is compressed too (114.7 GiB in 36,051 files - the reads, the promotion reads and the older loops' in-loop reads).
+    item: Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files).
     source: the record, 12-10 23:15
     destination: user
-    state: open
-    note: O-058 covered the big run and the M13 arms. `scripts/census_compress.sh` takes any run directories. Six older scripts open `census.jsonl` by name and would need `anvil/store/census.py` first.
+    state: waiting-user
+    note: Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break.
 
   # The deeper documentation pass of 12-10: what it left
   - id: O-062

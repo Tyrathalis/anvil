@@ -72,3 +72,10 @@ Proposed: keep every read on the pin `24598437de` whole, and for reads on earlie
 **Later the same evening (22:31), on the user's word:** the arms' per-iteration weights are thinned, 269 files and 76.3 GiB. Kept: every iteration a document cites by path, every 20th, and each arm's last (`m13-control` 0, 20, 40, 59, 60, 64; `m13-control2` 0, 2, 4, 19, 20, 39, 40, 60 to 64; `m13-nosearch` 0, 20 to 160 by 20, 59, 119, 154, 169 to 177, and the average of record). Each thinned iteration keeps its `mu.jsonl`, config, metrics and logs. The older eras' deletions of the same evening are in the [M12 pass](stale-data-pass-2026-11-16.md).
 
 **The census is compressed (23:09, on the user's word: "we should go with compressing the census").** `scripts/census_compress.sh` compressed the 311,079 `census.jsonl` files of the big run and the M13 arms in place at zstd level 12: about 338 GiB became 9.6 GiB (6.3 for the big run, 3.3 for the arms and their in-loop reads). Each `census.jsonl.zst` passed zstd's integrity test before its original was removed, and no file failed. `anvil/store/census.py` finds and reads either form; `scripts/arms_report.py` and `scripts/surface_served_census.py` go through it. A live loop's own tallies read the uncompressed files it has just written and are unchanged. The census of other runs (114.7 GiB) is not compressed; it is registry item `O-069`.
+## Sizes in this document are logical (found 2026-12-10, 23:30)
+
+`/home` is btrfs mounted `compress=zstd:1`, and `du` on it reports a file's uncompressed length. Every GiB figure above is therefore what the files held, not what the disk gave back. Text compresses about 10 times at that setting (a sample of census files: 10.7; of label files: 8.2); weights, `obs.zst` and jars do not compress and their figures are real.
+
+- **The census compression freed about 22 GiB, not 328.** The 338 GiB of census held about 32 GiB on disk before and holds 9.6 now (*estimate*: the sample's ratio applied to the whole).
+- The other runs' census (114.7 GiB by `du`, about 11 on disk) is recommended left as it is; `O-069`.
+
