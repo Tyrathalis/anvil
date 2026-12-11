@@ -503,7 +503,7 @@ items:
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 3"
     destination: v2-pre-charter
     state: done
-    note: Read 12-11 (record, 12-11 16:05). Astra's two figures reproduce and both have a known cause. A sampled action stored as a pass (2.7% of sampled actions) is a realizer veto followed by a re-ask with fewer options. A targeted pick stored with fewer targets (13.9% of picks with targets) is a modal spell, whose sampled targets the mode gate discards. The stored candidate is never a different one, same-count targets never differ, and X never differs. The pilot's forced path is not wrong in a way that bears on its read. Keeping the attempted answer beside the applied one is charter decision 9's.
+    note: Read 12-11 (record, 12-11 15:38). Astra's two figures reproduce and both have a known cause. A sampled action stored as a pass (2.7% of sampled actions) is a realizer veto followed by a re-ask with fewer options. A targeted pick stored with fewer targets (13.9% of picks with targets) is a modal spell, whose sampled targets the mode gate discards. The stored candidate is never a different one, same-count targets never differ, and X never differs. The pilot's forced path is not wrong in a way that bears on its read. Keeping the attempted answer beside the applied one is charter decision 9's.
   - id: O-078
     item: Report a paired read's standard error clustered by matchup beside the per-game one, and separate game, deck and training-run variance in a read's report.
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), findings 4 and question 5"
