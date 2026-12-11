@@ -18,7 +18,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 ## Waits on the user
 
 - `O-059` Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
-- `O-060` Pin 6's rules and reference opponents. The benchmark's rules are wanted at v2's scoping. The user's word, 12-10 - decks are played as printed and no ban list applies; each track's rules are written out, taken from Forge's defaults; the fixed Anvil reference is `iter-405` served with the extended card and ability tables (ADR-0130's text arm). Open - whether pairs mix eras, the Monte Carlo budget, and the four-player track. The pin gets an ADR when these close. Source: ADR-0139, v2-scoping table; m13-plan, pin 6.
 - `O-069` Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files). Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break. Source: the record, 12-10 23:15.
 
-The registry holds 49 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 50 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

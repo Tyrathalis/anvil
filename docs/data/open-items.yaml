@@ -401,8 +401,14 @@ items:
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
     destination: user
-    state: waiting-user
-    note: The benchmark's rules are wanted at v2's scoping. The user's word, 12-10 - decks are played as printed and no ban list applies; each track's rules are written out, taken from Forge's defaults; the fixed Anvil reference is `iter-405` served with the extended card and ability tables (ADR-0130's text arm). Open - whether pairs mix eras, the Monte Carlo budget, and the four-player track. The pin gets an ADR when these close.
+    state: done
+    note: Pinned 12-10 in [ADR-0140](docs/decisions/ADR-0140-precon-benchmark-pins.md) - decks as printed, Forge's default rules per player count, cumulative era tiers, three fixed reference opponents.
+  - id: O-070
+    item: The precon benchmark's own document, with each track's rules written out.
+    source: "[ADR-0140](docs/decisions/ADR-0140-precon-benchmark-pins.md), decision 2"
+    destination: v2-scoping
+    state: open
+    note: Written when the first tiered read is designed. The first-turn draw and the commander-damage rule were not read in the fork for ADR-0140.
   - id: O-069
     item: Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files).
     source: the record, 12-10 23:15

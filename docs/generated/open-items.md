@@ -6,13 +6,13 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Destination | Waiting on the user | Open | Deferred |
 |---|---|---|---|
 | Before v2's charter is drafted (ADR-0139, decision 6) | 0 | 10 | 0 |
-| v2's own scoping, as candidates | 0 | 14 | 0 |
+| v2's own scoping, as candidates | 0 | 15 | 0 |
 | Before v2's first long launch | 0 | 5 | 0 |
 | With v2's loop definition | 0 | 5 | 0 |
 | Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 3 | 6 | 0 |
+| The user's call | 2 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## Before v2's charter is drafted (ADR-0139, decision 6)
@@ -48,6 +48,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-049` | The value architecture for v2: a full-visibility critic with its own tower, a student value head, and an action-value head the policy acts on. | m13-plan routed table; the user, 12-09; [sketch](../design/v2-value-architecture-sketch.md) | open | ADR-0139 keeps the critic as a diagnostic and as one of three training sources, and Neon's 12-10 review advises against a critic the policy acts on. |
 | `O-056` | A guard that sees an iteration which loses about 2pp to its batch order. | m13-plan, Build 3; the record, 12-06 | open | The plan sends it to the next arm's scoping. |
 | `O-066` | What the census and the stores do not record, and this count needed - a row for each `AiCostDecision` pick, the payment's amount, the option list of each heuristic-answered callback, a probe flag on asks made while the mask is built, and the two overloads that bypass the census. | [full audit](../ops/decision-surface-audit-full-2026-12.md), 'What was not settled' | open | With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game). |
+| `O-070` | The precon benchmark's own document, with each track's rules written out. | [ADR-0140](../decisions/ADR-0140-precon-benchmark-pins.md), decision 2 | open | Written when the first tiered read is designed. The first-turn draw and the commander-damage rule were not read in the fork for ADR-0140. |
 
 ## Before v2's first long launch
 
@@ -98,7 +99,6 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
 | `O-059` | Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk). | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user | The rest of the M12 list is executed. The d6 stores went 12-10 on the user's word, less 14 that tests and `bench_learner.py` read. The labels are the search's value for every option at every searched window of the run of record, and the lookahead-distillation pilot (the second pre-charter piece) may read them. Recommended - keep until the pilot's source is written. |
-| `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | waiting-user | The benchmark's rules are wanted at v2's scoping. The user's word, 12-10 - decks are played as printed and no ban list applies; each track's rules are written out, taken from Forge's defaults; the fixed Anvil reference is `iter-405` served with the extended card and ability tables (ADR-0130's text arm). Open - whether pairs mix eras, the Monte Carlo budget, and the four-player track. The pin gets an ADR when these close. |
 | `O-069` | Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files). | the record, 12-10 23:15 | waiting-user | Recommended against, 12-10. The volume already compresses at zstd level 1, so these files hold about 11 GiB on disk and compressing them frees about 8. Six older scripts open `census.jsonl` by name and would break. |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
@@ -133,3 +133,4 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-054` | The dose ladder's selection rule. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 4 | done | Decided 11-30 (ADR-0135, late addendum). The ladder never ran; the soft-target arm is deferred. |
 | `O-057` | Whether the arms' per-iteration weights are deleted (about 95 GiB). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last. |
 | `O-058` | Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069. |
+| `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | done | Pinned 12-10 in [ADR-0140](../decisions/ADR-0140-precon-benchmark-pins.md) - decks as printed, Forge's default rules per player count, cumulative era tiers, three fixed reference opponents. |
