@@ -309,8 +309,10 @@ follow-up choices above. *Leaf*: where a copy stops and the value head scores it
 **Turn it on** by adding `--search-recipe` to the §7 command, with our recipe. The full flag
 string of our recipe of record (the search recipe plus the loop's value-head settings,
 [ADR-0123](../decisions/ADR-0123-big-run-launch.md), with the departures of
-[ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)) is the loop command in
-`scripts/m13_arms.sh`, arm `control2`: read it for every flag the recipe passes.
+[ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)) is printed in
+[recipe-of-record.md](../generated/recipe-of-record.md), flag by flag and as one command line. It is
+generated from the loop command in `scripts/m13_arms.sh`, arm `control2`
+(`uv run python scripts/recipe_dump.py`), so it cannot trail the script.
 That script also takes untested recipe changes as switches, each off unless named as a `+name`
 argument, so one arm changes one thing against a control. None has been run as an arm.
 
@@ -334,11 +336,9 @@ against the warm start, and the final checkpoint on the confirming read's seeds)
 close step (`CLOSE=1`) was not used at the run's end.
 The search recipe's one definition
 is `scripts/recipe.sh` (`RECIPE`; also `SHALLOW` and `DEEP`, the other arms of an earlier comparison), which
-the chain scripts source; it reads:
-
-```
---search-recipe "-search -searchrate 1 -searchrolls 2 -searchsurf 2 -searchsurfcap 8 -searchact 0.10 -searchtemp 0.025 -searchactkinds entity_one,entity_set,mode"
-```
+the chain scripts source. Its flags and values are the search table of
+[recipe-of-record.md](../generated/recipe-of-record.md); pass them as one quoted string after
+`--search-recipe`, as the command line on that page does.
 
 The driver adds the allocation head's flags itself (`-searchalloc <threshold> -searchfloor 0.1`,
 the threshold re-derived each iteration from the serving checkpoint; `--search-alloc off` searches

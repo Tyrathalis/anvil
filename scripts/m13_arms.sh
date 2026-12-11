@@ -24,6 +24,7 @@
 #   +penalty0  --penalty 0 in place of 0.02: a reward change, so a fresh replay store
 #   e.g. bash scripts/m13_arms.sh control2 84 +optstate, with NAME in the launch command's env prefix.
 # A smoke overrides by environment: NAME GAMES ITERS ARMS_EVERY ARMS_GAMES PORT SEED DAYZERO=0.
+# DUMP_RECIPE=1 prints the loop's command, one argument a line, and runs nothing.
 set -u
 # The entropy floor is 0.05 for every arm on this tree (the user, 11-30): the X mask takes about a third out of
 # the composite entropy that the first control's and search off's 0.08 was set on.
@@ -42,7 +43,9 @@ case "$ARM" in
             [[ -n "$SOFT_FRAC" ]] || { echo "soft arm: SOFT_FRAC is pinned from the dose ladder; pass it as the third argument"; exit 2; } ;;
   *) echo "unknown arm $ARM"; exit 2 ;;
 esac
-NAME=${NAME:-m13-$ARM}; OUT=$REPO/data/runs/$NAME; mkdir -p "$OUT"
+NAME=${NAME:-m13-$ARM}; OUT=$REPO/data/runs/$NAME
+DUMP=${DUMP_RECIPE:-}   # set: print the loop's command, one argument a line, and run nothing (scripts/recipe_dump.py)
+[[ -n "$DUMP" ]] || mkdir -p "$OUT"
 START=data/training/big-run/iter-405/train/last.pt
 JAR=${JAR:-data/runs/m13-pin-a/forge-audit-a2.jar}                   # fork pin 24598437de
 ABIL="--abilities data/embeddings/abil-cf2ca6ba-m13-qwen3"            # the merged jar's ability table
@@ -81,7 +84,7 @@ done
 
 # Day zero on the in-loop instrument (a control only, once): iter-405 on the in-loop arm's seeds and pairs,
 # network alone. The plan's "control falls" kill condition compares the mid-point in-loop read with it.
-if [[ "$ARM" == control* && "${DAYZERO:-1}" == 1 && ! -f "$OUT/dayzero.done" ]]; then
+if [[ -z "$DUMP" && "$ARM" == control* && "${DAYZERO:-1}" == 1 && ! -f "$OUT/dayzero.done" ]]; then
   log "day zero: iter-405 on the in-loop arm's seeds ($ARMS_GAMES per seat)"
   nice -n 39 uv run python scripts/final_read.py --ckpt "$START" --name "$NAME-dayzero" --games "$ARMS_GAMES" \
     --seed-base 20260710 --workers 24 --port $((PORT + 2)) --servers 0 --jar "$JAR" --server-args "$ABIL" \
@@ -90,8 +93,7 @@ fi
 
 T_LOOP=$(date +%s)
 while true; do
-  log "arm $ARM: loop $NAME switches='${SWITCHES[*]}' wall_hours=$HOURS rl_workers=$RL_WORKERS seed_base=$SEED port=$PORT"
-  uv run python -m anvil.training.selfplay --name "$NAME" --ckpt "$START" --iterations "$ITERS" --wall-hours "$HOURS" \
+  CMD=(uv run python -m anvil.training.selfplay --name "$NAME" --ckpt "$START" --iterations "$ITERS" --wall-hours "$HOURS" \
     --games "$GAMES" --games-per-pair 2 --workers 24 --chunk 30 --port "$PORT" --seed-base "$SEED" \
     --temperature 1.0 --replay 4 --fresh-weight 1.0 --replay-weight 0.33 --rl-workers "$RL_WORKERS" --epochs 1 --lr 1e-5 \
     --ent-weight 0.003 --ent-floor "$ENT_FLOOR" --rl-seg 128 --guard-kl 0.06 --guard-ent-mult 2.0 --guard-veto-mult "${VETO_MULT:-1.5}" \
@@ -102,7 +104,10 @@ while true; do
     --state-bank-run "$RUN_BANK" --guard-spearman-run-floor 0 \
     --value-anchor "$BANK" --anchor-weight 0.1 --anchor-every 32 --guard-anchor-gap 0.15 \
     --value-stopgrad-trunk --trunk-lr 3e-6 --value-head-lr 1e-4 \
-    --grad-norm-every 50 --train-mem-floor-gb "${MEM_FLOOR:-24}" >> "$OUT/loop.log" 2>&1
+    --grad-norm-every 50 --train-mem-floor-gb "${MEM_FLOOR:-24}")
+  if [[ -n "$DUMP" ]]; then printf 'ANVIL_EXTRA_JVM_OPTS=%s\n' "$ANVIL_EXTRA_JVM_OPTS"; printf '%s\n' "${CMD[@]}"; exit 0; fi
+  log "arm $ARM: loop $NAME switches='${SWITCHES[*]}' wall_hours=$HOURS rl_workers=$RL_WORKERS seed_base=$SEED port=$PORT"
+  "${CMD[@]}" >> "$OUT/loop.log" 2>&1
   rc=$?
   if [[ $rc -eq 75 ]]; then log "another loop holds data/training/$NAME/loop.lock; this copy exits and touched nothing"; exit 1; fi
   # the memory watchdog's retry (the big run's rule): a learner it terminated fails the loop; rerun with half the workers

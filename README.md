@@ -25,7 +25,7 @@ added in set-sized chunks once the core features are in place.
 
 - [Design doc (v2)](docs/design/anvil-design-v2.md) — canonical, everything flows from here
 - [Quickstart: your own card pool](docs/design/quickstart-custom-pool.md) — build the fork, make a pool from your decklists, BC → self-play → the paired read, with the defaults that worked externally
-- [Project map](docs/project-map.html) — living overview: milestones, headline numbers, ADR index
+- [Project map](docs/generated/project-map.html) — generated overview: Now, the state of record, open items, run ledger, milestones, ADR index
 - [Devlog](docs/devlog/) — session-by-session working notes through 2026-12-05 (closed; the milestone running records carry the sessions)
 - [Decision records](docs/decisions/) — changes and resolutions to the design
 
@@ -55,7 +55,7 @@ of the iteration time. The next milestone is a simpler model that answers
 every engine decision (v2); it is not chartered yet. The RL checkpoint of
 record plays at 61.3% ± 0.7pp against Forge's heuristic AI, network alone
 (as of 2026-12-07, on the current engine pin). The live state is the Status section of
-[CLAUDE.md](CLAUDE.md); the [project map](docs/project-map.html) is the
+[CLAUDE.md](CLAUDE.md); the [project map](docs/generated/project-map.html) is the
 dashboard, the [decision records](docs/decisions/) are the record, and
 [docs/README.md](docs/README.md) indexes the rest.
 

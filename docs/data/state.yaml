@@ -1,0 +1,80 @@
+# The state of record. This file is the one home of each row; edit it on a state-of-record change and run
+# `uv run python scripts/docs_build.py`. The views are docs/generated/state-of-record.md (which CLAUDE.md
+# imports) and the state table of docs/project-map.html. Neither view is edited.
+#
+# A row is `id`, `thing`, `value` (the current value, markdown), an optional `reads` list and a `note`.
+# A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
+# from that record: a figure that has a read record is not typed here. Links are written from the repository
+# root (`docs/...`); each view rewrites them for its own place.
+as_of: 2026-12-10
+rows:
+  - id: rl-ckpt
+    thing: RL ckpt of record
+    value: "`m13-nosearch/avg-169-173`"
+    reads:
+      - {label: plain, id: m13-ns-avg5-plain}
+      - {label: against the 8-round Monte Carlo heuristic, id: m13-ns-avg5-mc}
+      - {label: on held-out precons, id: m13-ns-avg5-precon}
+    note: >-
+      The file is `data/training/m13-nosearch/avg-169-173/last.pt`, the weight average of `iter-169` to
+      `iter-173`, promoted 12-07 ([record](docs/design/m13-running-record.md), 12-07). The reads are masked.
+      An arm on the pin is read against these. `iter-405` on the pin `24598437de` reads 0.5982 plain,
+      0.4985 Monte Carlo and 0.4095 precon
+      ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)); its with-lookahead read is
+      0.6214 ± 0.0069 on 5,000 games. Prior-era history:
+      [ADR-0123](docs/decisions/ADR-0123-big-run-launch.md),
+      [ADR-0128](docs/decisions/ADR-0128-m13-upstream-merge-20261118.md).
+  - id: recipe
+    thing: Recipe of record
+    value: M13's control arm, not attributed
+    note: >-
+      The flags are printed from the arm script in
+      [recipe-of-record.md](docs/generated/recipe-of-record.md). It is kept as the reference v2 is compared
+      with ([ADR-0139](docs/decisions/ADR-0139-m13-closeout.md), decision 2).
+  - id: surface-build
+    thing: Served surface build
+    value: "`data/training/m12-build4-e1a-tgt/last.pt`"
+    note: >-
+      Seven surfaces and tuck, with the target decoder masked
+      ([ADR-0116](docs/decisions/ADR-0116-player-target-positions.md),
+      [ADR-0122](docs/decisions/ADR-0122-union-target-mask.md)). The merged jar's ability table
+      `abil-cf2ca6ba-m13-qwen3` is passed with `--abilities`.
+  - id: ante-evaluator
+    thing: Ante evaluator
+    value: "`big-run/iter-405`'s served value head, masked"
+    note: >-
+      Since 12-09. Its variance ratio is 0.937 on 953 games of 240 seeds. `d4-critic-fullvis` read 0.985
+      against 0.988 for play-or-draw alone, and is retired
+      ([ADR-0125](docs/decisions/ADR-0125-value-head-track.md), 12-09).
+  - id: bc-cert
+    thing: BC certification ckpt
+    value: "`d5-combat/last.pt`"
+    note: It is the checkpoint `forkcheck` runs at every engine bump.
+  - id: pool
+    thing: Card pool
+    value: "`cf2ca6ba`"
+    note: >-
+      1,701 cards from 113 of 120 Duel Commander decks (`anvil.pool`). The pool is pinned by
+      `data/pool/CURRENT`.
+  - id: fork-pin
+    thing: Research fork pin
+    value: "`2d10c8b369`"
+    note: >-
+      `master`, pushed, on upstream `2d8fef80a0`; moved 12-10 from `24598437de`. The served jar is
+      `data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar`. It plays every game without
+      `-forcebranch` as `24598437de` did (500 of 500 hashes), so figures read on that jar stand; it is a
+      boundary for `-forcebranch` runs. No Monte Carlo figure of an earlier jar compares with one on this pin
+      ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)), and no with-lookahead figure
+      of a jar before `68168fb214` does ([ADR-0133](docs/decisions/ADR-0133-m13-search-copies-leak.md)).
+      History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
+  - id: fork-checkout
+    thing: Fork checkout
+    value: "`../forge`"
+    note: >-
+      Blobless; `origin` is Tyrathalis/forge and `upstream` is Card-Forge/forge. Build with
+      `~/.local/opt/maven/bin/mvn -P windows-linux`, Java 17. The system JDK is 27 since 11-16, and a clean
+      build passed 12-10.
+  - id: playable-release
+    thing: Playable release
+    value: "v28 `8e9dc7a238`"
+    note: "`2.0.17-SNAPSHOT-12.05`; the web GUI is `e95dba5210` on upstream `068513f95d`."

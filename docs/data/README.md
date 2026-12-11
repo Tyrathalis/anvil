@@ -4,11 +4,21 @@
 
 One fact has one home. A view of it is generated and never edited.
 
-| Path | What it holds | Written by |
-|---|---|---|
-| `arms/<arm>.yaml` | An arm's pre-registered reads, bars and rules, and how each triggered rule was resolved | By hand: at launch, and when a rule is acted on or waived |
-| `reads/<id>.json` | One read: its score, uncertainty, pairing and basis | `scripts/arm_close_report.py`, from `games.jsonl`. Never by hand |
-| `../generated/arms/<arm>.md` | The arm's closeout packet: reads, each rule's outcome, the battery's anomalies, the in-loop table | `scripts/arm_close_report.py`. Never by hand |
+| Home | What it holds | Written by | Its view |
+|---|---|---|---|
+| `state.yaml` | The state of record: one row per thing (the checkpoint of record, the recipe, the served surface build, the Ante evaluator, the BC certification checkpoint, the card pool, the fork pin and checkout, the playable release). A row names its reads by id and does not type their figures | By hand, on a state-of-record change | [state-of-record.md](../generated/state-of-record.md), which `CLAUDE.md` imports, and the map's state panel |
+| `open-items.yaml` | The open-items registry: every open, waiting or deferred item, with its id, source, destination and state | By hand, when an item is raised, routed, done or dropped | [open-items.md](../generated/open-items.md); the items that wait on the user also print in the file `CLAUDE.md` imports |
+| `arms/<arm>.yaml` | An arm's pre-registered reads, bars and rules, and how each triggered rule was resolved | By hand: at launch, and when a rule is acted on or waived | The arm's closeout packet, [arms/\<arm\>.md](../generated/arms/), and the map's run ledger |
+| `reads/<id>.json` | One read: its score, uncertainty, pairing and basis | `scripts/arm_close_report.py`, from `games.jsonl`. Never by hand | The packets, the state table and the ledger print from it |
+| `scripts/m13_arms.sh`, arm `control2`, with `scripts/recipe.sh` | The recipe of record's flags | By hand, as a recipe change | [recipe-of-record.md](../generated/recipe-of-record.md) (`scripts/recipe_dump.py`) |
+| `CLAUDE.md`, the Now block | What is running, what is next | By hand, every session that changes state | The map's Now panel |
+| `README.md`, the milestone table; each ADR's title, date, status and `Amends:` line | The milestones and the decision record | By hand | The map's milestone list and ADR index |
+
+**The views are written by one command:** `uv run python scripts/docs_build.py`. It writes the four files under `docs/generated/` (the state of record, the open items, the recipe and [project-map.html](../generated/project-map.html)) and refreshes [docs/README.md](../README.md) when a design doc's status line changed. `--check` writes nothing and exits 1 on a stale view, and `tests/test_docs_build.py` fails the suite on one. The arms' packets are written by the close script below. Each file refuses a key it does not know, so a mistyped field stops the build.
+
+**On a state-of-record change:** edit the row in `state.yaml`, then run the build. A figure that has a read record is named by the read's id under `reads:`; a figure from before the records began stays in the row's `note` with its ADR.
+
+**On an open item:** add it to `open-items.yaml` with the next unused id, or change its `state` (`open`, `waiting-user`, `deferred`, `done`, `dropped`) and `destination`. A `done` or `dropped` item keeps its row with a note on what closed it, and the row is deleted at the next milestone close. `uv run python scripts/docs_build.py --items <destination>` prints one destination's live items. A plan or an ADR names an item by its id and does not carry a routing table of its own.
 
 **At a launch:** write the arm's file with its reads (the run directories can be filled in as the reads finish) and every rule the ADR pre-registers.
 
@@ -16,4 +26,4 @@ One fact has one home. A view of it is generated and never edited.
 
 A rule is `stat` of a read tested against `min` and `max` (`min <= stat < max`; `abs: true` tests the magnitude). `stat` is `t` (the paired difference over its standard error, or a head to head's distance from a half over its standard error).
 
-Records start with M13's second control. Earlier reads are not backfilled.
+Records start with M13's second control. Earlier reads are not backfilled. The project map as it was written by hand to 2026-12-10 is frozen at [project-map-archive-2026-12-10.html](../project-map-archive-2026-12-10.html); its watch list, earlier run ledger and milestone blocks have no data source and are not regenerated.
