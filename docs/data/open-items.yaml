@@ -497,7 +497,7 @@ items:
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 1"
     destination: v2-scoping
     state: open
-    note: The variance figures are confirmed in the probe's report; the projection is not recomputed. The charter states the diagnosis without the sentence, or an ADR amends it.
+    note: Read 12-11 (record, 12-11 15:50). The variance figures are confirmed in the probe's report. The sharpening projection reproduces on the eight `onp405` stores (+0.057 +/- 0.021 with the critic baseline, +0.065 +/- 0.030 with a constant one) and is confirmed on the 16 new self-play stores with the test fixed beforehand (+0.064 +/- 0.022, t +2.96, 7,679 games). So the outcome's gradient has a detectable mean along one direction at `iter-405`. Sharpening does not change a greedy pick, so this is not a strength gain. Open - the charter states the diagnosis without the closeout's sentence or an ADR amends it; a direction that changes rankings (pass against act, say) needs the full distribution, which the sampling record does not keep.
   - id: O-077
     item: Reconcile sampled, returned and applied decisions in the stores, by factor and reason. The loader builds a window's forced path from the controller's return, not from the sampled pick.
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 3"
