@@ -455,8 +455,18 @@ class ModelBackend:
         self.carry_sched = any(
             k.startswith(("sched_", "assemble.sched_")) for k in ckpt["model"]
         )
+        if cfg.get("arch") == "scorer":
+            # the v2 scorer pilot's net (anvil.policy.scorer): every decision is
+            # the one scorer, so its parameters carry no head prefixes to read.
+            # It serves combat and the shapes its config names; it has no plan
+            # latent and no schedule to carry.
+            self.has_combat = True
+            self.has_surf = bool(cfg.get("surface_tasks"))
+            self.carry_plan = False
+            self.carry_sched = False
         self.net = build_net(
-            cfg["embed"], cfg["pool_manifest"], len(default_methods()), n_sa=self.n_sa
+            cfg["embed"], cfg["pool_manifest"], len(default_methods()), n_sa=self.n_sa,
+            arch=cfg.get("arch"),
         ).to(device)
         self.net.load_compat(ckpt["model"])
         self.net.eval()

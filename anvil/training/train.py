@@ -35,14 +35,26 @@ from anvil.training.dataset import PriorityWindows, collate, default_methods, de
 REPO = Path(__file__).parents[1]
 
 
-def build_net(embedding_stem: str, pool_manifest: str, n_methods: int, n_sa: int = 0) -> AnvilNet:
+def build_net(
+    embedding_stem: str, pool_manifest: str, n_methods: int, n_sa: int = 0, arch: str | None = None
+) -> AnvilNet:
     """n_sa: SA-string vocab size (M2 D2 SA-level candidates); 0 rebuilds the
     M1 host-level architecture so pre-D2 checkpoints keep loading (the server
-    reads it from ckpt config's sa_vocab_size, absent = 0)."""
+    reads it from ckpt config's sa_vocab_size, absent = 0). arch is the
+    checkpoint config's "arch": absent = AnvilNet, "scorer" = the v2 scorer
+    pilot's ScorerNet (anvil.policy.scorer), which serves through the same
+    entry points."""
+    cls = AnvilNet
+    if arch == "scorer":
+        from anvil.policy.scorer import ScorerNet
+
+        cls = ScorerNet  # pyright: ignore[reportAssignmentType]
+    elif arch is not None:
+        raise ValueError(f"unknown checkpoint arch {arch!r}")
     m = json.loads(Path(pool_manifest).read_text())
     meta = json.loads(Path(f"{embedding_stem}.json").read_text())
     feats = torch.from_numpy(pool_features(m, meta["names"]))
-    return AnvilNet(
+    return cls(
         CardEncoder(embedding_stem, feats),
         n_entity_features=len(ENTITY_FEATURES),
         n_global=len(GLOBAL_FEATURES),

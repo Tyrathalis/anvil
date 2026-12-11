@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-071` The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin. Built and sized 12-11; a 12,000-step sizing fit read -3.61 +/- 2.26pp on 499 games. The fit is not launched. The user is asked to agree or change the plan's proposal - the data (the 12-09 stores and 24 new ones, generating as run `v2-scorer-gen`), the budget (96,000 steps, about five hours, reads at a quarter, a half and the whole) and the lines (a pass at -1.0pp or better; below it a surface, drift and budget diagnosis in that order). Source: ADR-0139, decision 6; [plan](../design/v2-scorer-pilot.md).
 
-The registry holds 55 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 54 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
