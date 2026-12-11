@@ -242,6 +242,46 @@ def composite_entropy(fwd: dict, batch: dict) -> torch.Tensor:
     return composite_entropy_parts(fwd, batch)["total"]
 
 
+def load_opt_state_compat(opt: torch.optim.Optimizer, path: str | Path, device: str) -> bool:
+    """Restore AdamW moment buffers from a previous iteration's `opt_state.pt`
+    while keeping THIS invocation's configured per-group lr / weight_decay
+    (so LR changes and rollback cuts take effect immediately). Returns True on
+    restore, False on mismatch (falls back cleanly to fresh optimizer state)."""
+    p = Path(path)
+    if not p.exists():
+        print(f"[rl] opt state not found at {p}; starting with fresh AdamW moments")
+        return False
+    saved = torch.load(p, map_location="cpu", weights_only=False)
+    cur_groups = opt.param_groups
+    sav_groups = saved.get("param_groups") or []
+    if len(sav_groups) != len(cur_groups) or any(
+        len(sg.get("params") or []) != len(cg["params"])
+        for sg, cg in zip(sav_groups, cur_groups)
+    ):
+        print(
+            f"[rl] opt state at {p} has incompatible param groups "
+            f"({[len(g.get('params') or []) for g in sav_groups]} vs "
+            f"{[len(g['params']) for g in cur_groups]}); starting fresh"
+        )
+        return False
+    saved_lrs = [(g["lr"], g.get("weight_decay")) for g in cur_groups]
+    try:
+        opt.load_state_dict(saved)
+    except Exception as e:  # noqa: BLE001
+        print(f"[rl] opt state at {p} failed to load ({e!r}); starting fresh")
+        return False
+    for g, (lr, wd) in zip(opt.param_groups, saved_lrs):
+        g["lr"] = lr
+        if wd is not None:
+            g["weight_decay"] = wd
+    for st in opt.state.values():
+        for k, v in st.items():
+            if torch.is_tensor(v):
+                st[k] = v.to(device)
+    print(f"[rl] restored AdamW optimizer state from {p}")
+    return True
+
+
 def path_grad_norms(net: torch.nn.Module) -> dict[str, float]:
     """Lightweight post-backward L2 gradient norms by parameter family (zero
     extra autograd passes) so dead/orphaned or runaway heads are visible in
@@ -307,6 +347,19 @@ def vtrace_targets(
     vs_next = torch.cat([vs[1:], torch.zeros(1)])
     pg_adv = rho * (r + gamma * vs_next - values)
     return vs, pg_adv, rho
+
+
+def trainer_abilities(arg: "str | None", cfg: dict) -> "str | None":
+    """The ability table the trainer loads: the one named on the command line, or none.
+
+    A checkpoint's config also names a table (the one its build was served
+    with), and it is not read here. big-run/iter-405's names the table of the
+    jar before the upstream merge; loading it by default would train the text
+    projections on a table the servers do not serve, in every arm."""
+    if not arg and cfg.get("abilities"):
+        print(f"[rl] no --abilities: the trainer loads no ability table (the checkpoint's config names "
+              f"{cfg['abilities']}; it is not used)")
+    return arg or None
 
 
 def mu_matches(ex: dict, rec: dict) -> bool:
@@ -808,6 +861,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         plan: bool = False,
         sched: bool = False,
         search: dict | None = None,
+        abilities: str | Path | None = None,
     ):
         self.stores = stores
         self.weights = weights
@@ -821,6 +875,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
         self.plan = plan
         self.sched = sched
         self.search = search  # {"bar": the acting bar} or None
+        self.abilities = abilities
         # Collate WORKER-SIDE at exactly the learner's seg size.
         # Yielding per-window example dicts shipped ~20 tensors x hundreds of
         # windows x2 (masked + fv) through the DataLoader's shm+pickle path for
@@ -853,7 +908,7 @@ class RlTrajectories(torch.utils.data.IterableDataset):
 
         info = torch.utils.data.get_worker_info()
         wid, nw = (info.id, info.num_workers) if info else (0, 1)
-        feat = Featurizer(self.stem, self.methods)
+        feat = Featurizer(self.stem, self.methods, abilities=self.abilities)
         opened = [open_store(s) for s in self.stores]
         for epoch in range(self.epochs):
             schedule = self.schedule([o.game_indices() for o in opened], epoch)
@@ -1272,6 +1327,13 @@ def main() -> None:
                          "the sched / plan assembler groups keep theirs); None = --lr. ADR-0119 rung 2 attribution")
     ap.add_argument("--value-head-lr", type=float, default=None,
                     help="lr group for value_head.*; None = --lr. ADR-0119 rung 2 attribution")
+    ap.add_argument("--alloc-stopgrad-trunk", action="store_true",
+                    help="the allocation head reads a detached [STATE] read-out: its loss trains the head alone "
+                         "and gn_alloc reads 0. Off by default: the loop's term has trained the trunk since ADR-0112")
+    ap.add_argument("--abil-lr", type=float, default=None,
+                    help="lr group for cand_abil_proj.* (the candidate text projection, zero until the trainer "
+                         "loads the ability table); None = --lr. The stack projections' text columns share a "
+                         "weight with their other inputs and take no group of their own")
     ap.add_argument("--value-stopgrad-trunk", action="store_true",
                     help="ADR-0119 ladder rung 2: the value head reads a detached [STATE] read-out, so every "
                          "value-side term (V-trace, the anchor, the distill carry's value BCE) trains the head "
@@ -1617,6 +1679,26 @@ def main() -> None:
                     help="fewer positives than this in the unbiased sample keeps the previous tau")
     ap.add_argument("--alloc-sample-cap", type=int, default=4000,
                     help="reservoir cap on the unbiased windows kept for the tau pass")
+    ap.add_argument("--abilities", default=None,
+                    help="ability-table stem for cand_ak / stack_ak / surface distillation; without it "
+                    "the trainer loads no table (the checkpoint config's `abilities` is not a default)")
+    ap.add_argument("--opt-state", default=None,
+                    help="path to previous iteration's opt_state.pt to restore AdamW moments "
+                    "(preserves this invocation's configured LRs; falls back cleanly on mismatch)")
+    ap.add_argument("--surf-distill-frac", type=float, default=0.0,
+                    help="target share of PG loss magnitude for online surface distillation from "
+                    "-searchsurf sub-rows in the store(s); 0 = off")
+    ap.add_argument("--surf-distill-w", type=float, default=0.0,
+                    help="explicit w_surf_distill (skips calibration)")
+    ap.add_argument("--surf-distill-calib-steps", type=int, default=50)
+    ap.add_argument("--surf-distill-temp", type=float, default=0.025,
+                    help="leaf-value softmax temperature for online surface distillation")
+    ap.add_argument("--surf-distill-batch", type=int, default=8,
+                    help="sub-row groups per online surface distillation step")
+    ap.add_argument("--surf-distill-every", type=int, default=1,
+                    help="apply online surface distillation every K optimizer steps")
+    ap.add_argument("--surf-distill-kinds", default="entity_one,entity_set,mode",
+                    help="csv of surface kinds for online surface distillation")
     ap.add_argument(
         "--seq-aux-weight",
         type=float,
@@ -1672,6 +1754,9 @@ def main() -> None:
         # ADR-0119 rung 2: the value head alone chases outcomes (model.py)
         net.value_stopgrad = True
         print("[rl] value stop-grad at the trunk: every value-side term trains the head only")
+    if args.alloc_stopgrad_trunk:
+        net.alloc_stopgrad = True
+        print("[rl] allocation stop-grad at the trunk: the allocation term trains the head only")
     ref = build_net(cfg["embed"], cfg["pool_manifest"], len(methods), n_sa=n_sa).to(dev)
     ref_ckpt = (
         torch.load(args.ref_ckpt, map_location="cpu", weights_only=False) if args.ref_ckpt else ckpt
@@ -1685,6 +1770,26 @@ def main() -> None:
         critic.load_compat(critic_ck["model"])
         critic.eval()
         critic.requires_grad_(False)
+
+    # Load ability table into net/ref/critic + Featurizer so cand_ak, stack_ak,
+    # and online surface distillation match serve-time inputs.
+    abil_stem = trainer_abilities(args.abilities, cfg)
+    if abil_stem:
+        abil_p = Path(abil_stem)
+        if not abil_p.is_absolute():
+            abil_p = Path(__file__).resolve().parents[2] / abil_p
+        if Path(f"{abil_p}.safetensors").exists():
+            from anvil.policy.surfaces import AbilityCache
+
+            abil_stem = str(abil_p)
+            abil_vecs = AbilityCache(abil_stem).vectors
+            net.set_ability_table(abil_vecs)
+            ref.set_ability_table(abil_vecs)
+            if critic is not None:
+                critic.set_ability_table(abil_vecs)
+            print(f"[rl] ability table {abil_stem} ({abil_vecs.shape[0]} rows)")
+        else:
+            raise FileNotFoundError(f"--abilities table not found: {abil_p}.safetensors")
 
     # Named lr groups for fresh param families (D4 recipe pin 2 / D6 spec §2
     # — the ADR-0069 arithmetic: at trunk lr a fresh head displaces ≤~0.03
@@ -1716,6 +1821,9 @@ def main() -> None:
         # trunk lr and sits biased (measured: v0 ~0.60 vs rewards ~0.50 after
         # three iterations); its own group lets it catch up
         groups.append(("value_head.", args.value_head_lr))
+    if args.abil_lr is not None:
+        # a parameter family with no gradient history takes its own step size (ADR-0069)
+        groups.append(("cand_abil_proj.", args.abil_lr))
     if args.trunk_lr is not None:
         # ADR-0119 rung 2: everything UPSTREAM of the value head's detach
         # (cards, assemble, trunk) at its own lr — AdamW scales each
@@ -1745,6 +1853,8 @@ def main() -> None:
             lr=args.lr,
             weight_decay=args.wd,
         )
+    if args.opt_state:
+        load_opt_state_compat(opt, args.opt_state, dev)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     rl_cfg = {
@@ -1798,6 +1908,8 @@ def main() -> None:
                 "anchor_families",
                 "grad_norm_every",
                 "value_stopgrad_trunk",
+                "alloc_stopgrad_trunk",
+                "abil_lr",
                 "trunk_lr",
                 "value_head_lr",
                 "ent_weight",
@@ -1828,8 +1940,17 @@ def main() -> None:
                 "soft_w",
                 "soft_temp",
                 "soft_clip",
+                "abilities",
+                "opt_state",
+                "surf_distill_frac",
+                "surf_distill_w",
+                "surf_distill_temp",
+                "surf_distill_batch",
+                "surf_distill_every",
+                "surf_distill_kinds",
             )
         },
+        **({"abilities": abil_stem} if abil_stem else {}),
         "init_step": ckpt.get("step"),
     }
     (out_dir / "config.json").write_text(json.dumps(rl_cfg, indent=2, default=str))
@@ -1852,6 +1973,7 @@ def main() -> None:
             {"bar": args.search_bar, "floor": args.alloc_floor, "soft": bool(args.soft_frac or args.soft_w)}
             if args.search else None
         ),
+        abilities=abil_stem,
     )
     loader = torch.utils.data.DataLoader(
         ds,
@@ -2077,6 +2199,33 @@ def main() -> None:
         AuxShare("soft", args.soft_frac, args.soft_w, args.soft_calib_steps, out_dir)
         if args.search and (args.soft_frac or args.soft_w) else None
     )
+    surf_distill = None
+    surf_distill_share = None
+    if args.surf_distill_frac > 0 or args.surf_distill_w > 0:
+        from anvil.training.surface_distill import OnlineSurfaceDistill
+
+        skinds = {k.strip() for k in args.surf_distill_kinds.split(",") if k.strip()}
+        surf_distill = OnlineSurfaceDistill(
+            stores, cfg["embed"], abil_stem, kinds=skinds, temp=args.surf_distill_temp,
+            batch_groups=args.surf_distill_batch, seed=args.seed,
+        )
+        print(f"[rl] online surface distill: {surf_distill.describe()}")
+        # two properties an arm's reader needs: the term is a full forward pass, so its gradient
+        # reaches the trunk as well as the surface heads (gn_surf_distill is its trunk norm); and
+        # groups are drawn evenly over every store, not by --weights
+        print(f"[rl] online surface distill: gradient reaches the trunk; groups per store "
+              f"{surf_distill.groups_per_store()} drawn evenly, --weights {args.weights} not applied")
+        if len(surf_distill) > 0:
+            surf_distill_share = AuxShare(
+                "surf_distill", args.surf_distill_frac, args.surf_distill_w,
+                args.surf_distill_calib_steps, out_dir,
+            )
+        else:
+            surf_distill = None
+    step_pg_acc = 0.0
+    step_pg_n = 0
+    surf_distill_sum: dict[str, float] = {}
+    surf_distill_steps = 0
     search_counts: Counter = Counter()
     alloc_pool: list = []
     alloc_seen = 0
@@ -2094,7 +2243,7 @@ def main() -> None:
     t0 = time.monotonic()
     win_count = 0
 
-    def save(tag="last"):
+    def save(tag="last", save_opt: bool = False):
         from anvil.encoder.transform import GLOBAL_FEATURES, PLAYER_TARGET_CONVENTION
 
         rl_cfg["player_target_convention"] = PLAYER_TARGET_CONVENTION  # the labels this loop trained on (ADR-0116)
@@ -2102,6 +2251,8 @@ def main() -> None:
         torch.save(
             {"step": step, "model": net.state_dict(), "config": rl_cfg}, out_dir / f"{tag}.pt"
         )
+        if save_opt:
+            torch.save(opt.state_dict(), out_dir / "opt_state.pt")
 
     # ADR-0118 / ADR-0119: the value anchor (one bank mini-batch per optimizer
     # step) and the trunk parameter list the gradient-norm row reads
@@ -2547,6 +2698,8 @@ def main() -> None:
                 soft.observe(traj_soft, traj_pg)
         else:
             acc["kl_mu"] = acc.get("kl_mu", 0.0) + float((mu_logp - logp_pi).mean())
+        step_pg_acc += abs(traj_pg)
+        step_pg_n += 1
         acc["reward"] = acc.get("reward", 0.0) + reward
         acc["v0"] = acc.get("v0", 0.0) + float(values[0])
         if v0_masked is not None:
@@ -2807,6 +2960,27 @@ def main() -> None:
                     acc["follow_raw"] = acc.get("follow_raw", 0.0) + raw
                     follow_share_raw += raw
                     follow_share_steps += 1
+            if surf_distill is not None and surf_distill_share is not None and step % max(1, args.surf_distill_every) == 0:
+                sb = surf_distill.next_batch(dev)
+                if sb is not None:
+                    sd_grad = surf_distill_share.active
+                    sd_loss, sd_stats = surf_distill.loss(net, sb, _amp(dev), grad=sd_grad)
+                    sd_raw = float(sd_loss.detach())
+                    surf_distill_share.observe(sd_raw, step_pg_acc / max(step_pg_n, 1))
+                    surf_distill_share.on_step()
+                    if sd_grad:
+                        sd_term = surf_distill_share.w * sd_loss
+                        if args.grad_norm_every and step % args.grad_norm_every == 0:
+                            from anvil.training.value_pretrain import trunk_grad_norm
+
+                            gn_last["gn_surf_distill"] = round(trunk_grad_norm(sd_term, trunk_params), 6)
+                        sd_term.backward()
+                    surf_distill_sum["surf_distill_raw"] = surf_distill_sum.get("surf_distill_raw", 0.0) + sd_raw
+                    surf_distill_sum["surf_distill_top1"] = surf_distill_sum.get("surf_distill_top1", 0.0) + float(sd_stats["distill_top1"])
+                    surf_distill_sum["surf_distill_groups"] = surf_distill_sum.get("surf_distill_groups", 0.0) + float(sd_stats["groups"])
+                    surf_distill_steps += 1
+            step_pg_acc = 0.0
+            step_pg_n = 0
             if anchor is not None and step % max(1, args.anchor_every) == 0:
                 # ADR-0118 item 3: one bank mini-batch per optimizer step, its
                 # gradient added to the step's own before the clip; ADR-0124:
@@ -2966,6 +3140,9 @@ def main() -> None:
                     **(distill.window() if distill is not None else {}),
                     **(alloc.window() if alloc is not None else {}),
                     **(soft.window() if soft is not None else {}),
+                    **(surf_distill_share.window() if surf_distill_share is not None else {}),
+                    **({k_: round(v_ / surf_distill_steps, 5) for k_, v_ in surf_distill_sum.items()}
+                       if surf_distill_steps else {}),
                     # the anchor's per-STEP means over the window + the last
                     # gradient-norm read (ADR-0118 / ADR-0119)
                     **({f"{k_}_step": round(v_ / anchor_steps, 5) for k_, v_ in anchor_sum.items()}
@@ -2984,6 +3161,8 @@ def main() -> None:
                 print(f"[rl] {row}")
                 anchor_sum = {}
                 anchor_steps = 0
+                surf_distill_sum = {}
+                surf_distill_steps = 0
                 if args.search and search_counts.get("rows", 0) >= 500:
                     rate = search_counts.get("row_matched", 0) / max(1, search_counts["rows"])
                     if rate < args.search_join_min:
@@ -3000,7 +3179,7 @@ def main() -> None:
                     )
                 acc = {}
             if step % 200 == 0:
-                save()
+                save(save_opt=True)
         if kl_aborted:
             break
 
@@ -3086,7 +3265,7 @@ def main() -> None:
         (out_dir / "search_join.json").write_text(json.dumps(
             {"counts": dict(search_counts), "match_rate": round(rate, 5), "alloc": rec}, indent=1) + "\n")
 
-    save()
+    save(save_opt=True)
     _labs_early_dump(force=True)  # short runs: dump whatever was captured
     (out_dir / "DONE").touch()  # completion marker: the loop driver skips
     # the train phase on resume iff this exists (last.pt alone is ambiguous

@@ -244,6 +244,30 @@ def sched_flags(a) -> list[str]:
     return flags + extra
 
 
+def _unlink_opt_states(paths: list, keep: "str | None") -> None:
+    """Remove superseded optimizer-state files. Called only after loop_state.json
+    is written, so a loop killed in between still finds the file its state names."""
+    for p in paths:
+        if p and p != keep:
+            Path(p).unlink(missing_ok=True)
+
+
+def abilities_arg(a) -> "str | None":
+    """Extract the ability-table stem for the trainer: explicit `--abilities` if
+    present, else `--abilities <stem>` parsed from `--server-args` so serve and
+    train always use the same ability table."""
+    explicit = getattr(a, "abilities", None)
+    if explicit:
+        return str(explicit)
+    toks = (getattr(a, "server_args", None) or "").split()
+    for i, tok in enumerate(toks):
+        if tok == "--abilities" and i + 1 < len(toks):
+            return toks[i + 1]
+        if tok.startswith("--abilities="):
+            return tok.split("=", 1)[1]
+    return None
+
+
 PAIRED_CKPT_MAIN = "data/training/d6-run11/iter-019/train/last.pt"  # the census's generating ckpt
 
 
@@ -1468,6 +1492,7 @@ def guard_flags(
     distill_share_max: float | None = None,
     alloc_share_max: float | None = None,
     soft_share_max: float | None = None,
+    surf_distill_share_max: float | None = None,
     state_spearman: float | None = None,
     spearman_floor: float | None = None,
     state_spearman_run: float | None = None,
@@ -1493,7 +1518,12 @@ def guard_flags(
     if kl is not None and kl > kl_max:
         flags.append(f"guard: kl_mu {kl} > {kl_max}")
     # the search-row terms' shares (the plan-share twin; ADR-0113)
-    for name, mx in (("distill", distill_share_max), ("alloc", alloc_share_max), ("soft", soft_share_max)):
+    for name, mx in (
+        ("distill", distill_share_max),
+        ("alloc", alloc_share_max),
+        ("soft", soft_share_max),
+        ("surf_distill", surf_distill_share_max),
+    ):
         v = med.get(f"{name}_share", m.get(f"{name}_share"))
         if mx is not None and v is not None and v > mx:
             flags.append(f"guard: {name}_share {v} > {mx}")
@@ -1681,6 +1711,11 @@ def _rl_summary(train_dir: Path) -> dict:
         "soft_n",
         "soft_share",
         "gn_soft",
+        "surf_distill_raw",
+        "surf_distill_top1",
+        "surf_distill_groups",
+        "surf_distill_share",
+        "gn_surf_distill",
         "ent_choice",
         "ent_tgt",
         "ent_x",
@@ -1721,6 +1756,7 @@ def _rl_summary(train_dir: Path) -> dict:
         "distill_share",
         "alloc_share",
         "soft_share",
+        "surf_distill_share",
     ):
         vals = sorted(r[k] for r in rows if k in r)
         if vals:
@@ -2118,6 +2154,21 @@ def main() -> None:
                     help="carry iteration-0's w_alloc for the whole run")
     ap.add_argument("--guard-alloc-share", type=float, default=0.06,
                     help="halt if the iteration-MEDIAN alloc_share exceeds this (3x the 0.02 target)")
+    ap.add_argument("--surf-distill-frac", type=float, default=0.0,
+                    help="target share of PG mass for online surface distillation from -searchsurf "
+                    "sub-rows (rl.py --surf-distill-frac; needs a recipe; 0 = off)")
+    ap.add_argument("--surf-distill-temp", type=float, default=0.025,
+                    help="leaf-value softmax temperature for online surface distillation")
+    ap.add_argument("--surf-distill-batch", type=int, default=8,
+                    help="sub-row groups per online surface distillation step")
+    ap.add_argument("--surf-distill-every", type=int, default=1,
+                    help="apply online surface distillation every K optimizer steps")
+    ap.add_argument("--surf-distill-carry-w", action="store_true",
+                    help="carry iteration-0's w_surf_distill for the whole run")
+    ap.add_argument("--guard-surf-distill-share", type=float, default=0.0,
+                    help="halt if the iteration-MEDIAN surf_distill_share exceeds this (0 = 3x --surf-distill-frac)")
+    ap.add_argument("--no-opt-state", action="store_true",
+                    help="disable carrying AdamW opt_state.pt across accepted iterations (resets moments each iter)")
     # ADR-0118: the state-ranking Spearman as a per-iteration battery row + guard
     ap.add_argument("--state-bank", default="data/runs/m12-build1",
                     help="the Build 1 state bank dir (bank-state.pt); every produced ckpt's value "
@@ -2426,6 +2477,13 @@ def main() -> None:
                     help="rl.py --grad-norm-every: the per-term trunk gradient-norm row cadence; 0 = off")
     ap.add_argument("--trunk-lr", type=float, default=None, help="rl.py --trunk-lr (ADR-0119 rung 2 attribution)")
     ap.add_argument("--value-head-lr", type=float, default=None, help="rl.py --value-head-lr (ADR-0119 rung 2 attribution)")
+    ap.add_argument("--alloc-stopgrad-trunk", action="store_true",
+                    help="rl.py --alloc-stopgrad-trunk: the allocation head's loss does not reach the trunk")
+    ap.add_argument("--abil-lr", type=float, default=None, help="rl.py --abil-lr: cand_abil_proj's own lr group")
+    ap.add_argument("--train-abilities", action="store_true",
+                    help="the trainer loads the ability table the servers serve (--server-args --abilities), so "
+                         "the text projections train. Off by default: without it they stay at zero, as in "
+                         "every loop before it. Surface distillation needs it")
     ap.add_argument("--value-stopgrad-trunk", action="store_true",
                     help="rl.py --value-stopgrad-trunk (ADR-0119 ladder rung 2): the value head reads a "
                          "detached trunk read-out; no value-side gradient reaches the trunk")
@@ -2525,6 +2583,9 @@ def main() -> None:
     if args.paired_read and args.sched_binding == "off":
         print("[selfplay] WARNING: --paired-read with --sched-binding off — the read binds "
               "the candidate on side A while generation serves advisory; the two regimes differ")
+    if args.surf_distill_frac and not args.train_abilities:
+        ap.error("--surf-distill-frac needs --train-abilities: the surface heads are served with the "
+                 "ability table, so their training examples must carry it")
     if args.sched_basis == "hand" and not Path(args.ability_table).exists():
         ap.error(f"--sched-basis hand: no ability table at {args.ability_table}")
 
@@ -3175,8 +3236,26 @@ def main() -> None:
                                 ]
                                 if args.soft_frac else []
                             ),
+                            *(
+                                [
+                                    "--surf-distill-temp", str(args.surf_distill_temp),
+                                    "--surf-distill-batch", str(args.surf_distill_batch),
+                                    "--surf-distill-every", str(args.surf_distill_every),
+                                    "--surf-distill-calib-steps", str(args.search_calib_steps),
+                                    *(["--surf-distill-w", str(state["surf_distill_w"])]
+                                      if state.get("surf_distill_w")
+                                      else ["--surf-distill-frac", str(args.surf_distill_frac)]),
+                                ]
+                                if args.surf_distill_frac else []
+                            ),
                         ]
                         if args.search_recipe
+                        else []
+                    ),
+                    *(["--abilities", abil] if args.train_abilities and (abil := abilities_arg(args)) else []),
+                    *(
+                        ["--opt-state", state["opt_state"]]
+                        if (not args.no_opt_state and state.get("opt_state") and Path(state["opt_state"]).exists())
                         else []
                     ),
                     # ADR-0088 fixed-batch mechanics (subsample + warmup)
@@ -3196,6 +3275,8 @@ def main() -> None:
                       if args.value_anchor else []),
                     "--grad-norm-every", str(args.grad_norm_every),
                     *(["--value-stopgrad-trunk"] if args.value_stopgrad_trunk else []),
+                    *(["--alloc-stopgrad-trunk"] if args.alloc_stopgrad_trunk else []),
+                    *(["--abil-lr", str(args.abil_lr * lr_mult)] if args.abil_lr is not None else []),
                     *(["--trunk-lr", str(args.trunk_lr * lr_mult)] if args.trunk_lr is not None else []),
                     *(["--value-head-lr", str(args.value_head_lr * lr_mult)] if args.value_head_lr is not None else []),
                     "--traj-per-step",
@@ -3339,6 +3420,10 @@ def main() -> None:
             soft_share_max=(
                 (args.guard_soft_share or 3 * args.soft_frac) if args.search_recipe and args.soft_frac else None
             ),
+            surf_distill_share_max=(
+                (args.guard_surf_distill_share or 3 * args.surf_distill_frac)
+                if args.search_recipe and args.surf_distill_frac else None
+            ),
             state_spearman=state_rank["spearman"] if state_rank else None,
             spearman_floor=args.guard_spearman_floor,
             state_spearman_run=(state_rank or {}).get("spearman_run"),
@@ -3475,11 +3560,13 @@ def main() -> None:
             print(f"[selfplay] !!! GUARD ROLLBACK iteration {k}: {guards}\n[selfplay] {msg}")
             _notify(f"anvil {args.name}: GUARD ROLLBACK iter {k}", "; ".join(guards) + " — " + msg)
             state.setdefault("guard_rollbacks", []).append(rollback_entry)
+            stale_opt = [state.pop("opt_state", None), str(train_dir / "opt_state.pt")]
             state.update(
                 iteration=k + 1, start_index=state["start_index"] + args.games,
                 wall_used_s=wall_used(), lr_mult=lr_mult_after, guard_last_rollback=k,
             )
             state_path.write_text(json.dumps(state, indent=2))
+            _unlink_opt_states(stale_opt, keep=state.get("opt_state"))
             continue
         if guards and args.guard_action == "rollback" and not gate:
             print(f"[selfplay] guard breach within {args.guard_rollback_window} iterations of the "
@@ -3514,6 +3601,15 @@ def main() -> None:
             iteration=k + 1, ckpt=str(new_ckpt), start_index=state["start_index"] + args.games,
             wall_used_s=wall_used(),
         )
+        # one opt_state.pt per loop: the file is about twice the checkpoint, and only the newest
+        # accepted iteration's is ever read. The older one goes once loop_state names the new one.
+        opt_state_path = train_dir / "opt_state.pt"
+        stale_opt = []
+        if args.no_opt_state:
+            stale_opt = [str(opt_state_path)]
+        elif opt_state_path.exists():
+            stale_opt = [state.get("opt_state")]
+            state["opt_state"] = str(opt_state_path)
         if critic_ckpt is not None:
             state["critic"] = str(critic_ckpt)
         # w_seq recalibrates PER ITERATION by default (ADR-0057:
@@ -3528,8 +3624,12 @@ def main() -> None:
         if args.seq_carry_w and seq_runs and "seq_w" not in state and cal_path.exists():
             state["seq_w"] = json.loads(cal_path.read_text())["w_seq"]
             print(f"[selfplay] w_seq calibrated at run start: {state['seq_w']:.6g} (carried)")
-        for name, carry in (("distill", args.distill_carry_w), ("alloc", args.alloc_carry_w),
-                            ("soft", args.soft_carry_w and bool(args.soft_frac))):
+        for name, carry in (
+            ("distill", args.distill_carry_w),
+            ("alloc", args.alloc_carry_w),
+            ("soft", args.soft_carry_w and bool(args.soft_frac)),
+            ("surf_distill", args.surf_distill_carry_w and bool(args.surf_distill_frac)),
+        ):
             cal = train_dir / f"{name}_calibration.json"
             if carry and args.search_recipe and f"{name}_w" not in state and cal.exists():
                 state[f"{name}_w"] = json.loads(cal.read_text())[f"w_{name}"]
@@ -3596,6 +3696,7 @@ def main() -> None:
                     _watch_unregister(args.name)
                     sys.exit(4)
         state_path.write_text(json.dumps(state, indent=2))
+        _unlink_opt_states(stale_opt, keep=state.get("opt_state"))
         if pause_reason and not guards:
             # ADR-0124: accepted, then STOP before the next iteration — the chain
             # reads STOP as a pause and exits; `anvil.runs relaunch` resumes and the
