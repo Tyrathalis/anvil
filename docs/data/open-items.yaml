@@ -447,7 +447,7 @@ items:
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), 'What was not settled'"
     destination: v2-scoping
     state: open
-    note: With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game).
+    note: With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game). The record's entry of 12-11 00:20 splits the no-stack calls by caller and lists the fields the census row needs.
   - id: O-067
     item: A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one.
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
