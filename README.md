@@ -46,12 +46,15 @@ the `forkcheck` fidelity-regression harness, and a
 
 ## Status
 
-Thirteen milestones closed, M0–M12. M12 (search as the behavior policy)
+Fourteen milestones closed, M0–M13. M12 (search as the behavior policy)
 closed on 2026-11-16: its five-week training run raised the network 9.5pp
-over its starting reference. M13 opened on 2026-11-18 to find what in
-that recipe produces the gain ([plan](docs/design/m13-plan.md)). The RL checkpoint of
-record plays at 62.1% ± 0.7pp against Forge's heuristic AI, network alone
-(as of 2026-11-16). The live state is the Status section of
+over its starting reference. M13 asked what in that recipe produces the
+gain and closed on 2026-12-10: from the run's plateau no arm produced a
+gain to attribute, and search off did not lose to the control at a third
+of the iteration time. The next milestone is a simpler model that answers
+every engine decision (v2); it is not chartered yet. The RL checkpoint of
+record plays at 61.3% ± 0.7pp against Forge's heuristic AI, network alone
+(as of 2026-12-07, on the current engine pin). The live state is the Status section of
 [CLAUDE.md](CLAUDE.md); the [project map](docs/project-map.html) is the
 dashboard, the [decision records](docs/decisions/) are the record, and
 [docs/README.md](docs/README.md) indexes the rest.
@@ -78,6 +81,7 @@ never compare winrates across eras.
 | M10 | 09-05 | [0096](docs/decisions/ADR-0096-m10-closeout.md) | generative planner route NEGATIVE; pivotality learnable (AUC 0.69) | inline certifier, paired strength read + fixed population, harvest pool + mint |
 | M11 | 09-06 | [0100](docs/decisions/ADR-0100-m11-closeout.md) | option scorer NEGATIVE as a mechanism (0098/0099); the engine + value head one step ahead is the asset | `score_options` head (inert), `option_scorer_fit.py`, `critic_lookahead_read.py`, 3,655-window spread corpus |
 | M12 | 11-16 | [0126](docs/decisions/ADR-0126-m12-closeout.md) | training scale WORKS: the big run moved the network +9.46 ± 0.77pp over its era reference, network alone (0123); whether search teaches is unattributed; the value head did not improve under the loop (0124) | the search directive + seven served surfaces, the supervised loop and its guards, the union target mask, `h2h_read.py`, two frozen holdouts, the big run's stores and segment checkpoints; fixed truth sets are memorized |
+| M13 | 12-10 | [0139](docs/decisions/ADR-0139-m13-closeout.md) | recipe attribution NEGATIVE on the plateau, unanswered for the climb: three 84-hour arms from `iter-405` read level with it; search off does not lose to the control at 0.44 against 1.20 hours an iteration (0135); the trunk gradient has no detectable mean at `iter-405`; a full-visibility critic ranks positions better and is not yet a training signal (0125) | the upstream merge and era bridge, forced-decision replay, the one-queue harness, game-level resume, arm records and closeout packets, the gradient probe, the critic trainer and its two gates, the decision-surface audit, 3,839 fresh on-policy games |
 
 ## License
 

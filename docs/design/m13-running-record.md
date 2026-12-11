@@ -1,6 +1,6 @@
 # M13 running record — what in the recipe produces the gain
 
-**Doc status:** living · M13's session-by-session record (opened 2026-11-18, ADR-0127)
+**Doc status:** living · M13's session-by-session record (opened 2026-11-18, ADR-0127; M13 closed 2026-12-10, ADR-0139; it takes entries until the next milestone opens its own)
 
 *Appended per session, newest last: what moved and what broke or surprised. From 2026-12-05 this is the one chronological log (no devlog), and routine in-loop reads are the table `scripts/inloop_reads.py` prints. The charter, build order, pins and kill conditions live in [m13-plan.md](m13-plan.md); the CLAUDE.md Now block is a summary of this file. Read the newest entries first.*
 

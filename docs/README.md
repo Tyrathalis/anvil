@@ -6,7 +6,7 @@
 
 1. [CLAUDE.md](../CLAUDE.md) — the constitution: invariants, conventions, the live Status (Now / state of record; the milestone table is in the root README) and the session wrap-up checklist.
 2. [design/anvil-design-v2.md](design/anvil-design-v2.md) — **the canonical design doc.** Why and what; section numbers (§1–§15) are referenced everywhere.
-3. [design/m13-plan.md](design/m13-plan.md) — the open milestone plan; its session-by-session record in [design/m13-running-record.md](design/m13-running-record.md).
+3. [design/m13-plan.md](design/m13-plan.md) — the last closed milestone plan (no milestone is open); its session-by-session record in [design/m13-running-record.md](design/m13-running-record.md).
 4. [standing-rules.md](standing-rules.md) — every measured rule the milestones have birthed, one line each with its ADR ([standing-rules-retired.md](standing-rules-retired.md) holds the rules whose mechanism left the recipe). Read the relevant section before designing any run, gate, instrument, or curation cycle.
 5. [project-map.html](project-map.html) — the dashboard: Now panel, state-of-record table, run ledger, ADR index.
 6. [forge-ai-field-guide.md](forge-ai-field-guide.md) — the traps we measured, with detection and fix. Written for other Forge-AI builders.
@@ -28,9 +28,8 @@
 - [chronicle-mvp-plan.md](design/chronicle-mvp-plan.md) — Chronicle side-stream implementation plan (D5 dogfood open)
 - [fork-lineage.md](design/fork-lineage.md) — the research fork's commit chain with each tip's ADR-0025 proof (the current pin lives in CLAUDE.md)
 - [format-onboarding.md](design/format-onboarding.md) — what a "format" is in Anvil, which ones run today, and the checklist for adding one
-- [m13-plan.md](design/m13-plan.md) — M13 plan (opened 2026-11-18, ADR-0127): Builds 0 to 2 closed; Build 3 open with the control, search off and the second control closed (ADR-0135) and soft targets not launched; the next scoping reads the signal measurements of 12-07 night and the critic results of 12-09; the record: m13-running-record.md
 - [m13-prescoping-measurements.md](design/m13-prescoping-measurements.md) — draft designs for the ladder of own checkpoints, the search-ranking gate and the search's wall cost ([ADR-0126](../decisions/ADR-0126-m12-closeout.md) decision 3); the ladder closed 11-17 (its result is in §1); the precon cost measurement is done (§4); the gate closed 11-18 (§2: the soft-target arm runs); the wall cost closed 11-18 (§3: the search costs 5.2 times the worker time of a game)
-- [m13-running-record.md](design/m13-running-record.md) — M13's session-by-session record (opened 2026-11-18, ADR-0127)
+- [m13-running-record.md](design/m13-running-record.md) — M13's session-by-session record (opened 2026-11-18, ADR-0127; M13 closed 2026-12-10, ADR-0139; it takes entries until the next milestone opens its own)
 - [m13-upstream-merge-scoping.md](design/m13-upstream-merge-scoping.md) — scoping of the upstream merge that opens M13: its size, the Flat Monte Carlo heuristic mode, and the opponent question; three points pinned by the user 11-16, one revised 11-17; the merge landed 11-18 with the count budget (ADR-0128)
 - [playable-fork-worklist.md](design/playable-fork-worklist.md) — playable-track doc of record
 - [run-analysis-protocol.md](design/run-analysis-protocol.md) — the standing post-run analysis battery (anvil/evals/battery.py)
@@ -82,6 +81,7 @@
 - [m11-routing-probes-spec.md](design/m11-routing-probes-spec.md) — resolved at ADR-0080 (both re-deferred)
 - [m12-plan.md](design/m12-plan.md) — M12 plan (closed 2026-11-16, ADR-0126; the record: m12-running-record.md)
 - [m12-running-record.md](design/m12-running-record.md) — M12's session-by-session record (closed 2026-11-16, ADR-0126; split from m12-plan.md 2026-09-23)
+- [m13-plan.md](design/m13-plan.md) — M13 plan (opened 2026-11-18, ADR-0127; closed 2026-12-10, [ADR-0139](../decisions/ADR-0139-m13-closeout.md)): Builds 0 to 2 closed; Build 3 closed with the control, search off and the second control read (ADR-0135) and soft targets deferred; every open item is routed by name in ADR-0139; the record: m13-running-record.md
 - [m2-rl-plan.md](design/m2-rl-plan.md) — M2 plan (closed 2026-07-17, ADR-0020)
 - [m3-candidates.md](design/m3-candidates.md) — M3 pre-planning menu (2026-07-17)
 - [m3-plan.md](design/m3-plan.md) — M3 plan (closed 2026-07-28, ADR-0026)
