@@ -64,6 +64,7 @@
 
 **Historical (closed-milestone plans, adopted drafts, forensics — kept for provenance; the closeout ADRs supersede them):**
 
+- [anvil-audit-2026-11-27.md](design/anvil-audit-2026-11-27.md) — the 11-27 audit of the Python tree and the fork, by a separate session; its fixes were split and landed as `audit-land-now` and `audit-arms` (record, 11-27; [review](../ops/audit-review-2026-11-27.md)); copied to main from branch `anvil-audit-fixes` at `cc0d7d1` on 2026-12-10, text unchanged below this line
 - [card-addition-pipeline-sketch.md](design/card-addition-pipeline-sketch.md) — 2026-07-23 upstream-track sketch; nothing scheduled
 - [d5-combat-executor-notes.md](design/d5-combat-executor-notes.md) — M2 D5 fork archaeology for the combat executor
 - [flat-mc-count-budget-brief.md](design/flat-mc-count-budget-brief.md) — the brief for the separate session that builds upstream-worklist Tier 0.10; written 11-17 and carried out the same day by a background agent; the result is in upstream-worklist.md, Tier 0.10
