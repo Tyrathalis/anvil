@@ -68,3 +68,5 @@ Proposed: keep every read on the pin `24598437de` whole, and for reads on earlie
 - **Decision 3 named four groups and the rule matched more.** Fifty more read directories on earlier jars hold 17.8 GiB of `workers/` and were not named in the list put to the user: `b1tape-srch`, `h2h-ns-ctl`, `maskproof-*`, `mcck`, `pc-asis`, `pc-idmean`, `pc-idnull`, `rf-*`, `rgate`. They were held for the user's word and their `workers/` was deleted on it the same evening ("Delete them", 20:39); the same four files stay in each.
 
 **Still open:** the per-iteration weights (about 95 GiB), and whether the census is compressed.
+
+**Later the same evening (22:31), on the user's word:** the arms' per-iteration weights are thinned, 269 files and 76.3 GiB. Kept: every iteration a document cites by path, every 20th, and each arm's last (`m13-control` 0, 20, 40, 59, 60, 64; `m13-control2` 0, 2, 4, 19, 20, 39, 40, 60 to 64; `m13-nosearch` 0, 20 to 160 by 20, 59, 119, 154, 169 to 177, and the average of record). Each thinned iteration keeps its `mu.jsonl`, config, metrics and logs. The older eras' deletions of the same evening are in the [M12 pass](stale-data-pass-2026-11-16.md).

@@ -65,3 +65,24 @@ The Build 2 to 4 arm and label stores. `b3-surflab*` and `b4-tgtlab` (about 13 G
 - 483 per-iteration weight files of the big run: 136.9 GiB. Kept: iterations 0 to 500 in steps of 25, the segment closes 99, 202, 301, 405 and 513, the cited 238, 259, 289 and 291, and 510 to 512. `data/training/big-run` is now 32 GiB.
 - Verified after: the script's dry run finds nothing left to delete, the kept checkpoints are present, and the volume reads 1.8 T free.
 - Not executed: everything else on this list, including the 275 GiB of raw generation output, which waits on a completeness check and the crash-trace extraction.
+
+## Executed 2026-12-10 (on the user's word: "delete the older stuff that doesn't seem useful any more ... keep ones used for important reads that we might want to reexamine")
+
+About 240 GiB, sized by `du` or file size before each removal. The hourly backup of 22:00 the same evening holds all of it for the backup's retention window.
+
+| What | GiB | Note |
+|---|---|---|
+| Per-iteration weights of the 34 older loops (`d6-run*`, `shakedown-*`, `settings-*`, `m10-probe*`; 485 files) | 102.1 | Each loop keeps its first and last iteration and every iteration a document cites by path. The era reference `d6-run11/iter-019` and the four cited settings and shakedown checkpoints were confirmed present afterwards |
+| Decision 1's scratch: 285 smoke, bench and profiling entries | 8.8 | `drill-sweep-smoke` is kept (it holds a `drills.jsonl`). The bench hold lapsed when the wall-cost measurement closed on 11-18 |
+| 24 snapshot jars under `data/runs/build{2,3,4}-*` that no document names | 1.4 | Rebuildable from the fork lineage |
+| `census.jsonl`, `labels.jsonl`, `obs.zst` and `obs.idx.jsonl` under `workers/` of the older loops' 1,028 generation runs | 114.3 | Every game was first matched to its ingested store by seed, record count and raw and compressed length. `out.log`, `cmd.txt` and `games.jsonl` stay in each worker directory |
+| `obs.zst` and `obs.idx.jsonl` under `workers/` of the big run's 1,542 generation runs | 13.5 | Matched to the stores the same way. The big run's census, labels and logs stay |
+
+**This list's worker-output figures were wrong in the way the M13 list's was.** It read 275 GiB (the big run) and 97 GiB (the shakedown and settings pass) as output an ingested store covers. Measured: the big run's game records are 12.4 GiB of its worker output and its census is 232 GiB; the older loops' game records are 8.4 GiB and their census 97.9 GiB. No store holds a census.
+
+**Kept, and why.**
+
+- The big run's census (232 GiB) and labels (23 GiB): it is the run of record, and its per-callback census is what a traffic count would read. Compressing it is open with the user.
+- Four generation runs with no ingested store, left whole: `big-run-i139`, `big-run-i139h0`, `big-run-i139h1` and `d6-run2-i006`.
+- The older loops' in-loop reads (`*-arm-*`, `*-armla-*`): they have no store and are each loop's strength series.
+- The M10 and M11 stores (`sched-*` paired reads, `choice-probes-m11`, the planner checkpoints), `critic-lookahead-cl2` and its forks, the `d6` ingested stores, and the M12 label corpora (`b3-surflab*`, `b4-tgtlab`). The first three are reads or corpora of record; the label corpora are the only supervised labels of the heuristic's choices on the served surfaces, and v2's first rung trains new surfaces against the heuristic.

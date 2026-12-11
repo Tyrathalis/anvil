@@ -12,7 +12,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Housekeeping, in a gap | 0 | 4 | 0 |
 | Before a named arm or change | 0 | 4 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 4 | 6 | 0 |
+| The user's call | 3 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## Before v2's charter is drafted (ADR-0139, decision 6)
@@ -98,9 +98,8 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
-| `O-057` | Whether the arms' per-iteration weights are deleted (about 95 GiB). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | waiting-user |  |
-| `O-058` | Whether the 92 GiB census is compressed. | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | waiting-user | The census is the input of the traffic count (O-001). |
-| `O-059` | The rest of the M12 stale-data list. | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user |  |
+| `O-058` | Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | waiting-user | The census is the input of the traffic count (O-001). |
+| `O-059` | The rest of the M12 stale-data list. | [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md) | waiting-user | Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels. |
 | `O-060` | Pin 6's rules and reference opponents. | ADR-0139, v2-scoping table; m13-plan, pin 6 | waiting-user | The benchmark's rules are wanted at v2's scoping. |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
@@ -129,3 +128,4 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-052` | A retried first iteration keeps the failed attempt's `mu.jsonl.counts.json` and can trip the gate on it. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 9.3 | done | Fixed 11-30 on `m13-control2` (`6c02e13`). |
 | `O-053` | The promotion gate's pairing, `arms_report.py` and the head to head scored a drawn or crashed game three ways. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 5 | done | Decided and built 11-30 (ADR-0135, late addendum). A rules draw is a half, a cap against a fixed opponent is not a win, and crashes are void. |
 | `O-054` | The dose ladder's selection rule. | m13-plan routed table; [Neon's review](../ops/neon-review-2026-11-30.md), 4 | done | Decided 11-30 (ADR-0135, late addendum). The ladder never ran; the soft-target arm is deferred. |
+| `O-057` | Whether the arms' per-iteration weights are deleted (about 95 GiB). | [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open | done | Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last. |

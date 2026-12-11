@@ -17,9 +17,8 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-057` Whether the arms' per-iteration weights are deleted (about 95 GiB). Source: [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open.
-- `O-058` Whether the 92 GiB census is compressed. The census is the input of the traffic count (O-001). Source: [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open.
-- `O-059` The rest of the M12 stale-data list. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
+- `O-058` Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run). The census is the input of the traffic count (O-001). Source: [M13 stale-data pass](../ops/stale-data-pass-2026-12-10.md), still open.
+- `O-059` The rest of the M12 stale-data list. Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels. Source: [M12 stale-data pass](../ops/stale-data-pass-2026-11-16.md).
 - `O-060` Pin 6's rules and reference opponents. The benchmark's rules are wanted at v2's scoping. Source: ADR-0139, v2-scoping table; m13-plan, pin 6.
 
 The registry holds 50 open and 3 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

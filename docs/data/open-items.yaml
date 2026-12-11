@@ -383,9 +383,10 @@ items:
     item: Whether the arms' per-iteration weights are deleted (about 95 GiB).
     source: "[M13 stale-data pass](docs/ops/stale-data-pass-2026-12-10.md), still open"
     destination: user
-    state: waiting-user
+    state: done
+    note: Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last.
   - id: O-058
-    item: Whether the 92 GiB census is compressed.
+    item: Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run).
     source: "[M13 stale-data pass](docs/ops/stale-data-pass-2026-12-10.md), still open"
     destination: user
     state: waiting-user
@@ -395,6 +396,7 @@ items:
     source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
     destination: user
     state: waiting-user
+    note: Mostly executed 12-10 (about 240 GiB; the pass's second outcome section). Left for the user - the M10 and M11 stores, `critic-lookahead-cl2`, the M12 label corpora, the d6 stores, and the big run's labels.
   - id: O-060
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
