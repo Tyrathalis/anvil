@@ -521,7 +521,7 @@ items:
     source: "[GPT](docs/ops/gpt-pilot-review-2026-12-12.md) and [Neon](docs/ops/neon-pilot-review-2026-12-12.md) reviews, finding 1"
     destination: v2-pre-charter
     state: open
-    note: The 96k checkpoint declined 1,075 of 5,709 confirmations in its read and the teacher none. The cost is located (Light-Paws, -20.5 +/- 4.2pp on 195 pairs) and not measured. A read of the 96k checkpoint with confirmations answered yes would measure it without a refit. The callback also reaches the net with no context row, since the engine logs `sa` and the featurizer reads `host`.
+    note: The 96k checkpoint declined 1,075 of 5,709 confirmations in its read and the teacher none. The cost is located (Light-Paws, -20.5 +/- 4.2pp on 195 pairs) and not measured. The trainer now reads the callback, with a coverage count and a test (12-12). Run `v2-scorer-r2` is playing the confirm-yes read of the old 96k checkpoint, the refit and its three reads. The callback also reaches the net with no context row, since the engine logs `sa` and the featurizer reads `host`.
   - id: O-081
     item: The server turns the plan and schedule carry on from the presence of parameters, not a fit record; `iter-405`'s carry projections are zero and it serves 13% faster without them.
     source: "[Neon review](docs/ops/neon-pilot-review-2026-12-12.md), finding 3"
