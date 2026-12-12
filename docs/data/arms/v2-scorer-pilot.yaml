@@ -66,3 +66,10 @@ rules:
     stat: t
     min: 1
     then: if the pass line failed, the held run is extended to twice the budget, once
+
+resolutions:
+  - rule: below-the-pass-line
+    action: acted
+    by: the launching session
+    date: 2026-12-12
+    note: every diagnosis was read in the agreed order. Carry - iter-405 without its plan vector and schedule tokens reads -0.22 +/- 0.51pp against its arms on file, and the 96,000 checkpoint reads -2.44 +/- 0.69pp against that. Surface - no factor flagged. Drift - agreement where the teacher acts reads 0.797 on the checkpoint's own 480 games against 0.799 held out. Budget - rule budget-closing not triggered (+0.20 +/- 0.67pp over 48k). The plan's line 3 applies and rung 1 starts from iter-405's weights; the charter records it.

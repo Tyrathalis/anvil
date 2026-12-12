@@ -16,7 +16,7 @@ Decision record: ADR-0139. Verdict checkpoint: `v2-scorer-pilot/b96k`. Differenc
 
 | rule | source | outcome | test | if triggered |
 |---|---|---|---|---|
-| `below-the-pass-line` on `v2-scorer-96k-plain` (< -1.0) | the plan, line 1 (the user, 12-11) | **TRIGGERED** | the paired difference in points = -2.66 | the pilot has not passed; the carry read, the surface, drift and budget diagnoses are all read, in that order |
+| `below-the-pass-line` on `v2-scorer-96k-plain` (< -1.0) | the plan, line 1 (the user, 12-11) | **ACTED** | the paired difference in points = -2.66; acted (the launching session, 2026-12-12): every diagnosis was read in the agreed order. Carry - iter-405 without its plan vector and schedule tokens reads -0.22 +/- 0.51pp against its arms on file, and the 96,000 checkpoint reads -2.44 +/- 0.69pp against that. Surface - no factor flagged. Drift - agreement where the teacher acts reads 0.797 on the checkpoint's own 480 games against 0.799 held out. Budget - rule budget-closing not triggered (+0.20 +/- 0.67pp over 48k). The plan's line 3 applies and rung 1 starts from iter-405's weights; the charter records it. | the pilot has not passed; the carry read, the surface, drift and budget diagnoses are all read, in that order |
 | `budget-closing` on `v2-scorer-96k-over-48k` (≥ 1) | the plan, line 2c as amended (the user, 12-11) | **not triggered** | t = +0.30 | if the pass line failed, the held run is extended to twice the budget, once |
 
 A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom and why) before the close is written.
