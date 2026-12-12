@@ -398,6 +398,7 @@ class ModelBackend:
         ability_table: "str | None" = None,
         abilities: "str | None" = None,
         no_carry: bool = False,
+        confirm_yes: bool = False,
         autocast: bool = True,
         max_batch: int = 16,
         window_ms: float = 3.0,
@@ -456,6 +457,8 @@ class ModelBackend:
         self.carry_sched = any(
             k.startswith(("sched_", "assemble.sched_")) for k in ckpt["model"]
         )
+        # a diagnostic: every confirmTrigger ask is answered yes (registry O-080)
+        self.confirm_yes = confirm_yes
         if no_carry:
             # the scorer pilot's carry read: the net is served as the pilot's
             # teacher was run, with no plan vector and no schedule tokens
@@ -861,6 +864,9 @@ class ModelBackend:
             resp.index = 0 if c == 0 else aux["cand_first_opt"][c]
         elif task in ("mull_keep", "trigger", "binary"):
             resp.flag = bool(out["bool"][0])
+            if self.confirm_yes and dec.get("m") == "confirmTrigger":
+                self.counts["confirm_yes_forced"] += 0 if resp.flag else 1
+                resp.flag = True
         elif task == "mull_tuck":
             # SELECT_K over the hand: the target
             # decoder's entity picks -> ids -> hand indices (the dec's opts are
@@ -1544,6 +1550,12 @@ def main() -> None:
         "--sample and --drill-ckpt. Run the harness with every seat bridged.",
     )
     ap.add_argument(
+        "--confirm-yes",
+        action="store_true",
+        help="answer every confirmTrigger ask yes, whatever the net says (the scorer "
+        "pilot's trigger diagnostic; registry O-080)",
+    )
+    ap.add_argument(
         "--no-carry",
         action="store_true",
         help="serve the main checkpoint without its plan vector and schedule "
@@ -1605,6 +1617,7 @@ def main() -> None:
             ability_table=args.ability_table,
             abilities=args.abilities,
             no_carry=args.no_carry,
+            confirm_yes=args.confirm_yes,
             autocast=not args.no_autocast,
             max_batch=args.max_batch,
             window_ms=args.window_ms,

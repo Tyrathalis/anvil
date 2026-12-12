@@ -1,0 +1,98 @@
+# The scorer pilot's second round (registry O-080; plan docs/design/v2-scorer-pilot.md). Written 12-12 before
+# the launch. Two reviews of 12-12 found the first fit's student was served confirmTrigger and never trained on
+# it. This round trains it and changes nothing else - the same stores, schedule, seeds and reads - and is read
+# against the same two rules. The first round's packet and verdict stay on file.
+# Read by hand at the close, in this order whenever the pass line fails:
+#   2a. A surface's form, as in the first round, now with the yes/no factor among those read.
+#   2b. Drift, on the read's own games: agreement where the teacher acts on the 96,000 checkpoint's greedy
+#       read games against the same on iter-405's no-carry read games; a fall of 2 points or more is drift.
+#       (The first round read 1.43.)
+#   2c. Budget: rule `budget-closing` below, and beside it the 96k arms paired with the 24k arms. The reviews
+#       hold the one-doubling rule too weak to see the gain the fit predicts; a miss is read as "not shown".
+# Before any of it: each read arm's census is counted for confirmTrigger answers (the teacher declines none).
+# The confirm-yes read is a measurement of the first round's checkpoint and has no rule.
+# Exception to O-024: the 11-07 seeds are kept, so that the reads pair with the arms on file.
+arm: v2-scorer-pilot-r2
+adr: ADR-0139
+verdict_ckpt: v2-scorer-pilot-r2/b96k
+reference_ckpt: big-run/iter-405
+
+reads:
+  - id: v2s-96k-confirm-yes-over-96k
+    kind: paired
+    ckpt: v2-scorer-pilot/b96k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-v2s-b96karm-s0-20261211-232714, data/runs/promo-v2s-b96karm-s1-20261211-232714]
+    ref: v2-scorer-pilot/b96k
+    note: the first round's 96,000 checkpoint with every confirmTrigger answered yes, against its own read
+  - id: v2s-96k-confirm-yes-plain
+    kind: paired
+    ckpt: v2-scorer-pilot/b96k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the same arms against iter-405's arms on file
+  - id: v2r-24k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b24k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the branch annealed over 3,000 steps from step 21,000 of the held run
+  - id: v2r-48k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b48k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the branch annealed over 3,000 steps from step 45,000 of the held run
+  - id: v2r-96k-plain
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b96k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
+    ref: big-run/iter-405
+    note: the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run
+  - id: v2r-96k-nocarry
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b96k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-i405nocarryarm-s0-20261212-030229, data/runs/promo-i405nocarryarm-s1-20261212-030229]
+    ref: big-run/iter-405 served without its carry tokens
+    note: beside the rule's read; iter-405's carry projections are zero, so this is the same network
+  - id: v2r-96k-over-48k
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b96k
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: v2-scorer-pilot-r2/b48k
+    note: the two checkpoints' arms paired directly, for the budget line's standard error
+  - id: v2r-96k-over-24k
+    kind: paired
+    ckpt: v2-scorer-pilot-r2/b96k
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: v2-scorer-pilot-r2/b24k
+    note: two doublings, read beside the budget rule
+
+rules:
+  - id: below-the-pass-line-r2
+    source: the plan, line 1 (the user, 12-11); kept for the second round (the user, 12-12)
+    read: v2r-96k-plain
+    stat: delta_pp
+    max: -1.0
+    then: the round has not passed; the surface, drift and budget diagnoses are all read, in that order
+  - id: budget-closing-r2
+    source: the plan, line 2c as amended (the user, 12-11)
+    read: v2r-96k-over-48k
+    stat: t
+    min: 1
+    then: if the pass line failed, the gain from the budget is not shown; read beside the two-doubling pair

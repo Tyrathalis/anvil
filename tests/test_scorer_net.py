@@ -225,3 +225,26 @@ def test_fed_picks_remember_which_context_took_which_pick():
     a = net._feed(net._feed(zero, c1, p1, on), c2, p2, on)
     b = net._feed(net._feed(zero, c1, p2, on), c2, p1, on)
     assert float((a - b).abs().max()) > 1e-4
+
+
+def test_every_bridged_callback_has_a_window_in_the_scorer_trainer():
+    """Every callback the fork's controller hands to the bridge by name is one the scorer's trainer
+    gives a window for, or is listed here with the reason it is not (registry O-080: confirmTrigger
+    was served and never trained)."""
+    import re
+    from pathlib import Path
+
+    import pytest
+
+    from anvil.training.dataset import TASK_OF_METHOD
+    from anvil.training.scorer_distill import SCORER_METHODS
+
+    assert SCORER_METHODS["confirmTrigger"] == "trigger"
+    assert "confirmTrigger" not in TASK_OF_METHOD  # the shared map is the Ante ledger's and the other trainers'
+    src = Path(__file__).resolve().parents[2] / "forge/forge-ai/src/main/java/forge/ai/anvil/PlayerControllerAnvil.java"
+    if not src.exists():
+        pytest.skip("no fork checkout beside the repository")
+    named = set(re.findall(r'Obs\.decBridged\([^"]*"(\w+)"', src.read_text()))
+    assert "confirmTrigger" in named and "playTrigger" in named
+    not_served = {"payManaCost"}  # the payment tag is not advertised by a scorer checkpoint
+    assert named - set(SCORER_METHODS) - not_served == set()

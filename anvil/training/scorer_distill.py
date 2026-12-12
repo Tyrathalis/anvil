@@ -59,7 +59,7 @@ from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 from anvil.policy.surfaces import AbilityCache
 from anvil.store.trajectories import open_store
 from anvil.torch.utils import get_torch_device
-from anvil.training.dataset import TASKS, PriorityWindows, collate, default_methods
+from anvil.training.dataset import TASK_OF_METHOD, TASKS, PriorityWindows, collate, default_methods
 from anvil.training.scorer_loss import distill_loss, merge_stats, summarize
 from anvil.training.train import build_net
 
@@ -88,6 +88,10 @@ class Shuffled(IterableDataset):
             yield ex
         rng.shuffle(buf)
         yield from buf
+
+
+# The callbacks the scorer's trainer gives a window for: the shared map and confirmTrigger.
+SCORER_METHODS = {**TASK_OF_METHOD, "confirmTrigger": "trigger"}
 
 
 def load_teacher(path: str, device: str, abilities: str):
@@ -128,6 +132,10 @@ class StoreWindows(IterableDataset):
         # one featurizer for every store; it is handed each game's store
         self.pw = PriorityWindows(stores[0][0], cfg["embed"], default_methods(), tasks=tasks,
                                   abilities_stem=abil_stem)
+        # Forge asks about an optional trigger through two callbacks under one tag, and the server
+        # answers both. The shared map lists playTrigger alone (the first fit trained on no
+        # confirmation and declined 19% of them in play; registry O-080).
+        self.pw.task_of_method = dict(SCORER_METHODS)
         games = []
         for si, (path, _) in enumerate(stores):
             for g in open_store(path).game_indices():
@@ -158,6 +166,24 @@ class StoreWindows(IterableDataset):
                 if "did not decompress" in str(e):
                     continue  # a quarantined frame (the store's policy)
                 raise
+
+
+def coverage(ds: "StoreWindows", max_games: int) -> dict:
+    """Every decision the bridge answered in up to max_games of the dataset's games, by callback:
+    how many the featurizer gives a window (`windows`) and how many it does not (`none`). A callback
+    with answers and no window is a decision the student would be served and never trained on."""
+    out: dict[str, dict[str, int]] = {}
+    handles: dict = {}
+    for si, g in ds.games[:max_games] if max_games else ds.games:
+        path, seat = ds.stores[si]
+        if si not in handles:
+            handles[si] = open_store(path)
+        for dec in handles[si].game(g).decisions:
+            if dec.get("by") != "bridge" or (seat is not None and dec.get("p") != seat):
+                continue
+            row = out.setdefault(str(dec.get("m")), {"windows": 0, "none": 0})
+            row["windows" if ds.pw._task_of(dec) is not None else "none"] += 1
+    return out
 
 
 @torch.no_grad()
@@ -249,6 +275,8 @@ def main() -> None:
     ap.add_argument("--save-at", default="", help="steps that get a checkpoint of their own, step-<n>.pt")
     ap.add_argument("--init", default=None, help="start from this scorer checkpoint (model, optimizer, step)")
     ap.add_argument("--resume", action="store_true", help="continue from <out>/last.pt when it exists")
+    ap.add_argument("--coverage", type=int, default=0, metavar="GAMES",
+                    help="count the bridge's answers in this many games by callback, with and without a window, and stop")
     ap.add_argument("--check-mu", type=int, default=0, metavar="GAMES",
                     help="only measure the offline teacher against its served record on this many games a store")
     ap.add_argument("--eval-only", default=None, metavar="CKPT",
@@ -264,6 +292,15 @@ def main() -> None:
     teacher, tcfg, tstep = load_teacher(a.teacher, device, abil_stem)
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if a.coverage:
+        ds = StoreWindows(stores, tcfg, abil_stem, "all", a.seed, a.games_per_pair, None, shuffle=False)
+        random.Random(a.seed).shuffle(ds.games)
+        res = coverage(ds, a.coverage)
+        (out_dir / "coverage.json").write_text(json.dumps(res, indent=1, sort_keys=True) + "\n")
+        for m, r in sorted(res.items(), key=lambda kv: -kv[1]["none"]):
+            print(f"[coverage] {m}: {r['windows']} with a window, {r['none']} without")
+        return
 
     if a.check_mu:
         res = check_mu(teacher, stores, tcfg, abil_stem, device, a.check_mu)

@@ -503,13 +503,15 @@ class PriorityWindows(IterableDataset):
         self.max_games = max_games
         self.tasks = tasks if tasks is not None else set(TASKS)
         self._methods_wanted = {m for m, t in TASK_OF_METHOD.items() if t in self.tasks}
+        # the callbacks this featurizer gives a window for; a trainer may add to its own copy
+        self.task_of_method = dict(TASK_OF_METHOD)
         self._epoch = 0  # per-worker: persistent workers re-call __iter__ each epoch
 
     def _task_of(self, dec: dict) -> str | None:
         """The task of a decision that can give a window, by the checks made before it is featurized;
         None for a decision that gives none."""
         m = dec.get("m")
-        task = TASK_OF_METHOD.get(m) if m is not None else None
+        task = self.task_of_method.get(m) if m is not None else None
         if task is None:
             task = surface_task(dec)  # by args.surf
         # combat rets are null by construction (labels come from the

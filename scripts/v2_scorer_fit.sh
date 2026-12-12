@@ -8,7 +8,7 @@
 #       --launched-by '<name> [<ref>]' -- bash scripts/v2_scorer_fit.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT=data/training/v2-scorer-pilot
+OUT=${OUT:-data/training/v2-scorer-pilot}
 TEACHER=data/training/big-run/iter-405/train/last.pt
 ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 STORES=""
