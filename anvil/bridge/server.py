@@ -397,6 +397,7 @@ class ModelBackend:
         sched_basis: str = "legal",
         ability_table: "str | None" = None,
         abilities: "str | None" = None,
+        no_carry: bool = False,
         autocast: bool = True,
         max_batch: int = 16,
         window_ms: float = 3.0,
@@ -455,6 +456,11 @@ class ModelBackend:
         self.carry_sched = any(
             k.startswith(("sched_", "assemble.sched_")) for k in ckpt["model"]
         )
+        if no_carry:
+            # the scorer pilot's carry read: the net is served as the pilot's
+            # teacher was run, with no plan vector and no schedule tokens
+            self.carry_plan = False
+            self.carry_sched = False
         if cfg.get("arch") == "scorer":
             # the v2 scorer pilot's net (anvil.policy.scorer): every decision is
             # the one scorer, so its parameters carry no head prefixes to read.
@@ -1538,6 +1544,12 @@ def main() -> None:
         "--sample and --drill-ckpt. Run the harness with every seat bridged.",
     )
     ap.add_argument(
+        "--no-carry",
+        action="store_true",
+        help="serve the main checkpoint without its plan vector and schedule "
+        "tokens (the scorer pilot's carry read; docs/design/v2-scorer-pilot.md)",
+    )
+    ap.add_argument(
         "--no-warmup",
         action="store_true",
         help="skip the cold-start warm-up forwards (default: 3 synthetic "
@@ -1592,6 +1604,7 @@ def main() -> None:
             sched_basis=args.sched_basis,
             ability_table=args.ability_table,
             abilities=args.abilities,
+            no_carry=args.no_carry,
             autocast=not args.no_autocast,
             max_batch=args.max_batch,
             window_ms=args.window_ms,

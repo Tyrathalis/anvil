@@ -24,7 +24,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b24k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2s-b24karm-s0-20261212-013528, data/runs/promo-v2s-b24karm-s1-20261212-013528]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 21,000 of the held run
@@ -32,7 +32,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b48k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2s-b48karm-s0-20261212-003150, data/runs/promo-v2s-b48karm-s1-20261212-003150]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 45,000 of the held run
@@ -40,7 +40,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2s-b96karm-s0-20261211-232714, data/runs/promo-v2s-b96karm-s1-20261211-232714]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the pilot's read; the branch annealed over 3,000 steps from step 93,000 of the held run
@@ -48,8 +48,8 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b96k
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/promo-v2s-b96karm-s0-20261211-232714, data/runs/promo-v2s-b96karm-s1-20261211-232714]
+    b: [data/runs/promo-v2s-b48karm-s0-20261212-003150, data/runs/promo-v2s-b48karm-s1-20261212-003150]
     ref: v2-scorer-pilot/b48k
     note: the two checkpoints' arms paired directly, for the budget line's standard error
 
