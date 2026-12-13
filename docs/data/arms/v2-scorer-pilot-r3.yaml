@@ -33,7 +33,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b24k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b24karm-s0-20261213-080202, data/runs/promo-v3r-b24karm-s1-20261213-080202]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 21,000 of the held run
@@ -41,7 +41,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b48k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b48karm-s0-20261213-065840, data/runs/promo-v3r-b48karm-s1-20261213-065841]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 45,000 of the held run
@@ -49,7 +49,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b96karm-s0-20261213-055554, data/runs/promo-v3r-b96karm-s1-20261213-055554]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run
@@ -57,7 +57,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b96karm-s0-20261213-055554, data/runs/promo-v3r-b96karm-s1-20261213-055554]
     b: [data/runs/promo-i405nocarryarm-s0-20261212-030229, data/runs/promo-i405nocarryarm-s1-20261212-030229]
     ref: big-run/iter-405 served without its carry tokens
     note: beside the rule's read
@@ -65,7 +65,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b96karm-s0-20261213-055554, data/runs/promo-v3r-b96karm-s1-20261213-055554]
     b: [data/runs/promo-v2r-b96karm-s0-20261212-170440, data/runs/promo-v2r-b96karm-s1-20261212-170440]
     ref: v2-scorer-pilot-r2/b96k
     note: what the student's own games bought at the full budget
@@ -73,7 +73,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b48k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b48karm-s0-20261213-065840, data/runs/promo-v3r-b48karm-s1-20261213-065841]
     b: [data/runs/promo-v2r-b48karm-s0-20261212-180817, data/runs/promo-v2r-b48karm-s1-20261212-180817]
     ref: v2-scorer-pilot-r2/b48k
     note: the same at half the budget
@@ -81,7 +81,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b24k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v3r-b24karm-s0-20261213-080202, data/runs/promo-v3r-b24karm-s1-20261213-080202]
     b: [data/runs/promo-v2r-b24karm-s0-20261212-191254, data/runs/promo-v2r-b24karm-s1-20261212-191254]
     ref: v2-scorer-pilot-r2/b24k
     note: the same at a quarter of the budget (added 12-12 22:15, before any result)
@@ -89,8 +89,8 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r3/b96k
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/promo-v3r-b96karm-s0-20261213-055554, data/runs/promo-v3r-b96karm-s1-20261213-055554]
+    b: [data/runs/promo-v3r-b48karm-s0-20261213-065840, data/runs/promo-v3r-b48karm-s1-20261213-065841]
     ref: v2-scorer-pilot-r3/b48k
     note: the budget line's pair, as in the earlier rounds
 
@@ -113,3 +113,10 @@ rules:
     stat: t
     max: 1
     then: the student's own games did not show a gain at this size; the fresh-network answer is talked over with the user before O-071 closes
+
+resolutions:
+  - rule: drift-round-gain-not-shown
+    action: acted
+    by: the launching session
+    date: 2026-12-13
+    note: the 96,000 checkpoint reads +0.54 +/- 0.66pp over the second round's (t 0.82), with -0.34 +/- 0.68pp at 48,000 and +0.12 +/- 0.67pp at 24,000, so the student's own games show no gain at this size. Both pass-line rules are untriggered at -0.91 +/- 0.69pp and -0.69 +/- 0.67pp, each inside one and a half standard errors of the line. It was put to the user 12-13 before the round's last read closed; the user agreed to a head to head of this checkpoint against the no-carry teacher (arm v2-scorer-pilot-h2h, run v2-scorer-h2h), and O-071 stays open on it.

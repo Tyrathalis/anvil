@@ -1,0 +1,27 @@
+{
+ "id": "v3r-48k-plain",
+ "arm": "v2-scorer-pilot-r3",
+ "kind": "paired",
+ "ckpt": "v2-scorer-pilot-r3/b48k",
+ "ref": "big-run/iter-405",
+ "opponent": "plain heuristic",
+ "note": "the branch annealed over 3,000 steps from step 45,000 of the held run",
+ "n_scored": 4998,
+ "score": 0.5796,
+ "se": 0.007,
+ "paired_n": 4998,
+ "paired_delta": -0.0186,
+ "paired_se": 0.007,
+ "t": -2.67,
+ "caps": 42,
+ "voids": 1,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-v3r-b48karm-s0-20261213-065840",
+  "data/runs/promo-v3r-b48karm-s1-20261213-065841"
+ ],
+ "seed_base": 20261107,
+ "fork_commit": "2d10c8b369",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-13"
+}

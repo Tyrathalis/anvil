@@ -1,0 +1,28 @@
+# The scorer pilot's head to head (registry O-071; plan docs/design/v2-scorer-pilot.md). Written 12-13 before
+# the launch. Neon's review of 12-12 asked for it and the user agreed to it 12-13. The third round's 96,000
+# checkpoint reads -0.69 +/- 0.67pp against iter-405 served without its carry tokens, on the plain heuristic,
+# a gap the reads against the heuristic no longer resolve. This read seats the student and that teacher at one
+# table on seeds no earlier read used (seed base 20261213), 5,000 games in each seating, on the pin's jar, and
+# serves both without the carry (the student has none). Its score does not compare with a paired difference
+# against the heuristic, and the plan's pass line is not applied to it.
+# Smoked 12-13 on 24 games a seating - both seats routed, no model error, no crash.
+arm: v2-scorer-pilot-h2h
+adr: ADR-0139
+verdict_ckpt: v2-scorer-pilot-r3/b96k
+reference_ckpt: big-run/iter-405
+
+reads:
+  - id: v3r-96k-h2h-405nc
+    kind: h2h
+    ckpt: v2-scorer-pilot-r3/b96k
+    ref: big-run/iter-405 served without its carry tokens
+    report: data/runs/h2h-v3r96-405nc-h2h.json
+    note: the student is A; a score under a half is the student losing
+
+rules:
+  - id: h2h-student-loses
+    source: written 12-13 before the launch, by the launching session
+    read: v3r-96k-h2h-405nc
+    stat: t
+    max: -2
+    then: the fresh student loses to its teacher at one table; the size is recorded as the cost of the fresh network and talked over with the user before O-071 closes

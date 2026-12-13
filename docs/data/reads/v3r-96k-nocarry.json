@@ -1,0 +1,27 @@
+{
+ "id": "v3r-96k-nocarry",
+ "arm": "v2-scorer-pilot-r3",
+ "kind": "paired",
+ "ckpt": "v2-scorer-pilot-r3/b96k",
+ "ref": "big-run/iter-405 served without its carry tokens",
+ "opponent": "plain heuristic",
+ "note": "beside the rule's read",
+ "n_scored": 4999,
+ "score": 0.5892,
+ "se": 0.007,
+ "paired_n": 4999,
+ "paired_delta": -0.0069,
+ "paired_se": 0.0067,
+ "t": -1.03,
+ "caps": 25,
+ "voids": 1,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-v3r-b96karm-s0-20261213-055554",
+  "data/runs/promo-v3r-b96karm-s1-20261213-055554"
+ ],
+ "seed_base": 20261107,
+ "fork_commit": "2d10c8b369",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-13"
+}
