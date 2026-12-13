@@ -5,13 +5,23 @@ Decision record: ADR-0135. Verdict checkpoint: `m13-nosearch/iter-177`. Differen
 
 ## Reads
 
-| read | checkpoint | against | score | difference | t | games | caps | void |
-|---|---|---|---|---|---|---|---|---|
-| `m13-ns-avg5-plain` (the average was built after iter-173 won its head to head) | `m13-nosearch/avg-169-173` | `big-run/iter-405`, plain heuristic | 0.6126 ± 0.0069 | +1.44 ± 0.71 | +2.03 | 4998 | 41 | 1 |
-| `m13-ns-avg5-mc` | `m13-nosearch/avg-169-173` | `big-run/iter-405`, Monte Carlo heuristic, 8 rounds | 0.4954 ± 0.0071 | -0.33 ± 0.72 | -0.46 | 4990 | 97 | 4 |
-| `m13-ns-avg5-precon` | `m13-nosearch/avg-169-173` | `big-run/iter-405`, plain heuristic, held-out precons | 0.4373 ± 0.0070 | +2.78 ± 0.69 | +4.05 | 5000 | 46 | 0 |
-| `m13-ns-i177-h2h-ctl` (the close; read inside a kl_mu spike) | `m13-nosearch/iter-177` | `m13-control/iter-064` | 0.4739 ± 0.0040 | -2.61 ± 0.40 | -6.57 | 9997 | 99 | 2 |
-| `m13-ns-i173-h2h-ctl` (chosen after the fact, before the spike) | `m13-nosearch/iter-173` | `m13-control/iter-064` | 0.5131 ± 0.0039 | +1.31 ± 0.39 | +3.35 | 9998 | 85 | 1 |
+| read | checkpoint | against | score | difference | t | scored | pairs | caps | void | skipped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `m13-ns-avg5-plain` (the average was built after iter-173 won its head to head) | `m13-nosearch/avg-169-173` | `big-run/iter-405`, plain heuristic | 0.6126 ± 0.0069 | +1.44 ± 0.71 | +2.03 | 4998 | 4998 | 41 | 1 | 1 |
+| `m13-ns-avg5-mc` | `m13-nosearch/avg-169-173` | `big-run/iter-405`, Monte Carlo heuristic, 8 rounds | 0.4954 ± 0.0071 | -0.33 ± 0.72 | -0.46 | 4990 | 4983 | 97 | 4 | 6 |
+| `m13-ns-avg5-precon` | `m13-nosearch/avg-169-173` | `big-run/iter-405`, plain heuristic, held-out precons | 0.4373 ± 0.0070 | +2.78 ± 0.69 | +4.05 | 5000 | 5000 | 46 | 0 | 0 |
+| `m13-ns-i177-h2h-ctl` (the close; read inside a kl_mu spike) | `m13-nosearch/iter-177` | `m13-control/iter-064` | 0.4739 ± 0.0040 | -2.61 ± 0.40 | -6.57 | 9997 |  | 99 | 2 | 1 |
+| `m13-ns-i173-h2h-ctl` (chosen after the fact, before the spike) | `m13-nosearch/iter-173` | `m13-control/iter-064` | 0.5131 ± 0.0039 | +1.31 ± 0.39 | +3.35 | 9998 |  | 85 | 1 | 1 |
+
+A skipped game killed its worker twice and was left out. It is in no `games.jsonl`, so no column but the last counts it. That column counts the arm's own runs: side a of a paired read, both seat runs of a head to head.
+
+- `m13-ns-avg5-plain`: `promo-ns-avg5arm-s0-20261206-182215` skipped game 1217
+- `m13-ns-avg5-mc`: `promo-ns-avg5-mcarm-s0-20261206-192912` skipped games 99, 611, 1337
+- `m13-ns-avg5-mc`: `promo-ns-avg5-mcarm-s1-20261206-192912` skipped games 1224, 2099, 2338
+- `m13-ns-avg5-mc`: `pamcckarm-s0-20261130-103806` (the reference side) skipped games 335, 1633
+- `m13-ns-avg5-mc`: `pamcckarm-s1-20261130-103806` (the reference side) skipped games 1096, 1151
+- `m13-ns-i177-h2h-ctl`: `h2h-ns177pin-ctlarm-s0-20261206-122954` (the checkpoint in seat 0) skipped game 1218
+- `m13-ns-i173-h2h-ctl`: `h2h-ns173-ctlarm-s1-20261206-082816` (the checkpoint in seat 1) skipped game 1672
 
 ## Pre-registered rules
 
@@ -27,9 +37,19 @@ A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom a
 
 ## The battery's anomalies
 
+`data/training/m13-nosearch/analysis/analysis.md`:
+
 - kl_mu grew 0.00229 -> 0.05535 (24.2x; the ADR-0049 read-1 shape — the policy is moving; check WHERE with the delta)
 - hold-then-cast rate MOVED 0.242 -> 0.144 (|Δ| > 3se — ADR-0049's baseline expectation is flat; movement is the notable event either way)
 - behavioral delta: 25.0% of the init ckpt's cast decisions changed (8% cast->pass; the ADR-0049 cast-suppression axis — check the sign against the run's intent)
+
+`data/runs/promo-ns-avg5-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-ns-avg5-mc-analysis/analysis.md`:
+
+- non-decisive games {'won': 4893, 'draw': 97, 'crash_or_hang:StackOverflowError': 3, 'crash_or_hang:NullPointerException': 1} > 2%
+
+`data/runs/promo-ns-avg5-pc-analysis/analysis.md`: no anomalies reported.
 
 ## In-loop reads
 

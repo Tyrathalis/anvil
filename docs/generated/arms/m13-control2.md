@@ -5,15 +5,25 @@ Decision record: ADR-0135. Verdict checkpoint: `m13-control2/iter-064`. Differen
 
 ## Reads
 
-| read | checkpoint | against | score | difference | t | games | caps | void |
-|---|---|---|---|---|---|---|---|---|
-| `m13-ctl2-i064-plain` | `m13-control2/iter-064` | `big-run/iter-405`, plain heuristic | 0.5852 ± 0.0070 | -1.32 ± 0.71 | -1.85 | 4998 | 50 | 2 |
-| `m13-ctl2-i064-mc` | `m13-control2/iter-064` | `big-run/iter-405`, Monte Carlo heuristic, 8 rounds | 0.4826 ± 0.0071 | -1.62 ± 0.72 | -2.26 | 4988 | 98 | 3 |
-| `m13-ctl2-i064-precon` | `m13-control2/iter-064` | `big-run/iter-405`, plain heuristic, held-out precons | 0.3951 ± 0.0069 | -1.44 ± 0.64 | -2.26 | 5000 | 13 | 0 |
-| `m13-ctl2-i063-plain` (chosen after the fact) | `m13-control2/iter-063` | `big-run/iter-405`, plain heuristic | 0.6056 ± 0.0069 | +0.74 ± 0.69 | +1.08 | 4998 | 41 | 2 |
-| `m13-ctl2-i063-vs-i064-plain` | `m13-control2/iter-063` | `m13-control2/iter-064`, plain heuristic | 0.6056 ± 0.0069 | +2.06 ± 0.64 | +3.20 | 4998 | 41 | 2 |
-| `m13-ctl2-i064c-vs-i064-plain` (exploratory; the seed changes the replay draw and its order) | `m13-control2/iter-064 retrained under seed 264` | `m13-control2/iter-064`, plain heuristic | 0.6022 ± 0.0069 | +1.74 ± 0.62 | +2.80 | 4998 | 39 | 1 |
-| `m13-ctl2-i063-h2h-ctl` (run on iter-063 under the rule below; iter-064 has no head to head) | `m13-control2/iter-063` | `m13-control/iter-064` | 0.5040 ± 0.0027 | +0.40 ± 0.27 | +1.51 | 19993 | 175 | 5 |
+| read | checkpoint | against | score | difference | t | scored | pairs | caps | void | skipped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `m13-ctl2-i064-plain` | `m13-control2/iter-064` | `big-run/iter-405`, plain heuristic | 0.5852 ± 0.0070 | -1.32 ± 0.71 | -1.85 | 4998 | 4998 | 50 | 2 | 0 |
+| `m13-ctl2-i064-mc` | `m13-control2/iter-064` | `big-run/iter-405`, Monte Carlo heuristic, 8 rounds | 0.4826 ± 0.0071 | -1.62 ± 0.72 | -2.26 | 4988 | 4984 | 98 | 3 | 9 |
+| `m13-ctl2-i064-precon` | `m13-control2/iter-064` | `big-run/iter-405`, plain heuristic, held-out precons | 0.3951 ± 0.0069 | -1.44 ± 0.64 | -2.26 | 5000 | 5000 | 13 | 0 | 0 |
+| `m13-ctl2-i063-plain` (chosen after the fact) | `m13-control2/iter-063` | `big-run/iter-405`, plain heuristic | 0.6056 ± 0.0069 | +0.74 ± 0.69 | +1.08 | 4998 | 4998 | 41 | 2 | 0 |
+| `m13-ctl2-i063-vs-i064-plain` | `m13-control2/iter-063` | `m13-control2/iter-064`, plain heuristic | 0.6056 ± 0.0069 | +2.06 ± 0.64 | +3.20 | 4998 | 4996 | 41 | 2 | 0 |
+| `m13-ctl2-i064c-vs-i064-plain` (exploratory; the seed changes the replay draw and its order) | `m13-control2/iter-064 retrained under seed 264` | `m13-control2/iter-064`, plain heuristic | 0.6022 ± 0.0069 | +1.74 ± 0.62 | +2.80 | 4998 | 4996 | 39 | 1 | 1 |
+| `m13-ctl2-i063-h2h-ctl` (run on iter-063 under the rule below; iter-064 has no head to head) | `m13-control2/iter-063` | `m13-control/iter-064` | 0.5040 ± 0.0027 | +0.40 ± 0.27 | +1.51 | 19993 |  | 175 | 5 | 2 |
+
+A skipped game killed its worker twice and was left out. It is in no `games.jsonl`, so no column but the last counts it. That column counts the arm's own runs: side a of a paired read, both seat runs of a head to head.
+
+- `m13-ctl2-i064-mc`: `promo-ctl2-mcarm-s0-20261205-000919` skipped games 190, 335, 614, 1633
+- `m13-ctl2-i064-mc`: `promo-ctl2-mcarm-s1-20261205-000919` skipped games 15, 337, 2019, 2150, 2194
+- `m13-ctl2-i064-mc`: `pamcckarm-s0-20261130-103806` (the reference side) skipped games 335, 1633
+- `m13-ctl2-i064-mc`: `pamcckarm-s1-20261130-103806` (the reference side) skipped games 1096, 1151
+- `m13-ctl2-i064c-vs-i064-plain`: `promo-ctl2-i064carm-s0-20261205-163419` skipped game 632
+- `m13-ctl2-i063-h2h-ctl`: `h2h-ctl2i063-ctlarm-s0-20261205-090153` (the checkpoint in seat 0) skipped game 3631
+- `m13-ctl2-i063-h2h-ctl`: `h2h-ctl2i063-ctlarm-s1-20261205-090153` (the checkpoint in seat 1) skipped game 3631
 
 ## Pre-registered rules
 
@@ -30,9 +40,23 @@ A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom a
 
 ## The battery's anomalies
 
+`data/training/m13-control2/analysis/analysis.md`:
+
 - kl_mu grew 0.0013 -> 0.02039 (15.7x; the ADR-0049 read-1 shape — the policy is moving; check WHERE with the delta)
 - hold-then-cast rate MOVED 0.247 -> 0.281 (|Δ| > 3se — ADR-0049's baseline expectation is flat; movement is the notable event either way)
 - behavioral delta: 24.9% of the init ckpt's cast decisions changed (62% cast->pass; the ADR-0049 cast-suppression axis — check the sign against the run's intent)
+
+`data/runs/promo-ctl2-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-ctl2-mc-analysis/analysis.md`:
+
+- non-decisive games {'won': 4890, 'draw': 98, 'crash_or_hang:StackOverflowError': 3} > 2%
+
+`data/runs/promo-ctl2-pc-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-ctl2-i063-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-ctl2-i064c-analysis/analysis.md`: no anomalies reported.
 
 ## In-loop reads
 

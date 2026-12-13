@@ -5,16 +5,21 @@ Decision record: ADR-0139. Verdict checkpoint: `v2-scorer-pilot-r2/b96k`. Differ
 
 ## Reads
 
-| read | checkpoint | against | score | difference | t | games | caps | void |
-|---|---|---|---|---|---|---|---|---|
-| `v2s-96k-confirm-yes-over-96k` (the first round's 96,000 checkpoint with every confirmTrigger answered yes, against its own read) | `v2-scorer-pilot/b96k` | `v2-scorer-pilot/b96k`, plain heuristic | 0.5802 ± 0.0070 | +0.84 ± 0.26 | +3.21 | 4998 | 34 | 2 |
-| `v2s-96k-confirm-yes-plain` (the same arms against iter-405's arms on file) | `v2-scorer-pilot/b96k` | `big-run/iter-405`, plain heuristic | 0.5802 ± 0.0070 | -1.82 ± 0.68 | -2.67 | 4998 | 34 | 2 |
-| `v2r-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot-r2/b24k` | `big-run/iter-405`, plain heuristic | 0.5635 ± 0.0070 | -3.47 ± 0.72 | -4.85 | 5000 | 37 | 0 |
-| `v2r-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot-r2/b48k` | `big-run/iter-405`, plain heuristic | 0.5829 ± 0.0070 | -1.52 ± 0.70 | -2.18 | 4999 | 34 | 0 |
-| `v2r-96k-plain` (the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot-r2/b96k` | `big-run/iter-405`, plain heuristic | 0.5837 ± 0.0070 | -1.47 ± 0.70 | -2.11 | 4998 | 36 | 2 |
-| `v2r-96k-nocarry` (beside the rule's read; iter-405's carry projections are zero, so this is the same network) | `v2-scorer-pilot-r2/b96k` | `big-run/iter-405 served without its carry tokens`, plain heuristic | 0.5837 ± 0.0070 | -1.23 ± 0.68 | -1.80 | 4998 | 36 | 2 |
-| `v2r-96k-over-48k` (the two checkpoints' arms paired directly, for the budget line's standard error) | `v2-scorer-pilot-r2/b96k` | `v2-scorer-pilot-r2/b48k`, plain heuristic | 0.5837 ± 0.0070 | +0.05 ± 0.66 | +0.08 | 4998 | 36 | 2 |
-| `v2r-96k-over-24k` (two doublings, read beside the budget rule) | `v2-scorer-pilot-r2/b96k` | `v2-scorer-pilot-r2/b24k`, plain heuristic | 0.5837 ± 0.0070 | +2.02 ± 0.69 | +2.94 | 4998 | 36 | 2 |
+| read | checkpoint | against | score | difference | t | scored | pairs | caps | void | skipped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `v2s-96k-confirm-yes-over-96k` (the first round's 96,000 checkpoint with every confirmTrigger answered yes, against its own read) | `v2-scorer-pilot/b96k` | `v2-scorer-pilot/b96k`, plain heuristic | 0.5802 ± 0.0070 | +0.84 ± 0.26 | +3.21 | 4998 | 4997 | 34 | 2 | 0 |
+| `v2s-96k-confirm-yes-plain` (the same arms against iter-405's arms on file) | `v2-scorer-pilot/b96k` | `big-run/iter-405`, plain heuristic | 0.5802 ± 0.0070 | -1.82 ± 0.68 | -2.67 | 4998 | 4998 | 34 | 2 | 0 |
+| `v2r-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot-r2/b24k` | `big-run/iter-405`, plain heuristic | 0.5635 ± 0.0070 | -3.47 ± 0.72 | -4.85 | 5000 | 5000 | 37 | 0 | 0 |
+| `v2r-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot-r2/b48k` | `big-run/iter-405`, plain heuristic | 0.5829 ± 0.0070 | -1.52 ± 0.70 | -2.18 | 4999 | 4999 | 34 | 0 | 1 |
+| `v2r-96k-plain` (the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot-r2/b96k` | `big-run/iter-405`, plain heuristic | 0.5837 ± 0.0070 | -1.47 ± 0.70 | -2.11 | 4998 | 4998 | 36 | 2 | 0 |
+| `v2r-96k-nocarry` (beside the rule's read; iter-405's carry projections are zero, so this is the same network) | `v2-scorer-pilot-r2/b96k` | `big-run/iter-405 served without its carry tokens`, plain heuristic | 0.5837 ± 0.0070 | -1.23 ± 0.68 | -1.80 | 4998 | 4998 | 36 | 2 | 0 |
+| `v2r-96k-over-48k` (the two checkpoints' arms paired directly, for the budget line's standard error) | `v2-scorer-pilot-r2/b96k` | `v2-scorer-pilot-r2/b48k`, plain heuristic | 0.5837 ± 0.0070 | +0.05 ± 0.66 | +0.08 | 4998 | 4997 | 36 | 2 | 0 |
+| `v2r-96k-over-24k` (two doublings, read beside the budget rule) | `v2-scorer-pilot-r2/b96k` | `v2-scorer-pilot-r2/b24k`, plain heuristic | 0.5837 ± 0.0070 | +2.02 ± 0.69 | +2.94 | 4998 | 4998 | 36 | 2 | 0 |
+
+A skipped game killed its worker twice and was left out. It is in no `games.jsonl`, so no column but the last counts it. That column counts the arm's own runs: side a of a paired read, both seat runs of a head to head.
+
+- `v2r-48k-plain`: `promo-v2r-b48karm-s1-20261212-180817` skipped game 1743
+- `v2r-96k-over-48k`: `promo-v2r-b48karm-s1-20261212-180817` (the reference side) skipped game 1743
 
 ## Pre-registered rules
 
@@ -27,4 +32,10 @@ A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom a
 
 ## The battery's anomalies
 
-(no analysis.md on disk)
+`data/runs/promo-v2s-b96kcy-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v2r-b24k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v2r-b48k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v2r-b96k-analysis/analysis.md`: no anomalies reported.

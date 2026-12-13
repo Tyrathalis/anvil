@@ -23,7 +23,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paired_arms import _paired, _scores  # noqa: E402
+from paired_arms import CAP, _paired, _scores  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -33,7 +33,7 @@ def arm_scores(runs: list[str]) -> tuple[dict[tuple[int, int], float], int]:
     out, caps = {}, 0
     for seat, run in enumerate(runs):
         gate, _half, kinds = _scores(REPO / run)
-        caps += sum(n for k, n in kinds.items() if "cap" in str(k).lower())
+        caps += sum(1 for kind in kinds.values() if kind == CAP)
         out.update({(seat, i): s for i, s in gate.items()})
     return out, caps
 

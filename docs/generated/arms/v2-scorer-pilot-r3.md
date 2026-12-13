@@ -5,16 +5,23 @@ Decision record: ADR-0139. Verdict checkpoint: `v2-scorer-pilot-r3/b96k`. Differ
 
 ## Reads
 
-| read | checkpoint | against | score | difference | t | games | caps | void |
-|---|---|---|---|---|---|---|---|---|
-| `v3r-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot-r3/b24k` | `big-run/iter-405`, plain heuristic | 0.5648 ± 0.0070 | -3.35 ± 0.71 | -4.73 | 4999 | 41 | 1 |
-| `v3r-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot-r3/b48k` | `big-run/iter-405`, plain heuristic | 0.5796 ± 0.0070 | -1.86 ± 0.70 | -2.67 | 4998 | 42 | 1 |
-| `v3r-96k-plain` (the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot-r3/b96k` | `big-run/iter-405`, plain heuristic | 0.5892 ± 0.0070 | -0.91 ± 0.69 | -1.32 | 4999 | 25 | 1 |
-| `v3r-96k-nocarry` (beside the rule's read) | `v2-scorer-pilot-r3/b96k` | `big-run/iter-405 served without its carry tokens`, plain heuristic | 0.5892 ± 0.0070 | -0.69 ± 0.67 | -1.03 | 4999 | 25 | 1 |
-| `v3r-96k-over-r2-96k` (what the student's own games bought at the full budget) | `v2-scorer-pilot-r3/b96k` | `v2-scorer-pilot-r2/b96k`, plain heuristic | 0.5892 ± 0.0070 | +0.54 ± 0.66 | +0.82 | 4999 | 25 | 1 |
-| `v3r-48k-over-r2-48k` (the same at half the budget) | `v2-scorer-pilot-r3/b48k` | `v2-scorer-pilot-r2/b48k`, plain heuristic | 0.5796 ± 0.0070 | -0.34 ± 0.68 | -0.50 | 4998 | 42 | 1 |
-| `v3r-24k-over-r2-24k` (the same at a quarter of the budget (added 12-12 22:15, before any result)) | `v2-scorer-pilot-r3/b24k` | `v2-scorer-pilot-r2/b24k`, plain heuristic | 0.5648 ± 0.0070 | +0.12 ± 0.67 | +0.18 | 4999 | 41 | 1 |
-| `v3r-96k-over-48k` (the budget line's pair, as in the earlier rounds) | `v2-scorer-pilot-r3/b96k` | `v2-scorer-pilot-r3/b48k`, plain heuristic | 0.5892 ± 0.0070 | +0.95 ± 0.67 | +1.42 | 4999 | 25 | 1 |
+| read | checkpoint | against | score | difference | t | scored | pairs | caps | void | skipped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `v3r-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot-r3/b24k` | `big-run/iter-405`, plain heuristic | 0.5648 ± 0.0070 | -3.35 ± 0.71 | -4.73 | 4999 | 4999 | 41 | 1 | 0 |
+| `v3r-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot-r3/b48k` | `big-run/iter-405`, plain heuristic | 0.5796 ± 0.0070 | -1.86 ± 0.70 | -2.67 | 4998 | 4998 | 42 | 1 | 1 |
+| `v3r-96k-plain` (the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot-r3/b96k` | `big-run/iter-405`, plain heuristic | 0.5892 ± 0.0070 | -0.91 ± 0.69 | -1.32 | 4999 | 4999 | 25 | 1 | 0 |
+| `v3r-96k-nocarry` (beside the rule's read) | `v2-scorer-pilot-r3/b96k` | `big-run/iter-405 served without its carry tokens`, plain heuristic | 0.5892 ± 0.0070 | -0.69 ± 0.67 | -1.03 | 4999 | 4999 | 25 | 1 | 0 |
+| `v3r-96k-over-r2-96k` (what the student's own games bought at the full budget) | `v2-scorer-pilot-r3/b96k` | `v2-scorer-pilot-r2/b96k`, plain heuristic | 0.5892 ± 0.0070 | +0.54 ± 0.66 | +0.82 | 4999 | 4998 | 25 | 1 | 0 |
+| `v3r-48k-over-r2-48k` (the same at half the budget) | `v2-scorer-pilot-r3/b48k` | `v2-scorer-pilot-r2/b48k`, plain heuristic | 0.5796 ± 0.0070 | -0.34 ± 0.68 | -0.50 | 4998 | 4997 | 42 | 1 | 1 |
+| `v3r-24k-over-r2-24k` (the same at a quarter of the budget (added 12-12 22:15, before any result)) | `v2-scorer-pilot-r3/b24k` | `v2-scorer-pilot-r2/b24k`, plain heuristic | 0.5648 ± 0.0070 | +0.12 ± 0.67 | +0.18 | 4999 | 4999 | 41 | 1 | 0 |
+| `v3r-96k-over-48k` (the budget line's pair, as in the earlier rounds) | `v2-scorer-pilot-r3/b96k` | `v2-scorer-pilot-r3/b48k`, plain heuristic | 0.5892 ± 0.0070 | +0.95 ± 0.67 | +1.42 | 4999 | 4998 | 25 | 1 | 0 |
+
+A skipped game killed its worker twice and was left out. It is in no `games.jsonl`, so no column but the last counts it. That column counts the arm's own runs: side a of a paired read, both seat runs of a head to head.
+
+- `v3r-48k-plain`: `promo-v3r-b48karm-s1-20261213-065841` skipped game 1218
+- `v3r-48k-over-r2-48k`: `promo-v3r-b48karm-s1-20261213-065841` skipped game 1218
+- `v3r-48k-over-r2-48k`: `promo-v2r-b48karm-s1-20261212-180817` (the reference side) skipped game 1743
+- `v3r-96k-over-48k`: `promo-v3r-b48karm-s1-20261213-065841` (the reference side) skipped game 1218
 
 ## Pre-registered rules
 
@@ -28,4 +35,8 @@ A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom a
 
 ## The battery's anomalies
 
-(no analysis.md on disk)
+`data/runs/promo-v3r-b24k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v3r-b48k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v3r-b96k-analysis/analysis.md`: no anomalies reported.

@@ -1,0 +1,31 @@
+{
+ "id": "v3r-96k-h2h-405nc",
+ "arm": "v2-scorer-pilot-h2h",
+ "kind": "h2h",
+ "ckpt": "v2-scorer-pilot-r3/b96k",
+ "ref": "big-run/iter-405 served without its carry tokens",
+ "opponent": null,
+ "note": "the student is A; a score under a half is the student losing",
+ "n_scored": 9998,
+ "score": 0.4925,
+ "se": 0.0037,
+ "paired_delta": -0.0075,
+ "paired_se": 0.0037,
+ "t": -2.04,
+ "caps": 74,
+ "voids": 1,
+ "scoring_rule": "win 1, draw or cap 0.5, void out",
+ "seed_base": 20261213,
+ "source": [
+  "data/runs/h2h-v3r96-405nc-h2h.json"
+ ],
+ "skipped": {
+  "s0": {
+   "h2h-v3r96-405ncarm-s0-20261213-094114": [
+    2672
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-13"
+}

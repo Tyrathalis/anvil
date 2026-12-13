@@ -19,6 +19,18 @@
  "source": [
   "data/runs/h2h-ctl2i063-ctl-h2h.json"
  ],
+ "skipped": {
+  "s0": {
+   "h2h-ctl2i063-ctlarm-s0-20261205-090153": [
+    3631
+   ]
+  },
+  "s1": {
+   "h2h-ctl2i063-ctlarm-s1-20261205-090153": [
+    3631
+   ]
+  }
+ },
  "generated_by": "scripts/arm_close_report.py",
  "date": "2026-12-05"
 }

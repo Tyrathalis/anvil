@@ -22,6 +22,18 @@
  ],
  "seed_base": 20261107,
  "fork_commit": "2d10c8b369",
+ "skipped": {
+  "a": {
+   "promo-v3r-b48karm-s1-20261213-065841": [
+    1218
+   ]
+  },
+  "b": {
+   "promo-v2r-b48karm-s1-20261212-180817": [
+    1743
+   ]
+  }
+ },
  "generated_by": "scripts/arm_close_report.py",
  "date": "2026-12-13"
 }

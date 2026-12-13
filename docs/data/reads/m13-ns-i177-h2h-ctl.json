@@ -19,6 +19,13 @@
  "source": [
   "data/runs/h2h-ns177pin-ctl-h2h.json"
  ],
+ "skipped": {
+  "s0": {
+   "h2h-ns177pin-ctlarm-s0-20261206-122954": [
+    1218
+   ]
+  }
+ },
  "generated_by": "scripts/arm_close_report.py",
  "date": "2026-12-10"
 }

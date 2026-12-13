@@ -5,12 +5,17 @@ Decision record: ADR-0139. Verdict checkpoint: `v2-scorer-pilot/b96k`. Differenc
 
 ## Reads
 
-| read | checkpoint | against | score | difference | t | games | caps | void |
-|---|---|---|---|---|---|---|---|---|
-| `v2-scorer-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot/b24k` | `big-run/iter-405`, plain heuristic | 0.5657 ± 0.0070 | -3.26 ± 0.71 | -4.56 | 4999 | 36 | 1 |
-| `v2-scorer-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot/b48k` | `big-run/iter-405`, plain heuristic | 0.5701 ± 0.0070 | -2.82 ± 0.70 | -4.03 | 4997 | 43 | 2 |
-| `v2-scorer-96k-plain` (the pilot's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot/b96k` | `big-run/iter-405`, plain heuristic | 0.5717 ± 0.0070 | -2.66 ± 0.69 | -3.84 | 4997 | 34 | 3 |
-| `v2-scorer-96k-over-48k` (the two checkpoints' arms paired directly, for the budget line's standard error) | `v2-scorer-pilot/b96k` | `v2-scorer-pilot/b48k`, plain heuristic | 0.5717 ± 0.0070 | +0.20 ± 0.67 | +0.30 | 4997 | 34 | 3 |
+| read | checkpoint | against | score | difference | t | scored | pairs | caps | void | skipped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `v2-scorer-24k-plain` (the branch annealed over 3,000 steps from step 21,000 of the held run) | `v2-scorer-pilot/b24k` | `big-run/iter-405`, plain heuristic | 0.5657 ± 0.0070 | -3.26 ± 0.71 | -4.56 | 4999 | 4999 | 36 | 1 | 0 |
+| `v2-scorer-48k-plain` (the branch annealed over 3,000 steps from step 45,000 of the held run) | `v2-scorer-pilot/b48k` | `big-run/iter-405`, plain heuristic | 0.5701 ± 0.0070 | -2.82 ± 0.70 | -4.03 | 4997 | 4997 | 43 | 2 | 1 |
+| `v2-scorer-96k-plain` (the pilot's read; the branch annealed over 3,000 steps from step 93,000 of the held run) | `v2-scorer-pilot/b96k` | `big-run/iter-405`, plain heuristic | 0.5717 ± 0.0070 | -2.66 ± 0.69 | -3.84 | 4997 | 4997 | 34 | 3 | 0 |
+| `v2-scorer-96k-over-48k` (the two checkpoints' arms paired directly, for the budget line's standard error) | `v2-scorer-pilot/b96k` | `v2-scorer-pilot/b48k`, plain heuristic | 0.5717 ± 0.0070 | +0.20 ± 0.67 | +0.30 | 4997 | 4995 | 34 | 3 | 0 |
+
+A skipped game killed its worker twice and was left out. It is in no `games.jsonl`, so no column but the last counts it. That column counts the arm's own runs: side a of a paired read, both seat runs of a head to head.
+
+- `v2-scorer-48k-plain`: `promo-v2s-b48karm-s1-20261212-003150` skipped game 1671
+- `v2-scorer-96k-over-48k`: `promo-v2s-b48karm-s1-20261212-003150` (the reference side) skipped game 1671
 
 ## Pre-registered rules
 
@@ -23,4 +28,8 @@ A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom a
 
 ## The battery's anomalies
 
-(no analysis.md on disk)
+`data/runs/promo-v2s-b24k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v2s-b48k-analysis/analysis.md`: no anomalies reported.
+
+`data/runs/promo-v2s-b96k-analysis/analysis.md`: no anomalies reported.

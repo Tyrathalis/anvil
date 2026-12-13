@@ -26,3 +26,9 @@ rules:
     stat: t
     max: -2
     then: the fresh student loses to its teacher at one table; the size is recorded as the cost of the fresh network and talked over with the user before O-071 closes
+resolutions:
+  - rule: h2h-student-loses
+    action: acted
+    by: the launching session
+    date: 2026-12-13
+    note: the student scored 0.4925 +/- 0.0037 on 9,998 games (4,887 wins, 5,037 losses, 74 draws, t -2.04), a cost of 0.75 +/- 0.37 points of score at one table, which is 1.5 +/- 0.7 points of winrate. Seat 0 skipped game 2672 and one game crashed; one model error is counted on the damage surface. The size is recorded here and in the pilot's plan as the cost of the fresh network, and is put to the user with the question of closing O-071 in the same message that reports the close.
