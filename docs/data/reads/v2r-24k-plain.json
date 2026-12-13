@@ -1,0 +1,27 @@
+{
+ "id": "v2r-24k-plain",
+ "arm": "v2-scorer-pilot-r2",
+ "kind": "paired",
+ "ckpt": "v2-scorer-pilot-r2/b24k",
+ "ref": "big-run/iter-405",
+ "opponent": "plain heuristic",
+ "note": "the branch annealed over 3,000 steps from step 21,000 of the held run",
+ "n_scored": 5000,
+ "score": 0.5635,
+ "se": 0.007,
+ "paired_n": 5000,
+ "paired_delta": -0.0347,
+ "paired_se": 0.0072,
+ "t": -4.85,
+ "caps": 37,
+ "voids": 0,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/promo-v2r-b24karm-s0-20261212-191254",
+  "data/runs/promo-v2r-b24karm-s1-20261212-191254"
+ ],
+ "seed_base": 20261107,
+ "fork_commit": "2d10c8b369",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-12"
+}

@@ -22,7 +22,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2s-b96kcyarm-s0-20261212-094838, data/runs/promo-v2s-b96kcyarm-s1-20261212-094838]
     b: [data/runs/promo-v2s-b96karm-s0-20261211-232714, data/runs/promo-v2s-b96karm-s1-20261211-232714]
     ref: v2-scorer-pilot/b96k
     note: the first round's 96,000 checkpoint with every confirmTrigger answered yes, against its own read
@@ -30,7 +30,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2s-b96kcyarm-s0-20261212-094838, data/runs/promo-v2s-b96kcyarm-s1-20261212-094838]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the same arms against iter-405's arms on file
@@ -38,7 +38,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r2/b24k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2r-b24karm-s0-20261212-191254, data/runs/promo-v2r-b24karm-s1-20261212-191254]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 21,000 of the held run
@@ -46,7 +46,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r2/b48k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2r-b48karm-s0-20261212-180817, data/runs/promo-v2r-b48karm-s1-20261212-180817]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the branch annealed over 3,000 steps from step 45,000 of the held run
@@ -54,7 +54,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r2/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2r-b96karm-s0-20261212-170440, data/runs/promo-v2r-b96karm-s1-20261212-170440]
     b: [data/runs/promo-i405pinarm-s0-20261130-195845, data/runs/promo-i405pinarm-s1-20261130-195845]
     ref: big-run/iter-405
     note: the round's read; the branch annealed over 3,000 steps from step 93,000 of the held run
@@ -62,7 +62,7 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r2/b96k
     opponent: plain heuristic
-    a: []
+    a: [data/runs/promo-v2r-b96karm-s0-20261212-170440, data/runs/promo-v2r-b96karm-s1-20261212-170440]
     b: [data/runs/promo-i405nocarryarm-s0-20261212-030229, data/runs/promo-i405nocarryarm-s1-20261212-030229]
     ref: big-run/iter-405 served without its carry tokens
     note: beside the rule's read; iter-405's carry projections are zero, so this is the same network
@@ -70,16 +70,16 @@ reads:
     kind: paired
     ckpt: v2-scorer-pilot-r2/b96k
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/promo-v2r-b96karm-s0-20261212-170440, data/runs/promo-v2r-b96karm-s1-20261212-170440]
+    b: [data/runs/promo-v2r-b48karm-s0-20261212-180817, data/runs/promo-v2r-b48karm-s1-20261212-180817]
     ref: v2-scorer-pilot-r2/b48k
     note: the two checkpoints' arms paired directly, for the budget line's standard error
   - id: v2r-96k-over-24k
     kind: paired
     ckpt: v2-scorer-pilot-r2/b96k
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/promo-v2r-b96karm-s0-20261212-170440, data/runs/promo-v2r-b96karm-s1-20261212-170440]
+    b: [data/runs/promo-v2r-b24karm-s0-20261212-191254, data/runs/promo-v2r-b24karm-s1-20261212-191254]
     ref: v2-scorer-pilot-r2/b24k
     note: two doublings, read beside the budget rule
 
@@ -96,3 +96,10 @@ rules:
     stat: t
     min: 1
     then: if the pass line failed, the gain from the budget is not shown; read beside the two-doubling pair
+
+resolutions:
+  - rule: below-the-pass-line-r2
+    action: acted
+    by: the launching session
+    date: 2026-12-12
+    note: the three diagnoses were read in the agreed order. No arm declined a confirmation (0 of 5,387 at 96k). Surface - two factors are flagged by the letter, the ordering surface (agreement 0.849 on 2,297 real choices, divergence down 9 percent from 48k to 96k) and the set surface (0.772 on 859, down 5 percent); the first round's fit read both over the tenth (11 and 19 percent). Drift - on the reads' own greedy games agreement where the teacher acts is 0.7608 on the student's 153,967 choices against 0.7840 on the no-carry teacher's 148,056, a fall of 2.32 points, past the 2-point line; the first round read 1.43. Budget - 96k over 48k reads +0.05 +/- 0.66pp (t 0.08), not shown; 96k over 24k reads +2.02 +/- 0.69pp. With a surface and drift both flagged, line 3 does not apply as written. What the charter takes from the flags waits on the user.
