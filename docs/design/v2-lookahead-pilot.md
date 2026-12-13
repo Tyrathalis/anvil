@@ -1,6 +1,6 @@
 # The v2 lookahead-distillation pilot: does lookahead's lift on `iter-405` train into the network alone?
 
-**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a second draft of 2026-12-13, revised after two reviews of the first ([GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md)). The user agreed 12-13 to its proposals and to each open choice as the draft recommends. Two reviews of this draft the same afternoon ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)) found that the dose rule picks the harshest dose, that the switched-off trainer is not an identity as coded, and that the batch's mix and the folds are not specified; those parts are to be talked over with the user and redrafted. Nothing is built or launched.** Three figures under "What is known" were corrected 12-13 from the second reviews.
+**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a third draft of 2026-12-13. The user agreed that day to the second draft and then, after two reviews of it ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)), to the changes this draft makes: two doses in play in place of a dose rule, generation off the evaluation schedule, one second tranche on a near miss of the lift, a precon read on a pass, and a fix of option identity if it is small. The lines are agreed. Nothing is built or launched.** The first draft's reviews are [GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md) and [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md).
 
 The pilot asks one question: when `iter-405` is trained toward what lookahead prefers among a window's options, does the network alone get stronger than `iter-405`? The answer picks whether the engine is the first of v2's three training sources ([sketch](v2-value-architecture-sketch.md), "one training signal at a time"). It also carries the question of M13's deferred soft-target arm (ADR-0139, decision 4).
 
@@ -17,74 +17,103 @@ The pilot asks one question: when `iter-405` is trained toward what lookahead pr
 - **Earlier distillation toward the search lost strength or showed nothing** ([ADR-0111](../decisions/ADR-0111-m12-build4-opening-targets-surface-site.md)): 7 to 9pp lost at full strength, and −0.7 ± 1.9pp at a gentler setting that changed three things at once.
 - **The scorer pilot's lesson.** A fresh network distilled from `iter-405` reads about 0.7 to 1.2pp under it, so this pilot starts from `iter-405`'s own weights.
 - **The two servings of `iter-405` are different functions** (`O-081`). The offline no-carry teacher's top option differs from the 12-05 read's natural pick on 6.3% of searched windows (Neon, all 5,000 games; GPT reads 6.1% on 108). The first draft's 15% matched the pick to the first option with its label and so counted the label fault. The value and allocation asks never used the carry.
+- **What the second draft's reviews measured** ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md); two independent sweeps of the 12-05 rows with the offline no-carry teacher, which agree to three figures).
 
-## The proposal
+  | temperature, at full weight | gain across rolls, points of leaf value | divergence from the teacher, nats | top option changed | movement where the rule fired | on floor windows |
+  |---|---|---|---|---|---|
+  | 0.010 | +1.82 ± 0.03 | 0.60 | 29% | 0.66 | 0.098 |
+  | 0.025 | +1.36 ± 0.02 | 0.24 | 19% | 0.53 | 0.047 |
+  | 0.050 | +0.92 ± 0.02 | 0.094 | 12% | 0.33 | 0.026 |
+  | 0.100 | +0.55 ± 0.01 | 0.030 | 7% | 0.17 | 0.014 |
 
-### One network, one target, no separate control fit
+  The table is on 91,273 windows; movement is mean total variation; errors are clustered by game. The gain is linear in a mixing weight and grows as the temperature falls, so it cannot choose a dose. About 80% of the movement is on windows where the rule did not fire. The tilt moves mean pass probability by at most +0.23 points on any dose, though the search rates pass best at 23% of the windows where the pick is a land.
+- **The evaluation schedule** is 200 ordered rows, 195 unordered matchups of 111 decks, all in one connected component (recounted by this session).
+- **The teacher without the carry** vetoes 1.76% of first non-pass attempts and caps 38 of 5,000 games (GPT and Neon, not recounted).
+
+## The plan (third draft; the user's decisions of 12-13)
+
+### One network, two doses, no separate control fit
 
 - **The network is `iter-405`'s, from its own weights, served without the carry everywhere.**
-- **The treatment trains toward a tilted target on searched windows.** Let S be the window's options that are valued on both rolls and whose label is unique. The target keeps the teacher's total probability on S and redistributes it in proportion to the teacher's probability times exp(value / T). Every option outside S keeps the teacher's probability. The trained distribution is a mix of the teacher's and this target at a weight α. A window with fewer than two options in S is anchored.
-- **Everything else is anchored to the frozen teacher,** combat included.
-- **There is no control fit.** A network that starts at the teacher's weights and is trained toward the teacher has zero loss and zero gradient, so the first draft's control measured only weight decay (both reviewers). With weight decay at zero the switched-off trainer returns `iter-405` unchanged; that is checked as an identity of parameters before any fit, and the comparison that answers the question is **treatment against unchanged `iter-405`.**
-- **A placebo stands in for the control, offline:** the same tilt with the values shuffled among a window's options. It is fitted and read in play only if the treatment gains and the cause is in doubt.
+- **The target.** Let p be the frozen no-carry teacher's distribution over the window's legal priority candidates. Let S be the candidates that map to exactly one searched option, whose option has two finite raw first-stage values, and whose label is not shared with a different candidate. Q is the mean of an option's two values. The target y keeps p outside S, and inside S it is p's mass on S redistributed in proportion to p times exp(Q / T). A window with fewer than two candidates in S is anchored. Pass is a candidate like any other. Void, skipped, single-roll and mana options keep the teacher's probability. Lifted values of the 12-05 rows are not used.
+- **There is no mixing weight.** It scales movement as the temperature does and the offline gain is linear in it.
+- **Two doses go into play: T = 0.05 and T = 0.025.** The values are not trusted more than lookahead trusts them, and 0.025 is lookahead's own temperature. No offline measure picks between them, since leaf value always prefers the sharper; play does. The user chose two arms over one on 12-13.
+- **The loss** on a tilted window is the forward divergence of y from the student over the full candidate distribution. Every other factor of every window is anchored to the frozen teacher, combat included.
+- **The value and allocation heads are frozen and carry no loss.** The student is served alone, so neither is read; its checkpoint drops the allocation fit and names the merged ability table.
+- **There is no control fit.** With the tilt off the trainer must leave every parameter unchanged. As first coded it does not: the loss's gradient at equality is rounding residue, and Adam turns residue into a step of about the learning rate (both reviewers). The loss is built so its gradient is exactly zero when student and teacher agree, and the identity is tested through the optimiser for many steps, on the GPU, in the precision the fit uses.
+- **A placebo stands in for the control, offline:** the same tilt with the values shuffled among a window's options in S.
 
-### Phase 0: an offline check on games already on disk
+### The batch and the folds
 
-The 12-05 read's games are on seeds no read of this pilot uses. They are used for choosing the dose and for a fit that is thrown away.
+- **A batch of 256 is 64 tilted windows, 64 other windows of the searched games and 128 windows of the anchor stores,** each window at equal weight. A pass over the tilted windows is about 1,400 steps.
+- **Folds are by unordered matchup, across every store.** A tenth of the generation's matchups are the development fold; games of those matchups in the anchor stores are held out with them. The 195 matchups of the evaluation schedule are not generated on.
+- **The checkpoint the development fold checks is the one served.** There is no refit on all the data.
 
-1. **The label audit:** rows joined, ambiguous labels, options valued, agreement of the natural and forced picks with the network's candidates, all counted.
-2. **The dose.** For T in {0.01, 0.025, 0.05, 0.10} and α in {0.25, 0.5, 1}, build the target from one roll and score its expected gain over the teacher on the other roll, then swap. Read beside it the change in pass probability and the movement of the policy where the rule fired, where it did not, and on floor windows. The dose is the gentlest within one standard error of the best gain.
-3. **A disposable fit** on nine tenths of the deck pairs at that dose: does the network learn the target on the held-out tenth, by the values of its own top picks there, without moving the anchored factors?
+### Phase 0: offline, on games already on disk
 
-**Phase 0 stops the pilot** if no dose shows a positive gain across rolls, or the fit does not learn the target on held-out pairs. It costs about one GPU hour and no generation.
+The 12-05 read's games are on seeds no read of this pilot uses. They are read as a stream from the workers' files.
+
+1. **The label audit and the join.** A window's identity comes from the allocation's sequence, skips included, checked against the census and the observation's decisions; the present matcher stays as a cross-check, and rows the two disagree on are set aside and counted. A table reconciles searched rows through matched rows, candidates, S, the attempted and the realised choice.
+2. **The dose table is a check, not a selector.** The build reproduces the table above within its errors, with each direction of pass movement and the placebo beside it.
+3. **A disposable fit at each dose** on nine tenths of the 12-05 matchups, with the batch above. Its statistic is G: over held-out tilted windows, the mean of Q at the student's top candidate in S minus Q at the teacher's top candidate in S, with errors clustered by matchup, and the student's mass on S reported beside it.
+
+**A dose is dropped** if G's lower one-standard-error bound is at or under zero, if G does not exceed the placebo's, or if it breaks a limit. **The pilot stops** if both doses are dropped. Phase 0 costs about one GPU hour and no generation. It cannot say whether either dose wins games.
+
+**Limits, as starting values.** Anchored priority divergence at most 0.010 nats; every other factor at most 0.025; mass on void options up by at most 0.001; pass probability on anchored windows moved by at most 1.0 point in either direction. They are calibrated against the switched-off trainer and the disposable fits, frozen before the generation's fit, and any change is reported to the user with its reason.
 
 ### The games
 
-- **5,000 games of `iter-405` with lookahead on priority options only,** without the carry, on fresh seeds (2,500 a seat against the plain heuristic). The second stage is off, so the lift that is read is the lift of what is taught.
-- **The same 5,000 games without lookahead,** for the lift's re-read and for nothing else. They are not trained on: up to the first change the two games visit the same states, and half the searched windows would be given two targets (Neon).
-- **The anchor's other windows** come from the 32 teacher stores of the scorer pilot, which are on fresh seeds and are already on disk.
+- **5,000 games of `iter-405` with lookahead on priority options only,** without the carry, against the plain heuristic: 500 random matchups of the pool that are not on the schedule, five games a matchup in each seat, seed base 20270501. Flags: `-search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.01855 -searchfloor 0.1`, greedy, `--no-carry`, the merged ability table, labels on. The allocation's weighted recall is recomputed on these games and reported; under 80% is talked over.
+- **The same 5,000 games without lookahead,** for the lift alone. They are not trained on.
+- **The anchor's other windows** come from the 32 `iter-405` stores of the scorer pilot (`onp405-*`, `v2t405-*`), with the teacher's seat only in the eight heuristic stores and the two crashed games left out. The teacher's distribution is recomputed on them without the carry.
+- **Option identity in the search** (`O-085`). The fix is being sized. If it is small it lands before the generation with a `forkcheck` proof that games without search are unchanged, and the generation's labels then carry an identity the join uses in place of the label. If it is not, the label rule above stands. Phase 0 uses the label rule either way.
 
 ### The fit
 
-- **Model weights only, a fresh optimiser, weight decay zero, the ability projection at the pointer frozen** (it is zero in `iter-405` and v2's pilot does not read it).
-- **Learning rate and steps** are chosen on a development fold of 20 of the 200 deck pairs, both seats and both versions of a seed in one fold: the earliest checkpoint within one standard error of the best held-out gain that keeps the anchored factors and the pass rate inside limits set in Phase 0. The recipe is frozen before any read.
-- **Stops before any read:** a large rise in pass probability on anchored choices, first-attempt vetoes doubling, or a rise in capped games on a 500-game shakedown.
+- **Model weights only, a fresh optimiser, weight decay zero, the ability projection at the pointer frozen** (weight and bias; both are zero in `iter-405`).
+- **Learning rates 3e-6, 1e-5 and 3e-5** with a 150-step warm-up, checkpoints every 500 steps to 4,000, step zero included. For each dose the served checkpoint is the earliest in steps, the lower rate first, whose G on the development fold is within one matchup-clustered standard error of the best and which is inside the limits.
+- **A shakedown of 500 games for each dose** (base 20270510) before any strength read. It stops a dose at ten or more capped games, at a first-attempt veto rate of 3.5% or more, at any crash, or at a first-ask pass rate more than 2 points from the teacher's on the same games.
 
 ### The reads
 
-Every read is on the pin's jar, without the carry, against the plain heuristic, on two fresh seed bases of 5,000 games each (10,000 pairs; a paired standard error near 0.47pp, and perhaps 0.40).
+Every strength read is on the generation's jar, without the carry, against the plain heuristic on the evaluation schedule, on seed bases 20270511 and 20270512 (5,000 games each, 10,000 pairs; a paired standard error near 0.47pp, and perhaps 0.40). Errors are by game, with the matchup-clustered error beside them and each base printed apart.
 
 | read | what it is | cost |
 |---|---|---|
 | the lift | the generation's lookahead games minus its plain games, 5,000 pairs | in the generation |
-| the treatment | treatment minus `iter-405`, 10,000 pairs | 1.8 h each side |
-| the head to head | treatment against `iter-405` at one table, 5,000 games a seating; run only if the paired read is +0.3pp or more | 3.7 h |
+| each dose | the dose's network minus `iter-405`, 10,000 pairs | 1.8 h for `iter-405`, 1.8 h a dose |
+| the head to head | the better-reading dose against `iter-405` at one table, 5,000 games a seating (base 20270513); run only if its paired read is +0.3pp or more | 3.7 h |
+| held-out precons | the passing dose minus `iter-405`, 2,000 pairs (base 20270516); run only on a pass | about 1 h |
 
-A pass costs about 13 box hours (1 offline, about 4.3 of generation, about 1 of fit, 3.6 of paired reads, 3.7 of head to head), before a shakedown. A stop at Phase 0 costs about 1, a stop at the lift about 5, and a fail about 9.
+A pass costs about 16 box hours (1 offline, about 4.3 of generation, about 1 of fits, 1 of shakedowns, 5.4 of paired reads, 3.7 of head to head, 1 of precons). A stop at Phase 0 costs about 1, a stop at the lift about 5, and a fail about 12. A second tranche of the lift adds about 4.3.
 
-### The lines (proposed; written before anything runs)
+### The lines (agreed by the user 12-13; written before anything runs)
 
-1. **No object.** If the priority-only, no-carry lift is under t = 2, the lift is unconfirmed at this size and nothing is fitted. A true lift of +1.2pp would be missed about four times in ten.
-2. **Pass.** Treatment minus `iter-405` is +1.0pp or more. The engine's values train into the network at this size, and the charter's test of the three sources starts with the engine.
-3. **Fail.** Treatment minus `iter-405` is under +0.3pp. This is a decision to put this recipe aside, not a proof: a true gain of +1.2pp reads under +0.3pp about 3% of the time.
-4. **Unclear.** Between the two the pilot is inconclusive at this size. The user chooses between one doubling of the paired read to a fixed 20,000 pairs, judged on lines 2 and 3, and moving on with the question open. There is no second doubling.
-5. **The head to head is reported beside the lines and decides nothing by itself.** A loss at t ≤ −2 suspends a pass until it is talked over.
+1. **No object.** If the priority-only, no-carry lift is under t = 1, the lift is unconfirmed at this size and nothing is fitted. Between t = 1 and t = 2 one second tranche of 5,000 pairs is generated (base 20270502, 500 further matchups), the two are pooled, and the pooled lift is judged at t = 2; its searched games join the training set. There is no third tranche. A stop here leaves the transfer question open; it is not a result against the engine as a source.
+2. **Pass.** A dose's network minus `iter-405` is +1.0pp or more. This recipe made `iter-405` a point stronger against the heuristic, and the charter's test of the three sources starts with the engine. It does not say what share of the lift transferred; the gain is printed beside the lift.
+3. **Fail.** Both doses read under +0.3pp. This is a decision to put the recipe aside, not a proof.
+4. **Unclear.** Otherwise. The user chooses between one doubling of the better dose's paired read to a fixed 20,000 pairs (bases 20270514 and 20270515), judged on lines 2 and 3, and moving on with the question open. There is no second doubling.
+5. **The head to head is reported beside the lines and decides nothing by itself.** A loss at t under −2 suspends a pass until it is talked over, and a score at or under one half is said aloud.
+6. **The precon read is reported beside a pass and decides nothing by itself.**
 
-**What the lines can resolve.** At 0.47pp, a true gain of +1.2pp passes about two times in three; a true gain of zero passes about 2% of the time and fails about three times in four. Both reviewers reproduced these figures.
+**What the lines can resolve.** At 0.47pp one dose with a true gain of +1.2pp passes about two times in three, and a true gain of zero passes about 2% of the time. With two doses a pass by chance when neither helps is about 3%. A true lift of +1.2pp clears line 1 about 57% of the time at first and more with the tranche. A network that gains against the heuristic and is level head to head passes; the head to head suspends a pass only on a clear loss.
 
 ## What has to be built
 
-- **An `AnvilNet`-to-`AnvilNet` factor loss** with combat anchored (the scorer's loss skips combat for an `AnvilNet` student), a checkpoint that the server loads and that keeps the allocation fit, and a test that the switched-off trainer leaves every parameter unchanged.
-- **The tilted target** through `search_join.py`, which today drops every window where the rule fired; the mass-keeping form above; unique labels only.
-- **The loader:** forced single-option asks and veto retries kept out of the priority examples; five games a deck pair; folds by deck identity.
-- **The offline evaluator** of Phase 0 (gain across rolls, the top pick's value on held-out pairs, pass rate, anchored divergence).
-- **The generation script** (`final_read.py` with the priority-only search flags and `--no-carry`, then ingest), the round's script, and the arm file. The close report cannot yet express a rule on two seed bases.
+In order, and all of it before any game is played:
 
-## What is open for the user
+1. **The arm file and the seed manifest,** with every line above as a rule; the close report's bound on `max` is strict, so a rule at t ≤ −2 needs a test of its own, and a read on two bases needs both recorded.
+2. **A streaming reader of the workers' files and the join** by allocation sequence, with the present matcher as the cross-check and the reviewer's wrong-window example as a regression test.
+3. **The target,** with hand-computed tests: pass, equal values, one roll, zero mass, repeated labels on one candidate and on two, masked candidates, extreme logits, mass kept outside S.
+4. **The loader:** forced single-option asks and veto retries kept out of the priority examples; seat filters; folds by unordered matchup across stores; the three-stream batch.
+5. **The `AnvilNet`-to-`AnvilNet` factor loss** with all four combat outputs, the trigger mapping kept, a gradient that is exactly zero at equality, and the identity test through the optimiser.
+6. **The checkpoint:** model weights only on the way in; on the way out the teacher's configuration with the allocation fit dropped and the merged ability table named; a round trip through the server with the same greedy choices as `iter-405` on both seats.
+7. **The offline evaluator:** G on a fixed population, the placebo, movement in each direction, per-factor divergence, clustered errors.
+8. **The generation and read scripts** (`final_read.py` with the flags above and an explicit ingest), the round's script, and the shakedown's counts.
 
-- **Lookahead on priority options only.** GPT would keep the 12-05 recipe for the games and teach its first-stage values, as a partial transfer. Neon would drop the second stage. This draft follows Neon, since the lift then measures what is taught and the games cost less.
-- **The same-seed plain games are not trained on.** GPT would keep them as anchors; Neon would not. This draft follows Neon.
-- **The head to head beside the lines.** Neon would make it a second condition of a pass; GPT would keep it apart, as here.
-- **The lines,** and the fail at +0.3pp in particular. GPT's stricter form fails only when the read excludes +1.0pp, near +0.06pp.
-- **Phase 0 on the 12-05 games,** which the first draft kept for choosing the temperature alone.
-- **The option-identity fault in the fork** is worked round here by dropping ambiguous labels. A fix in the search changes what lookahead does and is its own item.
+Each piece is reviewed by Astra and Neon before it lands.
+
+## What is still open
+
+- **The size of the option-identity fix,** which decides whether it lands before the generation.
+- **The limits' final values,** frozen after Phase 0.
