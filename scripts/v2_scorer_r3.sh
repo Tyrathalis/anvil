@@ -10,7 +10,9 @@
 #   orig   the new 96,000 checkpoint's held-out tables on the 32 teacher stores alone, to set beside round two's.
 #   reads  the three paired plain reads, the 96,000 first, each also paired with iter-405 without the carry and
 #          with the second round's arm of the same budget.
-# Idempotent on relaunch (the .done markers and the stages' own).
+# Idempotent on relaunch (the .done markers and the stages' own). A paired comparison that fails is printed as
+# FAILED, the stages after it still run, and the script exits 1 (scripts/read_lib.sh). A read's own report is
+# treated the same way.
 # Launch:
 #   uv run python -m anvil.runs launch --name v2-scorer-r3 --dir data/runs/v2-scorer/r3 \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/v2s96-*' --watch 'data/trajectories/v2s96-*' \
@@ -25,6 +27,7 @@ TEACHER=data/training/big-run/iter-405/train/last.pt
 STUDENT=data/training/v2-scorer-pilot-r2/b96k/last.pt
 NEW=data/training/v2-scorer-pilot-r3
 NC=$(cat data/runs/v2-scorer/diag/carry.done)
+source scripts/read_lib.sh
 
 if [[ ! -f "$D/gen.done" ]]; then
   echo "== gen: the second round's 96,000 checkpoint plays its own games $(date +%T)"
@@ -50,10 +53,14 @@ if [[ ! -f "$NEW/b96k-orig/eval.json" ]]; then
 fi
 
 for b in b96k b48k b24k; do
-  STAGES=plain OUT_DIR=$D/$b bash scripts/m13_promo_read.sh "v3r-$b" "$NEW/$b/last.pt" || { echo "FAILED read $b"; exit 1; }
+  STAGES=plain OUT_DIR=$D/$b bash scripts/m13_promo_read.sh "v3r-$b" "$NEW/$b/last.pt"; prc=$?
+  # 4 is the read's report alone (scripts/m13_promo_read.sh): the arms are on disk and the reads after it still run
+  if [[ $prc -eq 4 ]]; then pair_failed "the report of read $b"; elif [[ $prc -ne 0 ]]; then echo "FAILED read $b"; exit 1; fi
   A=$(cat "$D/$b/plain.done")
-  { echo "## $b minus iter-405 without the carry"; uv run python scripts/paired_arms.py --a "$A" --b "$NC"
-    echo "## $b minus the second round's $b"; uv run python scripts/paired_arms.py --a "$A" --b "$(cat data/runs/v2-scorer/r2/$b/plain.done)"; } > "$D/$b/extra.paired.txt" 2>&1
+  : > "$D/$b/extra.paired.txt"
+  pair_into "$D/$b/extra.paired.txt" "$b minus iter-405 without the carry" "$A" "$NC"
+  pair_into "$D/$b/extra.paired.txt" "$b minus the second round's $b" "$A" "$(cat data/runs/v2-scorer/r2/$b/plain.done)"
   cat "$D/$b/extra.paired.txt"
 done
+pairs_ok || exit 1
 echo "r3 done $(date +%T)"

@@ -26,7 +26,22 @@ buffer. The teacher reads them as the loader builds them: with no plan vector
 and no schedule tokens, which the server carries for a checkpoint that has
 those parameters. `--check-mu` measures that gap on a sampled store's
 priority picks; it does not see the other factors or what the gap costs in
-play.
+play. It joins the server's records to the loader's windows by decision, a
+store and seat at a time, and prints how many joined and how many of those it
+left out: sampled choices the engine vetoed, and choices whose loader candidate
+index is not the served one.
+
+`--coverage` counts the decision records stamped for the bridge by callback:
+those the featurizer builds a window for, those it maps to a task and builds
+none for, and those it maps to no task. For a surface the stamp says a bridge
+was there for the surface's tag, not that it was asked: the engine stamps
+before it checks for a choice, so a surface with fewer than two options is
+stamped and never sent (`trivial`). A built window may still hold no real
+choice under the loss; the count does not see that. `none` does not tell an
+unmapped callback from a filtered record (a null return, a mandatory trigger),
+`dropped` does not tell a window that is no decision from one whose
+construction failed, and a quarantined frame stops the count as it would stop
+`--check-mu`.
 
 Schedule. The learning rate warms up and then holds. `--decay-steps N` brings
 it to zero by a cosine over the last N steps. `--save-at` writes
@@ -38,7 +53,21 @@ the held run can be extended without waste.
 Every evaluation reads the whole held-out split, so two of them compare. It
 also decodes combat on the student's own picks (`*_free` in the output). The
 last one is written to <out>/eval.json. `--eval-only` reads a checkpoint on
-`--split` (`val`, or `all` for a store of someone else's games).
+`--split` (`val`, or `all` for a store of someone else's games); with
+`--max-games` it reads that many games of the split, drawn by `--seed`, and
+eval.json names the subset under `sample`.
+
+Drift. `--eval-only <ckpt> --drift` also writes the priority decision by game
+(<out>/drift_games.jsonl) and its summary (<out>/drift.json): agreement where
+the teacher acts with a play asked again counted once, the raw rate beside it,
+both directions of pass-against-act error, and a split by the teacher's
+margin, each with a standard error over clusters. `--cluster game` (the
+default) takes a stored game as a cluster; `--cluster index` takes the game
+index across stores, for a read given as its two seat stores (s0:0,s1:1). The
+rules and the comparison of two such outputs are in
+anvil.training.scorer_drift. The pass is the same forward pass as the
+evaluation's, so eval.json is the same file with or without the flag, and the
+summary's `agree_teacher_acts` is eval.json's `choose_act`.
 
 The checkpoint is the server's shape ({step, model, config}) with
 config["arch"] = "scorer", so `anvil.bridge.server --ckpt` plays it.
@@ -60,6 +89,7 @@ from anvil.policy.surfaces import AbilityCache
 from anvil.store.trajectories import open_store
 from anvil.torch.utils import get_torch_device
 from anvil.training.dataset import TASK_OF_METHOD, TASKS, PriorityWindows, collate, default_methods
+from anvil.training.scorer_drift import format_summary, game_rows, priority_windows, summarize_drift
 from anvil.training.scorer_loss import distill_loss, merge_stats, summarize
 from anvil.training.train import build_net
 
@@ -123,10 +153,13 @@ def held_out(g: int, games_per_pair: int) -> bool:
 
 class StoreWindows(IterableDataset):
     """The windows of a set of stores, one shuffled game order across all of
-    them. split: "train", "val" or "all"."""
+    them. split: "train", "val" or "all". With `ids` each example also carries
+    its identity (`meta_store` the store's position, `meta_g` the game, and the
+    featurizer's `meta_*` fields), which `collate_ids` keeps; the tensors are
+    the same either way."""
 
     def __init__(self, stores: list[tuple[str, int | None]], cfg: dict, abil_stem: str, split: str,
-                 seed: int, games_per_pair: int, max_games: int | None, shuffle: bool):
+                 seed: int, games_per_pair: int, max_games: int | None, shuffle: bool, ids: bool = False):
         self.stores, self.split, self.seed, self.shuffle = stores, split, seed, shuffle
         tasks = set(PILOT_TASKS) | {t for t in str(cfg.get("surface_tasks") or "").split(",") if t in TASKS}
         # one featurizer for every store; it is handed each game's store
@@ -136,6 +169,7 @@ class StoreWindows(IterableDataset):
         # answers both. The shared map lists playTrigger alone (the first fit trained on no
         # confirmation and declined 19% of them in play; registry O-080).
         self.pw.task_of_method = dict(SCORER_METHODS)
+        self.ids = self.pw.emit_meta = ids
         games = []
         for si, (path, _) in enumerate(stores):
             for g in open_store(path).game_indices():
@@ -161,73 +195,138 @@ class StoreWindows(IterableDataset):
                 handles[si] = open_store(path)
             self.pw.only_seats = None if seat is None else {seat}
             try:
-                yield from self.pw._examples(handles[si], g)
+                for ex in self.pw._examples(handles[si], g):
+                    if self.ids:
+                        ex["meta_store"], ex["meta_g"] = si, g
+                    yield ex
             except Exception as e:
                 if "did not decompress" in str(e):
                     continue  # a quarantined frame (the store's policy)
                 raise
 
 
+META_KEYS = ("meta_store", "meta_g", "meta_p", "meta_s", "meta_t", "meta_cand_keys")
+
+
+def collate_ids(batch: list[dict]) -> dict:
+    """`collate`, with each window's identity beside the tensors as lists."""
+    out: dict = collate(batch)
+    for k in META_KEYS:
+        out[k] = [x[k] for x in batch]
+    return out
+
+
 def coverage(ds: "StoreWindows", max_games: int) -> dict:
-    """Every decision the bridge answered in up to max_games of the dataset's games, by callback:
-    how many the featurizer gives a window (`windows`) and how many it does not (`none`). A callback
-    with answers and no window is a decision the student would be served and never trained on."""
+    """Every decision record stamped for the bridge in up to max_games of the dataset's games, by
+    callback: `windows`, the featurizer builds one; `dropped`, it maps the record to a task and
+    builds none (a surface with one option or a forced answer, an answer that does not resolve);
+    `none`, it maps the record to no task. `trivial` counts the surface records among the last two
+    with fewer than two options, which the engine stamps and never sends. What is left of `dropped`
+    and `none` after `trivial` is a decision the student may be served and is not trained on."""
     out: dict[str, dict[str, int]] = {}
     handles: dict = {}
     for si, g in ds.games[:max_games] if max_games else ds.games:
         path, seat = ds.stores[si]
         if si not in handles:
             handles[si] = open_store(path)
-        for dec in handles[si].game(g).decisions:
+        traj = handles[si].game(g)
+        has_outcome, winner, decisive = ds.pw._outcome(handles[si], g)
+        for i, dec in enumerate(traj.decisions):
             if dec.get("by") != "bridge" or (seat is not None and dec.get("p") != seat):
                 continue
-            row = out.setdefault(str(dec.get("m")), {"windows": 0, "none": 0})
-            row["windows" if ds.pw._task_of(dec) is not None else "none"] += 1
+            row = out.setdefault(str(dec.get("m")), {"windows": 0, "dropped": 0, "none": 0, "trivial": 0})
+            task = ds.pw._task_of(dec)
+            what = "none"
+            if task is not None:
+                try:
+                    ex = ds.pw._window(traj, i, task, traj.decisions[:i], g, has_outcome, winner, decisive)
+                except ValueError:  # a stored pick that is not among the candidates
+                    ex = None
+                what = "windows" if ex is not None else "dropped"
+            row[what] += 1
+            if what != "windows" and (dec.get("args") or {}).get("surf") and len(dec.get("opts") or []) < 2:
+                row["trivial"] += 1
     return out
 
 
 @torch.no_grad()
-def evaluate(teacher, student, loader, device: str, max_batches: int = 0) -> dict:
+def evaluate(teacher, student, loader, device: str, max_batches: int = 0, windows: list | None = None) -> dict:
     """Every batch of the loader (max_batches 0), teacher-forced, plus combat
-    decoded on the student's own picks."""
+    decoded on the student's own picks. `windows`, with a loader that collates
+    through `collate_ids`, is filled with the priority windows of
+    scorer_drift.priority_windows from the same forward pass."""
     student.eval()
     acc: dict = {}
     for i, batch in enumerate(loader):
         if max_batches and i >= max_batches:
             break
-        batch = {k: v.to(device) for k, v in batch.items()}
+        meta = {k: v for k, v in batch.items() if not isinstance(v, torch.Tensor)}
+        batch = {k: v.to(device) for k, v in batch.items() if isinstance(v, torch.Tensor)}
         with torch.autocast(device, dtype=torch.bfloat16):
             t_out = teacher(dict(batch))
             s_out = student(dict(batch))
             free = student.combat_free(dict(batch)) if "atk_n_logits" in s_out else None
-        merge_stats(acc, distill_loss(t_out, s_out, batch, free_combat=free)[1])
+        merge_stats(acc, distill_loss(t_out, s_out, batch, free_combat=free, served=True)[1])
+        if windows is not None:
+            windows.extend(priority_windows(t_out["policy_logits"], s_out["policy_logits"], batch, meta))
     student.train()
     return summarize(acc)
 
 
-def check_mu(teacher, stores: list[tuple[str, int | None]], cfg: dict, abil_stem: str, device: str, max_games: int) -> dict:
+def store_identity(path: str) -> dict:
+    """What a drift row carries of its store: the path, the manifest's run id (the name stored
+    games are paired on; the directory's name without one) and its seed base and pairs hash."""
+    try:
+        manifest = json.loads((Path(path) / "manifest.json").read_text())
+    except (OSError, ValueError):
+        manifest = {}
+    run = manifest.get("run") or {}
+    return {"store": path, "store_id": manifest.get("run_id") or Path(path).name,
+            "seed_base": run.get("seed_base"), "pairs_sha256": run.get("pairs_sha256")}
+
+
+def check_mu(teacher, stores: list[tuple[str, int | None]], cfg: dict, abil_stem: str, device: str,
+             max_games: int) -> dict:
     """How far the teacher as the loader feeds it sits from the teacher as it
     was served, on the priority pick of a sampled store: the mean of
     (the recorded log-probability of the sampled pick - the offline one) is a
     sample estimate of the divergence from the served distribution to the
     offline one. A served checkpoint with plan or schedule parameters read
-    carried inputs the loader does not rebuild."""
+    carried inputs the loader does not rebuild.
+
+    One entry a store and seat (`path` or `path:seat`). Of the server's
+    priority records in the sampled games (`records`), `seat_records` are the
+    asked seat's and `joined` those with a loader window. Two kinds of joined
+    record have no offline log-probability to compare and are left out:
+    `vetoed`, a sampled choice above pass whose stored return is null (the
+    engine refused it, and the loader reads a pass); `unresolved`, a stored
+    pick the loader could not match to a candidate; and `mismatched`, a
+    matched candidate whose index is not the served one. The figures are
+    over the `n` left; `se` is clustered by game."""
     out = {}
-    for sd, _ in stores:
-        mu = {}
-        for ln in open(Path(sd) / "mu.jsonl"):
-            r = json.loads(ln)
-            if r.get("task") == "priority" and "lp" in r and "choice" in r["lp"]:
-                mu[(r["g"], r["s"])] = (r["c"], r["lp"]["choice"])
+    for sd, seat in stores:
         ds = PriorityWindows(sd, cfg["embed"], default_methods(), shuffle_games=False,
                              max_games=max_games, tasks={"priority"}, abilities_stem=abil_stem)
         ds.emit_meta = True
+        ds.only_seats = None if seat is None else {seat}
         store = open_store(sd)
-        n = same = 0
-        dsum = d2 = 0.0
-        absd = 0.0
-        for g in ds._epoch_games(store):
+        games = ds._epoch_games(store)
+        in_sample = set(games)
+        mu = {}
+        with open(Path(sd) / "mu.jsonl") as f:
+            for ln in f:
+                r = json.loads(ln)
+                if r.get("task") == "priority" and "lp" in r and "choice" in r["lp"] and r["g"] in in_sample:
+                    mu[(r["g"], r["s"])] = (r["c"], r["lp"]["choice"])
+        n = same = joined = mismatched = unresolved = vetoed = seat_records = 0
+        dsum = absd = 0.0
+        by_game: list[tuple[float, int]] = []
+        for g in games:
+            gsum, gn = 0.0, 0
+            decs = {d["s"]: d for d in store.game(g).decisions if (g, d.get("s")) in mu}
+            seat_records += sum(1 for d in decs.values() if seat is None or d.get("p") == seat)
             exs = [ex for ex in ds._examples(store, g) if (g, ex["meta_s"]) in mu]
+            joined += len(exs)
             for i in range(0, len(exs), 256):
                 chunk = exs[i : i + 256]
                 batch = {k: v.to(device) for k, v in collate(chunk).items()}
@@ -237,17 +336,29 @@ def check_mu(teacher, stores: list[tuple[str, int | None]], cfg: dict, abil_stem
                 for j, ex in enumerate(chunk):
                     c, rec = mu[(g, ex["meta_s"])]
                     if int(ex["label"]) != c:
-                        continue  # the loader's candidate index is not the served one
+                        if c > 0 and decs[ex["meta_s"]].get("ret") is None:
+                            vetoed += 1
+                        elif int(ex["label"]) < 0:
+                            unresolved += 1
+                        else:
+                            mismatched += 1
+                        continue
                     d = rec - float(lp[j, c])
-                    n += 1
-                    dsum += d
-                    d2 += d * d
+                    gsum += d
+                    gn += 1
                     absd += abs(d)
                     same += int(lg[j].argmax()) == c
+            n += gn
+            dsum += gsum
+            by_game.append((gsum, gn))
+        row: dict = {"records": len(mu), "seat_records": seat_records, "joined": joined, "vetoed": vetoed,
+                     "unresolved": unresolved, "mismatched": mismatched, "n": n}
         if n:
-            m = dsum / n
-            out[sd] = {"n": n, "mean_logp_gap": m, "se": math.sqrt(max(d2 / n - m * m, 0) / n),
-                       "mean_abs_gap": absd / n, "offline_top_is_pick": same / n}
+            m, k = dsum / n, len(by_game)
+            several = sum(1 for _, gc in by_game if gc > 0) > 1
+            se = math.sqrt(k / (k - 1) * sum((gs - m * gc) ** 2 for gs, gc in by_game)) / n if several else None
+            row.update({"mean_logp_gap": m, "se": se, "mean_abs_gap": absd / n, "offline_top_is_pick": same / n})
+        out[sd if seat is None else f"{sd}:{seat}"] = row
     return out
 
 
@@ -260,7 +371,8 @@ def main() -> None:
     ap.add_argument("--abilities", required=True,
                     help="ability table stem, the one the teacher is served with (its config may name an older one)")
     ap.add_argument("--games-per-pair", type=int, default=2, help="the stores' games per deck pair (the held-out split)")
-    ap.add_argument("--max-games", type=int, default=None)
+    ap.add_argument("--max-games", type=int, default=None,
+                    help="train on, or with --eval-only read, this many games drawn by --seed")
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--warmup", type=int, default=1000)
@@ -276,14 +388,23 @@ def main() -> None:
     ap.add_argument("--init", default=None, help="start from this scorer checkpoint (model, optimizer, step)")
     ap.add_argument("--resume", action="store_true", help="continue from <out>/last.pt when it exists")
     ap.add_argument("--coverage", type=int, default=0, metavar="GAMES",
-                    help="count the bridge's answers in this many games by callback, with and without a window, and stop")
+                    help="count the records stamped for the bridge in this many games by callback, by whether "
+                         "the featurizer builds a window, and stop")
     ap.add_argument("--check-mu", type=int, default=0, metavar="GAMES",
                     help="only measure the offline teacher against its served record on this many games a store")
     ap.add_argument("--eval-only", default=None, metavar="CKPT",
                     help="only read this scorer checkpoint against the teacher; writes <out>/eval.json")
     ap.add_argument("--split", default="val", choices=("val", "all"), help="the games --eval-only reads")
+    ap.add_argument("--drift", action="store_true",
+                    help="with --eval-only: also write the priority decision by game, drift_games.jsonl and "
+                         "drift.json (anvil.training.scorer_drift)")
+    ap.add_argument("--cluster", default="game", choices=("game", "index"),
+                    help="with --drift: a standard error's cluster, the stored game or the game index across "
+                         "stores (a read given as its two seat stores)")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
+    if a.drift and not a.eval_only:
+        ap.error("--drift reads a checkpoint: it needs --eval-only")
 
     torch.manual_seed(a.seed)
     device = get_torch_device()
@@ -298,8 +419,9 @@ def main() -> None:
         random.Random(a.seed).shuffle(ds.games)
         res = coverage(ds, a.coverage)
         (out_dir / "coverage.json").write_text(json.dumps(res, indent=1, sort_keys=True) + "\n")
-        for m, r in sorted(res.items(), key=lambda kv: -kv[1]["none"]):
-            print(f"[coverage] {m}: {r['windows']} with a window, {r['none']} without")
+        for m, r in sorted(res.items(), key=lambda kv: kv[1]["trivial"] - kv[1]["none"] - kv[1]["dropped"]):
+            print(f"[coverage] {m}: {r['windows']} with a window, {r['dropped']} mapped to a task and not built, "
+                  f"{r['none']} mapped to none; {r['trivial']} of the last two have fewer than two options")
         return
 
     if a.check_mu:
@@ -313,17 +435,38 @@ def main() -> None:
     student.set_ability_table(AbilityCache(abil_stem).vectors)
     n_params = sum(p.numel() for p in student.parameters() if p.requires_grad)
 
-    def val_loader(split: str) -> DataLoader:
-        ds = StoreWindows(stores, tcfg, abil_stem, split, a.seed, a.games_per_pair, None, False)
-        return DataLoader(ds, batch_size=a.batch, collate_fn=collate, num_workers=min(4, a.workers))
+    def val_loader(split: str, max_games: int | None = None, ids: bool = False) -> DataLoader:
+        ds = StoreWindows(stores, tcfg, abil_stem, split, a.seed, a.games_per_pair, max_games, False, ids=ids)
+        return DataLoader(ds, batch_size=a.batch, collate_fn=collate_ids if ids else collate,
+                          num_workers=min(4, a.workers))
 
     if a.eval_only:
         ck = torch.load(a.eval_only, map_location="cpu", weights_only=False)
         student.load_state_dict(ck["model"])
-        ev = {"ckpt": a.eval_only, "step": int(ck["step"]), "split": a.split, "stores": a.stores,
-              "factors": evaluate(teacher, student, val_loader(a.split), device)}
+        windows: list | None = [] if a.drift else None
+        loader = val_loader(a.split, a.max_games, a.drift)
+        head = {"ckpt": a.eval_only, "step": int(ck["step"]), "split": a.split, "stores": a.stores}
+        if a.max_games is not None:  # a subset of the split: its size and the seed that drew it
+            head["sample"] = {"max_games": a.max_games, "seed": a.seed, "games": len(loader.dataset.games)}
+        ev = {**head, "factors": evaluate(teacher, student, loader, device, windows=windows)}
         (out_dir / "eval.json").write_text(json.dumps(ev, indent=1) + "\n")
         print(json.dumps(ev["factors"], indent=1))
+        if windows is not None:
+            rows = game_rows(windows, [{**store_identity(p), "seat": seat} for p, seat in stores])
+            try:
+                summary = {**head, **summarize_drift(rows, a.cluster)}
+            except ValueError as e:
+                raise SystemExit(f"[drift] {e}") from e
+            act = ev["factors"].get("choose_act", {"n": 0, "agree": 0.0})
+            got = summary["rates"]["agree_teacher_acts"]
+            if got["den"] != act["n"] or round(got["num"]) != round(act["agree"] * act["n"]):
+                raise SystemExit(f"[drift] the game rows count {got['num']:g} of {got['den']:g} where the teacher "
+                                 f"acts and eval.json counts {act['agree'] * act['n']:g} of {act['n']}")
+            with open(out_dir / "drift_games.jsonl", "w") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            (out_dir / "drift.json").write_text(json.dumps(summary, indent=1) + "\n")
+            print(format_summary(summary))
         return
 
     decay = [p for n, p in student.named_parameters() if p.ndim >= 2 and "emb" not in n]
@@ -368,7 +511,7 @@ def main() -> None:
         "arch": "scorer",
         "abilities": abil_stem,
         "params": n_params,
-        "distill": {**{k: v for k, v in vars(a).items() if k != "out"}, "teacher_step": tstep,
+        "distill": {**{k: v for k, v in vars(a).items() if k not in ("out", "drift", "cluster")}, "teacher_step": tstep,
                     "start_step": step, "train_games": len(train_ds.ds.games)},
     }
     (out_dir / "config.json").write_text(json.dumps(config, indent=1, default=str) + "\n")

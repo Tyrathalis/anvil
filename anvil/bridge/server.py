@@ -372,6 +372,19 @@ class _Batcher:
                     print("[server] " + line, flush=True)
 
 
+def complete_tuck(decoded: list[int], n_hand: int, k: int) -> tuple[list[int], int]:
+    """The mulligan tuck's k hand indices: the decoder's picks first, then hand
+    order for any it left unfilled. Returns the indices (fewer than k when the
+    hand is too small) and how many of them hand order supplied."""
+    idxs = list(decoded[:k])
+    for i in range(n_hand):
+        if len(idxs) >= k:
+            break
+        if i not in idxs:
+            idxs.append(i)
+    return idxs, len(idxs) - min(len(decoded), k)
+
+
 class ModelBackend:
     """Loads a D7 checkpoint and answers decisions. Import of torch/model
     machinery is deferred to here so echo/random sessions stay lightweight."""
@@ -407,6 +420,10 @@ class ModelBackend:
         prune_unfit: bool = False,
         slow_ask_s: float = SLOW_ASK_S,
     ):
+        if confirm_yes and sample:
+            # the behaviour record is written from the net's own answer, before the
+            # override, so it would name an action the server did not return
+            raise ValueError("confirm_yes forces an answer the mu record would not show: not with sample")
         import torch
 
         from anvil.bridge.featurize import Featurizer
@@ -888,15 +905,12 @@ class ModelBackend:
                 if i is not None and i not in idxs:
                     idxs.append(i)
             n_hand = len(dec.get("opts") or [])
-            for i in range(n_hand):
-                if len(idxs) >= k:
-                    break
-                if i not in idxs:
-                    idxs.append(i)
+            idxs, filled = complete_tuck(idxs, n_hand, k)
             if len(idxs) < k:
                 raise ValueError(f"mull_tuck: {len(idxs)} of {k} picks resolvable over {n_hand} hand labels")
-            self.counts["tuck_filled"] += 1 if len(idxs) > 0 and idxs[-1] not in id_of.values() else 0
-            resp.indices.indices.extend(sorted(idxs[:k]))
+            # asks where hand order supplied a pick the decoder did not
+            self.counts["tuck_filled"] += 1 if filled else 0
+            resp.indices.indices.extend(sorted(idxs))
         elif task.startswith("surf_"):
             # ADR-0105: the option-set decoder's picks (STOP = the batch
             # option width; this item's own options are the first O slots)
@@ -1553,7 +1567,7 @@ def main() -> None:
         "--confirm-yes",
         action="store_true",
         help="answer every confirmTrigger ask yes, whatever the net says (the scorer "
-        "pilot's trigger diagnostic; registry O-080)",
+        "pilot's trigger diagnostic; registry O-080). Argmax serving only: refused with --sample",
     )
     ap.add_argument(
         "--no-carry",
@@ -1576,6 +1590,8 @@ def main() -> None:
         "seeds; forced-branch completions never train",
     )
     args = ap.parse_args()
+    if args.confirm_yes and args.sample:
+        ap.error("--confirm-yes with --sample: the mu record would name the net's answer, not the forced one")
 
     # before any model loads: a second server on a live port would share its workers
     from anvil.bridge.fleet import check_ports_free

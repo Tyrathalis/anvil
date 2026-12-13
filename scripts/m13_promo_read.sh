@@ -7,7 +7,10 @@
 #   precon  on held-out Commander precons with the extended card table, new cards on the no-card id row
 #           (ADR-0130). Beside the gate.
 # A paired loss of more than 2 standard errors on mc or precon holds the promotion for the user.
-# Idempotent on relaunch (the .done markers). Report: $OUT/promo.md.
+# Idempotent on relaunch (the .done markers). Report: $OUT/promo.md. A report cell that does not read (a score or
+# a pairing, scripts/read_lib.sh) prints FAILED in the table and the script exits 4 without its DONE marker; the
+# reads stay on disk and a relaunch recomputes the report. Exit 1 is a read that did not run. A read's arms are the
+# ones its own report names, checked complete (scripts/read_arms.py).
 # Launch:
 #   uv run python -m anvil.runs launch --name m13-promo-<tag> --dir data/runs/m13-promo/<tag> --quiet-box \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/promo-<tag>*' --stall-min 120 \
@@ -30,30 +33,44 @@ PC=$REPO/data/runs/m13-precon; PC_VERSION=precon-620a4be5
 OUT=${OUT_DIR:-$REPO/data/runs/m13-promo/$TAG}; mkdir -p "$OUT"
 export ANVIL_EXTRA_JVM_OPTS="${ANVIL_EXTRA_JVM_OPTS:--Danvil.crash.trace=true}"
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-arms_of() { echo "$(ls -dt "data/runs/${1}arm-s0-"* | head -1),$(ls -dt "data/runs/${1}arm-s1-"* | head -1)"; }
-winrate() { uv run python scripts/arms_report.py --arm "$1=$2" --out "$OUT/$1.json" 2>/dev/null | grep -o "winrate [0-9.]* ± [0-9.]*" | head -1; }
-paired() { uv run python scripts/paired_arms.py --a "$2" --b "$3" 2>&1 | tee "$OUT/$1.paired.txt" | grep -o 'A - B: [^)]*)' | head -1; }
+# arms_of NAME STAMP SEED: the two seat arms of the final_read.py read NAME launched after the file STAMP
+arms_of() { uv run python scripts/read_arms.py --read "$1" --after "$2" --seed-base "$3"; }
+source scripts/read_lib.sh
+# each prints one cell of the report, or prints nothing and returns 1 with the reason in the log
+winrate() { winrate_cell "$1" "$2" "$OUT/$1.json" "$OUT/$1.err" || { log "score $1 FAILED (see $OUT/$1.err)" >&2; return 1; }; }
+paired() { paired_cell "$OUT/$1.paired.txt" "$2" "$3" || { log "pairing $1 FAILED (see $OUT/$1.paired.txt)" >&2; return 1; }; }
 
 log "promotion read: tag=$TAG ckpt=$CKPT jar=$JAR games=$GAMES/seat stages='$STAGES'"
 [[ -f "$CKPT" ]] || { log "no checkpoint at $CKPT"; exit 2; }
+# the marker says this launch's report read; one from an earlier launch does not outlive a rebuild
+rm -f "$OUT/DONE"
+bad=0
 for s in $STAGES; do
   case "$s" in
     plain)
       if [[ ! -f "$OUT/plain.done" ]]; then
         log "plain: against the plain heuristic, seeds 20261107"
+        touch "$OUT/plain.start"
         nice -n 19 uv run python scripts/final_read.py --ckpt "$CKPT" --name "promo-$TAG" --games "$GAMES" --games-per-pair 5 \
           --seed-base 20261107 --workers "$WORKERS" --port 50086 --servers 0 --jar "$JAR" --skip-ante \
           --server-args "--abilities $ABIL" >> "$OUT/plain.log" 2>&1 || { log "plain FAILED"; exit 1; }
-        arms_of "promo-$TAG" > "$OUT/plain.done"
+        arms=$(arms_of "promo-$TAG" "$OUT/plain.start" 20261107) || { log "plain arms FAILED"; exit 1; }
+        echo "$arms" > "$OUT/plain.done"
       fi ;;
     mc)
-      if [[ ! -f "$OUT/mc.done" ]]; then
+      # done is both markers: this stage's arms and the child's DONE, which it writes only after its report read.
+      # With its games on disk and no DONE the child is run again and rebuilds its report alone.
+      if [[ ! -f "$OUT/mc.done" || ! -f "$OUT/mc/DONE" ]]; then
         log "mc: against the Monte Carlo heuristic at 8 rounds, seeds 20261107"
         env ROUNDS=8 CKPT="$CKPT" ABIL="$ABIL" TAG="promo-$TAG-mc" OUT_DIR="$OUT/mc" JAR="$JAR" GAMES="$GAMES" WORKERS="$WORKERS" \
           PLAIN_ARMS="$(cat "$OUT/plain.done" 2>/dev/null || echo "$REF_PLAIN")" \
-          ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Xmx3g" bash scripts/m13_mc.sh ckpt >> "$OUT/mc.log" 2>&1 \
-          || { log "mc FAILED"; exit 1; }
-        cp "$OUT/mc/promo-$TAG-mc.done" "$OUT/mc.done"
+          ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Xmx3g" bash scripts/m13_mc.sh ckpt >> "$OUT/mc.log" 2>&1
+        mrc=$?
+        # 4 is the stage's report alone: its read is on disk and the reads after it still run. The stage is not
+        # marked done, so a relaunch comes back to it.
+        if [[ $mrc -eq 4 ]]; then log "mc report FAILED (see $OUT/mc.log)"; bad=1; rm -f "$OUT/mc.done"
+        elif [[ $mrc -ne 0 ]]; then log "mc FAILED"; exit 1
+        else cp "$OUT/mc/promo-$TAG-mc.done" "$OUT/mc.done" || { log "mc wrote no arms"; exit 1; }; fi
       fi ;;
     precon)
       if [[ ! -f "$OUT/precon.done" ]]; then
@@ -65,17 +82,29 @@ for s in $STAGES; do
           [[ -f "$PCK" ]] || { log "precon table wrote no $PCK"; exit 1; }
         fi
         log "precon: held-out precons, seeds 20261121"
+        touch "$OUT/precon.start"
         nice -n 19 uv run python scripts/final_read.py --ckpt "$PCK" --name "promo-$TAG-pc" --games "$GAMES" --games-per-pair 5 \
           --seed-base 20261121 --workers "$WORKERS" --port 50086 --servers 0 --jar "$JAR" --skip-ante \
           --pairs-file "$PC/pairs.txt" --pool-version "$PC_VERSION" \
           --server-args "--abilities data/embeddings/abil-precon-m13-qwen3" >> "$OUT/precon.log" 2>&1 \
           || { log "precon FAILED"; exit 1; }
-        arms_of "promo-$TAG-pc" > "$OUT/precon.done"
+        arms=$(arms_of "promo-$TAG-pc" "$OUT/precon.start" 20261121) || { log "precon arms FAILED"; exit 1; }
+        echo "$arms" > "$OUT/precon.done"
       fi ;;
     *) log "unknown stage $s"; exit 2 ;;
   esac
 done
 
+rows=()
+for row in "plain:$REF_PLAIN" "mc:$REF_MC" "precon:$REF_PC"; do
+  s=${row%%:*}; ref=${row#*:}
+  [[ -f "$OUT/$s.done" ]] || continue
+  a=$(cat "$OUT/$s.done")
+  w=$(winrate "$s" "$a") || bad=1
+  wr=$(winrate "$s-ref" "$ref") || bad=1
+  p=$(paired "$s" "$a" "$ref") || bad=1
+  rows+=("| $s | ${w:-FAILED} | ${wr:-FAILED} | ${p:-FAILED} |")
+done
 {
   echo "# Promotion read: $CKPT"
   echo
@@ -83,12 +112,8 @@ done
   echo
   echo "| read | this checkpoint | iter-405 on file | paired difference |"
   echo "|---|---|---|---|"
-  for row in "plain:$REF_PLAIN" "mc:$REF_MC" "precon:$REF_PC"; do
-    s=${row%%:*}; ref=${row#*:}
-    [[ -f "$OUT/$s.done" ]] || continue
-    a=$(cat "$OUT/$s.done")
-    echo "| $s | $(winrate "$s" "$a") | $(winrate "$s-ref" "$ref") | $(paired "$s" "$a" "$ref") |"
-  done
-} > "$OUT/promo.md" 2>&1
+  [[ ${#rows[@]} -eq 0 ]] || printf '%s\n' "${rows[@]}"
+} > "$OUT/promo.md" 2>&1 || { log "promo.md could not be written"; bad=1; }
 cat "$OUT/promo.md" | tee -a "$OUT/queue.log"
+[[ $bad -eq 0 ]] || { log "promotion read FAILED: a report cell did not read; the reads are on disk, relaunch for the report"; exit 4; }
 log "promotion read done"; echo OK > "$OUT/DONE"

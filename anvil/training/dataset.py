@@ -436,6 +436,22 @@ def block_fields(
     return out
 
 
+def cand_keys(opts: list[dict], cand_opts: list[list[int]]) -> list[list | None]:
+    """An identity for each candidate of a window, from the wire options it stands for: [entity id
+    of its first option, that option's normalized ability string, how many distinct entity ids its
+    options carry]; None for a candidate with no option (pass). A candidate is one (entity row,
+    ability string) pair, and entities the observation folds into one row share it, so a candidate
+    can stand for more than one entity id; the first is the one named."""
+    out: list[list | None] = []
+    for ix in cand_opts:
+        if not ix:
+            out.append(None)
+            continue
+        o = opts[ix[0]]
+        out.append([o.get("e"), norm_sa(o.get("sa", "")), len({opts[j].get("e") for j in ix})])
+    return out
+
+
 class PriorityWindows(IterableDataset):
     def __init__(
         self,
@@ -470,8 +486,9 @@ class PriorityWindows(IterableDataset):
         self.lazy_obs = False
         # emit_meta: each example also carries the window's identity and its candidate-to-option map
         # (`meta_s` the decision's sequence number, `meta_p` the seat, `meta_t` the turn, `meta_ph` the
-        # phase name, `meta_cand_opts` the wire option indices per candidate). `collate` ignores them;
-        # a caller that joins windows to another record by decision reads them (anvil.training.qhead).
+        # phase name, `meta_cand_opts` the wire option indices per candidate, `meta_cand_keys` the
+        # candidates' identities from `cand_keys`). `collate` ignores them; a caller that joins windows
+        # to another record by decision reads them (anvil.training.qhead, anvil.training.scorer_drift).
         self.emit_meta = False
         # The same caller may also set: successors, the number of the seat's following windows each
         # yielded window carries under `succ` (0 = none, and the examples are those of before), with
@@ -502,7 +519,6 @@ class PriorityWindows(IterableDataset):
         self.games_per_pair = games_per_pair
         self.max_games = max_games
         self.tasks = tasks if tasks is not None else set(TASKS)
-        self._methods_wanted = {m for m, t in TASK_OF_METHOD.items() if t in self.tasks}
         # the callbacks this featurizer gives a window for; a trainer may add to its own copy
         self.task_of_method = dict(TASK_OF_METHOD)
         self._epoch = 0  # per-worker: persistent workers re-call __iter__ each epoch
@@ -856,7 +872,8 @@ class PriorityWindows(IterableDataset):
             **{k: torch.tensor(v, dtype=torch.int64) for k, v in surf_scalars.items()},
             **(
                 {"meta_s": int(dec["s"]), "meta_p": int(p), "meta_t": int(dec.get("t", -1)),
-                 "meta_ph": dec.get("ph"), "meta_cand_opts": cand_opts}
+                 "meta_ph": dec.get("ph"), "meta_cand_opts": cand_opts,
+                 "meta_cand_keys": cand_keys(dec.get("opts") or [], cand_opts)}
                 if self.emit_meta else {}
             ),
         }

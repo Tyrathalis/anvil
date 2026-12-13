@@ -31,10 +31,14 @@ one() {  # one PURPOSE CHUNK [extra harness flags]: a store of N games at the ne
   local purpose=$1 chunk=$2; shift 2
   if [[ ! -f "$D/$purpose.done" ]]; then
     echo "== $purpose start-index $((k*N)) $(date +%T)"
+    touch "$D/$purpose.start"
     if uv run python -m anvil.bridge.harness launch $C --games $N --start-index $((k*N)) --chunk "$chunk" "$@" \
          --purpose "$purpose" > "$D/h-$purpose.log" 2>&1; then
-      run=$(ls -dt data/runs/${purpose}-2* | head -1)
-      if uv run python -m anvil.store ingest "$run" --pool-version "$(cat data/pool/CURRENT)" > "$D/ingest-$purpose.log" 2>&1; then echo "$run" > "$D/$purpose.done"
+      # a run stopped with games outstanding exits 0 too: nothing is ingested or marked done unless it is complete
+      if ! run=$(uv run python scripts/read_arms.py --purpose "$purpose" --after "$D/$purpose.start" --seed-base "$SEED" \
+                   --start-index $((k*N)) --games "$N" 2>> "$D/h-$purpose.log"); then
+        rc=1; echo "FAILED $purpose: no complete run of this launch (see $D/h-$purpose.log)"
+      elif uv run python -m anvil.store ingest "$run" --pool-version "$(cat data/pool/CURRENT)" > "$D/ingest-$purpose.log" 2>&1; then echo "$run" > "$D/$purpose.done"
       else rc=1; echo "FAILED ingest $purpose"; fi
     else rc=1; echo "FAILED $purpose"; fi
   fi

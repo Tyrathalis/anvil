@@ -227,24 +227,57 @@ def test_fed_picks_remember_which_context_took_which_pick():
     assert float((a - b).abs().max()) > 1e-4
 
 
-def test_every_bridged_callback_has_a_window_in_the_scorer_trainer():
-    """Every callback the fork's controller hands to the bridge by name is one the scorer's trainer
-    gives a window for, or is listed here with the reason it is not (registry O-080: confirmTrigger
-    was served and never trained)."""
-    import re
+def _fork_sources():
+    """The fork's anvil sources, from a checkout named forge beside this repository (or beside the
+    repository a worktree belongs to); None without one."""
     from pathlib import Path
+
+    for up in Path(__file__).resolve().parents:
+        d = up.parent / "forge/forge-ai/src/main/java/forge/ai/anvil"
+        if d.is_dir():
+            return d
+    return None
+
+
+def test_every_bridged_callback_has_a_window_in_the_scorer_trainer():
+    """Every decision the fork hands to the bridge is one the scorer's trainer gives a window for, or
+    is listed here with the reason it is not (registry O-080: confirmTrigger was served and never
+    trained). Three routes reach the bridge: the callbacks stamped by name (Obs.decBridged), the
+    priority callback (Obs.decPriority) and the option-set surfaces, which are told apart by kind
+    and not by callback (Surfaces.tagOf). The test reads names from the fork's source; it does not
+    show that a stored record of each builds a window (`scorer_distill --coverage` counts that)."""
+    import re
 
     import pytest
 
-    from anvil.training.dataset import TASK_OF_METHOD
-    from anvil.training.scorer_distill import SCORER_METHODS
+    from anvil.policy.surfaces import SURF_BUILT, SURF_TASK
+    from anvil.training.dataset import PRIORITY, TASK_OF_METHOD, TASKS
+    from anvil.training.scorer_distill import PILOT_TASKS, SCORER_METHODS
 
     assert SCORER_METHODS["confirmTrigger"] == "trigger"
     assert "confirmTrigger" not in TASK_OF_METHOD  # the shared map is the Ante ledger's and the other trainers'
-    src = Path(__file__).resolve().parents[2] / "forge/forge-ai/src/main/java/forge/ai/anvil/PlayerControllerAnvil.java"
-    if not src.exists():
+    # a callback with a window is of a task the pilot distils, and a built surface is a task the loader has
+    assert set(SCORER_METHODS.values()) <= set(PILOT_TASKS)
+    assert SURF_BUILT <= set(TASKS)
+
+    src = _fork_sources()
+    if src is None:
         pytest.skip("no fork checkout beside the repository")
-    named = set(re.findall(r'Obs\.decBridged\([^"]*"(\w+)"', src.read_text()))
+    java = {f.name: f.read_text() for f in src.glob("*.java")}
+    named = {m for text in java.values() for m in re.findall(r'Obs\.decBridged\([^"]*"(\w+)"', text)}
     assert "confirmTrigger" in named and "playTrigger" in named
     not_served = {"payManaCost"}  # the payment tag is not advertised by a scorer checkpoint
     assert named - set(SCORER_METHODS) - not_served == set()
+
+    # the priority callback: stamped for the bridge in the controller, under the name the loader maps
+    assert re.search(r'Obs\.decPriority\([^;]*"bridge"', java["PlayerControllerAnvil.java"])
+    assert f'"{PRIORITY}"' in java["Obs.java"] and SCORER_METHODS[PRIORITY] == "priority"
+
+    # the surfaces: every kind the fork gives a bridge tag is a shape the loader builds
+    surf = java["Surfaces.java"]
+    kinds = re.findall(r'"(\w+)"', re.search(r"KIND_NAMES\s*=\s*\{([^}]*)\}", surf).group(1))
+    index = {name: int(i) for name, i in re.findall(r"public static final int (\w+) = (\d+);", surf)}
+    body = re.search(r"static String tagOf\(int kind\) \{(.*?)\n    \}", surf, re.S).group(1)
+    tagged = {kinds[index[c]] for c in re.findall(r"case (\w+):", body)}
+    assert {"entity_one", "entity_set", "order", "mode"} <= tagged
+    assert {SURF_TASK.get(k) for k in tagged} <= SURF_BUILT

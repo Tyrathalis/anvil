@@ -59,13 +59,21 @@ arm() {
   local purpose=$1 games=$2 fargs=$3
   [[ -f "$OUT/$purpose.done" ]] && return 0
   log "arm $purpose: games=$games workers=$WORKERS forge-args='$fargs'"
+  touch "$OUT/$purpose.start"
   uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --format Commander --games "$games" \
     --games-per-pair 5 --workers "$WORKERS" --bridge local-random --bridge-seats 2 --purpose "$purpose" \
     --seed-base "$SEED_READ" --pool-version cf2ca6ba --jar "$JAR" \
     ${fargs:+"--forge-args=$fargs"} >> "$OUT/$purpose.log" 2>&1 || { log "arm $purpose FAILED"; return 1; }
-  ls -dt "data/runs/$purpose-"* | head -1 > "$OUT/$purpose.done"
+  local run
+  run=$(uv run python scripts/read_arms.py --purpose "$purpose" --after "$OUT/$purpose.start" --seed-base "$SEED_READ" \
+          --start-index 0 --games "$games" 2>> "$OUT/$purpose.log") \
+    || { log "arm $purpose: no complete run of this launch (see $OUT/$purpose.log)"; return 1; }
+  echo "$run" > "$OUT/$purpose.done"
 }
 
+# the marker says this launch's stage finished; one from an earlier launch does not outlive a rerun
+rm -f "$OUT/DONE"
+source scripts/read_lib.sh
 case "$STAGE" in
   clock)
     log "clock: desktop mode on its wall clock, both seats, one JVM, $CAL_GAMES games, seeds $SEED_CAL, load $(cut -d' ' -f1-3 /proc/loadavg)"
@@ -92,7 +100,9 @@ case "$STAGE" in
     # the same arms' first CLOCK_GAMES seeds with the desktop mode on its clock: what the fleet's load does to it
     arm mc-clock-s0 "$CLOCK_GAMES" "-mc max -mcseats 0 -mcdecisions" || exit 1
     arm mc-clock-s1 "$CLOCK_GAMES" "-mc max -mcseats 1 -mcdecisions" || exit 1
-    uv run python scripts/m13_mc_report.py read --out "$OUT" 2>&1 | tee "$OUT/read.md" | tee -a "$OUT/queue.log"
+    uv run python scripts/m13_mc_report.py read --out "$OUT" > "$OUT/read.md" 2>&1; rrc=$?
+    cat "$OUT/read.md" | tee -a "$OUT/queue.log"
+    [[ $rrc -eq 0 ]] || { log "read report FAILED"; exit 4; }
     ;;
   ckpt)
     ROUNDS=${ROUNDS:?the calibrated round count}
@@ -104,23 +114,33 @@ case "$STAGE" in
     export ANVIL_EXTRA_JVM_OPTS="${ANVIL_EXTRA_JVM_OPTS:--Danvil.crash.trace=true -Xmx${HEAP:-3g}}"
     if [[ ! -f "$OUT/$TAG.done" ]]; then
       log "ckpt: $CKPT against Monte Carlo at $ROUNDS rounds, $GAMES / seat, seeds $SEED_CKPT, $WORKERS workers, jvm '$ANVIL_EXTRA_JVM_OPTS'"
+      touch "$OUT/$TAG.start"
       nice -n 19 uv run python scripts/final_read.py --ckpt "$CKPT" --name "$TAG" --games "$GAMES" --games-per-pair 5 \
         --seed-base "$SEED_CKPT" --workers "$WORKERS" --port 50086 --servers 0 --jar "$JAR" --skip-ante \
         --server-args "--abilities $ABIL" --forge-args "-mc on -mcdecisions -mcprops $(count_props "$ROUNDS")" \
         >> "$OUT/$TAG.log" 2>&1 || { log "ckpt read FAILED"; exit 1; }
-      echo "$(ls -dt "data/runs/${TAG}arm-s0-"* | head -1),$(ls -dt "data/runs/${TAG}arm-s1-"* | head -1)" > "$OUT/$TAG.done"
+      arms=$(uv run python scripts/read_arms.py --read "$TAG" --after "$OUT/$TAG.start" --seed-base "$SEED_CKPT") \
+        || { log "ckpt arms FAILED"; exit 1; }
+      echo "$arms" > "$OUT/$TAG.done"
     fi
     A=$(cat "$OUT/$TAG.done")
+    # each cell is read before the report is written; one that fails prints FAILED and the stage exits 4
+    # (the report alone: the read is on disk)
+    bad=0
+    W_MC=$(winrate_cell mc "$A" "$OUT/$TAG.json" "$OUT/$TAG.err") || { log "ckpt score FAILED (see $OUT/$TAG.err)"; bad=1; }
+    W_PLAIN=$(winrate_cell plain "$PLAIN_ARMS" "$OUT/$TAG-plain.json" "$OUT/$TAG-plain.err") || { log "plain score FAILED (see $OUT/$TAG-plain.err)"; bad=1; }
+    PAIRED=$(paired_cell "$OUT/$TAG.paired.txt" "$A" "$PLAIN_ARMS") || { log "ckpt pairing FAILED (see $OUT/$TAG.paired.txt)"; bad=1; }
     {
       echo "# $CKPT against the Monte Carlo heuristic ($ROUNDS rounds): seeds $SEED_CKPT, $GAMES / seat, network alone"
       echo
-      echo "- against Monte Carlo: $(uv run python scripts/arms_report.py --arm "mc=$A" --out "$OUT/$TAG.json" 2>/dev/null | grep -o "winrate [0-9.]* ± [0-9.]*" | head -1)"
-      echo "- against the plain heuristic (on file): $(uv run python scripts/arms_report.py --arm "plain=$PLAIN_ARMS" --out "$OUT/$TAG-plain.json" 2>/dev/null | grep -o "winrate [0-9.]* ± [0-9.]*" | head -1)"
-      echo "- paired on seed, Monte Carlo minus plain: $(uv run python scripts/paired_arms.py --a "$A" --b "$PLAIN_ARMS" 2>&1 | tee "$OUT/$TAG.paired.txt" | grep -o 'A - B: [^)]*)' | head -1)"
+      echo "- against Monte Carlo: ${W_MC:-FAILED}"
+      echo "- against the plain heuristic (on file): ${W_PLAIN:-FAILED}"
+      echo "- paired on seed, Monte Carlo minus plain: ${PAIRED:-FAILED}"
       echo
       uv run python scripts/m13_mc_report.py arms --runs "$A" --rounds "$ROUNDS"
-    } > "$OUT/$TAG.md" 2>&1 || { log "ckpt report FAILED"; exit 1; }
+    } > "$OUT/$TAG.md" 2>&1 || { log "ckpt report FAILED"; bad=1; }
     cat "$OUT/$TAG.md" | tee -a "$OUT/queue.log"
+    [[ $bad -eq 0 ]] || exit 4
     ;;
   *) echo "unknown stage $STAGE" >&2; exit 2 ;;
 esac

@@ -18,6 +18,10 @@ The factors, and the rows each is read on:
     yesno     mulligan keep, optional trigger, binary
     number    the number ask                         unforced number windows
     atk_n     how many of a row's group attack       every attack row
+              (atk_n_served, in evaluation only: the same term with
+              agreement read as each net is served, attack or not and then
+              how many; atk_n's agreement compares the modes of the joint
+              number)
     atk_tgt   the defender                           rows that attacked
     blk       which attacker a row blocks            every block row
     blk_n     how many of a blocking group block     blocking groups above one
@@ -84,9 +88,25 @@ class _Acc:
         self.add(name, _kl(t_lp, s_lp), t_lp.argmax(-1) == s_lp.argmax(-1), mask, train)
 
 
-def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "", train: bool = True) -> None:
+def _served_number(lg: torch.Tensor) -> torch.Tensor:
+    """The scorer's attack number as ScorerNet.combat serves it: none unless the numbers above
+    zero together outweigh zero, then the likeliest of them."""
+    yes = torch.logsumexp(lg[..., 1:], dim=-1) > lg[..., 0]
+    return torch.where(yes, lg[..., 1:].argmax(-1) + 1, torch.zeros_like(yes, dtype=torch.int64))
+
+
+def _teacher_served_number(atk_logits: torch.Tensor, cnt_logits: torch.Tensor, k: int) -> torch.Tensor:
+    """The teacher's attack number as AnvilNet.act serves it, from its two heads: none unless the
+    attack logit is above zero, then the count head's likeliest of 1..k."""
+    count = cnt_logits.float()[..., :k].argmax(-1) + 1
+    return torch.where(atk_logits.float() > 0, count, torch.zeros_like(count))
+
+
+def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "", train: bool = True,
+            served: bool = False) -> None:
     """The combat factors of `logits` (the scorer's layouts) against the
-    teacher's heads. A row's second factor is read only when it is there."""
+    teacher's heads. A row's second factor is read only when it is there.
+    `served` adds the read-out `atk_n_served`."""
     task = batch["task"]
     k = logits["atk_n_logits"].shape[-1] - 1
     real = batch["cmb_rows"] >= 0
@@ -94,6 +114,13 @@ def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "",
     blk_rows = real & (task == TASKS["block"]).unsqueeze(-1)
     t_n = teacher_attack_number(t_out["atk_logits"], t_out["cmb_count_logits"], batch["cmb_count"], k)
     acc.lp("atk_n" + suffix, t_n, logits["atk_n_logits"], atk_rows, train)
+    if served:
+        with torch.no_grad():
+            kl_sum, n, _ = acc.stats["atk_n" + suffix]
+            same = (_teacher_served_number(t_out["atk_logits"], t_out["cmb_count_logits"], k)
+                    == _served_number(logits["atk_n_logits"].float()))
+            acc.stats["atk_n_served" + suffix] = (
+                kl_sum, n, float((same & atk_rows & ((t_n > _OPEN).sum(-1) > 1)).sum()))
     acc.cat("blk" + suffix, t_out["blk_logits"], logits["blk_logits"], blk_rows, train)
     if "atk_tgt_logits" not in logits:
         return
@@ -109,11 +136,12 @@ def _combat(acc: _Acc, t_out: dict, logits: dict, batch: dict, suffix: str = "",
 
 
 def distill_loss(t_out: dict, s_out: dict, batch: dict, value_weight: float = 1.0,
-                 free_combat: "dict | None" = None) -> tuple[torch.Tensor, dict]:
+                 free_combat: "dict | None" = None, served: bool = False) -> tuple[torch.Tensor, dict]:
     """Returns (loss, stats). stats[factor] = (divergence sum, real choices,
     real choices where the two nets' top candidates agree), as floats.
     free_combat = ScorerNet.combat_free's logits: read out under the names
-    `<factor>_free` and never trained on."""
+    `<factor>_free` and never trained on. served: also read out `atk_n_served`
+    (and `atk_n_served_free`), which an evaluation asks for and the fit does not."""
     b = batch["task"].shape[0]
     task = batch["task"]
     acc = _Acc(task.device)
@@ -136,10 +164,10 @@ def distill_loss(t_out: dict, s_out: dict, batch: dict, value_weight: float = 1.
             (batch["num_label"] >= 0) & (batch["forced"] == 0))
 
     if "atk_n_logits" in s_out:
-        _combat(acc, t_out, s_out, batch)
+        _combat(acc, t_out, s_out, batch, served=served)
         if free_combat is not None:
             with torch.no_grad():
-                _combat(acc, t_out, free_combat, batch, suffix="_free", train=False)
+                _combat(acc, t_out, free_combat, batch, suffix="_free", train=False, served=served)
 
     if "surf_logits" in s_out:
         sl = batch["surf_labels"] >= 0
