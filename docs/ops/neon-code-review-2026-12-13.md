@@ -2,7 +2,7 @@
 
 **Doc status:** historical · an external review (10:26 to 10:41), filed as received below the rule; the check table above it is the supervising session's.
 
-The user asked 12-13 for each piece of the next steps to be reviewed by Astra and Neon. The brief is `data/runs/neon-2026-12-13-code/brief.md`. It reviews two uncommitted diffs in helper worktrees on commit `c0700f1`: the drift instrument (`O-084`) and the 12-12 reviews' small fixes (`O-082`). Both verdicts are to land after named fixes; the fixes went back to the helpers at 10:45.
+The user asked 12-13 for each piece of the next steps to be reviewed by Astra and Neon. The brief is `data/runs/neon-2026-12-13-code/brief.md`. It reviews two uncommitted diffs in helper worktrees on commit `c0700f1`: the drift instrument (`O-084`) and the 12-12 reviews' small fixes (`O-082`). Both verdicts are to land after named fixes; the fixes went back to the helpers at 10:42.
 
 ## What this session checked
 
