@@ -15,8 +15,10 @@ STORES=""
 for d in data/trajectories/onp405-[0-7]-* data/trajectories/v2t405-self*; do STORES+="$d,"; done
 for d in data/trajectories/v2t405-h0x*; do STORES+="$d:0,"; done
 for d in data/trajectories/v2t405-h1x*; do STORES+="$d:1,"; done
+# EXTRA_STORES (comma-separated, each with its own :seat) adds stores, and EXPECT is the count that must be found.
+STORES+="${EXTRA_STORES:-}"
 n=$(tr ',' '\n' <<<"$STORES" | grep -c .)
-[ "$n" -eq 32 ] || { echo "expected 32 stores, found $n" >&2; exit 2; }
+[ "$n" -eq "${EXPECT:-32}" ] || { echo "expected ${EXPECT:-32} stores, found $n" >&2; exit 2; }
 fit() { uv run python -m anvil.training.scorer_distill --teacher "$TEACHER" --abilities "$ABIL" --stores "$STORES" "$@"; }
 
 mkdir -p "$OUT"
