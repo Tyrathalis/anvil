@@ -66,7 +66,7 @@ The 12-05 read's games are on seeds no read of this pilot uses. They are read as
 - **5,000 games of `iter-405` with lookahead on priority options only,** without the carry, against the plain heuristic: 500 random matchups of the pool that are not on the schedule, five games a matchup in each seat, seed base 20270501. Flags: `-search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.01855 -searchfloor 0.1`, greedy, `--no-carry`, the merged ability table, labels on. The allocation's weighted recall is recomputed on these games and reported; under 80% is talked over.
 - **The same 5,000 games without lookahead,** for the lift alone. They are not trained on.
 - **The anchor's other windows** come from the 32 `iter-405` stores of the scorer pilot (`onp405-*`, `v2t405-*`), with the teacher's seat only in the eight heuristic stores and the two crashed games left out. The teacher's distribution is recomputed on them without the carry.
-- **Option identity in the search** (`O-085`). The fix is being sized. If it is small it lands before the generation with a `forkcheck` proof that games without search are unchanged, and the generation's labels then carry an identity the join uses in place of the label. If it is not, the label rule above stands. Phase 0 uses the label rule either way.
+- **Option identity in the search** (`O-085`) is fixed before the generation. The sizing of 12-13 found about 90 to 130 lines in four files, all on paths only a searched game runs. An option is keyed by its host card's id, its label and its ordinal among that host's options with that label; the game copy keeps card ids. Each option of a search row then carries the host's id, the ability key and its index in the natural ask's list, and the join uses those in place of the label, so the repeated-label exclusion does not apply to the generation and lands in a hand of several are valued each on its own. The fix lands on a `forkcheck` proof that games without search are unchanged, and the pin moves; a smoke of searched games checks that every applied choice plays the card that was indexed. Phase 0 reads the 12-05 rows, which have no identity, under the label rule.
 
 ### The fit
 
@@ -115,5 +115,4 @@ Each piece is reviewed by Astra and Neon before it lands.
 
 ## What is still open
 
-- **The size of the option-identity fix,** which decides whether it lands before the generation.
 - **The limits' final values,** frozen after Phase 0.
