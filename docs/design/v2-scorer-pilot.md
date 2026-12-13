@@ -102,3 +102,5 @@ Run `v2-scorer-h2h` seats the third round's 96,000 checkpoint against `iter-405`
 
 A fresh network whose every decision is the one scorer holds `iter-405`'s play to within a point: −0.69 ± 0.67pp against the no-carry teacher over the heuristic and 0.4925 ± 0.0037 head to head. The architecture is therefore no objection to starting v2 fresh. The student's own games in the stores showed no gain at this size (+0.54 ± 0.66pp over the second round). The user's reading 12-13 is that v2's main run starts fresh, for a ladder of checkpoints under the new recipe and as the one clean test that the recipe climbs, and that `iter-405` and the distilled student stay as vehicles for pilots. The drift instrument (`O-084`) and the joint-form question (`O-083`) outlive the pilot.
 
+**The drift instrument at size (12-13, after the close).** By first instances of each ask, neither student agrees less with the teacher on its own games (+0.67 ± 0.15 and +0.55 ± 0.15 points); the raw fall of 2.33 and 1.46 points that the second round's flag was read on is in repeated asks ([record](m13-running-record.md), 12-13 13:46).
+
