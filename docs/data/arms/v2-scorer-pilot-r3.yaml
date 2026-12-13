@@ -10,6 +10,19 @@
 # The held-out tables in each branch's eval.json now include the student's games and do not compare with the
 # earlier rounds'; b96k-orig/eval.json does.
 # Exception to O-024: the 11-07 seeds are kept, so that the reads pair with the arms on file.
+# Amended 12-12 22:15, during game generation and before any fit or read, after two reviews of that evening
+# (docs/ops/gpt-pilot-r2-review-2026-12-12.md, neon-pilot-r2-review-2026-12-12.md):
+#   - The round tests a recipe and not a cause. It adds a quarter more games at a fifth fewer passes over each
+#     store, and its new games are sampled where the fall was measured on greedy games; a gain is not put down
+#     to the student's own positions, and a miss does not rule drift out.
+#   - The plan's amendment 5 takes the student's gap against iter-405 without the carry, which is the function
+#     the offline teacher labels with; a second pass-line rule reads that pair. The first is kept as written.
+#   - The 24,000 gain pair the script computes is added as a read.
+#   - Drift at the close is read as a table, not one figure - the second and third rounds' 96,000 checkpoints
+#     each on the no-carry teacher's greedy games, on the second round's and on the third's - with counts by
+#     game for a standard error, and with a refused play asked again counted once (Neon puts 56 percent of the
+#     second round's fall down to such repeats, on 40 games). The 2-point line is not applied to it.
+#   - Both checkpoints are also read on the held-out games of the eight new stores.
 arm: v2-scorer-pilot-r3
 adr: ADR-0139
 verdict_ckpt: v2-scorer-pilot-r3/b96k
@@ -64,6 +77,14 @@ reads:
     b: [data/runs/promo-v2r-b48karm-s0-20261212-180817, data/runs/promo-v2r-b48karm-s1-20261212-180817]
     ref: v2-scorer-pilot-r2/b48k
     note: the same at half the budget
+  - id: v3r-24k-over-r2-24k
+    kind: paired
+    ckpt: v2-scorer-pilot-r3/b24k
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/promo-v2r-b24karm-s0-20261212-191254, data/runs/promo-v2r-b24karm-s1-20261212-191254]
+    ref: v2-scorer-pilot-r2/b24k
+    note: the same at a quarter of the budget (added 12-12 22:15, before any result)
   - id: v3r-96k-over-48k
     kind: paired
     ckpt: v2-scorer-pilot-r3/b96k
@@ -80,6 +101,12 @@ rules:
     stat: delta_pp
     max: -1.0
     then: the round has not passed; the gain over the second round and the drift figure are read beside it
+  - id: below-the-pass-line-r3-nocarry
+    source: the plan, amendment 5 (the user, 12-11); added 12-12 22:15 before any result, after Neon's review
+    read: v3r-96k-nocarry
+    stat: delta_pp
+    max: -1.0
+    then: the round has not passed against the matched teacher; read beside the rule above
   - id: drift-round-gain-not-shown
     source: the user, 12-12 (move on if it is clearly moving in the right direction)
     read: v3r-96k-over-r2-96k

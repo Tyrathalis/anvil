@@ -78,3 +78,10 @@ The first round's student was served trigger confirmations it was never trained 
 ## The third round
 
 Run `v2-scorer-r3` adds 3,840 games played by the second round's 96,000 checkpoint to the stores, labelled by the teacher as every store is, and refits from scratch on the same schedule. Each new arm is paired with the second round's arm of the same budget, and the pass line is kept beside it ([arm file](../data/arms/v2-scorer-pilot-r3.yaml)). The user leans to moving on if the round is clearly moving in the right direction.
+
+Two reviews of 12-12 evening ([GPT](../ops/gpt-pilot-r2-review-2026-12-12.md), [Neon](../ops/neon-pilot-r2-review-2026-12-12.md)) qualify both rounds:
+
+- **The matched reference is `iter-405` without the carry** (amendment 5), and against it the second round reads −1.23 ± 0.68pp.
+- **Line 2b's instrument changed in the second round** from amendment 3's sampled self-play games to the reads' own greedy games, with the 2-point line kept. The fall of 2.33 points has an interval that holds the line, and much of it may be one refused play asked again (`O-084`).
+- **The two surface flags are read as noise,** and the teacher has no joint form to keep (`O-083`).
+- **The third round tests a recipe, not a cause:** it changes the amount of data, the passes over each store and the positions at once. Its arm file was amended before any result.
