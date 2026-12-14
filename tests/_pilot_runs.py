@@ -3,6 +3,7 @@ keys the pairing checks, a merged games.jsonl whose seeds are the seed base's, a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -11,6 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from anvil.bridge.harness.seeds import game_seed  # noqa: E402
 
 DECKS = [("a.dck", "b.dck"), ("c.dck", "a.dck"), ("b.dck", "c.dck")]
+# the schedule a run copies beside its manifest (pairs.txt), and its hash
+PAIRS_TXT = "".join(f"{x}\t{y}\n" for x, y in DECKS)
+PAIRS_SHA = hashlib.sha256(PAIRS_TXT.encode()).hexdigest()
 # a game's result: a win or a loss of the bridged seat, a cap, a crash, a GPU-yield void
 RESULTS = {
     "W": {"status": "won", "winner": "Anvil(1)"},
@@ -32,11 +36,12 @@ def pilot_run(root: Path, name: str, base: int, seat, results: str, skips: tuple
     d.mkdir(parents=True)
     rows = [game(base, i, r) for i, r in enumerate(results) if r != "-"]
     (d / "games.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    m = {"seed_base": base, "bridge_seats": None if seat is None else str(seat), "pairs_sha256": "p" * 64,
+    m = {"seed_base": base, "bridge_seats": None if seat is None else str(seat), "pairs_sha256": PAIRS_SHA,
          "n_pairs": 3, "games_per_pair": 1, "games": len(results), "start_index": 0, "format": "Commander",
          "reask": True, "pool_version": "cf2ca6ba", "jar_sha256": "j" * 64, "fork_commit": "a56adb3c27",
          "purpose": name.rsplit("-", 2)[0], "created": "2026-12-14T06:00:00", **manifest}
     (d / "run.json").write_text(json.dumps(m))
+    (d / "pairs.txt").write_text(PAIRS_TXT)
     if skips:
         (d / "skips.json").write_text(json.dumps({"indices": list(skips)}))
     return d

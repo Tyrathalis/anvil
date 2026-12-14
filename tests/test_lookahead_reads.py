@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lookahead_reads as lr  # noqa: E402
-from _pilot_runs import game, pilot_run, worker  # noqa: E402
+from _pilot_runs import PAIRS_SHA, game, pilot_run, worker  # noqa: E402
 
 NAN = float("nan")
 
@@ -70,6 +70,13 @@ def test_a_dose_not_read_is_named_and_is_not_a_measured_loss():
         lr.strength_lines({"T05": NAN, "T025": 1.2})
     with pytest.raises(SystemExit, match="both read and not read"):
         lr.strength_lines({"T025": 0.5}, stopped)
+    # both of the plan's doses are accounted for, each one not read with its reason
+    with pytest.raises(SystemExit, match="each of"):
+        lr.strength_lines({"T05": 1.3})
+    with pytest.raises(SystemExit, match="each of"):
+        lr.strength_lines({"T05": 1.3, "T025": 0.2, "T01": 0.1})
+    with pytest.raises(SystemExit, match="give no reason"):
+        lr.strength_lines({"T05": 1.3}, {"T025": {"why": "dropped at the fit's selection", "reason": ""}})
 
 
 def _doubled(delta_pp: float, bases=(20270511, 20270512, 20270514, 20270515)) -> dict:
@@ -81,7 +88,11 @@ def test_the_decision_after_one_doubling():
     got = lr.final_decision(unclear)
     assert (got["verdict"], got["by"], got["precon"]) == ("unclear", "lines", False)
     got = lr.final_decision(unclear, _doubled(1.05), "T025")
-    assert (got["verdict"], got["by"], got["dose"], got["precon"]) == ("pass", "doubling", "T025", True)
+    # the better dose read +0.3pp or more, so its head to head is due: the precon read waits for line 5
+    assert (got["verdict"], got["by"], got["dose"], got["precon"], got["awaiting_h2h"]) == ("pass", "doubling", "T025", False, True)
+    h2h025 = {"dose": "T025", **lr.h2h_line({"a_score": 0.52, "se": 0.01, "t_vs_half": 2.0})}
+    got = lr.final_decision(unclear, _doubled(1.05), "T025", h2h025)
+    assert (got["precon"], got["awaiting_h2h"], got["suspended"]) == (True, False, False)
     assert lr.final_decision(unclear, _doubled(0.2), "T025")["verdict"] == "fail"
     assert lr.final_decision(unclear, _doubled(0.6), "T025")["say"].startswith("unclear after the one doubling")
     # only the better dose is doubled, only after an unclear read, only on the four bases, only on a finite read
@@ -90,7 +101,7 @@ def test_the_decision_after_one_doubling():
         with pytest.raises(SystemExit, match=match):
             lr.final_decision(unclear, *args)
     with pytest.raises(SystemExit, match="only an unclear read"):
-        lr.final_decision(lr.strength_lines({"T05": 1.5}), _doubled(1.0), "T05")
+        lr.final_decision(lr.strength_lines({"T05": 1.5, "T025": 0.2}), _doubled(1.0), "T05")
     # line 5 rides along, of the better dose; a loss at t under -2 marks a pass suspended
     passed = lr.strength_lines({"T05": 1.5, "T025": 0.2})
     h2h = {"dose": "T05", **lr.h2h_line({"a_score": 0.47, "se": 0.01, "t_vs_half": -3.0})}
@@ -244,6 +255,28 @@ def test_the_shakedown_fails_closed_on_missing_evidence(tmp_path):
         f.write_text('{"ev":"start","g":0}\n')
     got = lr.shakedown_read(empty, teacher)
     assert got["verdict"] == "no-read" and "no census asks" in got["no_read"][0]
+    # a census that is not one closed block, opened with its seed: cut after its first ask, opened twice, or
+    # opened with another seed
+    def edit(root: Path, fn) -> None:
+        f = next(root.glob("darm-s0/workers/inv-000/census.jsonl"))
+        f.write_text(fn(f.read_text()))
+
+    for name, fn in (("cut", lambda t: "".join(t.splitlines(keepends=True)[:2])),
+                     ("twice", lambda t: t.splitlines(keepends=True)[0] + t),
+                     ("seed", lambda t: t.replace('"seed":', '"seed":1', 1))):
+        d = _shake(tmp_path / name, "d", [(25, 21, 0, ()), (25, 21, 0, ())])
+        edit(tmp_path / name, fn)
+        got = lr.shakedown_read(d, teacher)
+        assert got["verdict"] == "no-read" and any("one census opened" in w for w in got["no_read"]), name
+    # a census stop on incomplete census evidence is no stop, and no read; an outcome's stop still stops
+    gap = _shake(tmp_path / "g", "d", [(25, 25, 0, ()), (25, 25, 0, ())])
+    edit(tmp_path / "g", lambda t: "".join(x for x in t.splitlines(keepends=True) if '"ev":"end"' not in x))
+    got = lr.shakedown_read(gap, teacher)
+    assert got["verdict"] == "no-read" and "pass_gap" not in got["stops"]
+    crash = _shake(tmp_path / "gc", "d", [(25, 25, 0, ()), (25, 25, 0, ())], results=("W", "C"))
+    edit(tmp_path / "gc", lambda t: "".join(x for x in t.splitlines(keepends=True) if '"ev":"end"' not in x))
+    got = lr.shakedown_read(crash, teacher)
+    assert got["verdict"] == "stopped" and got["reasons"] == ["crash"]
     # the dose's runs must be the teacher's games
     other = [pilot_run(tmp_path / "o", f"darm-s{s}", 11, s, "W") for s in (0, 1)]
     with pytest.raises(SystemExit, match="runs are on"):
@@ -252,7 +285,7 @@ def test_the_shakedown_fails_closed_on_missing_evidence(tmp_path):
 
 # ---- verify ----
 
-WANT = {"jar": "/x/forge.jar", "jar_sha256": "j" * 64, "pairs_sha256": "p" * 64, "seed_base": 7, "games_per_seat": 1,
+WANT = {"jar": "/x/forge.jar", "jar_sha256": "j" * 64, "pairs_sha256": PAIRS_SHA, "seed_base": 7, "games_per_seat": 1,
         "games_per_pair": 1, "ckpt": "ck.pt", "abilities": "data/embeddings/abil", "search_flags": lr.SEARCH_FLAGS,
         "jvm_opts": ["-Danvil.crash.trace=true", "-Danvil.census.rawcap=268435456"], "workers": 1, "servers": 0,
         "yield_gpu": False}
@@ -573,10 +606,11 @@ def test_a_completion_binds_its_manifest_checkpoint_queue_runs_role_and_report(t
         lr.done_check(key, m, ck, "las", "searched")
 
 
-FAKE_PY = r'''
-import json, os, subprocess, sys
+FAKE_PY = r"""
+import hashlib, json, os, subprocess, sys
 args = sys.argv[1:]
-if args[0] == "-c" or (args[0].endswith("lookahead_reads.py") and args[1] in ("lines", "final")):
+REAL = ("lines", "final", "lines-check", "doses")
+if args[0] == "-c" or (args[0].endswith("lookahead_reads.py") and args[1] in REAL):
     sys.exit(subprocess.run([sys.executable, *args]).returncode)
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(" ".join(args) + "\n")
@@ -585,7 +619,10 @@ def arg(k):
 if args[0].endswith("lookahead_reads.py") and args[1] == "done-check":
     sys.exit(0 if os.path.exists(arg("--key") + ".done") else 2)
 if args[0].endswith("lookahead_reads.py") and args[1] == "done-mark":
+    runs = [r for r in arg("--runs").split(",") if r]
     open(arg("--key") + ".done", "w").write(arg("--runs") + "\n")
+    sha = hashlib.sha256(open(arg("--ckpt"), "rb").read()).hexdigest()
+    open(arg("--key") + ".done.json", "w").write(json.dumps({"runs": runs, "ckpt_sha256": sha}))
     sys.exit(0)
 if args[0].endswith("read_arms.py"):
     print("arms-" + args[args.index("--read") + 1])
@@ -594,14 +631,45 @@ elif args[0].endswith("lookahead_reads.py") and args[1] == "paired":
     delta = float(os.environ["DELTA_" + title.split()[0] + ("_DOUBLED" if "doubled" in title else "")])
     bases = [int(b) for b in args[args.index("--bases") + 1].split(",")]
     line = {"dose": "dose", "doubled": "doubled"}[args[args.index("--line") + 1]]
-    out = {"pooled": {"delta_pp": delta, "t": 3.0, "n": 100}, "seed_bases": bases, "line": line}
+    out = {"pooled": {"delta_pp": delta, "t": 3.0, "n": 100}, "seed_bases": bases, "line": line,
+           "a": arg("--a").split(","), "b": arg("--b").split(",")}
     open(args[args.index("--out") + 1], "w").write(json.dumps(out))
-'''
+"""
+
+
+def _sha(p: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _fit(tmp_path: Path, doses: dict[str, str]) -> Path:
+    """A finished fit grid (scripts/lookahead_fit_grid.py's --out): each dose's selection, its chosen
+    evaluation and checkpoint, or the dose dropped ("dropped" in `doses`)."""
+    fit = tmp_path / "fit"
+    fit.mkdir(exist_ok=True)
+    published = {}
+    for tag, t in lr.PILOT_DOSES.items():
+        sel = fit / f"selection-T{t:g}.json"
+        if doses.get(tag, "dropped") == "dropped":
+            sel.write_text(json.dumps({"label": f"T{t:g}", "dropped": True, "dropped_why": "step zero is the best G",
+                                       "chosen": None}))
+        else:
+            ck = tmp_path / f"{tag}.pt"
+            ck.write_text(tag)
+            ev = fit / f"eval-{tag}.json"
+            ev.write_text(json.dumps({"ckpt": str(ck), "ckpt_sha256": _sha(ck), "step": 600,
+                                      "fit": {"temperature": t, "lr": 1e-5}}))
+            sel.write_text(json.dumps({"label": f"T{t:g}", "dropped": False, "dropped_why": None,
+                                       "chosen": {"path": str(ev), "step": 600, "lr": 1e-5, "temperature": t}}))
+        published[f"{t:g}"] = {"path": str(sel), "sha256": _sha(sel)}
+    (fit / "manifest.json").write_text(json.dumps({"state": "finished", "selections": published}))
+    return fit
 
 
 def _reads(tmp_path: Path, stages: str, shake: dict[str, str], extra: dict | None = None) -> tuple[int, str]:
-    """scripts/v2_lookahead_reads.sh with every game, check and pairing stubbed: (exit code, its queue log)."""
-    import hashlib
+    """scripts/v2_lookahead_reads.sh with every game, check and pairing stubbed: (exit code, its queue log).
+    `shake` is each dose's shakedown verdict (go, stopped, no-read), or "dropped" at the fit's selection."""
     import os
     import subprocess
 
@@ -618,18 +686,23 @@ def _reads(tmp_path: Path, stages: str, shake: dict[str, str], extra: dict | Non
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
     head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
     (tmp_path / "f.commit").write_text(head)
-    ck = {}
+    fit = _fit(tmp_path, shake)
+    # the shakedown as it left them: the doses it read, each dose's arms and the verdict on them
+    (sk / "doses.json").write_text(json.dumps(lr.fit_doses(fit)))
     for tag, verdict in shake.items():
-        ck[tag] = tmp_path / f"{tag}.pt"
-        ck[tag].write_text(tag)
-        (sk / f"{tag}.ckpt").write_text(hashlib.sha256(tag.encode()).hexdigest() + "\n")
+        if verdict == "dropped":
+            continue
+        ck = tmp_path / f"{tag}.pt"
+        (sk / f"{tag}.done").write_text(f"lash{tag}arm-s0,lash{tag}arm-s1\n")
         (sk / f"{tag}.verdict").write_text(verdict + "\n")
-        (sk / f"{tag}.json").write_text(json.dumps({"reasons": ["capped", "first_veto"] if verdict == "stopped" else []}))
+        (sk / f"{tag}.json").write_text(json.dumps({
+            "reasons": ["capped", "first_veto"] if verdict == "stopped" else [],
+            "identity": {"ckpt_sha256": _sha(ck), "dose": [f"lash{tag}arm-s0", f"lash{tag}arm-s1"]}}))
     (tmp_path / "teacher.pt").write_text("t")
     env = {**os.environ, "PY": f"{sys.executable} {tmp_path / 'fake.py'}", "FAKE_LOG": str(tmp_path / "calls"),
-           "REPO": str(REPO), "OUT_DIR": str(out), "SHAKE_DIR": str(sk), "JAR": str(jar),
-           "JAR_SHA": hashlib.sha256(b"jar").hexdigest(), "TEACHER": str(tmp_path / "teacher.pt"), "FORGE_DIR": str(forge),
-           "DOSES": " ".join(f"{t}={p}" for t, p in ck.items()), "STAGES": stages, **(extra or {})}
+           "REPO": str(REPO), "OUT_DIR": str(out), "SHAKE_DIR": str(sk), "JAR": str(jar), "FIT": str(fit),
+           "JAR_SHA": _sha(jar), "TEACHER": str(tmp_path / "teacher.pt"), "FORGE_DIR": str(forge),
+           "STAGES": stages, **(extra or {})}
     r = subprocess.run(["bash", str(REPO / "scripts/v2_lookahead_reads.sh")], env=env, capture_output=True, text=True)
     return r.returncode, (out / "queue.log").read_text() if (out / "queue.log").exists() else r.stderr
 
@@ -640,14 +713,30 @@ def test_the_reads_name_a_stopped_dose_and_read_line_three_on_the_rest(tmp_path)
     lines = json.loads((tmp_path / "reads/lines.json").read_text())
     assert lines["verdict"] == "fail" and set(lines["not_read"]) == {"T025"}
     assert lines["not_read"]["T025"] == {"why": "stopped at its shakedown", "reason": "capped, first_veto"}
+    # the lines are bound to the fit's doses and to the arms of the selected checkpoint and the teacher's
+    assert lines["paired"]["T05"]["a"] == ["arms-lardT05-11", "arms-lardT05-12"]
+    assert lines["doses_sha256"] == _sha(tmp_path / "reads/doses.json")
     final = json.loads((tmp_path / "reads/final.json").read_text())
     assert final["verdict"] == "fail" and not final["precon"]
     assert "T025: stopped at its shakedown (capped,first_veto)" in log and "h2h: the better dose reads under" in log
     calls = (tmp_path / "calls").read_text()
     assert "lardT05-11" in calls and "lardT025" not in calls  # the stopped dose plays nothing
+    assert "decks --pairs" in calls  # the schedule's decks are checked before anything plays
     # a doubling after a fail is refused
     rc, log = _reads(tmp_path, "double", {"T05": "go", "T025": "stopped"}, {"DOUBLE": "T05"})
     assert rc == 1 and "not unclear" in log
+
+
+def test_the_reads_take_a_dropped_dose_from_the_fit(tmp_path):
+    rc, log = _reads(tmp_path, "ref dose lines", {"T05": "dropped", "T025": "go"}, {"DELTA_T025": "1.2"})
+    assert rc == 0, log
+    lines = json.loads((tmp_path / "reads/lines.json").read_text())
+    assert lines["not_read"]["T05"] == {"why": "dropped at the fit's selection", "reason": "step zero is the best G"}
+    assert lines["verdict"] == "pass" and "T05: dropped at the fit's selection" in log
+    # the pass's head to head is due: no precon read before line 5
+    final = json.loads((tmp_path / "reads/final.json").read_text())
+    assert final["awaiting_h2h"] and not final["precon"]
+    assert "lardT05" not in (tmp_path / "calls").read_text()
 
 
 def test_the_reads_double_the_better_dose_once(tmp_path):
@@ -660,17 +749,120 @@ def test_the_reads_double_the_better_dose_once(tmp_path):
     rc, log = _reads(tmp_path, "double", shake, {**deltas, "DOUBLE": "T025"})
     assert rc == 0, log
     final = json.loads((tmp_path / "reads/final.json").read_text())
-    assert (final["verdict"], final["by"], final["dose"], final["precon"]) == ("pass", "doubling", "T025", True)
+    # the head to head is due (the better dose read +0.3pp or more) and has not run: the precon read waits
+    assert (final["verdict"], final["by"], final["dose"], final["precon"], final["awaiting_h2h"]) == (
+        "pass", "doubling", "T025", False, True)
     (tmp_path / "reads/doubled.tag").write_text("T05\n")  # as if another dose had been doubled
     rc, log = _reads(tmp_path, "double", shake, {**deltas, "DOUBLE": "T025"})
     assert rc == 1 and "no second doubling" in log
+    # a paired file changed since the lines: the doubling refuses before it plays
+    (tmp_path / "reads/doubled.tag").unlink()
+    (tmp_path / "reads/T025.paired.json").write_text("{}")
+    rc, log = _reads(tmp_path, "double", shake, {**deltas, "DOUBLE": "T025"})
+    assert rc == 1 and "no longer stand" in log
 
 
 def test_the_reads_refuse_a_dose_without_a_shakedown_verdict(tmp_path):
-    rc, log = _reads(tmp_path, "lines", {"T05": "no-read"})
+    rc, log = _reads(tmp_path, "lines", {"T05": "no-read", "T025": "go"})
     assert rc == 1 and "no strength read without a go or a stop" in log
-    rc, log = _reads(tmp_path, "lines", {"T05": "go"}, {"DROPPED": "T05:step-0"})
-    assert rc == 2 and "in DOSES and in DROPPED" in log
     (tmp_path / "reads/STOP").write_text("")
-    rc, log = _reads(tmp_path, "lines", {"T05": "go"}, {"DELTA_T05": "1.0"})
+    rc, log = _reads(tmp_path, "lines", {"T05": "go", "T025": "go"}, {"DELTA_T05": "1.0", "DELTA_T025": "0.1"})
     assert rc == 3 and "a STOP stands" in log
+
+
+def test_the_reads_refuse_doses_the_shakedown_did_not_read(tmp_path):
+    rc, log = _reads(tmp_path, "lines", {"T05": "go", "T025": "go"}, {"DELTA_T05": "1.0", "DELTA_T025": "0.1"})
+    assert rc == 4 and "T05 at 20270511 is not done" in log  # a pairing takes only arms that are done
+    rc, log = _reads(tmp_path, "ref dose lines", {"T05": "go", "T025": "go"}, {"DELTA_T05": "1.0", "DELTA_T025": "0.1"})
+    assert rc == 0, log
+    # the fit's checkpoint changes after the shakedown: its doses are not the shakedown's
+    (tmp_path / "T05.pt").write_text("retrained")
+    ev = tmp_path / "fit/eval-T05.json"
+    ev.write_text(json.dumps({**json.loads(ev.read_text()), "ckpt_sha256": _sha(tmp_path / "T05.pt")}))
+    import os
+    import subprocess
+
+    env = {**os.environ, "PY": f"{sys.executable} {tmp_path / 'fake.py'}", "FAKE_LOG": str(tmp_path / "calls"),
+           "REPO": str(REPO), "OUT_DIR": str(tmp_path / "reads"), "SHAKE_DIR": str(tmp_path / "shake"),
+           "JAR": str(tmp_path / "f.jar"), "FIT": str(tmp_path / "fit"), "JAR_SHA": _sha(tmp_path / "f.jar"),
+           "TEACHER": str(tmp_path / "teacher.pt"), "FORGE_DIR": str(tmp_path / "forge"), "STAGES": "lines"}
+    r = subprocess.run(["bash", str(REPO / "scripts/v2_lookahead_reads.sh")], env=env, capture_output=True, text=True)
+    # the grid's published selection still hashes, its evaluation now names another checkpoint: the doses differ
+    assert r.returncode == 1
+    assert "not the ones the shakedown" in (tmp_path / "reads/queue.log").read_text()
+
+
+def test_the_fits_doses_are_its_published_selections(tmp_path):
+    fit = _fit(tmp_path, {"T05": "go", "T025": "dropped"})
+    got = lr.fit_doses(fit)
+    assert got["order"] == ["T05", "T025"] and got["doses"]["T025"]["dropped"] == "step zero is the best G"
+    assert got["doses"]["T05"]["ckpt_sha256"] == _sha(tmp_path / "T05.pt")
+    man = json.loads((fit / "manifest.json").read_text())
+    for change, match in ((lambda: (fit / "manifest.json").write_text(json.dumps({**man, "state": "running"})), "not finished"),
+                          (lambda: (fit / "selection-T0.05.json").write_text("{}"), "not the selection the grid published"),
+                          (lambda: (tmp_path / "T05.pt").write_text("other"), "not the one its evaluation read")):
+        fit = _fit(tmp_path, {"T05": "go", "T025": "dropped"})
+        change()
+        with pytest.raises(SystemExit, match=match):
+            lr.fit_doses(fit)
+    fit = _fit(tmp_path, {"T05": "go", "T025": "dropped"})
+    m = json.loads((fit / "manifest.json").read_text())
+    (fit / "manifest.json").write_text(json.dumps({**m, "selections": {"0.05": m["selections"]["0.05"]}}))
+    with pytest.raises(SystemExit, match="the plan's doses"):
+        lr.fit_doses(fit)
+
+
+def test_line_five_is_read_only_on_its_head_to_heads_identity(tmp_path, monkeypatch):
+    a, b, pairs = tmp_path / "a.pt", tmp_path / "b.pt", tmp_path / "pairs.txt"
+    for f in (a, b, pairs):
+        f.write_text(f.name)
+    arms = {str(s): str(pilot_run(tmp_path, f"h2harm-s{s}", 20270513, None, "WLWWLW")) for s in (0, 1)}
+    ident = {"a": str(a), "b": str(b), "a_sha256": _sha(a), "b_sha256": _sha(b), "pairs_sha256": _sha(pairs),
+             "jar_sha256": "j" * 64, "arm_dirs": arms, "complete": True}
+    rep = {"a": str(a), "b": str(b), "seed_base": 20270513, "games_per_seat": 6, "arm_dirs": arms, "a_score": 0.6,
+           "se": 0.05, "t_vs_half": 2.0, "identity": ident}
+    report, out = tmp_path / "rep.json", tmp_path / "h2h.json"
+
+    def run(r: dict) -> None:
+        report.write_text(json.dumps(r))
+        monkeypatch.setattr(sys, "argv", ["lookahead_reads.py", "h2h", "--report", str(report), "--dose", "T05",
+                                          "--a", str(a), "--b", str(b), "--seed-base", "20270513", "--games", "6",
+                                          "--pairs", str(pairs), "--jar-sha", "j" * 64, "--out", str(out)])
+        lr.main()
+
+    run(rep)
+    got = json.loads(out.read_text())
+    assert got["a_sha256"] == _sha(a) and got["b_sha256"] == _sha(b) and got["dose"] == "T05"
+    for change, match in (({"a_sha256": "0" * 64}, "a_sha256"), ({"jar_sha256": "k" * 64}, "jar_sha256"),
+                          ({"pairs_sha256": "0" * 64}, "pairs_sha256"), ({"complete": False}, "complete")):
+        with pytest.raises(SystemExit, match=match):
+            run({**rep, "identity": {**ident, **change}})
+    with pytest.raises(SystemExit, match="a_sha256"):
+        run({k: v for k, v in rep.items() if k != "identity"})  # a report of the older form names no content
+
+
+def test_the_shakedown_plays_the_fits_doses_and_names_a_dropped_one(tmp_path):
+    import os
+    import subprocess
+
+    fake = FAKE_PY + r'''
+if args[0].endswith("lookahead_reads.py") and args[1] == "shakedown":
+    open(arg("--verdict"), "w").write("go\n")
+    open(arg("--out"), "w").write(json.dumps({"reasons": []}))
+'''
+    (tmp_path / "fake.py").write_text(fake)
+    fit = _fit(tmp_path, {"T05": "go", "T025": "dropped"})
+    _reads(tmp_path, "lines", {"T05": "go"})  # the git fixture and the jar
+    (tmp_path / "fake.py").write_text(fake)
+    out = tmp_path / "shk"
+    env = {**os.environ, "PY": f"{sys.executable} {tmp_path / 'fake.py'}", "FAKE_LOG": str(tmp_path / "scalls"),
+           "REPO": str(REPO), "OUT_DIR": str(out), "JAR": str(tmp_path / "f.jar"), "FIT": str(fit),
+           "JAR_SHA": _sha(tmp_path / "f.jar"), "TEACHER": str(tmp_path / "teacher.pt"), "FORGE_DIR": str(tmp_path / "forge")}
+    r = subprocess.run(["bash", str(REPO / "scripts/v2_lookahead_shakedown.sh")], env=env, capture_output=True, text=True)
+    log = (out / "queue.log").read_text()
+    assert r.returncode == 0, log
+    calls = (tmp_path / "scalls").read_text()
+    assert "decks --pairs" in calls and "--name lash405 " in calls and "--name lashT05 " in calls and "lashT025" not in calls
+    assert "T025: dropped at the fit's selection (step zero is the best G): not played" in log
+    assert json.loads((out / "doses.json").read_text())["doses"]["T025"]["dropped"] == "step zero is the best G"
+    assert "--teacher-ckpt" in calls and (out / "DONE").read_text().startswith("doses.json ")

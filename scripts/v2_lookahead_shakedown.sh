@@ -13,20 +13,25 @@
 # 5,000) were read on it. No generation matchup is on the schedule, but the fit's anchor stores hold 433
 # training-eligible games on 131 of the schedule's matchups, so the schedule is not wholly untrained-on (it is the
 # read's own seeds that are new). Seed base 20270510 is used by no other read.
+# The doses are the fit's (scripts/lookahead_reads.py doses on FIT, scripts/lookahead_fit_grid.py's --out): each
+# dose's served checkpoint is the one its selection-T<T>.json chose, by content; a dose the selection dropped is
+# not played and is named dropped, with the selection's reason, in doses.json beside the verdicts. The decks of the
+# schedule are checked installed as the pool built them before anything plays.
 # Each arm is checked against its manifest (scripts/lookahead_reads.py verify); the verdict file (<tag>.verdict:
-# go, stopped or no-read) is written by the read itself, after any earlier one is removed. A dose that stops does
+# go, stopped or no-read) is written by the read itself, after any earlier one is removed, and the read records
+# both checkpoints' hashes in <tag>.json. A dose that stops does
 # not go on to the strength reads; scripts/v2_lookahead_reads.sh names it as stopped, with its reasons, and reads
 # line 3 on the doses that were read. A dose whose evidence is incomplete (no-read) stops the script with exit 4.
 # Exit codes are scripts/v2_lookahead_lib.sh's (0 done, a stopped dose included; 3 stopped at a STOP; 4 a report
-# that did not read). Idempotent on relaunch (the .done markers, bound to the checkpoint's sha256).
+# that did not read). Idempotent on relaunch (each arm's completion record, bound to its manifest and checkpoint).
 # Launch:
 #   uv run python -m anvil.runs launch --name la-shakedown --dir data/runs/lookahead-pilot/shakedown \
-#     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/lash*' --stall-min 120 \
-#     -- env DOSES="T05=<served checkpoint> T025=<served checkpoint>" bash scripts/v2_lookahead_shakedown.sh
-#   env: DOSES (required: TAG=checkpoint, space-separated), GAMES (a seat, 250), GPP (1), WORKERS, PORT, JAR.
+#     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/lash*' --stall-min 120 --resume-on-gone \
+#     -- bash scripts/v2_lookahead_shakedown.sh
+#   env: FIT (the fit grid's directory, data/runs/lookahead-pilot/fit), WORKERS, PORT, JAR.
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
-DOSES=${DOSES:?TAG=checkpoint for each dose, e.g. "T05=data/training/.../last.pt T025=..."}
+FIT=${FIT:-$REPO/data/runs/lookahead-pilot/fit}
 D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/shakedown}; mkdir -p "$D"
 SEED=${SEED:-20270510}; GAMES=${GAMES:-250}; GPP=${GPP:-1}; WORKERS=${WORKERS:-24}; PORT=${PORT:-50334}; SERVERS=0
 PAIRS=${PAIRS:-data/runs/d5arm-d0-s0-20260714-143546/pairs.txt}
@@ -44,6 +49,11 @@ PRODUCTION=1
 # shellcheck source=scripts/v2_lookahead_lib.sh
 source "$REPO/scripts/v2_lookahead_lib.sh"
 preflight
+$PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
+  || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }
+# the doses: the fit's selections, and nothing else
+DOSE_LINES=$($PY scripts/lookahead_reads.py doses --fit "$FIT" --out "$D/doses.json" 2>>"$D/queue.log") \
+  || { log "the fit's selections under $FIT do not read (see $D/queue.log)"; exit 1; }
 
 # arm TAG CKPT: the network alone on the shakedown's seeds, under its own manifest, resumed at the game
 arm() {
@@ -54,21 +64,30 @@ arm() {
     --workers "$WORKERS" --port "$PORT" --servers 0 --pairs-file "$PAIRS" "--server-args=$SERVER_ARGS"
 }
 
-log "shakedown: doses '$DOSES' teacher $TEACHER seed $SEED games $GAMES/seat gpp $GPP"
+log "shakedown: doses from $FIT: $(echo "$DOSE_LINES" | tr '\n' ';') teacher $TEACHER seed $SEED games $GAMES/seat gpp $GPP"
 arm 405 "$TEACHER"
 bad=0
-for spec in $DOSES; do
-  tag=${spec%%=*}; ckpt=${spec#*=}
-  [[ $tag == 405 ]] && { log "the tag 405 is the teacher's"; exit 2; }
+while read -r kind tag ckpt <&3; do
+  if [[ $kind == dropped ]]; then log "$tag: dropped at the fit's selection ($ckpt): not played"; continue; fi
+  [[ $kind == read && -n $tag && -f $ckpt ]] || { log "the fit's doses do not read: $kind $tag $ckpt"; exit 1; }
   stop_check "the shakedown of $tag"
   arm "$tag" "$ckpt"
-  rm -f "$D/$tag.verdict" "$D/$tag.json" "$D/DONE"
+  rm -f "$D/$tag.verdict" "$D/$tag.json" "$D/DONE" || { log "the old verdict cannot be removed"; exit 1; }
   rc=0
-  $PY scripts/lookahead_reads.py shakedown --tag "$tag" --ckpt "$ckpt" --dose "$(cat "$D/$tag.done")" \
-    --teacher "$(cat "$D/405.done")" --verdict "$D/$tag.verdict" --out "$D/$tag.json" > "$D/$tag.txt" 2>&1 || rc=$?
+  $PY scripts/lookahead_reads.py shakedown --tag "$tag" --ckpt "$ckpt" --teacher-ckpt "$TEACHER" \
+    --dose "$(cat "$D/$tag.done")" --teacher "$(cat "$D/405.done")" --verdict "$D/$tag.verdict" --out "$D/$tag.json" \
+    > "$D/$tag.txt" 2>&1 || rc=$?
   tee -a "$D/queue.log" < "$D/$tag.txt"
   if [[ $rc -ne 0 ]]; then log "$tag: the shakedown did not read (rc $rc): no verdict to go on"; bad=1; continue; fi
   log "$tag: $(cat "$D/$tag.verdict")"
-done
+done 3<<< "$DOSE_LINES"
 [[ $bad -eq 0 ]] || exit 4
-log "shakedown done"; echo OK > "$D/DONE"
+# the shakedown's completion: the digests of the doses it read and of each verdict's report, published atomically
+{
+  h=$(sha_of "$D/doses.json") || exit 1; echo "doses.json $h"
+  for f in "$D"/*.json; do
+    case $f in *.manifest.json|*.done.json|*.verify.json|*/doses.json) continue ;; esac
+    h=$(sha_of "$f") || exit 1; echo "${f##*/} $h"
+  done
+} > "$D/DONE.tmp" && mv "$D/DONE.tmp" "$D/DONE" || { log "DONE could not be written"; exit 1; }
+log "shakedown done"

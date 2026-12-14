@@ -858,30 +858,50 @@ the subcommand exits 4:
 | `h2h --report <h2h.json> --dose --a --b` | line 5 on a head-to-head report, checked to be of that dose and base |
 | `verify`, `manifest`, `decks`, `done-mark`, `done-check` | the checks and completion records the drivers use |
 
-After the fit (`scripts/lookahead_fit_grid.sh`), the reads run in two scripts:
+After the fit (`scripts/lookahead_fit_grid.py`, its `--out` at `data/runs/lookahead-pilot/fit`), the
+reads run in two scripts:
 
 ```bash
-DOSES="T05=<ckpt> T025=<ckpt>" bash scripts/v2_lookahead_shakedown.sh
-DOSES="T05=<ckpt> T025=<ckpt>" bash scripts/v2_lookahead_reads.sh
-DOSES="T05=<ckpt> T025=<ckpt>" DOUBLE=T05 STAGES="double precon" bash scripts/v2_lookahead_reads.sh
+uv run python scripts/lookahead_reads.py doses --fit data/runs/lookahead-pilot/fit   # what they will read
+bash scripts/v2_lookahead_shakedown.sh
+bash scripts/v2_lookahead_reads.sh
+DOUBLE=T05 STAGES="double precon" bash scripts/v2_lookahead_reads.sh
 ```
 
-The shakedown plays 500 games for each dose and for `iter-405`, on the read schedule at seed base
-20270510, and writes each dose's verdict, `go`, `stopped` or `no-read` (the last exits 4). `DOSES`
-names every dose that reached a shakedown, in the order that breaks a tie; `DROPPED="<tag>:<reason>"`
-names a dose dropped at the fit's selection. The reads script plays only the doses whose verdict is
-`go`, and names the others in `lines.json` as not read, with their reasons. It refuses a dose with no
-verdict. It then runs, in order:
+Both take their doses from the fit and from nothing else. `lookahead_reads.py doses` reads each of the
+plan's two doses from the grid's `selection-T0.05.json` and `selection-T0.025.json`, which must be the
+selections its finished `manifest.json` published. A selection that serves a checkpoint names the
+evaluation it chose, and that evaluation names the checkpoint and its SHA-256, which the file on disk
+must still have. A selection that dropped its dose gives the dose dropped, with the selection's
+reason. `FIT` points both scripts at another grid.
+
+The shakedown plays 500 games for each dose the fit serves and for `iter-405`, on the read schedule at
+seed base 20270510. It writes `doses.json` and each dose's verdict, `go`, `stopped` or `no-read` (the
+last exits 4). A census-derived stop (the veto rate, the pass gap) counts only when every game read has
+one census, opened with its seed and closed; capped games and crashes stop a dose whatever its census.
+The reads script refuses doses other than the ones the shakedown read, and a shakedown not bound to the
+dose's selected checkpoint. It plays only the doses whose verdict is `go`, and names the others in
+`lines.json` as not read, with their reasons: stopped, with the stops met, or dropped, with the
+selection's. It refuses a dose with no verdict. It checks the schedule's decks before anything plays,
+then runs, in order:
 1. each dose against the heuristic at seed bases 20270511 and 20270512, paired with one shared pair of
-   `iter-405` arms;
-2. the lines, into `lines.json` and `final.json`;
-3. the head to head at 20270513, when the better dose reads +0.3pp or more, into `final.json` as line 5;
+   `iter-405` arms, each pairing taking its arms through their completion records;
+2. the lines, into `lines.json` and `final.json`, bound to `doses.json`, the paired files and the arms'
+   records; a pass whose head to head is due waits for it before the precon read;
+3. the head to head at 20270513, when the better dose reads +0.3pp or more, into `final.json` as line 5.
+   `h2h_read.py --pause-exit 3` makes a stop with games to play exit 3. Its report carries an identity
+   (both checkpoints and the schedule and jar by content, the arms complete) that line 5 checks;
 4. the precon read at 20270516, two games a matchup over the 500 precon matchups, when `final.json`
-   reads a pass.
+   reads a pass. An extended card table is reused only when it was made from the same checkpoint.
 
 `DOUBLE=<tag>` adds seed bases 20270514 and 20270515 for line 4's one doubling. It is refused unless
-the lines read unclear and the tag is their better dose, and a second doubling is refused; its decision
-replaces the lines' in `final.json`.
+the lines read unclear, the tag is their better dose, and the lines still stand on their evidence; a
+second doubling is refused. Its decision replaces the lines' in `final.json`. A decision that does not
+recompute is removed, never left standing.
+
+At the close, `scripts/arm_close_report.py --arm v2-lookahead-pilot --strict` holds the close on any read
+that is neither on file nor omitted, a report whose identity its `expect` does not pin, and a paired read
+whose arms' completion records (`verified:`) do not bind them to the checkpoints `expect` names.
 
 ## 9. What it costs
 

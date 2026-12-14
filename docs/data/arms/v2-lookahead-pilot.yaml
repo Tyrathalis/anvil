@@ -6,14 +6,17 @@
 # "more than 2 points" is min 2 exclusive. Paired reads test the by-game t; the matchup-clustered error prints beside.
 #
 # The scripts, in order: scripts/v2_lookahead_gen.sh (the generation, its lift and its recall; TRANCHE=t2 for the
-# second tranche), scripts/lookahead_fit_grid.sh (the fit and each dose's served checkpoint), then
+# second tranche), scripts/lookahead_fit_grid.py (the fit, and each dose's served checkpoint in selection-T<T>.json under its --out), then
 # scripts/v2_lookahead_shakedown.sh (the shakedown's stops) and scripts/v2_lookahead_reads.sh (the strength reads,
 # the head to head and the precons; STAGES=double for line 4's doubling). Each read below is filled in with its run
 # directories (a, b) or its report as it finishes; a read not run stays MISSING and its rules NOT READ. A
 # conditional read whose condition did not hold gets `omitted: <reason>` (its rules print OMITTED), so a missing
 # required read and a read not needed read differently. A report read's `expect` names the identity its report
 # must carry, so a stale report at its path (a smoke's) is refused. A rule whose read is on file and whose
-# statistic is missing or not finite is UNREADABLE and holds the close, like an unresolved TRIGGERED rule.
+# statistic is missing or not finite is UNREADABLE and holds the close, like an unresolved TRIGGERED rule. The close
+# runs with --strict: before it, each read's expect is filled with its report's whole identity (the runs, the
+# checkpoints' hashes; the head to head's A by content) and each paired read gets `verified:` (its arms'
+# <stage>.done.json on each side) and `expect: {a_ckpt_sha256, b_ckpt_sha256}`.
 #
 # What the rules cannot carry, read by hand at the close:
 #   - Line 3 is "both doses read under +0.3pp": both `*-under-fail-line` rules triggered. AN INTERPRETATION THAT
@@ -32,7 +35,7 @@
 #   - The second tranche's own lift is printed with no line and is no read here: only the pooled read decides.
 arm: v2-lookahead-pilot
 adr: ADR-0139
-verdict_ckpt: the passing dose's served checkpoint (scripts/lookahead_fit_grid.sh's selection)
+verdict_ckpt: the passing dose's served checkpoint (scripts/lookahead_fit_grid.py's selection-T<T>.json)
 reference_ckpt: big-run/iter-405
 
 # The seed manifest: every seed base and schedule of the pilot. No other read uses these bases.

@@ -464,7 +464,10 @@ def test_a_declared_read_refuses_every_pairing_but_the_right_one(tmp_path, monke
     with pytest.raises(SystemExit, match="not seed base 11's"):
         acr.paired_read(spec)
     games.write_text("".join(json.dumps({**r, "decks": list(reversed(r["decks"]))}) + "\n" for r in rows))
-    with pytest.raises(SystemExit, match="is not one game"):
+    with pytest.raises(SystemExit, match="not its scheduled row"):
+        acr.paired_read(spec)
+    games.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "seed"}) + "\n" for r in rows))
+    with pytest.raises(SystemExit, match="has no seed"):
         acr.paired_read(spec)
     games.write_text(keep)
     m = json.loads((tmp_path / b[0] / "run.json").read_text())
@@ -592,3 +595,141 @@ def test_the_pilots_lines_trigger_one_rule_each_at_their_boundaries(monkeypatch)
     recall = next(r for r in arm["rules"] if r["id"] == "gen-recall-under-80")
     assert acr.rule_outcome(recall, {"stats": {"weighted_recall": 0.8}}, {})[0] == "not triggered"
     assert acr.rule_outcome(recall, {"stats": {"weighted_recall": 0.7999}}, {})[0] == "TRIGGERED"
+
+
+def test_an_omitted_paired_read_and_a_missing_clustered_error_print(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b = _pilot_pair(tmp_path)
+    spec = {"id": "two", "kind": "paired", "a": a, "b": b, "seed_bases": [11, 12]}
+    r = acr.paired_read(spec)
+    assert r is not None
+    # an omitted paired read that declares its bases prints nothing here, and does not stop the packet
+    omitted = {"id": "o", "kind": "paired", "a": [], "b": [], "seed_bases": [11]}
+    assert acr.base_lines([omitted, spec], {"o": {"omitted": "not needed"}, "two": r})[-1].startswith("- `two`:")
+    # a read whose clustered error is not available prints it as n/a
+    r2 = {**r, "paired_se_matchup": None, "t_matchup": None,
+          "by_base": {k: {**v, "paired_se_matchup": None} for k, v in r["by_base"].items()}}
+    assert "± n/a by matchup" in acr.base_lines([spec], {"two": r2})[-1]
+    # a base with one scored pair, or none, has no error and does not divide by it
+    assert acr._base_figures([0.5], [("a", "b")]) == {"paired_n": 1, "paired_delta": 0.5, "paired_se": None, "t": None,
+                                                       "paired_se_matchup": None, "t_matchup": None}
+    assert acr._base_figures([], [])["paired_delta"] is None
+
+
+def test_a_legacy_paired_read_writes_no_nan(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    # records with no decks: every game in one cluster, so the clustered error is not finite
+    a = _run_dir(tmp_path, "xarm-s0-20261213-060000", {0: True, 1: False, 2: True, 3: True})
+    b = _run_dir(tmp_path, "yarm-s0-20261213-070000", {0: False, 1: False, 2: True, 3: False})
+    r = acr.paired_read({"id": "p", "kind": "paired", "a": [a], "b": [b]})
+    assert r is not None and r["paired_se_matchup"] is None and r["t_matchup"] is None
+    r.pop("_delta")
+    r.pop("_t")
+    json.dumps(r, allow_nan=False)
+
+
+def test_a_record_that_is_not_finite_is_written_null_and_holds_the_close(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    (tmp_path / "data/runs").mkdir(parents=True)
+    (tmp_path / "docs/data/reads").mkdir(parents=True)
+    (tmp_path / "data/runs/h.json").write_text(json.dumps({"a_score": float("nan"), "se": 0.01, "t_vs_half": float("nan"),
+                                                           "games_scored": 10, "seed_base": 5}))
+    _arm(tmp_path, "arm: x\nadr: ADR-0\nreads:\n  - {id: h, kind: h2h, ckpt: c, ref: r, report: data/runs/h.json}\n"
+         "rules:\n  - {id: r1, source: s, read: h, stat: t, max: -2, then: x}\n")
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "x"])
+    with pytest.raises(SystemExit) as e:
+        acr.main()
+    assert e.value.code == 3
+    rec = json.loads((tmp_path / "docs/data/reads/h.json").read_text())
+    assert rec["score"] is None and "score" in rec["nonfinite"]
+    out = capsys.readouterr().out
+    assert "UNREADABLE: " in out and "**UNREADABLE**" in out
+
+
+def test_the_seed_manifest_checks_a_tables_hashes(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    acr.check_seeds("x", {"abilities": {"path": "p", "sha256": {"a.json": "0" * 64}}})
+    with pytest.raises(SystemExit, match="64 hex digits"):
+        acr.check_seeds("x", {"abilities": {"path": "p", "sha256": {"a.json": "nothex"}}})
+    with pytest.raises(SystemExit, match="64 hex digits"):
+        acr.check_seeds("x", {"abilities": {"path": "p", "sha256": {}}})
+
+
+def _pilot_close(tmp_path: Path, keep: set[str], fill=None) -> dict:
+    """The pilot's arm file under tmp_path with every read but `keep` omitted, and `fill` applied to the reads."""
+    import yaml
+
+    arm = yaml.safe_load(PILOT.read_text())
+    for r in arm["reads"]:
+        if r["id"] not in keep:
+            r["omitted"] = "its condition did not hold"
+        if fill and r["id"] in fill:
+            r.update(fill[r["id"]])
+    (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    return arm
+
+
+def _close(monkeypatch, *flags) -> int:
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "v2-lookahead-pilot", "--dry-run", *flags])
+    try:
+        acr.main()
+    except SystemExit as e:
+        return int(e.code or 0)
+    return 0
+
+
+def _verified(root: Path, runs: list[str], sha: str, name: str) -> str:
+    """A completion record, as the drivers write it, over `runs`, with a passing verify report."""
+    ver = root / f"data/runs/{name}.verify.json"
+    ver.write_text(json.dumps({"ok": True, "problems": []}))
+    import hashlib
+
+    rec = root / f"data/runs/{name}.done.json"
+    rec.write_text(json.dumps({"runs": runs, "ckpt_sha256": sha, "verify": str(ver.relative_to(root)),
+                               "verify_sha256": hashlib.sha256(ver.read_bytes()).hexdigest()}))
+    return str(rec.relative_to(root))
+
+
+def test_the_pilots_packet_with_every_conditional_read_omitted(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b = _pilot_pair(tmp_path, bases=(20270501,))
+    _pilot_close(tmp_path, {"la-lift"}, {"la-lift": {"a": a, "b": b}})
+    assert _close(monkeypatch) == 3  # one of the lift's lines triggers, with no resolution yet
+    out = capsys.readouterr().out
+    assert "- `la-lift`: 20270501:" in out and out.count("**OMITTED**") >= 20
+    # the strict close holds a read whose arms no completion record names, and one that is missing
+    assert _close(monkeypatch, "--strict") == 3
+    err = capsys.readouterr().err
+    assert "la-lift: no completion records" in err
+    _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, {"la-lift": {"a": a, "b": b}})
+    assert _close(monkeypatch, "--strict") == 3
+    assert "la-gen-recall: MISSING" in capsys.readouterr().err
+
+
+def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b = _pilot_pair(tmp_path, bases=(20270501,))
+    va, vb = _verified(tmp_path, a, "a" * 64, "search"), _verified(tmp_path, b, "a" * 64, "plain")
+    rec = {"stats": {"weighted_recall": 0.95}, "identity": {"runs": a, "seed_bases": [20270501]}}
+    (tmp_path / "data/runs/recall.json").write_text(json.dumps(rec))
+    fill = {"la-lift": {"a": a, "b": b, "verified": {"a": [va], "b": [vb]},
+                        "expect": {"a_ckpt_sha256": "a" * 64, "b_ckpt_sha256": "a" * 64}},
+            "la-gen-recall": {"report": "data/runs/recall.json", "expect": {"seed_bases": [20270501]}}}
+    _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, fill)
+    _close(monkeypatch, "--strict")
+    err = capsys.readouterr().err
+    assert "la-gen-recall: its expect does not name the report's runs" in err and "la-lift" not in err.split("OPEN")[0]
+    fill["la-gen-recall"]["expect"] = {"seed_bases": [20270501], "runs": a}
+    # a record naming other runs, a verify report changed since, another checkpoint: each holds the close
+    for change, match in (({"verified": {"a": [va], "b": [va]}}, "side b's completion records name other runs"),
+                          ({"expect": {"a_ckpt_sha256": "b" * 64, "b_ckpt_sha256": "a" * 64}}, "side a's arms serve"),
+                          ({}, None)):
+        _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, {**fill, "la-lift": {**fill["la-lift"], **change}})
+        _close(monkeypatch, "--strict")
+        held = [x for x in capsys.readouterr().err.splitlines() if x.startswith("HELD")]
+        assert (match is None and held == []) or any(match in x for x in held), (match, held)
+    (tmp_path / "data/runs/search.verify.json").write_text(json.dumps({"ok": False}))
+    _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, fill)
+    _close(monkeypatch, "--strict")
+    assert "verify report changed or is gone" in capsys.readouterr().err

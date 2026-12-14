@@ -22,6 +22,11 @@
  ],
  "seed_base": 20261107,
  "fork_commit": "24598437de",
+ "seed_bases": [
+  20261107
+ ],
+ "paired_se_matchup": 0.0057,
+ "t_matchup": 3.03,
  "skipped": {
   "a": {
    "promo-ctl2-i064carm-s0-20261205-163419": [

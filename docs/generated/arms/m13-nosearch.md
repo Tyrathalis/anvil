@@ -30,8 +30,8 @@ A skipped game killed its worker twice and was left out. It is in no `games.json
 | `promotion-gate` on `m13-ns-avg5-plain` (≥ 2) | ADR-0135, addendum 11-22 and second addendum | **ACTED** | t = +2.03; acted (the user, 2026-12-07): avg-169-173 is promoted on the gate; a review of the same day holds the promotion fragile (ADR-0135, addendum 12-07), and the user left it alone on 12-09 | the checkpoint is promoted unless the run itself is suspect |
 | `promotion-hold-mc` on `m13-ns-avg5-mc` (< -2) | ADR-0135, addendum 11-22 | **not triggered** | t = -0.46 | a promotion is held for the user's call |
 | `promotion-hold-precon` on `m13-ns-avg5-precon` (< -2) | ADR-0135, addendum 11-22 | **not triggered** | t = +4.05 | a promotion is held for the user's call |
-| `h2h-bar` on `m13-ns-i177-h2h-ctl` (≥ 2) | ADR-0135, section 4 and addendum 11-24 | **ACTED** | |t| = 6.57; acted (the user, 2026-12-10): iter-177 loses to the control inside a kl_mu spike and iter-173 beats it; the arm is read as not losing to the control (ADR-0135, addendum 12-07; ADR-0139) | the arm differs from the control |
-| `extension` on `m13-ns-i177-h2h-ctl` (≥ 1 and < 2) | ADR-0135, addendum 11-24 | **not triggered** | |t| = 6.57 | the arm and the control both continue to 168 loop hours and are read again |
+| `h2h-bar` on `m13-ns-i177-h2h-ctl` (magnitude ≥ 2) | ADR-0135, section 4 and addendum 11-24 | **ACTED** | \|t\| = 6.57; acted (the user, 2026-12-10): iter-177 loses to the control inside a kl_mu spike and iter-173 beats it; the arm is read as not losing to the control (ADR-0135, addendum 12-07; ADR-0139) | the arm differs from the control |
+| `extension` on `m13-ns-i177-h2h-ctl` (magnitude ≥ 1 and < 2) | ADR-0135, addendum 11-24 | **not triggered** | \|t\| = 6.57 | the arm and the control both continue to 168 loop hours and are read again |
 
 A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom and why) before the close is written.
 

@@ -12,8 +12,13 @@ is reported. The driver refuses a result whose server did not see asks from
 both seats, or could not read the seat of any ask.
 
 A stop (a STOP in a run dir, `anvil.runs pause`) ends the script without a
-report. Launched again with the same arguments it resumes at the game in the
-run directories it already has, and scores when they are complete.
+report, with exit `--pause-exit` (0 by default; the lookahead pilot passes 3,
+so a pause is never read as a finished read). Launched again with the same
+arguments it resumes at the game in the run directories it already has, merges
+an arm whose games finished before its merge, and scores when every arm holds
+each game of its range once. The report is written atomically, with an
+`identity` block: both checkpoints by content, the schedule and the jar by
+content, the seed base and counts, the queue's arms and `complete: true`.
 
 Why it exists: every other read measures strength against the heuristic
 alone; this one puts two checkpoints at the same table.
@@ -150,6 +155,18 @@ def shelve_counts(counts: Path) -> None:
         counts.replace(counts.parent / counts.name.replace(".counts.json", f".counts.seg{n:02d}.json"))
 
 
+def _sha256(path: str | None) -> str | None:
+    import hashlib
+
+    if not path or not Path(path).is_file():
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def main() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description="head-to-head read of two checkpoints, network-alone")
@@ -168,6 +185,7 @@ def main() -> None:
     ap.add_argument("--format", default="Commander")
     ap.add_argument("--jar", default=None, help="run this jar (a snapshot copy) instead of target/'s newest")
     ap.add_argument("--server-args", default=None, help="extra model-server flags for both checkpoints")
+    ap.add_argument("--pause-exit", type=int, default=0, help="the exit code of a stop with games to play")
     ap.add_argument(
         "--cells", action="store_true",
         help="one seat arm at a time, each under its own server fleet on --port (the pre-Build-2 read). "
@@ -286,12 +304,22 @@ def main() -> None:
             got[a_seat] = rd
             all_counts[a_seat] = plan[a_seat][1]
 
+    from final_read import merged_complete
+
     short = batches_short(list(got.values()))
-    if short or len(got) < 2:
+    if not short and len(got) == 2:
+        for rd in got.values():
+            if not merged_complete(rd):
+                # the games finished and the launch stopped before the harness merged them
+                print(f"[h2h] merging {rd.name}")
+                _run([sys.executable, "-m", "anvil.bridge.harness", "summarize", str(rd)])
+    if short or len(got) < 2 or not all(merged_complete(rd) for rd in got.values()):
         # a STOP reached the harness: no report on short arms; the same command resumes the read
         print("[h2h] paused with games to play"
               + (f" ({', '.join(f'{n} {d}/{g}' for n, d, g in short)})" if short else "")
               + "; launch the same command again to resume")
+        if a.pause_exit:
+            raise SystemExit(a.pause_exit)
         return
 
     for a_seat in (0, 1):
@@ -307,9 +335,17 @@ def main() -> None:
         arm_dirs[a_seat] = str(rd)
         print(f"[h2h] arm s{a_seat} done: {rd.name}")
 
-    rep = {"a": a.a, "b": a.b, "seed_base": a.seed_base, "games_per_seat": a.games, "arm_dirs": arm_dirs, **score(arms)}
+    jars = {json.loads((rd / "run.json").read_text()).get("jar_sha256") for rd in got.values()}
+    identity = {"a": a.a, "b": a.b, "a_sha256": _sha256(a.a), "b_sha256": _sha256(a.b), "seed_base": a.seed_base,
+                "games_per_seat": a.games, "games_per_pair": a.games_per_pair, "pairs_file": a.pairs_file,
+                "pairs_sha256": _sha256(a.pairs_file), "jar_sha256": jars.pop() if len(jars) == 1 else None,
+                "server_args": a.server_args, "arm_dirs": arm_dirs, "complete": True}
+    rep = {"a": a.a, "b": a.b, "seed_base": a.seed_base, "games_per_seat": a.games, "arm_dirs": arm_dirs,
+           "identity": identity, **score(arms)}
     out = RUNS_DIR / f"{a.name}-h2h.json"
-    out.write_text(json.dumps(rep, indent=1) + "\n")
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(json.dumps(rep, indent=1) + "\n")
+    tmp.replace(out)
     print(
         f"[h2h] A score {rep['a_score']:.4f} ± {rep['se']:.4f} (t {rep['t_vs_half']:+.2f} vs 0.5; "
         f"{rep['a_wins']} A wins / {rep['b_wins']} B wins / {rep['draws']} draws / {rep['crashes']} crashes; "

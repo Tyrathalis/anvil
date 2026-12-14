@@ -20,6 +20,13 @@ rules test them by name. A report read's `expect` (and a head to head's) names f
 `omitted: <reason>` was not run on purpose (a conditional read whose condition did not hold); its rules print
 OMITTED with the reason.
 
+`--strict` is the close: every read is on file or omitted on purpose (a MISSING read holds the close, its rules
+NOT READ and open), a report's or head to head's `expect` names every field of its `identity` block, and a
+paired read that declares its bases names the completion records of its arms (`verified: {a: [...], b: [...]}`,
+the drivers' `<stage>.done.json`): each still binds its verify report, the records' runs are exactly the read's,
+and each side's records serve one checkpoint, the one `expect` names (`a_ckpt_sha256`, `b_ckpt_sha256`). A
+statistic that is not finite is written as null and its read's rules are UNREADABLE.
+
 A rule's band is `min <= stat < max`; `min_exclusive` makes the lower bound strict and `max_inclusive` the upper
 bound inclusive (a line "at or under one half", "more than 2 points").
 
@@ -63,7 +70,9 @@ from paired_arms import (  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions"}
-READ_KEYS = {"id", "kind", "ckpt", "opponent", "a", "b", "ref", "report", "note", "seed_bases", "expect", "omitted"}
+READ_KEYS = {"id", "kind", "ckpt", "opponent", "a", "b", "ref", "report", "note", "seed_bases", "expect", "omitted",
+             "verified"}
+HEX64 = re.compile(r"[0-9a-f]{64}")
 RULE_KEYS = {"id", "source", "read", "stat", "abs", "min", "max", "min_exclusive", "max_inclusive", "then"}
 PAIRED_STATS = ("t", "delta_pp")
 # keys a record gained after records began: a record on file without one keeps its date when the new one has it
@@ -95,9 +104,12 @@ def check_seeds(name: str, seeds) -> None:
             raise SystemExit(f"arm {name}: seeds.{k}.seed_base is an integer")
         if "seed_bases" in v and not (isinstance(v["seed_bases"], list) and all(isinstance(b, int) for b in v["seed_bases"])):
             raise SystemExit(f"arm {name}: seeds.{k}.seed_bases is a list of integers")
-        if "sha256" in v and not (isinstance(v["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", v["sha256"])):
-            if not isinstance(v["sha256"], dict):
-                raise SystemExit(f"arm {name}: seeds.{k}.sha256 is 64 hex digits")
+        if "sha256" in v:
+            sha = v["sha256"]
+            # one file's hash, or a table's: each of its files' hashes
+            vals = list(sha.values()) if isinstance(sha, dict) and sha else [sha]
+            if not all(isinstance(x, str) and HEX64.fullmatch(x) for x in vals):
+                raise SystemExit(f"arm {name}: seeds.{k}.sha256 is 64 hex digits, or a mapping of files to them")
         if isinstance(v.get("pairs"), str) and isinstance(v.get("sha256"), str) and (REPO / v["pairs"]).exists():
             if hashlib.sha256((REPO / v["pairs"]).read_bytes()).hexdigest() != v["sha256"]:
                 raise SystemExit(f"arm {name}: seeds.{k}: {v['pairs']} does not hash to its frozen sha256")
@@ -138,6 +150,10 @@ def skipped_games(run_dir: Path) -> list[int]:
 
 
 def _base_figures(diffs: list[float], clusters: list) -> dict:
+    if len(diffs) < 2:
+        # a base with one scored pair or none has no error
+        return {"paired_n": len(diffs), "paired_delta": _r4(diffs[0]) if diffs else None, "paired_se": None, "t": None,
+                "paired_se_matchup": None, "t_matchup": None}
     delta, se = _paired(diffs)
     se_m = clustered_se(diffs, clusters)
     return {"paired_n": len(diffs), "paired_delta": round(delta, 4), "paired_se": round(se, 4),
@@ -213,8 +229,6 @@ def paired_read(spec: dict) -> dict | None:
             if got := skipped_games(d):
                 skipped.setdefault(side, {})[d.name] = got
     on = sorted(set(bases))
-    if "seed_bases" in spec and sorted(spec["seed_bases"]) != on:
-        raise SystemExit(f"{spec['id']}: the runs are on seed bases {on}, the read declares {sorted(spec['seed_bases'])}")
     score = sum(a_all) / len(a_all)
     delta, se = _paired(diffs)
     if se == 0:
@@ -234,7 +248,8 @@ def paired_read(spec: dict) -> dict | None:
         "paired_n": len(diffs), "paired_delta": round(delta, 4), "paired_se": round(se, 4),
         "t": round(delta / se, 2), "caps": kinds_a[CAP], "voids": kinds_a[VOID],
         "scoring_rule": "win 1, rules draw 0.5, cap 0, void out", "source": spec["a"], **meta,
-        "seed_bases": on, "paired_se_matchup": round(se_m, 4), "t_matchup": round(delta / se_m, 2) if se_m else None,
+        "seed_bases": on, "paired_se_matchup": _r4(se_m),
+        "t_matchup": _r2(delta / se_m) if se_m and math.isfinite(se_m) else None,
         **({"by_base": by_base} if by_base else {}),
         # a read with no skipped game carries no key
         **({"skipped": skipped} if skipped else {}),
@@ -252,6 +267,45 @@ def check_expect(spec: dict, j: dict) -> None:
                              "another read's report")
 
 
+def identity_problems(spec: dict, j: dict) -> list[str]:
+    """For the strict close: the fields of a report's `identity` block its read's `expect` does not name."""
+    return [f"{spec['id']}: its expect does not name the report's {k}" for k in (j.get("identity") or {})
+            if k not in (spec.get("expect") or {})]
+
+
+def verified_problems(spec: dict) -> list[str]:
+    """For the strict close: a paired read's arms against their completion records (`verified`)."""
+    import hashlib
+
+    v = spec.get("verified")
+    if not isinstance(v, dict) or not v.get("a") or not v.get("b"):
+        return [f"{spec['id']}: no completion records (verified: {{a: [...], b: [...]}}) name its arms"]
+    out = []
+    for side in ("a", "b"):
+        runs, shas = set(), set()
+        for rec_path in v[side]:
+            path = REPO / rec_path
+            if not path.exists():
+                out.append(f"{spec['id']}: {rec_path} is not on disk")
+                continue
+            rec = json.loads(path.read_text())
+            ver = REPO / rec.get("verify", "")
+            if not ver.is_file() or hashlib.sha256(ver.read_bytes()).hexdigest() != rec.get("verify_sha256"):
+                out.append(f"{spec['id']}: {rec_path}'s verify report changed or is gone")
+            elif json.loads(ver.read_text()).get("ok") is not True:
+                out.append(f"{spec['id']}: {rec_path}'s verify report does not pass")
+            runs |= {str(Path(r)) for r in rec.get("runs") or []}
+            shas.add(rec.get("ckpt_sha256"))
+        if runs != {str(Path(r)) for r in spec[side]}:
+            out.append(f"{spec['id']}: side {side}'s completion records name other runs than the read's")
+        want = (spec.get("expect") or {}).get(f"{side}_ckpt_sha256")
+        if want is None:
+            out.append(f"{spec['id']}: its expect does not name side {side}'s checkpoint ({side}_ckpt_sha256)")
+        elif shas != {want}:
+            out.append(f"{spec['id']}: side {side}'s arms serve {sorted(map(str, shas))}, not {want}")
+    return out
+
+
 def report_read(spec: dict) -> dict | None:
     """A read script's report: its named statistics (`stats`) and the counts beside them."""
     path = REPO / spec["report"]
@@ -261,7 +315,7 @@ def report_read(spec: dict) -> dict | None:
     if not isinstance(j.get("stats"), dict):
         raise SystemExit(f"{spec['id']}: {spec['report']} has no stats")
     check_expect(spec, j)
-    return {"stats": j["stats"], "source": [spec["report"]],
+    return {"stats": j["stats"], "source": [spec["report"]], "_identity": identity_problems(spec, j),
             **({"verdict": j["verdict"]} if isinstance(j.get("verdict"), str) else {})}
 
 
@@ -271,6 +325,7 @@ def h2h_read(spec: dict) -> dict | None:
         return None
     j = json.loads(report.read_text())
     check_expect(spec, j)
+    ident = identity_problems(spec, j) or ([] if j.get("identity") else [f"{spec['id']}: the report has no identity"])
     # the report's arm_dirs: the run with the read's checkpoint in seat 0, and the one with it in seat 1
     skipped = {}
     for seat, d in sorted((j.get("arm_dirs") or {}).items()):
@@ -283,7 +338,7 @@ def h2h_read(spec: dict) -> dict | None:
         "scoring_rule": "win 1, draw or cap 0.5, void out", "seed_base": j.get("seed_base"),
         "source": [spec["report"]],
         **({"skipped": skipped} if skipped else {}),
-        "_delta": j["a_score"] - 0.5, "_t": j["t_vs_half"],
+        "_delta": j["a_score"] - 0.5, "_t": j["t_vs_half"], "_identity": ident,
     }
 
 
@@ -429,15 +484,18 @@ def base_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]:
     """For each paired read that declares its seed bases: each base apart, then the pooled figure, with the
     by-game and the matchup-clustered standard errors."""
     out = []
+    def pp(x, sign: str = "") -> str:
+        return "n/a" if x is None else f"{100 * x:{sign}.2f}"
+
     for spec in specs:
         r = reads[spec["id"]]
-        if spec["kind"] != "paired" or "seed_bases" not in spec or r is None:
+        if spec["kind"] != "paired" or "seed_bases" not in spec or r is None or "omitted" in r or "nonfinite" in r:
             continue
-        parts = [f"{b}: {100 * f['paired_delta']:+.2f} ± {100 * f['paired_se']:.2f} by game, "
-                 f"± {100 * f['paired_se_matchup']:.2f} by matchup ({f['paired_n']} pairs)"
+        parts = [f"{b}: {pp(f['paired_delta'], '+')} ± {pp(f['paired_se'])} by game, "
+                 f"± {pp(f['paired_se_matchup'])} by matchup ({f['paired_n']} pairs)"
                  for b, f in (r.get("by_base") or {}).items()]
-        pooled = (f"{'pooled' if parts else ', '.join(map(str, r['seed_bases']))}: {100 * r['paired_delta']:+.2f} ± "
-                  f"{100 * r['paired_se']:.2f} by game (t {r['t']:+.2f}), ± {100 * r['paired_se_matchup']:.2f} by matchup"
+        pooled = (f"{'pooled' if parts else ', '.join(map(str, r['seed_bases']))}: {pp(r['paired_delta'], '+')} ± "
+                  f"{pp(r['paired_se'])} by game (t {r['t']:+.2f}), ± {pp(r['paired_se_matchup'])} by matchup"
                   + (f" (t {r['t_matchup']:+.2f})" if r.get("t_matchup") is not None else ""))
         out.append(f"- `{spec['id']}`: " + "; ".join([*parts, pooled]))
     if not out:
@@ -461,11 +519,35 @@ def report_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]:
     return ["", "## Reports", "", "| read | checkpoint | against | statistics |", "|---|---|---|---|", *rows]
 
 
+def nonfinite(obj, at: str = "") -> list[str]:
+    """The paths of a record's numbers that are not finite."""
+    if isinstance(obj, float):
+        return [] if math.isfinite(obj) else [at or "."]
+    if isinstance(obj, dict):
+        return [p for k, v in obj.items() for p in nonfinite(v, f"{at}.{k}" if at else str(k))]
+    if isinstance(obj, list):
+        return [p for k, v in enumerate(obj) for p in nonfinite(v, f"{at}[{k}]")]
+    return []
+
+
+def nulled(obj):
+    """The record with each number that is not finite written as null."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: nulled(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [nulled(v) for v in obj]
+    return obj
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="an arm's closeout packet from its record and its run artifacts")
     ap.add_argument("--arm", required=True)
     ap.add_argument("--check", action="store_true", help="write nothing; exit 3 if a triggered rule has no resolution")
     ap.add_argument("--dry-run", action="store_true", help="as --check, and print the packet a full run would write")
+    ap.add_argument("--strict", action="store_true",
+                    help="the close: a MISSING read holds it, and every read's identity is pinned (the docstring)")
     a = ap.parse_args()
     a.check = a.check or a.dry_run
     arm = load_arm(a.arm)
@@ -474,14 +556,28 @@ def main() -> None:
 
     reads: dict[str, dict | None] = {}
     exact: dict[str, tuple[float, float]] = {}
+    held: list[str] = []  # the strict close's open evidence
     for spec in arm["reads"]:
         if "omitted" in spec:
             reads[spec["id"]] = {"omitted": spec["omitted"]}
             continue
         got = {"paired": paired_read, "h2h": h2h_read, "report": report_read}[spec["kind"]](spec)
+        if a.strict:
+            if got is None:
+                held.append(f"{spec['id']}: MISSING (neither on file nor omitted)")
+            else:
+                held += got.get("_identity") or []
+                if spec["kind"] == "paired" and "seed_bases" in spec:
+                    held += verified_problems(spec)
         if got is not None:
+            got.pop("_identity", None)
             if spec["kind"] != "report":
                 exact[spec["id"]] = (got.pop("_delta"), got.pop("_t"))
+            # a number that is not finite is written as null, and the read's rules cannot pass on it
+            if bad := nonfinite(got) + [k for k, x in zip(("delta", "t"), exact.get(spec["id"], ())) if not math.isfinite(x)]:
+                got = {**nulled(got), "nonfinite": bad}
+                if spec["kind"] != "report":
+                    exact[spec["id"]] = (math.nan, math.nan)
             got = {"id": spec["id"], "arm": arm["arm"], "kind": spec["kind"], "ckpt": spec["ckpt"], "ref": spec["ref"],
                    "opponent": spec.get("opponent"), "note": spec.get("note"), **got,
                    "generated_by": "scripts/arm_close_report.py"}
@@ -505,8 +601,9 @@ def main() -> None:
         r = reads[spec["id"]]
         if spec["kind"] == "report":
             continue
-        if r is None or "omitted" in r:
-            what = "MISSING" if r is None else f"OMITTED: {r['omitted']}"
+        if r is None or "omitted" in r or "nonfinite" in r:
+            what = ("MISSING" if r is None else f"OMITTED: {r['omitted']}" if "omitted" in r
+                    else f"UNREADABLE: {', '.join(r['nonfinite'])} not finite")
             lines.append(f"| `{spec['id']}` | `{spec['ckpt']}` | `{spec['ref']}` | {what} | | | | | | | |")
             continue
         note = f" ({r['note']})" if r.get("note") else ""
@@ -526,7 +623,7 @@ def main() -> None:
     open_rules = []
     for rule in arm["rules"]:
         outcome, test = rule_outcome(rule, reads[rule["read"]], waivers, exact.get(rule["read"]))
-        if outcome in ("TRIGGERED", "UNREADABLE"):
+        if outcome in ("TRIGGERED", "UNREADABLE") or (a.strict and outcome == "NOT READ"):
             open_rules.append(rule["id"])
         band = rule_band(rule)
         lines.append(f"| `{rule['id']}` on `{rule['read']}` ({band}) | {rule['source']} | **{outcome}** | {test} | {rule['then']} |")
@@ -543,8 +640,12 @@ def main() -> None:
         out.write_text(text)
     if not a.check or a.dry_run:
         print(text, end="")
+    for h in held:
+        print(f"HELD: {h}", file=sys.stderr)
     if open_rules:
-        print(f"OPEN: triggered with no resolution, or unreadable: {', '.join(open_rules)}", file=sys.stderr)
+        print(f"OPEN: triggered with no resolution, or unreadable{', or not read' if a.strict else ''}: "
+              f"{', '.join(open_rules)}", file=sys.stderr)
+    if open_rules or held:
         raise SystemExit(3)
 
 

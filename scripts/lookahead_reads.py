@@ -11,15 +11,23 @@ gives no verdict, never a clear one.
              1's verdict on the generation and the second tranche pooled, `--line lift` on the generation alone
              (the second tranche's own lift is printed with no line: only the pooled read decides), `--line dose`
              lines 2 to 4 for one dose, `--line doubled` the doubled read.
+  doses      the fit's outcome for each of the plan's two doses (scripts/lookahead_fit_grid.py's
+             `selection-T<T>.json` under its `--out`, bound to the grid's finished manifest): the served
+             checkpoint, by content, or the dose dropped with the selection's reason. The shakedown and the
+             strength reads take their doses from it and from nothing else.
   lines      the strength lines over the doses: each dose's paired file, or the reason it was not read (stopped
-             at its shakedown, dropped at the fit's selection). Pass, fail or unclear; the better-reading dose;
-             whether the head to head runs (+0.3pp or more) and the precon read (on a pass).
-  final      the decision after the lines, one doubling and the head to head: the doubling is of the lines'
-             better dose after an unclear verdict, on the two original seed bases and the two added ones, and is
-             judged on lines 2 and 3; its decision is the one the precon stage reads.
+             at its shakedown, dropped at the fit's selection); both of the plan's doses are accounted for, and
+             with `--doses` and `--bindings` each paired file is bound to the arms of the dose's selected
+             checkpoint and the teacher's. Pass, fail or unclear; the better-reading dose; whether the head to
+             head runs (+0.3pp or more) and the precon read (on a pass, after the head to head where it runs).
+  final      the decision after the lines, one doubling and the head to head, each bound to the lines (their
+             doses, their paired files, the doubled read's arms and the head to head's checkpoints): the doubling
+             is of the lines' better dose after an unclear verdict, on the two original seed bases and the two
+             added ones, and is judged on lines 2 and 3; its decision is the one the precon stage reads.
   h2h        line 5 on a head to head report (scripts/h2h_read.py) checked against the dose and base it should
-             be of: t under -2 suspends a pass; a score at or under one half is said aloud. The
-             matchup-clustered error is printed beside the report's own.
+             be of, by its identity (both checkpoints by content, the schedule, the jar, its arms complete): t
+             under -2 suspends a pass; a score at or under one half is said aloud. The matchup-clustered error is
+             printed beside the report's own.
   recall     the allocation's weighted recall on searched runs: the weight of the windows where the search's
              margin reached the acting bar that the head searched (`alloc.by` = head), over the weight of every
              such window, a floor window standing for 1 / floor windows (anvil.training.search_join.alloc_fields,
@@ -29,7 +37,8 @@ gives no verdict, never a clear one.
              the fork values the natural pick by its identity (O-085).
   shakedown  a dose's shakedown arms beside the teacher's on the same games: capped games, crashes (a skipped
              game counted with them), the first-attempt veto rate and the first-ask pass rate, and each stop
-             rule's verdict, decided on exact counts.
+             rule's verdict, decided on exact counts. Each game read has one census, opened with its seed and
+             closed; a census-derived stop counts only on complete census evidence.
   verify     an arm is what its manifest names: the run manifests, every worker's command, every server segment,
              every search row (no answer stage, option identity with no scan mismatch), no leaked search and no
              unfinished invocation; `--out` writes the reconciliation, streamed.
@@ -84,6 +93,8 @@ STOP_VETO = Fraction(35, 1000)  # a first-attempt veto rate of 3.5% or more,
 STOP_PASS_GAP = Fraction(2, 100)  # a first-ask pass rate more than 2 points from the teacher's
 STRENGTH_BASES, DOUBLING_BASES = (20270511, 20270512), (20270514, 20270515)
 H2H_BASE = 20270513
+# the plan's two doses, in the order that breaks a tie, and the fit's temperature of each
+PILOT_DOSES = {"T05": 0.05, "T025": 0.025}
 INTERPRETATION = ("a dose stopped at its shakedown or dropped at the fit's selection is not read and cannot pass; "
                   "line 3 is read on the doses that were read (an interpretation of 'both doses' that awaits "
                   "the user's confirmation before any strength read)")
@@ -186,18 +197,25 @@ def dose_line(delta_pp) -> str:
     return "below-fail-line" if delta_pp < FAIL_PP else "unclear"
 
 
-def strength_lines(doses: dict[str, float], not_read: dict[str, dict] | None = None) -> dict:
+def strength_lines(doses: dict[str, float], not_read: dict[str, dict] | None = None,
+                   tags: tuple[str, ...] | None = tuple(PILOT_DOSES)) -> dict:
     """The lines over the doses, in the order given: {tag: paired difference in points} for the doses read, and
     {tag: {"why": ..., "reason": ...}} for the doses not read (stopped at the shakedown, dropped at the fit's
     selection), which cannot pass. Pass when a dose reads +1.0pp or more; fail when every dose read is under
     +0.3pp (INTERPRETATION, when a dose was not read); unclear otherwise. A read dose with no finite difference
     stops the lines. The better-reading dose is the higher (the first given on a tie); the head to head runs when
-    it reads +0.3pp or more, the precon read on a pass."""
+    it reads +0.3pp or more, the precon read on a pass. Every dose of `tags` (the plan's two) is read or named
+    as not read with its reason, and no other is given: a forgotten dose is refused, never a silent omission."""
     not_read = dict(not_read or {})
     if bad := [k for k, v in doses.items() if not finite(v)]:
         raise SystemExit(f"lines: doses {bad} have no finite paired difference; the lines are not read")
     if both := sorted(set(doses) & set(not_read)):
         raise SystemExit(f"lines: doses {both} are both read and not read")
+    if tags is not None and sorted([*doses, *not_read]) != sorted(tags):
+        raise SystemExit(f"lines: the doses given are {sorted([*doses, *not_read])}; each of {list(tags)} is read or "
+                         "named as not read, with its reason")
+    if empty := [k for k, v in not_read.items() if not str(v.get("reason") or "").strip() or v["reason"] == "no reason given"]:
+        raise SystemExit(f"lines: doses {empty} are not read and give no reason")
     unread = {k: f"{v['why']} ({v['reason']})" for k, v in not_read.items()}
     if not doses:
         return {"verdict": "no-dose-read", "better": None, "h2h": False, "precon": False, "not_read": not_read,
@@ -255,13 +273,17 @@ def final_decision(lines: dict, doubled: dict | None = None, doubled_dose: str |
             raise SystemExit(f"final: the head to head is of {h2h.get('dose')}, not the better dose {lines.get('better')}")
         out["h2h"] = {k: h2h.get(k) for k in ("a_score", "t", "suspends_pass", "at_or_under_half", "say")}
     out["suspended"] = out["verdict"] == "pass" and bool((out.get("h2h") or {}).get("suspends_pass"))
-    out["precon"] = out["verdict"] == "pass"
+    # a pass whose head to head is due (the lines' better dose read +0.3pp or more) waits for line 5's evidence
+    out["awaiting_h2h"] = out["verdict"] == "pass" and bool(lines.get("h2h")) and h2h is None
+    out["precon"] = out["verdict"] == "pass" and not out["awaiting_h2h"]
     out["say"] = {"pass": f"pass on {out['dose']} ({out['by']})", "fail": f"fail ({out['by']})",
                   "unclear": ("unclear after the one doubling: the question stays open" if out["by"] == "doubling"
                               else "unclear: the user chooses between one doubling and moving on"),
                   "no-dose-read": "no dose was read"}[out["verdict"]]
     if out["suspended"]:
         out["say"] += "; suspended by line 5 until it is talked over"
+    if out["awaiting_h2h"]:
+        out["say"] += "; awaiting the head to head (line 5) before the precon read"
     return out
 
 
@@ -419,22 +441,36 @@ def first_asks(run_dirs: list[Path]) -> dict:
     """The bridged seat's mainline priority asks of the games `read_games` reads, first attempts only (no
     re-ask): per (seed base, bridged seat, game index) the asks with a real choice (one option or more besides
     pass), their passes, the first attempts that cast or were vetoed (the veto rate's basis, arms_report.py's
-    `first_veto_rate`), and whether the game's census was cut at its byte cap."""
+    `first_veto_rate`), whether the game's census was cut at its byte cap, and its census evidence: the
+    workers whose census opened it (`census_starts`, with the seed its seed base and index give: `seed_ok`) and
+    closed it (`census_ends`)."""
+    from anvil.bridge.harness.seeds import game_seed
     from anvil.store.census import census_lines
 
     per: dict = defaultdict(Counter)
     for rd, wd, keep in read_games(run_dirs):
         m = _manifest(rd)
-        key = (int(m["seed_base"]), m.get("bridge_seats"))
+        base = int(m["seed_base"])
+        seat = m.get("bridge_seats")
+        key = (base, None if seat is None else str(seat))
         cf = wd / "census.jsonl" if (wd / "census.jsonl").exists() else wd / "census.jsonl.zst"
         if not cf.exists():
             continue
         idx = {int(g["i"]) for s, g in _outcomes(wd / "games.jsonl").items() if s in keep}
         for line in census_lines(cf):
-            if line.startswith('{"ev":"census_cap"'):
-                g = json.loads(line).get("g")
-                if g in idx:
-                    per[(*key, g)]["census_capped"] += 1
+            if line.startswith('{"ev":'):
+                ev = json.loads(line)
+                g = ev.get("g")
+                if g not in idx:
+                    continue
+                c = per[(*key, g)]
+                if ev["ev"] == "census_cap":
+                    c["census_capped"] += 1
+                elif ev["ev"] == "start":
+                    c["census_starts"] += 1
+                    c["seed_ok"] += ev.get("seed") == game_seed(base, g)
+                elif ev["ev"] == "end":
+                    c["census_ends"] += 1
                 continue
             if f'"m":"{PRIORITY}"' not in line or '"by":"bridge"' not in line:
                 continue
@@ -478,12 +514,14 @@ def shakedown_population(dose: list[Path], teacher: list[Path]) -> dict:
     if sorted(str(k[1]) for k in D) != ["0", "1"]:
         raise SystemExit(f"shakedown: the runs bridge seats {sorted(str(k[1]) for k in D)}, not one each of 0 and 1")
     out: dict = {"dose": {}, "teacher": {}, "skipped": {"dose": 0, "teacher": 0}}
+    if len({m.get("jar_sha256") for _, m in [*D.values(), *T.values()]}) != 1:
+        raise SystemExit("shakedown: the runs are on more than one jar")
     for key in D:
         (dd, md), (td, mt) = D[key], T[key]
         for k in ("pairs_sha256", "games_per_pair", "games", "start_index", "jar_sha256", "reask", "format"):
             if md.get(k) != mt.get(k):
                 raise SystemExit(f"shakedown: {dd.name} and {td.name} differ in {k}")
-        gd, gt = run_games(dd, md), run_games(td, mt)
+        gd, gt = run_games(dd, md, schedule=True), run_games(td, mt, schedule=True)
         for i in set(gd) & set(gt):
             if gd[i].get("decks") != gt[i].get("decks"):
                 raise SystemExit(f"shakedown: game {i} of {dd.name} and {td.name} is not one game")
@@ -498,9 +536,11 @@ def shakedown_population(dose: list[Path], teacher: list[Path]) -> dict:
 def shakedown_read(dose: list[Path], teacher: list[Path]) -> dict:
     """The shakedown's counts and stops on exact counts. The caps, crashes and veto rate are the dose's own; the
     first-ask pass rate is compared with the teacher's on the games that ran to their end on both sides (the
-    teacher's crashes, skips and GPU-yield voids are counted beside). The read fails closed (verdict no-read,
-    no stats) when a game of that population has no census asks or a census cut at its byte cap, or a rate has
-    no denominator, unless a stop is already met."""
+    teacher's crashes, skips and GPU-yield voids are counted beside). Each game of that population needs one
+    census, opened with its seed and closed. The read fails closed (verdict no-read, no stats) when a game has
+    no census asks, a census that is not one closed block, or one cut at its byte cap, or a rate has no
+    denominator; a stop counted from the games' outcomes (capped games, crashes) still stops it, and a stop
+    counted from the census (the veto rate, the pass gap) counts only on complete census evidence."""
     pop = shakedown_population(dose, teacher)
     asks = {"dose": first_asks(dose), "teacher": first_asks(teacher)}
     out: dict = {}
@@ -518,6 +558,8 @@ def shakedown_read(dose: list[Path], teacher: list[Path]) -> dict:
             why.append(f"{len(missing)} {side} games with no census asks")
         if cut := [k for k in keys if per[k]["census_capped"]]:
             why.append(f"{len(cut)} {side} games whose census stops at its byte cap")
+        if open_ := [k for k in keys if (per[k]["census_starts"], per[k]["census_ends"], per[k]["seed_ok"]) != (1, 1, 1)]:
+            why.append(f"{len(open_)} {side} games without one census opened with their seed and closed")
     veto, veto_se = _ratio(asks["dose"], own, "first_veto", ("first_veto", "first_cast"))
     pd, pd_se = _ratio(asks["dose"], both, "pass", ("real",))
     pt, pt_se = _ratio(asks["teacher"], both, "pass", ("real",))
@@ -535,9 +577,10 @@ def shakedown_read(dose: list[Path], teacher: list[Path]) -> dict:
     d = out["dose"]
     crashes = d["crashes"] + d["skipped"]
     stops = {"capped": d["capped"] >= STOP_CAPPED, "crash": crashes >= 1}
-    if veto is not None:
+    # the census's stops stand only on complete census evidence: a truncated or open census reads no stop of its own
+    if veto is not None and not why:
         stops["first_veto"] = veto >= STOP_VETO
-    if pd is not None and pt is not None:
+    if pd is not None and pt is not None and not why:
         stops["pass_gap"] = abs(pd - pt) > STOP_PASS_GAP  # exact: no rounding at the boundary
     out["stops"] = stops
     out["stopped"] = any(stops.values())
@@ -1057,6 +1100,141 @@ def done_check(key: Path, manifest: Path, ckpt: Path, name: str, role: str) -> b
     return True
 
 
+# ---- the fit's doses, and the decisions bound to them ----
+
+def fit_doses(fit: Path) -> dict:
+    """Each of the plan's doses as the fit left it (scripts/lookahead_fit_grid.py under `--out` = `fit`): the
+    grid's manifest finished, with one published selection a dose, its file unchanged since (`sha256`); a
+    selection that dropped its dose gives the dose dropped, with the selection's reason; one that serves a
+    checkpoint names the evaluation it chose, and that evaluation names the checkpoint and its content hash,
+    which the file on disk must still have, at the dose's temperature. Any other state refuses."""
+    man_path = fit / "manifest.json"
+    if not man_path.exists():
+        raise SystemExit(f"doses: no grid manifest {man_path}: the fit has not run there")
+    man = json.loads(man_path.read_text())
+    if man.get("state") != "finished" or not isinstance(man.get("selections"), dict):
+        raise SystemExit(f"doses: the grid at {fit} is not finished (state {man.get('state')!r}): no selection stands")
+    want = {f"{t:g}": tag for tag, t in PILOT_DOSES.items()}
+    if sorted(man["selections"]) != sorted(want):
+        raise SystemExit(f"doses: the grid published selections for {sorted(man['selections'])}, the plan's doses "
+                         f"are {sorted(want)}")
+    out: dict = {"fit": str(fit), "manifest_sha256": sha256(man_path), "order": list(PILOT_DOSES), "doses": {}}
+    for t_key, tag in want.items():
+        pub = man["selections"][t_key]
+        sel_path = fit / f"selection-T{t_key}.json"
+        if not sel_path.exists() or Path(pub.get("path", "")).name != sel_path.name or sha256(sel_path) != pub.get("sha256"):
+            raise SystemExit(f"doses: {sel_path} is gone or is not the selection the grid published")
+        sel = json.loads(sel_path.read_text())
+        rec = {"temperature": PILOT_DOSES[tag], "selection": str(sel_path), "selection_sha256": pub["sha256"]}
+        if sel.get("dropped"):
+            if not str(sel.get("dropped_why") or "").strip():
+                raise SystemExit(f"doses: {sel_path} drops {tag} and gives no reason")
+            out["doses"][tag] = {**rec, "dropped": sel["dropped_why"]}
+            continue
+        ch = sel.get("chosen") or {}
+        ev_path = Path(ch.get("path") or "")
+        if not ev_path.is_file():
+            raise SystemExit(f"doses: {sel_path} serves an evaluation {ev_path} that is not on disk")
+        ev = json.loads(ev_path.read_text())
+        ck = Path(ev.get("ckpt") or "")
+        if not ck.is_file() or sha256(ck) != ev.get("ckpt_sha256"):
+            raise SystemExit(f"doses: {tag}'s checkpoint {ck} is gone or is not the one its evaluation read")
+        if (ev.get("fit") or {}).get("temperature") != PILOT_DOSES[tag] or ch.get("temperature") != PILOT_DOSES[tag]:
+            raise SystemExit(f"doses: {sel_path}'s checkpoint is not of T {PILOT_DOSES[tag]:g}")
+        if not ev.get("step"):
+            raise SystemExit(f"doses: {sel_path} serves step zero, the teacher, without dropping {tag}")
+        out["doses"][tag] = {**rec, "ckpt": str(ck), "ckpt_sha256": ev["ckpt_sha256"], "step": ev.get("step"),
+                             "lr": ch.get("lr"), "evaluation": str(ev_path)}
+    return out
+
+
+def _binding(bindings: Path, key: str) -> dict:
+    path = bindings / f"{key}.done.json"
+    if not path.exists():
+        raise SystemExit(f"bound: no completion record {path}")
+    return json.loads(path.read_text())
+
+
+def bound_runs(bindings: Path, tag: str, bases, ckpt_sha: str) -> list[str]:
+    """The runs of `tag`'s reads at `bases` (each `<bindings>/<tag>-<base>.done.json`), each read of the
+    checkpoint `ckpt_sha`."""
+    runs: list[str] = []
+    for b in bases:
+        rec = _binding(bindings, f"{tag}-{b}")
+        if rec.get("ckpt_sha256") != ckpt_sha:
+            raise SystemExit(f"bound: {tag}'s read at {b} is of another checkpoint")
+        runs += rec.get("runs") or []
+    return runs
+
+
+def _same_runs(x, y) -> bool:
+    return sorted(str(Path(r)) for r in x) == sorted(str(Path(r)) for r in y)
+
+
+def bind_lines(out: dict, doses: dict, doses_path: Path, files: dict[str, str], bindings: Path) -> None:
+    """The lines bound to their evidence: the doses' file, each read dose's paired file and the arms it pairs
+    (the dose's selected checkpoint's on side a, the teacher's on side b, at the strength bases)."""
+    teacher = {_binding(bindings, f"405-{b}").get("ckpt_sha256") for b in STRENGTH_BASES}
+    if len(teacher) != 1:
+        raise SystemExit("lines: the teacher's strength reads are of more than one checkpoint")
+    out["doses_sha256"] = sha256(doses_path)
+    out["teacher_sha256"] = teacher.pop()
+    out["paired"] = {}
+    for tag, f in files.items():
+        d = doses["doses"].get(tag) or {}
+        if "ckpt_sha256" not in d:
+            raise SystemExit(f"lines: {tag} is read and the fit serves it no checkpoint")
+        pj = json.loads(Path(f).read_text())
+        a = bound_runs(bindings, tag, STRENGTH_BASES, d["ckpt_sha256"])
+        if not out["teacher_sha256"]:
+            raise SystemExit("lines: the doses name no teacher checkpoint")
+        b = bound_runs(bindings, "405", STRENGTH_BASES, out["teacher_sha256"])
+        if not (_same_runs(pj.get("a") or [], a) and _same_runs(pj.get("b") or [], b)):
+            raise SystemExit(f"lines: {f} does not pair {tag}'s selected checkpoint's arms with the teacher's")
+        out["paired"][tag] = {"path": f, "sha256": sha256(Path(f)), "a": a, "b": b}
+    for tag, d in doses["doses"].items():
+        if "dropped" in d and (out["not_read"].get(tag) or {}).get("why") != "dropped at the fit's selection":
+            raise SystemExit(f"lines: the fit dropped {tag}; the lines do not name it dropped")
+        if "dropped" not in d and (out["not_read"].get(tag) or {}).get("why") == "dropped at the fit's selection":
+            raise SystemExit(f"lines: the fit serves {tag}; the lines name it dropped")
+
+
+def lines_problems(lines: dict, doses_path: Path) -> list[str]:
+    """How the lines no longer stand on their evidence: the doses' file or a paired file changed since."""
+    bad = []
+    if "doses_sha256" not in lines:
+        return ["the lines are not bound to the fit's doses"]
+    if not doses_path.exists() or sha256(doses_path) != lines["doses_sha256"]:
+        bad.append(f"{doses_path} changed since the lines were read")
+    for tag, rec in (lines.get("paired") or {}).items():
+        if not Path(rec["path"]).exists() or sha256(Path(rec["path"])) != rec["sha256"]:
+            bad.append(f"{tag}'s paired file {rec['path']} changed since the lines were read")
+    return bad
+
+
+def bind_final(out: dict, lines: dict, doses: dict, doses_path: Path, doubled: dict | None, doubled_dose: str | None,
+               h2h: dict | None, bindings: Path) -> None:
+    """The decision bound to the lines' evidence: the lines still stand; a doubled read pairs the dose's
+    original arms and its doubling arms (the same checkpoint) with the teacher's; line 5 is of the better
+    dose's selected checkpoint against the teacher's."""
+    if bad := lines_problems(lines, doses_path):
+        raise SystemExit("final: " + "; ".join(bad))
+    out["lines_doses_sha256"] = lines["doses_sha256"]
+    if doubled is not None and doubled_dose is not None:
+        orig = lines["paired"][doubled_dose]
+        d = doses["doses"][doubled_dose]
+        a = orig["a"] + bound_runs(bindings, doubled_dose, DOUBLING_BASES, d["ckpt_sha256"])
+        b = orig["b"] + bound_runs(bindings, "405", DOUBLING_BASES, lines["teacher_sha256"])
+        if not (_same_runs(doubled.get("a") or [], a) and _same_runs(doubled.get("b") or [], b)):
+            raise SystemExit("final: the doubled read does not pair the dose's original and doubling arms with the "
+                             "teacher's")
+    if h2h is not None:
+        d = doses["doses"].get(lines.get("better")) or {}
+        if h2h.get("a_sha256") != d.get("ckpt_sha256") or h2h.get("b_sha256") != lines["teacher_sha256"]:
+            raise SystemExit("final: the head to head is not of the better dose's selected checkpoint against the "
+                             "teacher's")
+
+
 # ---- the command line ----
 
 def _dirs(s: str) -> list[Path]:
@@ -1078,15 +1256,25 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--pooled", action="store_true", help="with --line lift: the generation and the tranche pooled")
     p.add_argument("--title", default="A minus B")
     p.add_argument("--out")
+    p = sub.add_parser("doses")
+    p.add_argument("--fit", required=True, type=Path, help="the fit grid's --out (scripts/lookahead_fit_grid.py)")
+    p.add_argument("--out")
     p = sub.add_parser("lines")
     p.add_argument("--dose", action="append", default=[], metavar="TAG=PAIRED.json|stopped:WHY|dropped:WHY",
                    help="a dose's paired file, or why it was not read; in the order that breaks a tie")
+    p.add_argument("--doses", type=Path, help="the fit's doses (lookahead_reads.py doses --out), to bind the lines to")
+    p.add_argument("--bindings", type=Path, help="the reads' directory of completion records (<tag>-<base>.done.json)")
     p.add_argument("--out")
+    p = sub.add_parser("lines-check")
+    p.add_argument("--lines", required=True, type=Path)
+    p.add_argument("--doses", required=True, type=Path)
     p = sub.add_parser("final")
     p.add_argument("--lines", required=True)
     p.add_argument("--doubled", help="the doubled read's paired file")
     p.add_argument("--doubled-dose")
     p.add_argument("--h2h", help="line 5's file (lookahead_reads.py h2h --out)")
+    p.add_argument("--doses", type=Path, help="the fit's doses, as the lines were bound to")
+    p.add_argument("--bindings", type=Path, help="the reads' directory of completion records")
     p.add_argument("--out")
     p = sub.add_parser("h2h")
     p.add_argument("--report", required=True)
@@ -1095,6 +1283,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--b", required=True, help="the teacher's checkpoint, which must be the report's B")
     p.add_argument("--seed-base", type=int, default=H2H_BASE)
     p.add_argument("--games", type=int, help="the games a seating the report must have")
+    p.add_argument("--pairs", help="the schedule the report must be on")
+    p.add_argument("--jar-sha", help="the jar the report's arms must be on")
     p.add_argument("--out")
     p = sub.add_parser("recall")
     p.add_argument("--runs", required=True)
@@ -1105,7 +1295,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--dose", required=True, help="the dose's run dirs")
     p.add_argument("--teacher", required=True, help="the teacher's run dirs on the same seeds")
     p.add_argument("--tag", default="dose")
-    p.add_argument("--ckpt", help="the dose's checkpoint, recorded")
+    p.add_argument("--ckpt", help="the dose's checkpoint, recorded with its hash")
+    p.add_argument("--teacher-ckpt", help="the teacher's checkpoint, recorded with its hash")
     p.add_argument("--verdict", help="write the verdict (go, stopped or no-read) to this file")
     p.add_argument("--out")
     p = sub.add_parser("verify")
@@ -1185,6 +1376,10 @@ def _cmd_lines(a) -> None:
         files[tag] = val
     out = strength_lines(doses, not_read)
     out["paired_files"] = files
+    if a.doses or a.bindings:
+        if not (a.doses and a.bindings):
+            raise SystemExit("lines: --doses and --bindings go together")
+        bind_lines(out, json.loads(a.doses.read_text()), a.doses, files, a.bindings)
     print(f"lines: {out['verdict']}: {out['say']}")
     if out.get("better") is not None:
         print(f"better-reading dose {out['better']} ({out['better_pp']:+.2f}pp); head to head "
@@ -1198,7 +1393,17 @@ def _cmd_h2h(a) -> None:
     for k, v in want:
         if rep.get(k) != v:
             raise SystemExit(f"h2h: {a.report} has {k} {rep.get(k)}, not {v}: another head to head's report")
-    out = {**h2h_line(rep), "dose": a.dose, "report": a.report, "seed_base": rep["seed_base"]}
+    ident = rep.get("identity") or {}
+    checks = [("a_sha256", sha256(Path(a.a))), ("b_sha256", sha256(Path(a.b)))]
+    checks += [("pairs_sha256", sha256(Path(a.pairs)))] if a.pairs else []
+    checks += [("jar_sha256", a.jar_sha)] if a.jar_sha else []
+    for k, v in checks:
+        if ident.get(k) != v:
+            raise SystemExit(f"h2h: {a.report}'s {k} is {ident.get(k)}, not {v}: not this head to head")
+    if ident.get("complete") is not True:
+        raise SystemExit(f"h2h: {a.report} does not record both arms complete")
+    out = {**h2h_line(rep), "dose": a.dose, "report": a.report, "report_sha256": sha256(Path(a.report)),
+           "seed_base": rep["seed_base"], "a_sha256": ident["a_sha256"], "b_sha256": ident["b_sha256"]}
     se_m = h2h_matchup_se(rep)
     out["se_matchup"] = se_m
     out["t_matchup"] = (rep["a_score"] - 0.5) / se_m if finite(se_m) and se_m else None
@@ -1227,6 +1432,8 @@ def _cmd_recall(a) -> None:
 def _cmd_shakedown(a) -> None:
     dose, teacher = _dirs(a.dose), _dirs(a.teacher)
     out = {"tag": a.tag, "identity": {"tag": a.tag, "ckpt": a.ckpt, "dose": [str(d) for d in dose],
+                                      "ckpt_sha256": sha256(Path(a.ckpt)) if a.ckpt else None,
+                                      "teacher_sha256": sha256(Path(a.teacher_ckpt)) if a.teacher_ckpt else None,
                                       "teacher": [str(d) for d in teacher],
                                       "seed_bases": sorted({int(_manifest(d)["seed_base"]) for d in dose})},
            **shakedown_read(dose, teacher)}
@@ -1306,10 +1513,29 @@ def _cmd_decks(a) -> None:
     print(f"decks: the {len(names)} decks of {a.pairs} are installed as the pool built them")
 
 
+def _cmd_doses(a) -> None:
+    out = fit_doses(a.fit)
+    for tag in out["order"]:
+        d = out["doses"][tag]
+        print(f"dropped {tag} {d['dropped']}" if "dropped" in d else f"read {tag} {d['ckpt']}")
+    write_json(a.out, out)
+
+
+def _cmd_lines_check(a) -> None:
+    if bad := lines_problems(json.loads(a.lines.read_text()), a.doses):
+        raise SystemExit("lines-check: " + "; ".join(bad))
+    print(f"lines-check: {a.lines} stands on {a.doses}")
+
+
 def _cmd_final(a) -> None:
-    out = final_decision(json.loads(Path(a.lines).read_text()),
-                         json.loads(Path(a.doubled).read_text()) if a.doubled else None, a.doubled_dose,
-                         json.loads(Path(a.h2h).read_text()) if a.h2h else None)
+    lines = json.loads(Path(a.lines).read_text())
+    doubled = json.loads(Path(a.doubled).read_text()) if a.doubled else None
+    h2h = json.loads(Path(a.h2h).read_text()) if a.h2h else None
+    out = final_decision(lines, doubled, a.doubled_dose, h2h)
+    if a.doses or a.bindings:
+        if not (a.doses and a.bindings):
+            raise SystemExit("final: --doses and --bindings go together")
+        bind_final(out, lines, json.loads(a.doses.read_text()), a.doses, doubled, a.doubled_dose, h2h, a.bindings)
     print(f"final: {out['verdict']}: {out['say']}; precon {'runs' if out['precon'] else 'does not run'}")
     write_json(a.out, out)
 
@@ -1328,7 +1554,8 @@ def main() -> None:
     a = _parser().parse_args()
     {"paired": _cmd_paired, "lines": _cmd_lines, "h2h": _cmd_h2h, "recall": _cmd_recall,
      "shakedown": _cmd_shakedown, "verify": _cmd_verify, "manifest": _cmd_manifest, "decks": _cmd_decks,
-     "final": _cmd_final, "done-mark": _cmd_done_mark, "done-check": _cmd_done_check}[a.cmd](a)
+     "final": _cmd_final, "done-mark": _cmd_done_mark, "done-check": _cmd_done_check, "doses": _cmd_doses,
+     "lines-check": _cmd_lines_check}[a.cmd](a)
 
 
 if __name__ == "__main__":
