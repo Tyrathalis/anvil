@@ -34,7 +34,7 @@ def _run_dir(root: Path, name: str, wins: dict[int, bool | None], skips: list[in
         else:
             rows.append({"i": i, "status": "won", "winner": "Anvil(1)" if won else "Heuristic(2)"})
     (d / "games.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    index = sorted([*wins, *(skips or [])])
+    index: list[int] = sorted([*wins, *(skips or [])])
     (d / "run.json").write_text(json.dumps({**SEEDS, "purpose": name.rsplit("-", 2)[0], "created": "2026-12-13T06:00:00",
                                             "start_index": index[0], "games": index[-1] - index[0] + 1, **manifest}))
     if skips:
@@ -73,7 +73,7 @@ def test_a_read_without_a_skip_carries_no_key(tmp_path, monkeypatch):
     a = _run_dir(tmp_path, "xarm-s0-20261213-060000", {0: True, 1: False, 2: True})
     b = _run_dir(tmp_path, "yarm-s0-20261213-070000", {0: False, 1: False, 2: True})
     r = acr.paired_read({"id": "x-over-y", "a": [a], "b": [b]})
-    assert "skipped" not in r
+    assert r is not None and "skipped" not in r
     assert acr.skipped_lines([{"id": "x-over-y"}], {"x-over-y": r}) == []
 
 
@@ -135,7 +135,7 @@ def test_a_head_to_head_names_its_skipped_games_by_seat(tmp_path, monkeypatch):
     (tmp_path / s1 / "skips.json").write_text(json.dumps({"indices": [9, 4]}))
     assert acr.h2h_read(spec)["skipped"]["s1"] == {"h2h-xarm-s1-20261213-060001": [4, 9]}
     (tmp_path / "data/runs/h2h-x.json").write_text(json.dumps({k: v for k, v in report.items() if k != "arm_dirs"}))
-    assert "skipped" not in acr.h2h_read(spec)
+    assert "skipped" not in (acr.h2h_read(spec) or {})
 
 
 def test_the_packet_counts_a_head_to_heads_skips(tmp_path, monkeypatch, capsys):

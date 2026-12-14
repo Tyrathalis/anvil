@@ -196,7 +196,7 @@ def test_a_read_given_as_two_seat_stores_clusters_by_index():
         summarize_drift(full[:2] + _full([(1, 1)], store="other", seat=0), cluster="index")
 
 
-def _full(counts, store="a", seat=0, seed_base=7, pairs=None):
+def _full(counts, store="a", seat=0, seed_base: int | None = 7, pairs=None):
     """Game rows with every field `measures` reads, from (agreements, teacher-acts windows)."""
     ws = []
     for g, (y, x) in enumerate(counts):
@@ -496,7 +496,7 @@ def test_coverage_counts_built_windows_and_names_trivial_surfaces(monkeypatch):
     ]
     monkeypatch.setattr(scorer_distill, "open_store", lambda path: _FakeStore(decs))
     ds = type("DS", (), {"games": [(0, 5)], "stores": [("a", 0)], "pw": _FakePW()})()
-    res = scorer_distill.coverage(ds, 0)
+    res = scorer_distill.coverage(ds, 0)  # type: ignore[arg-type]
     assert res["chooseSpellAbilityToPlay"] == {"windows": 1, "dropped": 1, "none": 0, "trivial": 0}
     assert res["chooseSingleEntityForEffect"] == {"windows": 1, "dropped": 1, "none": 1, "trivial": 2}
     assert res["chooseModeForAbility"] == {"windows": 0, "dropped": 0, "none": 1, "trivial": 0}

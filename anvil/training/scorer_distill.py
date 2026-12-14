@@ -447,7 +447,7 @@ def main() -> None:
         loader = val_loader(a.split, a.max_games, a.drift)
         head = {"ckpt": a.eval_only, "step": int(ck["step"]), "split": a.split, "stores": a.stores}
         if a.max_games is not None:  # a subset of the split: its size and the seed that drew it
-            head["sample"] = {"max_games": a.max_games, "seed": a.seed, "games": len(loader.dataset.games)}
+            head["sample"] = {"max_games": a.max_games, "seed": a.seed, "games": len(loader.dataset.games)}  # type: ignore[attr-defined]
         ev = {**head, "factors": evaluate(teacher, student, loader, device, windows=windows)}
         (out_dir / "eval.json").write_text(json.dumps(ev, indent=1) + "\n")
         print(json.dumps(ev["factors"], indent=1))
@@ -512,13 +512,13 @@ def main() -> None:
         "abilities": abil_stem,
         "params": n_params,
         "distill": {**{k: v for k, v in vars(a).items() if k not in ("out", "drift", "cluster")}, "teacher_step": tstep,
-                    "start_step": step, "train_games": len(train_ds.ds.games)},
+                    "start_step": step, "train_games": len(train_ds.ds.games)},  # type: ignore[attr-defined]
     }
     (out_dir / "config.json").write_text(json.dumps(config, indent=1, default=str) + "\n")
     metrics = open(out_dir / "metrics.jsonl", "a")
     save_steps = {int(x) for x in a.save_at.split(",") if x}
     print(f"[scorer] {n_params / 1e6:.1f}M params, teacher step {tstep}, {len(stores)} store(s), "
-          f"{len(train_ds.ds.games)} training games -> {out_dir}", flush=True)
+          f"{len(train_ds.ds.games)} training games -> {out_dir}", flush=True)  # type: ignore[attr-defined]
 
     def save(path: Path) -> None:
         tmp = path.with_suffix(".tmp")

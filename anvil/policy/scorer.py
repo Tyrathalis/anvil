@@ -111,7 +111,7 @@ class ScorerNet(nn.Module):
         from anvil.training.dataset import COMBAT_COUNT_MAX, KINDS, T_MAX, TASKS, X_CLASSES
 
         self.cards = card_encoder
-        d_card = card_encoder.fuse[-1].out_features
+        d_card = int(card_encoder.fuse[-1].out_features)  # type: ignore[arg-type]
         self.assemble = StateAssembler(
             d_model, d_card, n_entity_features, n_global, n_players, n_player_features,
             n_methods, history_k, n_sa=n_sa, d_abil=d_abil,
@@ -184,7 +184,7 @@ class ScorerNet(nn.Module):
 
     def _numbers(self, values: torch.Tensor) -> torch.Tensor:
         """values (K,) or (B, K) -> candidate vectors of the same leading shape."""
-        return self.num_proj(number_features(values).to(self.num_proj[0].weight.dtype))
+        return self.num_proj(number_features(values).to(self.num_proj[0].weight.dtype))  # type: ignore[arg-type]
 
     def _query(
         self,
@@ -245,7 +245,7 @@ class ScorerNet(nn.Module):
             v = v + desc * (sa >= 0).unsqueeze(-1)
         return torch.cat([self._lit("pass", b), v[:, 1:]], dim=1)
 
-    def _choose_logits(self, state, ent_out, batch, zero, pass_delta=0.0):
+    def _choose_logits(self, state, ent_out, batch, zero, pass_delta: "float | torch.Tensor" = 0.0):
         cands = self._choose_cands(ent_out, batch)
         q = self._query(state, FACTORS["choose"], batch["task"], torch.zeros_like(state), zero)
         lg = self.score(q, cands)
@@ -317,6 +317,7 @@ class ScorerNet(nn.Module):
             q = self._query(state, factor, task, prev, n_picked, ctx=ctx, method=method)
             mask = closed
             if lo is not None:
+                assert hi is not None, "lo and hi come together"
                 seen = picked if repeat is None else picked & ~repeat.unsqueeze(-1)
                 mask = mask | seen
                 mask = mask | ((cols == stop) & (n_picked < lo).unsqueeze(-1))
