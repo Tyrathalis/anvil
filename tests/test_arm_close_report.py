@@ -697,14 +697,24 @@ def _verified(root: Path, runs: list[str], sha: str, name: str, role: str = "pla
     return str(rec.relative_to(root))
 
 
-def _applicable(monkeypatch, required: dict[str, bool], expect: dict) -> None:
-    """The pilot's evidence, as lookahead_reads.pilot_applicability reads it, replaced for a close test."""
+def _applicable(monkeypatch, required: dict[str, bool], expect: dict, digests: dict | None = None) -> None:
+    """The pilot's evidence, as lookahead_reads.pilot_applicability reads it, replaced for a close test: the recall
+    the decision verified is the file on disk as it is when the close reads it, unless `digests` names another."""
+    import hashlib
+
     import yaml
 
     ids = [r["id"] for r in yaml.safe_load(PILOT.read_text())["reads"]]
-    monkeypatch.setattr(lr, "pilot_applicability", lambda *a, **k: {
-        "required": {i: (required.get(i, False), "its condition held" if required.get(i) else "its condition did not hold")
-                     for i in ids}, "expect": expect})
+
+    def ev(*a, **k):
+        recall = acr.REPO / "data/runs/recall.json"
+        d = digests if digests is not None else (
+            {"la-gen-recall": hashlib.sha256(recall.read_bytes()).hexdigest()} if recall.exists() else {})
+        return {"required": {i: (required.get(i, False), "its condition held" if required.get(i)
+                                 else "its condition did not hold") for i in ids},
+                "expect": expect, "digests": d, "outcomes": {}}
+
+    monkeypatch.setattr(lr, "pilot_applicability", ev)
 
 
 def _lift_fill(tmp_path: Path):
@@ -860,3 +870,110 @@ def test_the_strict_close_on_the_pilots_own_evidence(tmp_path, monkeypatch, caps
     assert [x for x in err.splitlines() if x.startswith("HELD")] == [], err
     assert "**NOT APPLICABLE**" in out and "the census is incomplete" in out
     assert tsha in json.dumps(ev["expect"]["la-lift"])
+
+
+def _evidence_close(w, ev: dict, tmp_path: Path) -> dict:
+    """The pilot's arm file filled from its evidence as the closing session fills it: each read the evidence
+    calls for with its runs, completion records and whole identity, every other omitted with the evidence's
+    reason."""
+    import yaml
+
+    pilot = "data/runs/lookahead-pilot"
+    rel = lambda p: str(Path(p).resolve().relative_to(tmp_path.resolve()))  # noqa: E731
+    recs = {"la-lift": ([f"{pilot}/gen/search.done.json"], [f"{pilot}/gen/plain.done.json"])}
+    for t in ("T05", "T025"):
+        recs[f"la-{t}-plain"] = ([f"{pilot}/reads/{t}-{b}.done.json" for b in lr.STRENGTH_BASES],
+                                 [f"{pilot}/reads/405-{b}.done.json" for b in lr.STRENGTH_BASES])
+        recs[f"la-{t}-precon"] = ([f"{pilot}/reads/pc{t}-20270516.done.json"], [f"{pilot}/reads/pc405-20270516.done.json"])
+    arm = yaml.safe_load(PILOT.read_text())
+    for r in arm["reads"]:
+        rid = r["id"]
+        need, why = ev["required"][rid]
+        if not need:
+            r["omitted"] = why
+            continue
+        want = ev["expect"][rid]
+        if r["kind"] == "paired":
+            key = f"la-{w.decide()[1]['dose']}-precon" if rid == "la-precon" else rid
+            r.update(a=want["a"], b=want["b"], verified={"a": recs[key][0], "b": recs[key][1]},
+                     expect={k: want[k] for k in ("a_role", "b_role", "a_ckpt_sha256", "b_ckpt_sha256")})
+        else:
+            path = (w.reads / "h2h-report.json") if rid == "la-h2h" else (
+                w.gen / "recall.json" if rid == "la-gen-recall" else w.shake / f"{rid.split('-')[1]}.json")
+            r.update(report=rel(path), expect=json.loads(path.read_text())["identity"])
+    (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    return arm
+
+
+def _write_arm(tmp_path: Path, arm: dict) -> None:
+    import yaml
+
+    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+
+
+def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeypatch, capsys):
+    """Astra's counterexamples on a pass with its head to head and its precon read: each held."""
+    import copy
+
+    from _pilot_world import World
+
+    w = World(tmp_path, monkeypatch)
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    w.generation()
+    w.fit_grid({"T05": 1500, "T025": 2000})
+    w.shakedown({"T05": "go", "T025": "go"})
+    w.strength("405", (60, 60))
+    w.strength("T05", (62, 61))
+    w.strength("T025", (61, 60))
+    w.h2h("T05")
+    w.precon("T05")
+    ev = lr.pilot_applicability(w.reads, w.shake, w.fit, None, w.gen, w.t2)
+    assert sorted(k for k, (v, _) in ev["required"].items() if v) == [
+        "la-T025-plain", "la-T025-shakedown", "la-T05-plain", "la-T05-shakedown", "la-gen-recall", "la-h2h",
+        "la-lift", "la-precon"]
+    arm = _evidence_close(w, ev, tmp_path)
+    _close(monkeypatch, "--strict")
+    assert _held(capsys) == []
+    # an alternate head to head report of the same identity, zero games scored at 0.99: not the verified file
+    alt = json.loads((w.reads / "h2h-report.json").read_text())
+    lr.write_json(tmp_path / "alt-h2h.json", {**alt, "games_scored": 0, "a_score": 0.99, "se": 0.0, "t_vs_half": 9.0})
+    bad = copy.deepcopy(arm)
+    next(r for r in bad["reads"] if r["id"] == "la-h2h")["report"] = "alt-h2h.json"
+    _write_arm(tmp_path, bad)
+    _close(monkeypatch, "--strict")
+    assert any("la-h2h: alt-h2h.json is not the report the decision verified" in x for x in _held(capsys))
+    # an alternate recall of 0.01 that leaves its statistic unread
+    rec = json.loads((w.gen / "recall.json").read_text())
+    lr.write_json(tmp_path / "alt-recall.json", {**rec, "stats": {}, "stats_unread": {"weighted_recall": "x"}})
+    bad = copy.deepcopy(arm)
+    next(r for r in bad["reads"] if r["id"] == "la-gen-recall")["report"] = "alt-recall.json"
+    _write_arm(tmp_path, bad)
+    _close(monkeypatch, "--strict")
+    held = _held(capsys)
+    assert any("leaves ['weighted_recall'] unread" in x for x in held)
+    assert any("la-gen-recall: alt-recall.json is not the report the decision verified" in x for x in held)
+    # every read omitted with a reason
+    bad = copy.deepcopy(arm)
+    for r in bad["reads"]:
+        r["omitted"] = "not run"
+    _write_arm(tmp_path, bad)
+    _close(monkeypatch, "--strict")
+    assert any("la-lift: omitted, and the evidence calls for it" in x for x in _held(capsys))
+    # the lift without its bases and its records: the legacy pairing is not the registered read
+    bad = copy.deepcopy(arm)
+    lift = next(r for r in bad["reads"] if r["id"] == "la-lift")
+    lift.pop("seed_bases")
+    lift.pop("verified")
+    _write_arm(tmp_path, bad)
+    _close(monkeypatch, "--strict")
+    held = _held(capsys)
+    assert any("la-lift: its seed bases None are not the registered [20270501]" in x for x in held)
+    assert any("la-lift: it names no completion records" in x for x in held)
+    # a generation run's queue changed after its completion
+    _write_arm(tmp_path, arm)
+    rd = Path(w.searched[0])
+    m = json.loads((rd / "run.json").read_text())
+    (rd / "run.json").write_text(json.dumps({**m, "queue": {"group": "another"}}))
+    _close(monkeypatch, "--strict")
+    assert any("the pilot's evidence does not read" in x for x in _held(capsys))

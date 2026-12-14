@@ -72,10 +72,11 @@ arm() {
 log "shakedown: doses from $FIT: $(echo "$DOSE_LINES" | tr '\n' ';') teacher $TEACHER seed $SEED games $GAMES/seat gpp $GPP"
 # the teacher's arm is the reference of every dose played; with every dose dropped there is none to play
 if grep -q '^read ' <<< "$DOSE_LINES"; then arm 405 "$TEACHER"; else log "shakedown: every dose is dropped; nothing is played"; fi
-bad=0
+bad=0; PLAYED=()
 while read -r kind tag ckpt <&3; do
   if [[ $kind == dropped ]]; then log "$tag: dropped at the fit's selection ($ckpt): not played"; continue; fi
   [[ $kind == read && -n $tag && -f $ckpt ]] || { log "the fit's doses do not read: $kind $tag $ckpt"; exit 1; }
+  PLAYED+=("$tag")
   stop_check "the shakedown of $tag"
   arm "$tag" "$ckpt"
   rm -f "$D/$tag.verdict" "$D/$tag.json" "$D/DONE" || { log "the old verdict cannot be removed"; exit 1; }
@@ -88,12 +89,12 @@ while read -r kind tag ckpt <&3; do
   log "$tag: $(cat "$D/$tag.verdict")"
 done 3<<< "$DOSE_LINES"
 [[ $bad -eq 0 ]] || exit 4
-# the shakedown's completion: the digests of the doses it read and of each verdict's report, published atomically
+# the shakedown's completion: the digests of the doses it read and of the report of each dose it played, and of
+# nothing else (lookahead_reads.py stage_files), published atomically
 {
   h=$(sha_of "$D/doses.json") || exit 1; echo "doses.json $h"
-  for f in "$D"/*.json; do
-    case $f in *.manifest.json|*.done.json|*.verify.json|*/doses.json) continue ;; esac
-    h=$(sha_of "$f") || exit 1; echo "${f##*/} $h"
+  for tag in "${PLAYED[@]}"; do
+    h=$(sha_of "$D/$tag.json") || exit 1; echo "$tag.json $h"
   done
 } > "$D/DONE.tmp" && mv "$D/DONE.tmp" "$D/DONE" || { log "DONE could not be written"; exit 1; }
 log "shakedown done"

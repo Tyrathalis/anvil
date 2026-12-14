@@ -80,4 +80,4 @@ def test_merge_outputs_explicit_counts_path(tmp_path):
     (tmp_path / "server.counts.json.s0").write_text(json.dumps({"a": 1}))
     (tmp_path / "server.counts.json.s1").write_text(json.dumps({"a": 2, "b": 1}))
     merge_outputs(["--counts-out", str(c)], 2)
-    assert json.loads(c.read_text()) == {"a": 3, "b": 1, "servers": 2}
+    assert json.loads(c.read_text()) == {"a": 3, "b": 1, "servers": 2, "fleet_parts": 2}

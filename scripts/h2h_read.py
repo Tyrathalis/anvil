@@ -23,13 +23,21 @@ checkpoints, the jar, the schedule and the ability table by content; each seat
 arm's harness flags; each arm's serving flags and fleet; the JVM options) is
 written with the queue's id in `data/runs/<name>-h2h.identity.json` before the
 queue exists, and a later launch resumes that queue only under an equal
-identity, every run of it checked against the identity's flags and hashes. No
-recovery runs while an earlier writer of the queue is alive, none across a
-GPU-yield void; an unfinished invocation is moved out of its run whole and its
-games play again, and an arm whose games finished before its merge is merged.
-Each server segment (one each launch that starts the servers) is counted in the
-record before its servers start, and the report is refused unless every
-segment left its routing counts. Each arm must hold every game of its range
+identity, every run of it checked against the identity's flags and hashes (the
+search flags, labels and GPU yield among them). A different identity under the
+same name is refused, and nothing of the earlier read is removed or replaced;
+a launch that died before its queue is relaunched only when no run of its
+queue exists and no writer of it lives. No recovery runs while an earlier
+writer of the queue is alive, none across a GPU-yield void; an unfinished
+invocation is moved out of its run whole and its games play again, and an arm
+whose games finished before its merge is merged. Each server segment (one each
+launch that starts the servers) is counted in the record before its servers
+start, with each arm's finished games at its start and, once its servers
+stopped, at its end. The report is refused unless the launch's identity still
+holds, its arms are the record's queue, and every segment left its routing
+counts: a segment that served games routed both seats, none unrouted, with
+every fleet child's counts (`fleet_parts`), and a segment is idle only on its
+recorded end with no game finished and no ask. Each arm must hold every game of its range
 once, with the seed its base gives and the decks its schedule names. The
 report is written atomically, with an `identity` block: both checkpoints by
 content, the schedule, the jar, the serving and its ability table, the seed
@@ -183,6 +191,59 @@ def _sha256(path: str | None) -> str | None:
     return h.hexdigest()
 
 
+def finished_games(dirs: "list[Path] | None") -> dict[str, int]:
+    """Each seat arm's finished games, by A's seat: the games its worker invocations finished."""
+    from anvil.training.selfplay import _games_done
+
+    if not dirs:
+        return {"0": 0, "1": 0}
+    return {str(s): len(set().union(*_games_done(d).values())) for s, d in enumerate(dirs)}
+
+
+def counts_files(name: str) -> dict[str, list[Path]]:
+    """Each seat arm's routing counts, one file a server segment, in segment order."""
+    return {str(s): segment_counts(RUNS_DIR / f"{name}-s{s}-server.counts.json") for s in (0, 1)}
+
+
+def segment_problems(record: dict, parts: dict[str, list[dict]]) -> list[str]:
+    """A queue-bound read's routing evidence against its identity record: one counts file a server segment for
+    each seat arm. A segment that served games (its finished games moved, or its end was never recorded) must
+    have routed asks from both seats, none unrouted, counters from the B checkpoint, and every fleet child's
+    counts; a segment is idle only on explicit evidence (its end recorded, no game finished, no ask routed)."""
+    out = []
+    n = int(record.get("segments") or 0)
+    games = record.get("segment_games") or []
+    if len(games) != n:
+        out.append(f"the record names {n} server segments and the games of {len(games)}")
+    for seat in ("0", "1"):
+        b_seat = 1 - int(seat)
+        got = parts.get(seat) or []
+        if len(got) != n:
+            out.append(f"arm s{seat}: {len(got)} routing counts for {n} server segments (a server killed without its "
+                       "shutdown leaves none): the routing is unproven; reconcile by hand")
+            continue
+        for k, c in enumerate(got):
+            seg = games[k] if k < len(games) else {}
+            idle = "after" in seg and seg["after"].get(seat) == seg.get("before", {}).get(seat)
+            req = c.get("seat_requests")
+            if not isinstance(req, dict) or not isinstance(c.get("seat_unrouted"), int):
+                out.append(f"arm s{seat} segment {k}: no routing counters")
+                continue
+            seen = {int(x): v for x, v in req.items()}
+            if c["seat_unrouted"] or set(seen) - {0, 1}:
+                out.append(f"arm s{seat} segment {k}: asks unrouted or from seats {sorted(seen)}")
+            elif idle:
+                if sum(seen.values()):
+                    out.append(f"arm s{seat} segment {k}: recorded idle, and it routed {sum(seen.values())} asks")
+            elif not (seen.get(0) and seen.get(1)):
+                out.append(f"arm s{seat} segment {k} served games and routed asks from seats {sorted(seen)} only")
+            elif not any(x.startswith(f"seat{b_seat}_") for x in c):
+                out.append(f"arm s{seat} segment {k}: no counters from the seat-{b_seat} checkpoint")
+            elif "servers" in c and c.get("fleet_parts") != c["servers"]:
+                out.append(f"arm s{seat} segment {k}: counts of {c.get('fleet_parts')} of its {c['servers']} servers")
+    return out
+
+
 def h2h_identity(a, plan: list, n_srv: int) -> dict:
     """What a queue-bound head to head's games depend on (`--resume`): every argument but the pause's exit code,
     both checkpoints, the jar, the schedule and the ability table by content, each seat arm's purpose and
@@ -233,14 +294,17 @@ def h2h_identity_runs(record: dict, ident: dict) -> "list[Path] | None":
                 "games_per_pair": int(flag("--games-per-pair")), "seed_base": int(flag("--seed-base")),
                 "start_index": 0, "jar_sha256": ident["jar_sha256"], "pairs_sha256": ident["pairs_sha256"],
                 "copy": ident["pairs_sha256"], "bridge": flag("--bridge"), "format": flag("--format"),
-                "pool_version": flag("--pool-version"), "bridge_seats": None, "census": True, "obs": True, "reask": True}
+                "pool_version": flag("--pool-version"), "bridge_seats": None, "census": True, "obs": True, "reask": True,
+                "labels": "--labels" in argv, "yield_gpu": "--no-yield-gpu" not in argv and "grpc:" in flag("--bridge"),
+                "forge_args": next((x.split("=", 1)[1].split() for x in argv if x.startswith("--forge-args=")), None)}
         got = {"purpose": m.get("purpose"), "queue": (m.get("queue") or {}).get("group"), "games": m.get("games"),
                "games_per_pair": m.get("games_per_pair"), "seed_base": m.get("seed_base"),
                "start_index": m.get("start_index", 0), "jar_sha256": m.get("jar_sha256"),
                "pairs_sha256": m.get("pairs_sha256"), "copy": _sha256(str(copy)) if copy.exists() else None,
                "bridge": m.get("bridge"), "format": m.get("format"), "pool_version": m.get("pool_version"),
                "bridge_seats": m.get("bridge_seats"), "census": bool(m.get("census")), "obs": bool(m.get("obs")),
-               "reask": bool(m.get("reask"))}
+               "reask": bool(m.get("reask")), "labels": bool(m.get("labels")), "yield_gpu": bool(m.get("yield_gpu")),
+               "forge_args": m.get("forge_args") or None}
         if got != want:
             raise SystemExit(f"[h2h] {name} is not the read its identity names "
                              f"({', '.join(sorted(k for k in want if got[k] != want[k]))} differ)")
@@ -263,16 +327,35 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
 
     ident = h2h_identity(a, plan, n_srv)
     ident_path = RUNS_DIR / f"{a.name}-h2h.identity.json"
-    record = json.loads(ident_path.read_text()) if ident_path.exists() else {}
-    earlier = h2h_identity_runs(record, ident)
+    record: "dict | None" = json.loads(ident_path.read_text()) if ident_path.exists() else None
     counts = {s: c for s, (_, c, _, _) in enumerate(plan)}
+    leftover = [f for c in counts.values() for f in segment_counts(c)]
+    if record is not None and record.get("identity") != ident:
+        diff = sorted(k for k in ident if (record.get("identity") or {}).get(k) != ident[k])
+        raise SystemExit(f"[h2h] {ident_path.name} holds another read under the name {a.name} ({', '.join(diff)} "
+                         "differ): give this read another --name, or move that read's record, queue and counts aside")
+    earlier = h2h_identity_runs(record, ident) if record is not None else None
     if earlier is None:
-        for c in counts.values():
-            for f in segment_counts(c):
+        if record is None:
+            if leftover:
+                raise SystemExit(f"[h2h] counts of an earlier read under the name {a.name} stand with no identity "
+                                 f"record ({', '.join(f.name for f in leftover)}): move them aside")
+        else:
+            # the launch died before its queue: no run of it may exist and no writer of it may live
+            gid = record.get("queue") or ""
+            runs = [d for d in RUNS_DIR.glob(f"{a.name}arm-s*") if (d / "run.json").exists()
+                    and (json.loads((d / "run.json").read_text()).get("queue") or {}).get("group") == gid]
+            if runs:
+                raise SystemExit(f"[h2h] queue {gid} has runs ({', '.join(d.name for d in runs)}) and no queue "
+                                 "record: reconcile by hand")
+            if alive := live_writers([], gid):
+                raise SystemExit(f"[h2h] a writer of queue {gid} is alive: " + "; ".join(alive))
+            for f in leftover:  # counts of servers that served no queue of this read
                 f.unlink()
-        record = {"identity": ident, "queue": queue_id(f"{a.name}-q"), "segments": 0}
+        record = {"identity": ident, "queue": queue_id(f"{a.name}-q"), "segments": 0, "segment_games": []}
         _write_atomic(ident_path, record)
     else:
+        assert record is not None
         print(f"[h2h] the read's queue {record['queue']}: {', '.join(d.name for d in earlier)}")
         if alive := live_writers(earlier, record["queue"]):
             raise SystemExit(f"[h2h] an earlier writer of queue {record['queue']} is alive: " + "; ".join(alive))
@@ -287,6 +370,8 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
                 print(f"[h2h] merging {rd.name}")
                 _run([sys.executable, "-m", "anvil.bridge.harness", "summarize", str(rd)])
 
+    rec: dict = record
+
     def settled(dirs: list[Path]) -> bool:
         return not batches_short(dirs) and not any(unfinished_invocations(d) for d in dirs) \
             and all(merged_complete(d) for d in dirs)
@@ -299,9 +384,12 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
         if dirs is not None:
             for c in counts.values():
                 shelve_counts(c)
-        # the segment is counted before its servers start: one that leaves no counts is found at the report
-        record["segments"] = int(record.get("segments") or 0) + 1
-        _write_atomic(ident_path, record)
+        # the segment is counted before its servers start: one that leaves no counts is found at the report; its
+        # finished games are recorded at its start and, once its servers stopped, at its end (an idle segment's
+        # evidence)
+        rec["segments"] = int(rec.get("segments") or 0) + 1
+        rec.setdefault("segment_games", []).append({"before": finished_games(dirs)})
+        _write_atomic(ident_path, rec)
         servers = []
         try:
             for _, _, start, _ in plan:
@@ -310,7 +398,7 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
                 _run([sys.executable, "-m", "anvil.bridge.harness", "resume", str(dirs[0])])
             else:
                 dirs = launch_queue(f"{a.name}-q", a.workers, [(p, argv, None) for p, _, _, argv in plan],
-                                    gid=record["queue"])
+                                    gid=rec["queue"])
             for _ in range(3):
                 if _stopped(dirs) or batches_short(dirs):
                     break
@@ -322,13 +410,16 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
         finally:
             for srv in servers:
                 _stop_server(srv)
+        if dirs is not None:
+            rec["segment_games"][-1]["after"] = finished_games(dirs)
+            _write_atomic(ident_path, rec)
     if voided := {d.name: v for d in dirs if (v := yield_voids(d))}:
         raise SystemExit(f"[h2h] GPU-yield voids in {voided}: the arms need reconciling by hand")
     if not settled(dirs):
         print("[h2h] paused with games to play, an unfinished invocation or an unmerged arm; launch the same command "
               "again to resume")
         raise SystemExit(a.pause_exit)
-    return {0: dirs[0], 1: dirs[1]}, counts, int(record["segments"])
+    return {0: dirs[0], 1: dirs[1]}, counts, int(rec["segments"])
 
 
 def main() -> None:
@@ -419,8 +510,10 @@ def main() -> None:
     got: dict[int, Path] = {}
     all_counts: dict[int, Path] = {}
     segments = None
+    resume_plan: list = []
     if a.resume:
-        got, all_counts, segments = _resume_queue(a, [_arm(a_seat, a.port + a_seat * n_srv) for a_seat in (0, 1)], n_srv)
+        resume_plan = [_arm(a_seat, a.port + a_seat * n_srv) for a_seat in (0, 1)]
+        got, all_counts, segments = _resume_queue(a, resume_plan, n_srv)
     elif a.cells:
         arms_plan = [_arm(a_seat, a.port) for a_seat in (0, 1)]
         # each arm is its own run here, so each resumes (or not) alone
@@ -500,10 +593,8 @@ def main() -> None:
         if manifest.get("bridge_seats") is not None:
             raise RuntimeError(f"{rd.name}: bridge_seats={manifest['bridge_seats']}; every seat must be bridged")
         parts = [json.loads(f.read_text()) for f in segment_counts(all_counts[a_seat])]
-        if segments is not None and len(parts) != segments:
-            raise RuntimeError(f"arm s{a_seat}: {len(parts)} routing counts for {segments} server segments (a server "
-                               "killed without its shutdown leaves none): the routing is unproven; reconcile by hand")
-        check_routing(merge_counts(parts), b_seat)
+        if segments is None:
+            check_routing(merge_counts(parts), b_seat)
         # which checkpoint sat where: the run manifest cannot say
         (rd / "h2h-seats.json").write_text(json.dumps({str(a_seat): a.a, str(b_seat): a.b}, indent=1) + "\n")
         arms[a_seat] = [json.loads(line) for line in (rd / "games.jsonl").read_text().splitlines()]
@@ -522,6 +613,15 @@ def main() -> None:
         from paired_arms import run_games
 
         record = json.loads((RUNS_DIR / f"{a.name}-h2h.identity.json").read_text())
+        # the launch's identity as it is now (both checkpoints, the jar, the schedule, the ability table), its
+        # queue's arms, and every segment's routing against the record
+        if record.get("identity") != h2h_identity(a, resume_plan, n_srv):
+            raise RuntimeError("the read's checkpoints, jar, schedule or ability table changed since its launch")
+        if h2h_identity_runs(record, record["identity"]) != [got[0], got[1]]:
+            raise RuntimeError("the arms are not the record's queue")
+        files = counts_files(a.name)
+        if bad := segment_problems(record, {s: [json.loads(f.read_text()) for f in fs] for s, fs in files.items()}):
+            raise RuntimeError("the routing is unproven: " + "; ".join(bad))
         for rd in got.values():
             run_games(rd, json.loads((rd / "run.json").read_text()), schedule=True, strict=True)
         abil = _server_abilities(a.server_args)
@@ -531,9 +631,9 @@ def main() -> None:
                 str(RUNS_DIR / f"{a.name}-h2h.identity.json")),
             abilities_sha256=({f.name: _sha256(str(f)) for f in sorted(stem.parent.glob(stem.name + "*")) if f.is_file()}
                               if stem else {}),
-            routing={str(s): [{k: c.get(k) for k in ("seat_requests", "seat_unrouted")}
-                              for c in (json.loads(f.read_text()) for f in segment_counts(all_counts[s]))]
-                     for s in (0, 1)})
+            counts_sha256={s: {f.name: _sha256(str(f)) for f in fs} for s, fs in files.items()},
+            routing={s: [{k: c.get(k) for k in ("seat_requests", "seat_unrouted", "servers", "fleet_parts")}
+                         for c in (json.loads(f.read_text()) for f in fs)] for s, fs in files.items()})
     else:
         identity["complete"] = False  # the older resume establishes no queue: it is not a bound read
     rep = {"a": a.a, "b": a.b, "seed_base": a.seed_base, "games_per_seat": a.games, "arm_dirs": arm_dirs,

@@ -17,9 +17,10 @@
 # runs with --strict, which publishes nothing while anything holds: before it, each read's expect is filled with
 # its report's whole identity (the runs, the checkpoints' hashes; the head to head's A by content), each paired
 # read gets `verified:` (its arms' <stage>.done.json on each side) and `expect: {a_role, b_role, a_ckpt_sha256,
-# b_ckpt_sha256}`, and each read not called for gets `omitted` with its reason. `evidence: lookahead-pilot` checks
-# all of it against the stages' own completions (scripts/lookahead_reads.py pilot_applicability): which reads the
-# lift, the fit's selections, the shakedown and the decision call for, and each read's runs in their roles.
+# b_ckpt_sha256}`, and each read not called for gets `omitted` with its reason. The close checks all of it, for
+# this arm by its name, against the stages' own completions (scripts/lookahead_reads.py pilot_applicability):
+# the registered reads and their bases, which reads the lift, the fit's selections, the shakedown and the
+# decision call for, each read's runs in their roles, and each report by the digest the decision verified.
 #
 # What the rules cannot carry, read by hand at the close:
 #   - Line 3 is "both doses read under +0.3pp": both `*-under-fail-line` rules triggered. AN INTERPRETATION THAT
@@ -38,7 +39,6 @@
 #   - The second tranche's own lift is printed with no line and is no read here: only the pooled read decides.
 arm: v2-lookahead-pilot
 adr: ADR-0139
-evidence: lookahead-pilot
 verdict_ckpt: the passing dose's served checkpoint (scripts/lookahead_fit_grid.py's selection-T<T>.json)
 reference_ckpt: big-run/iter-405
 

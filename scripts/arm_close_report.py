@@ -28,12 +28,15 @@ every field of it. A paired read that declares its bases names the completion re
 (`verified: {a: [...], b: [...]}`, the drivers' `<stage>.done.json`): each still binds its manifest and its verify
 report, the report is of the record's runs, the records' runs are exactly the read's, each side's records are of
 one role (`expect`'s `a_role`, `b_role`: searched or plain) and serve one checkpoint (`a_ckpt_sha256`,
-`b_ckpt_sha256`). An arm with `evidence: lookahead-pilot` is checked against its stages' own completion evidence
-(scripts/lookahead_reads.py pilot_applicability): a read the evidence does not call for must be omitted, one it
-calls for must not be, and each read is what the evidence says it is (a paired read's runs side by side, so a
-reversed lift is refused; a report's identity). A statistic that is not finite is written as null and its read's
-rules are UNREADABLE; a report may name statistics it does not read and why (`stats_unread`: a shakedown whose
-census is incomplete and whose dose an outcome stop settled), whose rules print NOT APPLICABLE.
+`b_ckpt_sha256`). The lookahead pilot's arm (EVIDENCE_ARMS, by its name) is checked against its stages' own
+completion evidence (scripts/lookahead_reads.py pilot_applicability): its reads are exactly the registered ones,
+each paired read on its registered bases with its completion records named; a read the evidence does not call
+for must be omitted and one it calls for must not be; each read is what the evidence says it is (a paired read's
+runs side by side, so a reversed lift is refused; a report's identity); and each report is the very file the
+decision verified, by sha256. A statistic that is not finite is written as null and its read's
+rules are UNREADABLE. A report may name statistics it does not read and why (`stats_unread`), whose rules print
+NOT APPLICABLE, only for a shakedown's census rates (UNREAD_OK) on a report whose dose an outcome stop settled;
+any other is not honoured, and holds the strict close.
 
 A rule's band is `min <= stat < max`; `min_exclusive` makes the lower bound strict and `max_inclusive` the upper
 bound inclusive (a line "at or under one half", "more than 2 points").
@@ -77,11 +80,15 @@ from paired_arms import (  # noqa: E402
 )
 
 REPO = Path(__file__).resolve().parents[1]
-ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions",
-            "evidence"}
-# an arm whose stages leave their own completion evidence: the strict close reads from it which reads are called
-# for and what each must be (`evidence: lookahead-pilot`, scripts/lookahead_reads.py pilot_applicability)
-EVIDENCE = ("lookahead-pilot",)
+ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions"}
+# the arms whose stages leave their own completion evidence, by the arm's name: the strict close of one reads
+# from that evidence which reads are called for and what each must be (scripts/lookahead_reads.py
+# pilot_applicability), whatever the arm file says
+EVIDENCE_ARMS = ("v2-lookahead-pilot",)
+# the statistics a report may leave unread, and only after a stop of the outcomes (capped games, a crash) settled
+# it: a shakedown's census rates on an incomplete census (scripts/lookahead_reads.py CENSUS_STATS, OUTCOME_STOPS)
+UNREAD_OK = ("first_veto_pct", "pass_gap_pp")
+OUTCOME_STOPS = ("capped", "crash")
 # the identity a report read of the strict close must carry, by kind
 REPORT_IDENTITY = {"report": ("runs|dose", "seed_bases"), "h2h": ("a_sha256", "b_sha256", "pairs_sha256",
                                                                   "jar_sha256", "complete")}
@@ -133,6 +140,8 @@ def check_seeds(name: str, seeds) -> None:
 def load_arm(name: str) -> dict:
     arm = yaml.safe_load((REPO / "docs/data/arms" / f"{name}.yaml").read_text())
     check_keys(f"arm {name}", arm, ARM_KEYS, {"arm", "adr", "reads", "rules"})
+    if arm["arm"] != name:
+        raise SystemExit(f"arm {name}: its file names the arm {arm['arm']!r}")
     if "seeds" in arm:
         check_seeds(name, arm["seeds"])
     kinds = {}
@@ -362,14 +371,29 @@ def _same(x, y) -> bool:
 
 
 def evidence_problems(arm: dict) -> list[str]:
-    """For the strict close of an arm with `evidence`: each read against what its stages' completion evidence
-    calls for and says it is (scripts/lookahead_reads.py pilot_applicability)."""
-    if arm.get("evidence") not in EVIDENCE:
-        return [f"evidence {arm.get('evidence')!r} is not one of {EVIDENCE}"]
+    """For the strict close of an arm in EVIDENCE_ARMS: its reads against the registered set and against what
+    its stages' completion evidence calls for and says they are (scripts/lookahead_reads.py
+    pilot_applicability), each report the file the decision verified."""
+    import hashlib
     import os
 
     import lookahead_reads
 
+    out = []
+    specs = {r["id"]: r for r in arm["reads"]}
+    reg = lookahead_reads.REGISTERED_READS
+    if sorted(specs) != sorted(reg):
+        out.append(f"the arm's reads {sorted(set(specs) ^ set(reg))} are not the registered set's")
+    for rid, spec in specs.items():
+        want = reg.get(rid)
+        if want is None:
+            continue
+        if spec["kind"] != want["kind"]:
+            out.append(f"{rid}: kind {spec['kind']}, registered {want['kind']}")
+        if want["kind"] == "paired" and spec.get("seed_bases") != want["seed_bases"]:
+            out.append(f"{rid}: its seed bases {spec.get('seed_bases')} are not the registered {want['seed_bases']}")
+        if want["kind"] == "paired" and "omitted" not in spec and not spec.get("verified"):
+            out.append(f"{rid}: it names no completion records of its arms (verified)")
     # the stages' paths are the drivers', relative to the repository (lookahead_reads.PILOT, RUNS)
     here, pilot = os.getcwd(), lookahead_reads.PILOT
     try:
@@ -377,14 +401,11 @@ def evidence_problems(arm: dict) -> list[str]:
         ev = lookahead_reads.pilot_applicability(pilot / "reads", pilot / "shakedown", pilot / "fit", None,
                                                  pilot / "gen", pilot / "t2")
     except (SystemExit, OSError, ValueError, KeyError, TypeError) as e:
-        return [f"the pilot's evidence does not read: {e}"]
+        return out + [f"the pilot's evidence does not read: {e}"]
     finally:
         os.chdir(here)
-    out = []
-    for spec in arm["reads"]:
-        rid = spec["id"]
+    for rid, spec in specs.items():
         if rid not in ev["required"]:
-            out.append(f"{rid}: the evidence does not name this read")
             continue
         need, why = ev["required"][rid]
         if need and "omitted" in spec:
@@ -405,13 +426,21 @@ def evidence_problems(arm: dict) -> list[str]:
             for k in ("a_role", "b_role", "a_ckpt_sha256", "b_ckpt_sha256"):
                 if exp.get(k) != want[k]:
                     out.append(f"{rid}: its expect's {k} is {exp.get(k)!r}, the evidence's {want[k]!r}")
-        else:
-            path = REPO / spec["report"]
-            j = json.loads(path.read_text()) if path.exists() else {}
-            ident = j.get("identity") or {}
-            for k, v in want.items():
-                if not _same(ident.get(k), v):
-                    out.append(f"{rid}: its report's identity has {k} {ident.get(k)!r}, the evidence's {v!r}")
+            continue
+        path = REPO / spec["report"]
+        if not path.is_file():
+            continue  # MISSING holds it
+        if hashlib.sha256(path.read_bytes()).hexdigest() != ev["digests"].get(rid):
+            out.append(f"{rid}: {spec['report']} is not the report the decision verified (its sha256)")
+        j = json.loads(path.read_text())
+        ident = j.get("identity") or {}
+        for k, v in want.items():
+            if not _same(ident.get(k), v):
+                out.append(f"{rid}: its report's identity has {k} {ident.get(k)!r}, the evidence's {v!r}")
+        if j.get("stats_unread") is not None:
+            o = ev["outcomes"].get(rid) or {}
+            if o.get("outcome") != "stopped" or not o.get("reasons") or not set(o["reasons"]) <= set(OUTCOME_STOPS):
+                out.append(f"{rid}: its report leaves statistics unread, and the verified outcome is {o or 'none'}")
     return out
 
 
@@ -424,9 +453,18 @@ def report_read(spec: dict) -> dict | None:
     if not isinstance(j.get("stats"), dict):
         raise SystemExit(f"{spec['id']}: {spec['report']} has no stats")
     check_expect(spec, j)
-    return {"stats": j["stats"], "source": [spec["report"]], "_identity": identity_problems(spec, j),
+    problems = identity_problems(spec, j)
+    unread = j.get("stats_unread")
+    if unread is not None:
+        reasons = j.get("reasons") or []
+        if not (isinstance(unread, dict) and unread and set(unread) <= set(UNREAD_OK) and j.get("verdict") == "stopped"
+                and reasons and set(reasons) <= set(OUTCOME_STOPS)):
+            problems.append(f"{spec['id']}: its report leaves {sorted(unread) if isinstance(unread, dict) else unread} "
+                            "unread, which only a shakedown's census rates may be after an outcome stop")
+            unread = None
+    return {"stats": j["stats"], "source": [spec["report"]], "_identity": problems,
             **({"verdict": j["verdict"]} if isinstance(j.get("verdict"), str) else {}),
-            **({"stats_unread": j["stats_unread"]} if isinstance(j.get("stats_unread"), dict) else {})}
+            **({"stats_unread": unread} if unread else {})}
 
 
 def h2h_read(spec: dict) -> dict | None:
@@ -671,7 +709,7 @@ def main() -> None:
     exact: dict[str, tuple[float, float]] = {}
     held: list[str] = []  # the strict close's open evidence
     records: list[tuple[Path, dict]] = []  # the read records, published once the close may be
-    if a.strict and arm.get("evidence"):
+    if a.strict and arm["arm"] in EVIDENCE_ARMS:
         held += evidence_problems(arm)
     for spec in arm["reads"]:
         if "omitted" in spec:

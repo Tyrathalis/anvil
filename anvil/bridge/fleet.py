@@ -144,12 +144,17 @@ def merge_outputs(argv: list[str], n: int) -> dict[str, int]:
                     merged = json.loads(bp.read_text())
                 except json.JSONDecodeError:
                     merged = {}
+            folded_counts = 0
             for p in parts:
                 try:
                     _merge_counts(merged, json.loads(p.read_text()))
                 except json.JSONDecodeError:
                     continue
+                folded_counts += 1
             merged["servers"] = n
+            # how many children's counts the total holds: a child that died leaves none, and a reader that needs
+            # every child's routing (the head to head) compares this with `servers`
+            merged["fleet_parts"] = folded_counts
             bp.write_text(json.dumps(merged, indent=1) + "\n")
         else:
             with open(bp, "ab") as f:

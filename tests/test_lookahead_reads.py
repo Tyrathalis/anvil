@@ -279,6 +279,8 @@ def test_the_shakedown_fails_closed_on_missing_evidence(tmp_path):
     assert got["verdict"] == "stopped" and got["reasons"] == ["crash"]
     # on an incomplete census no rate is reported, and a stopped dose names the statistics it does not read
     assert got["dose"]["first_veto_rate"] is None and got["teacher"]["first_ask_pass_rate"] is None
+    # Astra's counterexample: the auxiliary rate over every ask survived the incomplete census
+    assert got["dose"]["first_ask_pass_rate_all_asks"] is None and got["teacher"]["first_ask_pass_rate_all_asks"] is None
     assert "first_veto_pct" not in got["stats"] and "pass_gap_pp" not in got["stats"]
     assert set(got["stats_unread"]) == {"first_veto_pct", "pass_gap_pp"}
     # the dose's runs must be the teacher's games
@@ -644,13 +646,27 @@ if script == "lookahead_reads.py":
             print("decide: refused", file=sys.stderr)
             sys.exit(1)
         key = "FAKE_FINAL"
-        if (reads / "doubled.tag").exists():
+        if (reads / "doubled.json").exists():
             key = "FAKE_FINAL_DOUBLED"
         elif (reads / "h2h-report.json").exists():
             key = "FAKE_FINAL_H2H"
         (reads / "lines.json").write_text(env["FAKE_LINES"])
         (reads / "final.json").write_text(env.get(key) or env["FAKE_FINAL"])
         print("decided " + key)
+    elif cmd == "double-mark":
+        lines, tag, rec = json.loads(env["FAKE_LINES"]), arg("--tag"), Path(arg("--reads")) / "doubled.json"
+        if rec.exists():
+            if json.loads(rec.read_text())["tag"] != tag:
+                print("double: there is no second doubling", file=sys.stderr)
+                sys.exit(1)
+        elif lines["verdict"] != "unclear" or lines["better"] != tag:
+            print(f"double: the lines read {lines['verdict']} with {lines['better']} the better dose", file=sys.stderr)
+            sys.exit(1)
+        else:
+            rec.write_text(json.dumps({"tag": tag}))
+    elif cmd == "shakedown":
+        open(arg("--out"), "w").write("{}")
+        open(arg("--verdict"), "w").write("go\n")
     elif cmd in ("paired", "h2h", "precon"):
         open(arg("--out"), "w").write("{}")
     elif cmd == "extension-check":
@@ -777,10 +793,10 @@ def test_the_doubling_withdraws_the_decision_and_plays_once(tmp_path):
     t05 = str(tmp_path / "T05.pt")
     oc = f"go T05 {t05};go T025 {tmp_path / 'T025.pt'}"
     rc, log, _ = _reads(tmp_path, "double", oc, _lines("fail", "T05", False), _final("fail", "T05", False), DOUBLE="T05")
-    assert rc == 1 and "not unclear" in log and not (tmp_path / "out/doubled.tag").exists()
+    assert rc == 1 and "the lines read fail" in log and not (tmp_path / "out/doubled.json").exists()
     rc, log, _ = _reads(tmp_path, "double", oc, _lines("unclear", "T025", True), _final("unclear", "T025", False),
                         DOUBLE="T05")
-    assert rc == 1 and "not the lines' better dose" in log
+    assert rc == 1 and "T025 the better dose" in log and "not eligible" in log
     rc, log, calls = _reads(tmp_path, "ref dose double", oc, _lines("unclear", "T05", True),
                             _final("unclear", "T05", False), DOUBLE="T05", FAKE_FINAL_DOUBLED=_final("pass", "T05", False))
     assert rc == 0, log

@@ -24,7 +24,7 @@
 # content); each dose's shakedown (SHAKE_DIR: its DONE's digests, the doses it read, the teacher's and each dose's
 # arms through their completion records, each report of those arms with its verdict file's verdict); the strength
 # arms of each dose that went on, through their completion records, paired anew with the teacher's; the lines
-# over them (lines 2 to 4, in the plan's tie order T05 then T025); the one doubling where doubled.tag names it; and
+# over them (lines 2 to 4, in the plan's tie order T05 then T025); the one doubling its record (doubled.json) binds to those lines; and
 # line 5 from the full head to head report. A dose the fit dropped is named dropped with the selection's reason; a
 # dose its shakedown stopped is named stopped with the stops it met; neither is a measured loss. No dose read is
 # an outcome (no reference is played). Line 3 is read on the doses that were read, an interpretation of "both
@@ -198,18 +198,12 @@ for s in $STAGES; do
         || { log "the precon pairing did not read"; rm -f "$D/precon.paired.json"; bad=1; } ;;
     double)
       tag=${DOUBLE:?DOUBLE names the better dose}
-      if [[ -f "$D/doubled.tag" ]]; then
-        [[ $(cat "$D/doubled.tag") == "$tag" ]] \
-          || { log "double: $(cat "$D/doubled.tag") was doubled already; there is no second doubling"; exit 1; }
-      else
-        # before any doubling game: the lines as they recompute, unclear, with this dose the better
-        decide_now || exit 1
-        [[ $(jget "$D/lines.json" verdict) == unclear ]] || { log "double: the lines read $(jget "$D/lines.json" verdict), not unclear"; exit 1; }
-        [[ $(jget "$D/lines.json" better) == "$tag" ]] || { log "double: $tag is not the lines' better dose $(jget "$D/lines.json" better)"; exit 1; }
-        echo "$tag" > "$D/doubled.tag.tmp" && mv "$D/doubled.tag.tmp" "$D/doubled.tag" || { log "doubled.tag"; exit 1; }
-      fi
-      # the lines' decision is withdrawn while the doubling plays: it is replaced, never left standing
-      rm -f "$D/final.json" "$D/doubled.paired.json" || exit 1
+      # the decision is withdrawn first; the doubling is chosen on the lines as they recompute (unclear, this
+      # dose the better) and recorded bound to them, or on a relaunch its record is checked against them again
+      rm -f "$D/lines.json" "$D/final.json" "$D/precon.paired.json" "$D/doubled.paired.json" || exit 1
+      $PY scripts/lookahead_reads.py double-mark --reads "$D" --shake "$SHAKE_DIR" --fit "$FIT" --teacher-ckpt "$TEACHER" \
+        --gen "$GEN_DIR" --t2 "$T2_DIR" --tag "$tag" 2>&1 | tee -a "$D/queue.log" \
+        || { log "double: $tag is not eligible for the one doubling on the lines as they recompute (see $D/queue.log)"; exit 1; }
       for b in $DOUBLE_BASES; do plain 405 "$TEACHER" "$b" doubling; plain "$tag" "${CK[$tag]}" "$b" doubling; done
       # shellcheck disable=SC2086
       A=$(arms_over "$tag" "${CK[$tag]}" "lard$tag" $BASES $DOUBLE_BASES) \
