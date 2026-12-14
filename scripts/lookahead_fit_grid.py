@@ -54,7 +54,10 @@ The steps, each skipped when its outputs are there and valid, so the job resumes
    expected schedule, dose and fit type enforced (`select_checkpoint`'s grid mode), every
    candidate's figures and the reason each was passed over, and whether the dose is dropped. All
    are made and checked before any is written (`selection-T<T>.json`, atomically), and the run
-   state reads finished only once every one is.
+   state reads finished only once every one is. Each selection, and its entry in the run state,
+   carries `chosen_eval_sha256` (the chosen evaluation file's sha256) and `chosen_ckpt_sha256`
+   (its checkpoint's); the run state keeps the first published pair of each dose
+   (`first_published`), and a relaunch that would choose other bytes is refused.
 
 A `STOP` file in the output directory (`anvil.runs pause`) stops the grid at the next boundary
 (between fits and evaluations) with exit 0. `--drop-cache` deletes the cache at the end only when
@@ -513,6 +516,8 @@ def main(argv: "list[str] | None" = None) -> None:
         raise Refused(f"{mpath} is the run state of contract {str(manifest.get('contract_digest'))[:12]}")
     for p in a.out.glob("selection-T*.json"):
         p.unlink()
+    # the chosen digests first published, by dose: kept across launches, never cleared
+    first_published: dict = manifest.get("first_published") or {}
     launches = manifest.get("launches", [])
     launches.append({"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "pid": os.getpid(), "git": git_state(),
                      "argv": sys.argv[1:] if argv is None else argv})
@@ -652,13 +657,26 @@ def main(argv: "list[str] | None" = None) -> None:
             selections[t] = select_checkpoint(evals, "plan", expect=expect)
         except ValueError as e:
             raise SystemExit(f"[grid] the selection of T {t:g} refused its evaluations: {e}") from None
+    # a relaunch must choose what was first published, the same evaluation file and checkpoint
+    # bytes: a replaced checkpoint, with its completion record and evaluation rewritten to match,
+    # reads consistently everywhere else
+    for t, sel in selections.items():
+        was = first_published.get(f"{t:g}")
+        now = {k: sel[k] for k in ("chosen_eval_sha256", "chosen_ckpt_sha256")}
+        if was is not None and {k: was.get(k) for k in now} != now:
+            raise Refused(f"the selection of T {t:g} now chooses another evaluation file or checkpoint than the one "
+                          f"first published ({was}, now {now}): an output was replaced; nothing is published")
     published: dict = {}
     for t, sel in selections.items():
         sel_path = a.out / f"selection-T{t:g}.json"
         write_json_atomic(sel_path, {"label": f"T{t:g}", "contract_digest": cdigest, **selection_report(sel)})
         ch = sel["chosen"]
         published[f"{t:g}"] = {"path": str(sel_path), "sha256": sha256_file(sel_path), "dropped": sel["dropped"],
+                               "chosen_eval_sha256": sel["chosen_eval_sha256"],
+                               "chosen_ckpt_sha256": sel["chosen_ckpt_sha256"],
                                "chosen": None if ch is None else {"step": ch.get("step"), "lr": ch["fit"].get("lr"),
+                                                                  "chosen_eval_sha256": sel["chosen_eval_sha256"],
+                                                                  "chosen_ckpt_sha256": sel["chosen_ckpt_sha256"],
                                                                   "G": ch["tilted"]["G"]}}
         if sel["dropped"]:
             say(f"selection T {t:g}: DROPPED: {sel['dropped_why']} -> {sel_path}")
@@ -668,7 +686,10 @@ def main(argv: "list[str] | None" = None) -> None:
             say(f"selection T {t:g}: serves step {ch['step']} lr {ch['fit']['lr']} (G {g['mean']:+.6f} +/- "
                 f"{g['se']:.6f}; {sel['candidates']} of {len(sel['table'])} inside the limits) -> {sel_path}")
             say(f"selection T {t:g}: {chosen_summary(ch)}")
-    manifest.update({"state": "finished", "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "selections": published})
+    for t, entry in published.items():
+        first_published.setdefault(t, {k: entry[k] for k in ("chosen_eval_sha256", "chosen_ckpt_sha256")})
+    manifest.update({"state": "finished", "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "selections": published,
+                     "first_published": first_published})
     if a.drop_cache:  # a relaunch of a grid whose cache was dropped finds none, and it stays dropped
         manifest["cache_dropped"] = bool(manifest.get("cache_dropped")) or drop_cache(a, owner)
     write_json_atomic(mpath, manifest)

@@ -1284,3 +1284,33 @@ def test_a_fit_and_an_evaluation_run_on_the_data_modules_batches(embed, store, t
     assert fold is not None and fold["sha256"] and fold["dev_matchups"] and "anchor_holdout" in fold
     c = compare_evals(*(contract(evals[k], fold=fold) for k in ("dose", "placebo")))
     assert c["same_population"] and c["figures"]["G"]["clusters"] >= 1
+
+
+def test_the_grid_selection_publishes_and_checks_the_chosen_files_digests(tmp_path):
+    from pathlib import Path
+
+    from anvil.training.lookahead_distill import sha256_file
+
+    evals = _grid()
+    for e in evals:
+        ck = tmp_path / f"step-{e['step']}-{(e['fit'] or {}).get('lr')}.pt"
+        ck.write_bytes(f"weights {e['step']} {(e['fit'] or {}).get('lr')}".encode())
+        e["ckpt"], e["ckpt_sha256"] = str(ck), sha256_file(ck)
+        e["_path"] = str(tmp_path / f"eval-{e['step']}-{(e['fit'] or {}).get('lr')}.json")
+        Path(e["_path"]).write_text(json.dumps({k: v for k, v in e.items() if k != "_path"}))
+    for e in evals:
+        e["teacher_sha256"] = evals[0]["ckpt_sha256"]
+        Path(e["_path"]).write_text(json.dumps({k: v for k, v in e.items() if k != "_path"}))
+    sel = select_checkpoint(evals, expect=GRID)
+    ch = sel["chosen"]
+    assert sel["chosen_eval_sha256"] == sha256_file(ch["_path"]) and sel["chosen_ckpt_sha256"] == ch["ckpt_sha256"]
+    # an evaluation file changed on disk after it was read, or a checkpoint that is not the evaluated one
+    Path(ch["_path"]).write_text(json.dumps({**{k: v for k, v in ch.items() if k != "_path"}, "seconds": 2.0}))
+    with pytest.raises(ValueError, match="not the evaluation selected"):
+        select_checkpoint(evals, expect=GRID)
+    Path(ch["_path"]).write_text(json.dumps({k: v for k, v in ch.items() if k != "_path"}))
+    Path(ch["ckpt"]).write_bytes(b"other weights")
+    with pytest.raises(ValueError, match="does not hash"):
+        select_checkpoint(evals, expect=GRID)
+    # exploratory reads report the digests and check nothing
+    assert select_checkpoint(evals)["chosen_ckpt_sha256"] == ch["ckpt_sha256"]

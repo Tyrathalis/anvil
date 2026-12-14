@@ -2241,7 +2241,8 @@ def select_checkpoint(evals: list[dict], rule: str = "plan", require_step_zero: 
     "plan", a best checkpoint whose G has no error. Ties in G go to the earlier step, then the
     lower rate.
 
-    Returns {"rule", "mode", "chosen": the eval or None, "best", "band": the lowest G admitted,
+    Returns {"rule", "mode", "chosen": the eval or None, "chosen_eval_sha256" and
+    "chosen_ckpt_sha256" (`chosen_digests`, None when nothing is chosen), "best", "band": the lowest G admitted,
     "candidates": how many were inside the limits, "why": when none was, "dropped" and
     "dropped_why", and "table": every checkpoint with its figures and its verdict, the reason it
     was passed over included}. The dose is dropped when no checkpoint is inside the limits, and
@@ -2318,9 +2319,34 @@ def select_checkpoint(evals: list[dict], rule: str = "plan", require_step_zero: 
         table.append(row)
     mode = ("grid: the expected schedule, dose and fit type, complete" if expect is not None else
             "exploratory: no expected schedule was given; this is not a grid's selection")
+    eval_sha, ckpt_sha = (None, None) if chosen is None else chosen_digests(chosen, verify=expect is not None)
     return {"rule": rule, "rule_text": RULE_TEXT[rule], "mode": mode, "expect": expect, "chosen": chosen,
             "best": best, "band": band, "candidates": len(inside), "why": why, "dropped": dropped,
-            "dropped_why": dropped_why, "table": table, "pairing": pairing(ordered[0])}
+            "dropped_why": dropped_why, "table": table, "pairing": pairing(ordered[0]),
+            "chosen_eval_sha256": eval_sha, "chosen_ckpt_sha256": ckpt_sha}
+
+
+def chosen_digests(chosen: dict, verify: bool = False) -> "tuple[str | None, str | None]":
+    """The chosen evaluation's file sha256 (of the file at its `_path`, when it has one) and its
+    checkpoint's sha256 (`ckpt_sha256`, which the evaluator computed from the file it read).
+
+    With `verify` (the grid's selection) the files present are checked (ValueError otherwise):
+    the evaluation file must read back as the evaluation selected, and the checkpoint file at its
+    `ckpt` path must hash to its `ckpt_sha256`. A selection published with both digests binds the
+    served checkpoint to the evaluation it was chosen on, so a later substitution of either, with
+    the completion record and the evaluation rewritten to match, is caught at the handoff."""
+    path = chosen.get("_path")
+    eval_sha = sha256_file(path) if path and Path(path).is_file() else None
+    ckpt_sha = chosen.get("ckpt_sha256")
+    if verify:
+        where = path or f"step {chosen.get('step')} lr {(chosen.get('fit') or {}).get('lr')}"
+        if path and eval_sha is not None and json.loads(Path(path).read_text()) != {
+                k: v for k, v in chosen.items() if k != "_path"}:
+            raise ValueError(f"{where}: the chosen evaluation file on disk is not the evaluation selected")
+        ck = chosen.get("ckpt")
+        if ck and Path(ck).is_file() and sha256_file(ck) != ckpt_sha:
+            raise ValueError(f"{where}: the chosen checkpoint {ck} does not hash to the evaluation's ckpt_sha256")
+    return eval_sha, ckpt_sha
 
 
 def selection_report(sel: dict) -> dict:

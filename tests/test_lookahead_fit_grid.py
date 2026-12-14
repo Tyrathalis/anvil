@@ -296,9 +296,9 @@ def fake_grid(tmp_path: Path, monkeypatch, fail_dose: "float | None" = None) -> 
                 cfg = json.loads((p.parent / "config.json").read_text())
                 t, lr = cfg["grid_position"]["dose"], cfg["grid_position"]["lr"]
                 st = int(p.stem.split("-")[1])
-                (p.parent / f"eval-{st}.json").write_text(json.dumps(
-                    ev(cdigest, grid_position(t, None, lr, st), sha256_file(p), st * lr,
-                       {"lr": lr, "temperature": t, "placebo_seed": None})))
+                (p.parent / f"eval-{st}.json").write_text(json.dumps({**ev(
+                    cdigest, grid_position(t, None, lr, st), sha256_file(p), st * lr,
+                    {"lr": lr, "temperature": t, "placebo_seed": None}), "ckpt": str(p)}))
         else:
             t, lr, d = float(arg["--temperature"]), float(arg["--lr"]), Path(arg["--out"])
             if t == fail_dose:
@@ -374,3 +374,33 @@ def test_the_grid_publishes_every_selection_together_and_keeps_its_dropped_cache
     grid.main(seen["argv"] + ["--out", str(out), "--drop-cache"])
     m = json.loads((out / "manifest.json").read_text())
     assert len(seen["cmds"]) == n and m["cache_dropped"] and m["state"] == "finished" and len(m["launches"]) == 3
+
+
+def test_a_selection_binds_its_evaluation_and_checkpoint_and_a_relaunch_refuses_a_substitute(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    seen = fake_grid(tmp_path, monkeypatch)
+    grid.main(seen["argv"] + ["--out", str(out)])
+    m = json.loads((out / "manifest.json").read_text())
+    sel = json.loads((out / "selection-T0.05.json").read_text())
+    d = out / "fit-T0.05-lr3e-05"  # the chosen: step 100 at the higher rate
+    assert sel["chosen"]["step"] == 100 and sel["chosen"]["lr"] == 3e-05
+    assert sel["chosen_eval_sha256"] == sha256_file(d / "eval-100.json")
+    assert sel["chosen_ckpt_sha256"] == sha256_file(d / "step-100.pt")
+    for entry in (m["selections"]["0.05"], m["selections"]["0.05"]["chosen"], m["first_published"]["0.05"]):
+        assert entry["chosen_eval_sha256"] == sel["chosen_eval_sha256"]
+        assert entry["chosen_ckpt_sha256"] == sel["chosen_ckpt_sha256"]
+    # a relaunch of the untouched grid publishes the same
+    grid.main(seen["argv"] + ["--out", str(out)])
+    assert json.loads((out / "selection-T0.05.json").read_text()) == sel
+    # the checkpoint replaced, its completion record and its evaluation rewritten to match: every
+    # file agrees with the others, and the relaunch refuses at the handoff
+    (d / "step-100.pt").write_bytes(b"other weights")
+    done = json.loads((d / "done.json").read_text())
+    done["checkpoints"]["100"] = sha256_file(d / "step-100.pt")
+    (d / "done.json").write_text(json.dumps(done))
+    ev = json.loads((d / "eval-100.json").read_text())
+    ev["ckpt_sha256"] = done["checkpoints"]["100"]
+    (d / "eval-100.json").write_text(json.dumps(ev))
+    with pytest.raises(SystemExit, match="first published"):
+        grid.main(seen["argv"] + ["--out", str(out)])
+    assert not list(out.glob("selection-T*"))
