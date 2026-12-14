@@ -1025,6 +1025,31 @@ class DevPass:
         self.windows = [0, 0, 0]
         self.counts = [Counter(ds.counts) for ds in self.datasets]
 
+    def membership(self) -> dict[str, Any]:
+        """The development fold's membership, each part with the sha256 of its JSON: the matchups of
+        the fold (`sha256`, the fold's own hash), the searched games of the fold (run name, seed),
+        the anchor stores' games of the fold's matchups and the held-out slice's games (store name,
+        seed). It is read from the games the datasets listed, before any pass."""
+
+        def h(x: Any) -> str:
+            return hashlib.sha256(json.dumps(x, separators=(",", ":")).encode()).hexdigest()
+
+        dev = sorted([a, b] for a, b in self.folds.dev)
+        tilt = self.datasets[0]
+        assert isinstance(tilt, SearchedWindows)
+        anchor = self.datasets[2]
+        assert isinstance(anchor, AnchorWindows)
+        searched = sorted([tilt.names[ri], int(seed)] for ri, _, seed, _, _ in tilt.games)
+        held = sorted([anchor.names[si], int(seed)] for si, _, _, seed, h_ in anchor.games if h_)
+        by_matchup = sorted([anchor.names[si], int(seed)] for si, _, _, seed, h_ in anchor.games if not h_)
+        return {"fraction": DEV_FRACTION, "salt": FOLD_SALT, "n_matchups": self.folds.n_matchups,
+                "dev_matchups": dev, "sha256": h(dev),
+                "searched_games": len(searched), "searched_games_sha256": h(searched),
+                "anchor_stores": [[p, s] for p, s in anchor.stores],
+                "anchor_dev_games": len(by_matchup), "anchor_dev_games_sha256": h(by_matchup),
+                "anchor_holdout": {"every": ANCHOR_HOLDOUT_EVERY, "salt": ANCHOR_HOLDOUT_SALT, "games": len(held),
+                                   "sha256": h(held)}}
+
     def __iter__(self) -> Iterator[dict[str, Any]]:
         self.windows = [0, 0, 0]
         self.counts = [Counter(ds.counts) for ds in self.datasets]
@@ -1068,6 +1093,16 @@ def _store_list(stores) -> list[tuple[str, int | None]]:
     return out
 
 
+def anchor_store_list(stores=None, anchor_root: str | None = None) -> list[tuple[str, int | None]]:
+    """The anchor stores the factory reads: `stores` (a list or comma list of "path" or
+    "path:seat") or the scorer pilot's 32 under `anchor_root` (`default_anchor_stores`)."""
+    if stores is not None:
+        return _store_list(stores)
+    if anchor_root is not None:
+        return default_anchor_stores(anchor_root)
+    raise ValueError("name the anchor stores (stores) or their directory (anchor_root)")
+
+
 def batches(split: str, cfg: dict, abilities: str | None, batch: int = sum(BATCH), seed: int = 0, *,
             runs, stores=None, anchor_root: str | None = None, counts: tuple[int, int, int] | None = None,
             workers: tuple[int, int, int] | None = None, rule: str = "cross", join: str = "alloc",
@@ -1086,12 +1121,7 @@ def batches(split: str, cfg: dict, abilities: str | None, batch: int = sum(BATCH
     run_list = [r for r in runs.split(",") if r] if isinstance(runs, str) else [str(r) for r in runs]
     if not run_list:
         raise ValueError("name the searched runs")
-    if stores is not None:
-        store_list = _store_list(stores)
-    elif anchor_root is not None:
-        store_list = default_anchor_stores(anchor_root)
-    else:
-        raise ValueError("name the anchor stores (stores) or their directory (anchor_root)")
+    store_list = anchor_store_list(stores, anchor_root)
     embed, surface = cfg["embed"], cfg["surface_tasks"] or ""
     folds = Folds.of_runs(run_list)
     if split == "dev":

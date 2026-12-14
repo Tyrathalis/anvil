@@ -402,5 +402,7 @@ def test_per_window_divergences_sum_to_the_stats():
     batch = every_factor_batch()
     per: dict = {}
     _, stats = lookahead_loss(*outs(teacher, student, batch), batch, per_window=per)
-    for name, (kl, n) in per.items():
+    for name, (kl, n, agree, mask) in per.items():
         assert float(kl.sum()) == pytest.approx(stats[name][0]) and float(n.sum()) == stats[name][1], name
+        assert float(agree.sum()) == stats[name][2], name
+        assert mask.dtype == torch.bool and int(mask.sum()) == stats[name][1], name
