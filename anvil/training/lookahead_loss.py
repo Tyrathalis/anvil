@@ -74,8 +74,11 @@ priority window with `choice_on` false (an answered forced ask or veto retry)
 carries no priority-choice term; its target, X and every other factor are
 anchored as on any window. A tilted window must have `choice_on`.
 
-`per_window`, when given a dict, receives each factor's divergence and real
-choices a window (float64 [B] each), for errors clustered by matchup.
+`per_window`, when given a dict, receives each factor's divergence, real
+choices and agreements a window (float64 [B] each), for errors clustered by
+matchup, and the factor's effective mask (bool, the factor's own shape: the
+real choices it was read on), which the evaluator's population fingerprint
+hashes.
 """
 
 from __future__ import annotations
@@ -140,7 +143,8 @@ class _Acc:
         self.names.append(name)
         self.rows.append(torch.stack([kl.sum(), mask.sum().double(), (agree & mask).sum().double()]))
         if self.per_window is not None:
-            self.per_window[name] = (kl, mask.reshape(self.b, -1).sum(1).double())
+            self.per_window[name] = (kl, mask.reshape(self.b, -1).sum(1).double(),
+                                     (agree & mask).reshape(self.b, -1).sum(1).double(), mask.detach())
 
     def _train(self, s_lg: torch.Tensor, resid: torch.Tensor, weight: torch.Tensor, closed, stratum: str) -> None:
         """Adds logit x residual. `weight` is the mask as float64, already at the residual's shape."""
