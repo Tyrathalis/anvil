@@ -1,6 +1,6 @@
 # The v2 lookahead-distillation pilot: does lookahead's lift on `iter-405` train into the network alone?
 
-**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a third draft of 2026-12-13. The user agreed that day to the second draft and then, after two reviews of it ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)), to the changes this draft makes: two doses in play in place of a dose rule, generation off the evaluation schedule, one second tranche on a near miss of the lift, a precon read on a pass, and a fix of option identity if it is small. The lines are agreed. Nothing is built or launched.** The first draft's reviews are [GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md) and [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md).
+**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a third draft of 2026-12-13. The user agreed that day to the second draft and then, after two reviews of it ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)), to the changes this draft makes: two doses in play in place of a dose rule, generation off the evaluation schedule, one second tranche on a near miss of the lift, a precon read on a pass, and a fix of option identity if it is small. The lines are agreed. The code is built and reviewed; Phase 0 kept both doses on 12-13 and the limits are frozen (below, agreed by the user after [Astra's review](../ops/gpt-phase0-review-2026-12-13.md)). No game with a network is played.** The first draft's reviews are [GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md) and [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md).
 
 The pilot asks one question: when `iter-405` is trained toward what lookahead prefers among a window's options, does the network alone get stronger than `iter-405`? The answer picks whether the engine is the first of v2's three training sources ([sketch](v2-value-architecture-sketch.md), "one training signal at a time"). It also carries the question of M13's deferred soft-target arm (ADR-0139, decision 4).
 
@@ -59,7 +59,15 @@ The 12-05 read's games are on seeds no read of this pilot uses. They are read as
 
 **A dose is dropped** if G's lower one-standard-error bound is at or under zero, if G does not exceed the placebo's, or if it breaks a limit. **The pilot stops** if both doses are dropped. Phase 0 costs about one GPU hour and no generation. It cannot say whether either dose wins games.
 
-**Limits, as starting values.** Anchored priority divergence at most 0.010 nats; every other factor at most 0.025; mass on void options up by at most 0.001; pass probability on anchored windows moved by at most 1.0 point in either direction. They are calibrated against the switched-off trainer and the disposable fits, frozen before the generation's fit, and any change is reported to the user with its reason.
+**Limits, frozen 12-13 after Phase 0** (the user, on [Astra's review](../ops/gpt-phase0-review-2026-12-13.md)). Every limit is fixed against the frozen teacher, read as the point estimate at each checkpoint with its matchup-clustered error printed beside it; a checkpoint that breaks one is not eligible, and a limit with nothing to read fails closed.
+
+- **Anchored priority divergence at most 0.010 nats,** checked on the searched games' other windows and on the anchor stream apart; both must pass.
+- **Pass on anchored windows moved by at most 1.0 point toward and at most 1.0 point away,** each direction checked on the same two streams apart. The signed shift is printed, not checked.
+- **Every other served factor at most 0.025 nats a real choice,** X included, each factor pooled over every stream it is read on.
+- **Mass on void options up by at most 0.001,** the signed rise over the tilted windows. Identity-only void mass, the positive part and greedy void picks are printed beside it, not checked.
+- **Printed, not checked:** the priority divergence on anchored windows whose teacher's top pick is a play rather than pass (0.017 at Phase 0's sharper checkpoint against 0.0033 pooled), and the placebo, whose movement is a diagnostic and sets no allowance.
+
+Phase 0 read these limits as follows: the starting values, with void tripping on both placebos and the sharper dose at step 1,000 only. A placebo-relative rule was proposed and set aside: a shuffled fit moves the network more than either dose, and the served network must keep the teacher's behaviour whatever a placebo does.
 
 ### The games
 
@@ -85,7 +93,7 @@ Every strength read is on the generation's jar, without the carry, against the p
 | the head to head | the better-reading dose against `iter-405` at one table, 5,000 games a seating (base 20270513); run only if its paired read is +0.3pp or more | 3.7 h |
 | held-out precons | the passing dose minus `iter-405`, 2,000 pairs (base 20270516); run only on a pass | about 1 h |
 
-A pass costs about 16 box hours (1 offline, about 4.3 of generation, about 1 of fits, 1 of shakedowns, 5.4 of paired reads, 3.7 of head to head, 1 of precons). A stop at Phase 0 costs about 1, a stop at the lift about 5, and a fail about 12. A second tranche of the lift adds about 4.3.
+A pass costs about 23 box hours (1 offline, spent; about 4.3 of generation; about 6.5 of fits, most of it the 48 checkpoint reads at about 5 minutes each; 1 of shakedowns; 5.4 of paired reads; 3.7 of head to head; 1 of precons). A stop at the lift costs about 4.3 from Phase 0, and a fail about 17. A second tranche of the lift adds about 4.3. The fits' figure was 1 until Phase 0 timed an evaluation.
 
 ### The lines (agreed by the user 12-13; written before anything runs)
 
@@ -115,4 +123,4 @@ Each piece is reviewed by Astra and Neon before it lands.
 
 ## What is still open
 
-- **The limits' final values,** frozen after Phase 0.
+Nothing. The limits were the last open item; they are frozen above.
