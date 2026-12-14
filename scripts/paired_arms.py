@@ -26,6 +26,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from anvil.bridge.harness.seeds import game_seed  # noqa: E402
 from anvil.evals.game_score import CAP, RULES_DRAW, VOID, game_kind, game_score  # noqa: E402
 
 
@@ -50,6 +51,143 @@ def _paired(diffs: list[float]) -> tuple[float, float]:
     mean = sum(diffs) / n
     var = sum((d - mean) ** 2 for d in diffs) / (n - 1)
     return mean, math.sqrt(var / n)
+
+
+def matchups_of(run_dir: Path) -> dict[int, tuple[str, str]]:
+    """Per game index: its unordered matchup, the two deck files of its `games.jsonl` record sorted by name
+    (a record with no decks has none)."""
+    out = {}
+    for line in (run_dir / "games.jsonl").read_text().splitlines():
+        if line.strip():
+            g = json.loads(line)
+            if decks := g.get("decks"):
+                a, b = (Path(d).name for d in decks)
+                out[g["i"]] = (min(a, b), max(a, b))
+    return out
+
+
+def clustered_se(diffs: list[float], clusters: list) -> float:
+    """The standard error of the mean of `diffs` with errors clustered on `clusters` (one label a value):
+    the sandwich estimator over cluster sums, with the G / (G - 1) factor. NaN with fewer than two clusters."""
+    n = len(diffs)
+    if n == 0:
+        return float("nan")
+    mean = sum(diffs) / n
+    sums: dict = {}
+    for d, c in zip(diffs, clusters, strict=True):
+        sums[c] = sums.get(c, 0.0) + (d - mean)
+    g = len(sums)
+    if g < 2:
+        return float("nan")
+    return math.sqrt(g / (g - 1) * sum(s * s for s in sums.values())) / n
+
+
+# the manifest keys two runs of one pair must share, beside the seed base and the bridged seat they pair on
+PAIR_KEYS = ("pairs_sha256", "n_pairs", "games_per_pair", "games", "start_index", "format", "reask", "pool_version")
+
+
+def _pairing_error(msg: str) -> SystemExit:
+    return SystemExit(f"paired: {msg}")
+
+
+def seat_runs(dirs: list[Path], side: str) -> dict[tuple[int, int | None], tuple[Path, dict]]:
+    """A side's runs by (seed base, bridged seat), from each run's manifest; a key twice is refused."""
+    out: dict[tuple[int, int | None], tuple[Path, dict]] = {}
+    for d in dirs:
+        path = Path(d) / "run.json"
+        if not path.exists():
+            raise _pairing_error(f"side {side}: {d} has no run.json")
+        m = json.loads(path.read_text())
+        key = (int(m["seed_base"]), m.get("bridge_seats"))
+        if key in out:
+            raise _pairing_error(f"side {side}: {out[key][0].name} and {Path(d).name} are both seed base {key[0]}, "
+                                 f"seat {key[1]}")
+        out[key] = (Path(d), m)
+    return out
+
+
+def run_games(run_dir: Path, m: dict) -> dict[int, dict]:
+    """A run's game records by index, refused unless they cover its range once each (the skipped games aside)
+    and each game's seed is the one its seed base and index give."""
+    path = run_dir / "games.jsonl"
+    if not path.exists():
+        raise _pairing_error(f"{run_dir.name} has no games.jsonl (the harness did not merge its games)")
+    base, start, n = int(m["seed_base"]), int(m.get("start_index", 0)), int(m["games"])
+    games: dict[int, dict] = {}
+    with open(path) as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            g = json.loads(line)
+            i = int(g["i"])
+            if i in games:
+                raise _pairing_error(f"{run_dir.name}: game {i} twice")
+            if not start <= i < start + n:
+                raise _pairing_error(f"{run_dir.name}: game {i} is outside its range [{start}, {start + n})")
+            if "seed" in g and int(g["seed"]) != game_seed(base, i):
+                raise _pairing_error(f"{run_dir.name}: game {i} has seed {g['seed']}, not seed base {base}'s")
+            games[i] = g
+    skips = set()
+    if (run_dir / "skips.json").exists():
+        skips = set(json.loads((run_dir / "skips.json").read_text())["indices"])
+    if missing := set(range(start, start + n)) - set(games) - skips:
+        raise _pairing_error(f"{run_dir.name}: {len(missing)} games of its range are neither played nor skipped "
+                             f"(first {min(missing)})")
+    return games
+
+
+def validated_pairs(a_dirs: list[Path], b_dirs: list[Path], bases: list[int] | None = None,
+                    mirrored: bool = True, same_jar: bool = True) -> dict:
+    """The one pairing of the lookahead pilot's live reads and its close (scripts/lookahead_reads.py,
+    scripts/arm_close_report.py on a read that declares its seed bases). Each side holds exactly one run per
+    (seed base, bridged seat), the same keys on both sides, both seats of every base when `mirrored`, and
+    exactly the declared `bases`. The two runs of a key share the manifest's `PAIR_KEYS` (and the jar when
+    `same_jar`); each covers its range once (`run_games`) with the seeds its base gives; and each game pairs
+    with the game of the same index, seed and ordered decks. A game void on either side leaves the pairing.
+    Returns the rows (base, seat, index, unordered matchup, A's score minus B's) and each side's counts."""
+    A, B = seat_runs([Path(d) for d in a_dirs], "a"), seat_runs([Path(d) for d in b_dirs], "b")
+    if set(A) != set(B):
+        raise _pairing_error(f"the sides are on other (seed base, seat) keys: a {sorted(A, key=str)}, "
+                             f"b {sorted(B, key=str)}")
+    on = sorted({k[0] for k in A})
+    if bases is not None and on != sorted(int(b) for b in bases):
+        raise _pairing_error(f"the runs are on seed bases {on}, the read declares {sorted(bases)}")
+    if mirrored:
+        for b in on:
+            if {str(k[1]) for k in A if k[0] == b} != {"0", "1"}:  # the manifest may hold the seat as text
+                raise _pairing_error(f"seed base {b} lacks a seat: {sorted(str(k[1]) for k in A if k[0] == b)}")
+    rows: list[dict] = []
+    kinds = {"a": Counter(), "b": Counter()}
+    a_scores: list[float] = []
+    skipped: dict[str, dict[str, list[int]]] = {}
+    for key in sorted(A, key=lambda k: (k[0], str(k[1]))):
+        (ad, ma), (bd, mb) = A[key], B[key]
+        for k in PAIR_KEYS + (("jar_sha256",) if same_jar else ()):
+            if ma.get(k) != mb.get(k):
+                raise _pairing_error(f"{ad.name} and {bd.name} differ in {k} ({ma.get(k)} != {mb.get(k)})")
+        ga, gb = run_games(ad, ma), run_games(bd, mb)
+        for side, d in (("a", ad), ("b", bd)):
+            if (d / "skips.json").exists():
+                skipped.setdefault(side, {})[d.name] = sorted(json.loads((d / "skips.json").read_text())["indices"])
+        for side, g in (("a", ga), ("b", gb)):
+            kinds[side] += Counter(game_kind(x) for x in g.values())
+        a_scores += [s for x in ga.values() if (s := game_score(x)) is not None]
+        for i in sorted(set(ga) & set(gb)):
+            x, y = ga[i], gb[i]
+            if [Path(d).name for d in x.get("decks") or []] != [Path(d).name for d in y.get("decks") or []]:
+                raise _pairing_error(f"game {i} of {ad.name} and {bd.name} is not one game: decks "
+                                     f"{x.get('decks')} and {y.get('decks')}")
+            if not x.get("decks"):
+                raise _pairing_error(f"game {i} of {ad.name} names no decks")
+            sx, sy = game_score(x), game_score(y)
+            if sx is None or sy is None:
+                continue
+            da, db = (Path(d).name for d in x["decks"])
+            rows.append({"base": key[0], "seat": key[1], "i": i, "matchup": (min(da, db), max(da, db)),
+                         "d": sx - sy})
+    return {"rows": rows, "bases": on, "kinds": kinds, "a_scores": a_scores, "skipped": skipped,
+            "jar_sha256": sorted({m.get("jar_sha256") or "" for _, m in A.values()}),
+            "fork_commit": sorted({(m.get("fork_commit") or "")[:10] for _, m in A.values()})}
 
 
 def main() -> None:

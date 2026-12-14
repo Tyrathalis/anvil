@@ -28,6 +28,8 @@ data/pool/*
 data/pool/pauper/*
 !data/pool/pauper/flex.txt
 !data/pool/pauper/overrides.json
+# the lookahead pilot's generation matchups (scripts/lookahead_pairs.py): a schedule, kept with its hash
+!data/pool/lookahead-pilot/
 checkpoints/
 *.ckpt
 *.pt

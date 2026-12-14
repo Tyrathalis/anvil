@@ -903,8 +903,11 @@ def launch_group(members: "list[tuple[object, int | None]]", slots: int, group_i
     dirs = [create(a, queue={"group": group_id, "slots": slots, "max_active": cap, "position": j})
             for j, (a, cap) in enumerate(members)]
     (RUNS_DIR / "queues").mkdir(parents=True, exist_ok=True)
-    (RUNS_DIR / "queues" / f"{group_id}.queue.json").write_text(
-        json.dumps({"group": group_id, "slots": slots, "runs": [d.name for d in dirs]}, indent=1) + "\n")
+    # atomic: a reader (a resume) never sees half a record
+    rec = RUNS_DIR / "queues" / f"{group_id}.queue.json"
+    tmp = rec.with_name(rec.name + ".tmp")
+    tmp.write_text(json.dumps({"group": group_id, "slots": slots, "runs": [d.name for d in dirs]}, indent=1) + "\n")
+    os.replace(tmp, rec)
     schedule_group([Run(d) for d in dirs], slots, [cap for _, cap in members])
     return dirs
 

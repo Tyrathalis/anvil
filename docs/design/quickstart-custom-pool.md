@@ -640,6 +640,12 @@ Both reads run their two seat arms through one queue of worker slots, so a read 
 `--cells` gives the older one launch per arm, and `final_read.py --quiet` drops the completion
 notification for a smoke (a failed read still notifies).
 
+`final_read.py --resume` makes a read restartable under a launcher. Run again with the same arguments,
+it reuses arms that are complete and starts no server, or it finishes short arms from where they
+stopped. A read whose identity differs from the first launch's (kept in
+`data/runs/<name>-read.identity.json`; §8b says what it holds) starts a fresh read. With `--resume`, a
+read whose arms are still short when generation ends exits 3 and does not notify.
+
 Workers run on a 2 GB heap. A read whose games roll out deep (a Monte Carlo opponent, a rollout leaf) can
 exhaust it; pass `--heap 4g` to `final_read.py` and size workers times heap against the box's memory.
 
@@ -750,6 +756,132 @@ tree, so pass your own; `--help` on each subcommand lists them. The truth set is
 option pairs, which needs the fork's `-forcebranch` pair mode
 ([running record](m13-running-record.md), 12-08). In our run the head ranked pairs no better than
 the policy's own log-odds (+0.117 ± 0.049 against +0.172 ± 0.040 on 466 points).
+
+### 8b. Optional: distilling the lookahead into the network
+
+These scripts run the lookahead-distillation pilot ([plan](v2-lookahead-pilot.md); its rules are in
+`docs/data/arms/v2-lookahead-pilot.yaml`). They follow our paths and seeds, so read them as a template.
+Each stage is idempotent. A stage that finishes leaves a `.done` file and a binding beside it,
+`<stage>.done.json`, written atomically: the SHA-256 of the stage's manifest, checkpoint and verify report,
+the queue its read launched, both run ids and the arm's role. Run with the same environment, a stage
+whose binding still holds is skipped, a short read resumes at the game, and a `.done` that does not bind
+to the stage stops the script. Each script launches
+as one job under `anvil.runs`, and they share the exit codes of `scripts/v2_lookahead_lib.sh`:
+
+| Exit | Meaning | What `anvil.runs` records |
+|---|---|---|
+| 0 | done, a scientific stop included (an unconfirmed lift, a dose stopped at its shakedown) | `done` |
+| 1 | a check or a stage failed, or the run needs reconciling by hand: an earlier writer is still alive, a GPU-yield void, or evidence missing from an arm | `failed` |
+| 3 | stopped before the work was finished: a `STOP` file in the script's directory between stages, a `STOP` that reached a read, or a read left with an unfinished invocation | `paused` only when `anvil.runs pause` wrote the `STOP`; `failed` otherwise |
+| 4 | a report did not read; the games are on disk | `failed` |
+
+After exit 3 or 4 the same command resumes; `anvil.runs relaunch` also removes the `STOP` files that
+`pause` wrote. A `STOP` written by hand stays until you remove it. After exit 1, read the script's
+`queue.log` first.
+
+The reads resume through `scripts/final_read.py --resume`, which needs `--skip-ante` and `--jar` and
+refuses `--cells`. It binds the read's identity (its arguments, the content hashes of the checkpoint,
+jar, pairs file and ability table, each seat's harness flags, the serving arguments and
+`ANVIL_EXTRA_JVM_OPTS`, the port) to the queue it launched, in `data/runs/<name>-read.identity.json`,
+written before the queue. A launch with the same identity resumes that queue and no other, and each run
+of the queue must still be what the identity names: its flags, counts, bridge, format, pool, GPU yield
+and its copy of the pairs file. No recovery runs while an earlier writer of the queue is alive: a python
+or java process that names the queue or one of its runs, or a server on the runs' port, as a supervisor
+that died alone leaves them. Stop them (`anvil.runs stop`), then launch again. A worker invocation that
+started a game it did not finish is moved out of the run whole, to `<run>/quarantine/`, with the run's
+merged `games.jsonl` and `summary.json`, and its games play again, so each game's frames, census,
+labels and outcome come from one invocation. A run with a GPU-yield void is not recovered: the script
+exits 1 for reconciling by hand. A fresh read moves the old server log and its segments aside, to
+`data/runs/<name>-arm-server.stale-<stamp>/`; a resume keeps a segment only if it served a model.
+
+The pilot needs matchups that none of its reads uses. `scripts/lookahead_pairs.py` draws them from the
+pool's matchups that are not on the read schedule. It draws 500 matchups at seed 20270501 and 500
+more, disjoint from them, at 20270502. It writes `data/pool/lookahead-pilot/` with each file's
+SHA-256, and `--check` rebuilds the files and fails on any difference.
+
+```bash
+uv run python scripts/lookahead_pairs.py --check
+uv run python -m anvil.runs launch --name la-gen --dir data/runs/lookahead-pilot/gen \
+  --launched-by '<name>' --watch 'data/runs/lagen*' --stall-min 120 --resume-on-gone \
+  -- env TRANCHE=gen bash scripts/v2_lookahead_gen.sh
+# only if line 1 reads a near miss:
+uv run python -m anvil.runs launch --name la-t2 --dir data/runs/lookahead-pilot/t2 \
+  --launched-by '<name>' --watch 'data/runs/lat2*' --stall-min 120 --resume-on-gone \
+  -- env TRANCHE=t2 bash scripts/v2_lookahead_gen.sh
+```
+
+`v2_lookahead_gen.sh` plays one tranche. It plays 5,000 games with lookahead and 5,000 without, on the
+same seeds and matchups, with census and observations on, and labels on the searched arm only. The
+fit reads the searched games from the workers' files, so nothing is ingested.
+
+Before it plays, it checks the jar's hash, that the fork checkout is at the jar's commit (the
+`.commit` file beside the jar) and clean, that the pairs files rebuild, and that the decks are installed
+as the pool built them. It then writes a manifest of what the games depend on and checks it against the
+recipe the arm file's seed manifest resolves for the stage, before any server starts. On `gen` and
+`t2` every field must be the recipe's: the teacher by content at any path, the stage's own pairs file
+and seed base, the counts, the merged ability table, the search flags, the serving flags, the JVM
+options with the census cap, 24 workers, the GPU yield off, and the jar with its frozen commit. Only
+`TRANCHE=smoke` may play elsewhere, against the frozen hashes alone. A relaunch whose manifest differs
+is refused. `t2` runs only when the generation's arms are done and its lift reads a near miss.
+
+The generation runs with the harness's GPU yield off (`final_read.py --no-yield-gpu`): a yield would void
+games that are training data. After each arm, `lookahead_reads.py verify` checks every run manifest,
+every worker's command (the jar and the JVM options), every server log segment (the checkpoint, greedy,
+no pass delta, no carry, the ability table, the allocation head on the searched arm, one model line a
+server of the fleet) and every search row (no answer stage, option identity with no scan mismatch). It
+then reconciles the arm file by file, streamed: every game of the range is finished by exactly one
+invocation whose outcome is the merged record's; each game that ran to its end has a complete
+observation frame, a census opened and closed (or cut at its byte cap), and on the searched arm search
+or allocation rows; each invocation's leak tally covers exactly its search rows; and no run has a
+GPU-yield void. It writes `<stage>.verify.json`, and missing evidence refuses the arm's `.done`. The
+tranche's `DONE` lists the digests of its manifest, both bindings and its reports.
+
+The `reads` stage writes three things:
+- the lift: searched minus plain, paired by game, with matchup-clustered errors and line 1's verdict;
+- on `t2`, the second tranche's own lift with no line, and the lift pooled with `gen`, which decides;
+- the allocation's weighted recall.
+
+`RAWCAP` sets the census's byte cap a game (the worker property `anvil.census.rawcap`, passed through
+`ANVIL_EXTRA_JVM_OPTS`). The script's default is 256 MiB; the fork's own is 16 MiB.
+
+`scripts/lookahead_reads.py` holds the reads. Each subcommand writes JSON, with no NaN (a figure that
+cannot be computed is null), and prints a table. Missing or non-finite evidence gives no verdict, and
+the subcommand exits 4:
+
+| Subcommand | What it reads |
+|---|---|
+| `paired --a <runs> --b <runs> --bases <b,...> --line lift\|dose\|doubled\|none` | a paired read by seed base and pooled, by game and clustered by matchup and by seed index, with the plan's line |
+| `recall --runs <runs>` | the allocation's weighted recall on searched runs: only a window the head took counts, a floor window weighs 1/floor, an unserved one is counted apart, and a window with no margin counts as a negative |
+| `shakedown --dose <runs> --teacher <runs> --verdict <file>` | capped games, crashes and skips, the first-attempt veto rate and the first-ask pass rate beside the teacher's, each stop decided on exact counts |
+| `lines --dose <tag>=<paired.json>\|stopped:<why>\|dropped:<why>` (once a dose, in tie order) | lines 2 to 4 over the doses, naming each dose not read |
+| `final --lines <lines.json> [--doubled <paired.json> --doubled-dose <tag>] [--h2h <h2h.json>]` | the decision the precon stage reads, after one doubling of the better dose |
+| `h2h --report <h2h.json> --dose --a --b` | line 5 on a head-to-head report, checked to be of that dose and base |
+| `verify`, `manifest`, `decks`, `done-mark`, `done-check` | the checks and completion records the drivers use |
+
+After the fit (`scripts/lookahead_fit_grid.sh`), the reads run in two scripts:
+
+```bash
+DOSES="T05=<ckpt> T025=<ckpt>" bash scripts/v2_lookahead_shakedown.sh
+DOSES="T05=<ckpt> T025=<ckpt>" bash scripts/v2_lookahead_reads.sh
+DOSES="T05=<ckpt> T025=<ckpt>" DOUBLE=T05 STAGES="double precon" bash scripts/v2_lookahead_reads.sh
+```
+
+The shakedown plays 500 games for each dose and for `iter-405`, on the read schedule at seed base
+20270510, and writes each dose's verdict, `go`, `stopped` or `no-read` (the last exits 4). `DOSES`
+names every dose that reached a shakedown, in the order that breaks a tie; `DROPPED="<tag>:<reason>"`
+names a dose dropped at the fit's selection. The reads script plays only the doses whose verdict is
+`go`, and names the others in `lines.json` as not read, with their reasons. It refuses a dose with no
+verdict. It then runs, in order:
+1. each dose against the heuristic at seed bases 20270511 and 20270512, paired with one shared pair of
+   `iter-405` arms;
+2. the lines, into `lines.json` and `final.json`;
+3. the head to head at 20270513, when the better dose reads +0.3pp or more, into `final.json` as line 5;
+4. the precon read at 20270516, two games a matchup over the 500 precon matchups, when `final.json`
+   reads a pass.
+
+`DOUBLE=<tag>` adds seed bases 20270514 and 20270515 for line 4's one doubling. It is refused unless
+the lines read unclear and the tag is their better dose, and a second doubling is refused; its decision
+replaces the lines' in `final.json`.
 
 ## 9. What it costs
 

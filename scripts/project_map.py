@@ -153,13 +153,29 @@ def items_panel(reg: dict) -> str:
     return "\n".join(out)
 
 
+def _stat(v) -> str:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return html.escape(str(v))
+    return f"{v:.4g}".replace("-", "−")
+
+
 def read_li(spec: dict, repo: Path) -> str:
     path = repo / "docs/data/reads" / f"{spec['id']}.json"
-    against = spec.get("opponent") or f"head to head against {spec['ref']}"
+    if spec.get("kind") == "report":
+        # a read script's report: named statistics against its reference, no score
+        against = f"a report against {spec['ref']}"
+    else:
+        against = spec.get("opponent") or f"head to head against {spec['ref']}"
     head = f"<code>{html.escape(spec['ckpt'])}</code> <span class=\"sub\">{html.escape(against)}</span><br>"
+    if spec.get("omitted"):
+        return f"<li>{head}omitted: {html.escape(str(spec['omitted']))}</li>"
     if not path.exists():
         return f"<li>{head}not read</li>"
     r = json.loads(path.read_text())
+    if spec.get("kind") == "report" or "stats" in r:
+        stats = "; ".join(f"{html.escape(k)} <b class=\"num\">{_stat(v)}</b>" for k, v in (r.get("stats") or {}).items())
+        verdict = f"; verdict {html.escape(r['verdict'])}" if r.get("verdict") else ""
+        return f"<li>{head}{stats or 'no statistics'}{verdict}.</li>"
     s = f"<b class=\"num\">{r['score']:.4f} ± {r['se']:.4f}</b> on {r['n_scored']:,} games"
     if r.get("paired_delta") is not None:
         delta = f"{100 * r['paired_delta']:+.2f}".replace("-", "−")

@@ -45,6 +45,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -820,13 +821,22 @@ def _launch_games(
     return _new_run_dir(purpose, before)
 
 
-def launch_queue(group: str, slots: int, members: "list[tuple[str, list[str], int | None]]") -> list[Path]:
+def queue_id(group: str) -> str:
+    """A new queue's id: the group name and the launch time."""
+    return f"{group}-{time.strftime('%Y%m%d-%H%M%S')}"
+
+
+def launch_queue(group: str, slots: int, members: "list[tuple[str, list[str], int | None]]",
+                 gid: "str | None" = None) -> list[Path]:
     """Play several harness runs through one queue (M13 Build 2; the
     harness's `launch-group`). `members` = (purpose, launch flags, cap on
     live workers or None), in queue order. Returns each member's new run
-    dir, in the same order."""
+    dir, in the same order. `gid` names the queue (default `queue_id(group)`),
+    so a caller can record which queue it launched before the queue exists."""
     before = {p: set(glob.glob(str(RUNS_DIR / f"{p}-*"))) for p, _, _ in members}
-    gid = f"{group}-{time.strftime('%Y%m%d-%H%M%S')}"
+    gid = gid or queue_id(group)
+    if (RUNS_DIR / "queues" / f"{gid}.spec.json").exists():
+        raise RuntimeError(f"queue {gid} exists already")
     (RUNS_DIR / "queues").mkdir(parents=True, exist_ok=True)
     spec = RUNS_DIR / "queues" / f"{gid}.spec.json"
     spec.write_text(json.dumps(
@@ -958,6 +968,126 @@ def purge_partial_attempts(run_dirs: "list[Path]", mu_path: Path) -> "dict[str, 
             tmp.replace(mu_path)
             dropped["mu"] = n_drop
     return dropped
+
+
+_LINE_I = re.compile(rb'"i":\s*(-?\d+)')
+_LINE_G = re.compile(rb'"g":\s*(-?\d+)')
+
+
+def _indices(path: Path, pattern: "re.Pattern[bytes]", head: int = 160, only: "bytes | None" = None) -> "set[int]":
+    """The game indices a worker file names, read line by line: the first match of `pattern` in each line's
+    first `head` bytes (each record names its game near its start), on lines that start with `only` if given."""
+    out: set[int] = set()
+    if not path.exists():
+        return out
+    with open(path, "rb") as fh:
+        for line in fh:
+            if only is not None and not line.startswith(only):
+                continue
+            m = pattern.search(line, 0, head)
+            if m:
+                out.add(int(m.group(1)))
+    return out
+
+
+def unfinished_invocations(run_dir: Path) -> "dict[str, list[int]]":
+    """A run's worker invocations that started a game they did not finish: {inv dir name: the indices}. A game
+    is started by an invocation when its observation index, its census (a game's `start` record) or its labels
+    name it, and finished when its own games.jsonl has a whole line for it (a crash the worker caught is a
+    finished game; a worker killed or stopped mid-game leaves one unfinished). Every file is streamed."""
+    out: dict[str, list[int]] = {}
+    searched = False
+    try:
+        rj = json.loads((Path(run_dir) / "run.json").read_text())
+        searched = bool(rj.get("labels")) or "-search" in str(rj.get("forge_args") or "").split()
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    for wd in sorted(Path(run_dir).glob("workers/inv-*")):
+        own: set[int] = set()
+        if (wd / "games.jsonl").exists():
+            with open(wd / "games.jsonl", "rb") as fh:
+                for line in fh:
+                    if not line.endswith(b"\n"):
+                        continue  # a record cut off by the stop
+                    try:
+                        own.add(int(json.loads(line)["i"]))
+                    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+                        continue
+        started = (_indices(wd / "obs.idx.jsonl", _LINE_G)
+                   | _indices(wd / "census.jsonl", _LINE_G, only=b'{"ev":"start"')
+                   | _indices(wd / "census.jsonl", _LINE_G, only=b'{"ev": "start"')
+                   | _indices(wd / "labels.jsonl", _LINE_I))
+        if left := sorted(started - own):
+            out[wd.name] = left
+        elif searched and own and not _has_leak_tally(wd):
+            # a searched worker killed between games: every game it started is finished, but it never wrote its
+            # leak tally (written at a clean exit), so the leak monitor's coverage of its games is unknown and the
+            # invocation is replayed whole
+            out[wd.name] = sorted(own)
+    return out
+
+
+def _has_leak_tally(wd: Path) -> bool:
+    """Whether a worker's out.log carries its `search_leaks N of M searched windows` line (streamed)."""
+    log = wd / "out.log"
+    if not log.exists():
+        return False
+    with open(log, "rb") as fh:
+        return any(line.startswith(b"search_leaks ") for line in fh)
+
+
+def yield_voids(run_dir: Path) -> "list[int]":
+    """The game indices a run's GPU-yield guard voided (the harness's `yield-draws.jsonl`). The ledger is keyed
+    by index alone, so it cannot say which attempt of a replayed game it voided."""
+    f = Path(run_dir) / "yield-draws.jsonl"
+    if not f.exists():
+        return []
+    out = []
+    with open(f) as fh:
+        for line in fh:
+            try:
+                out.append(int(json.loads(line)["i"]))
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+                out.append(-1)  # an unreadable entry is a void of unknown game
+    return out
+
+
+def quarantine_unfinished(run_dirs: "list[Path]") -> "dict[str, int]":
+    """Move every unfinished invocation of the runs out of `workers/` whole, into
+    `<run>/quarantine/<time>/`, and log each move in `<run>/quarantine.jsonl`. Nothing that reads `workers/`
+    (the harness's completed games, the trajectory store, the lookahead loader, the reads) sees them again,
+    and the harness plays their games again on a resume, the finished ones included, so each game's frame,
+    census, labels and outcome come from one invocation that finished it. The run's merged outcome files
+    (`games.jsonl`, `summary.json`) are removed with them, so no reader takes an outcome of a moved attempt
+    and the harness rebuilds them from the invocations that stay. A run with a GPU-yield void is refused: its
+    ledger names games by index alone, and moving an attempt could carry its void to the replay.
+    Returns the counts moved."""
+    moved = {"invocations": 0, "games_unfinished": 0}
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for rd in run_dirs:
+        rd = Path(rd)
+        bad = unfinished_invocations(rd)
+        if not bad:
+            continue
+        if voids := yield_voids(rd):
+            raise SystemExit(f"[quarantine] {rd.name} has GPU-yield voids {voids[:5]} and unfinished invocations "
+                             f"{sorted(bad)[:5]}: reconcile it by hand (nothing was moved)")
+        dest = rd / "quarantine" / stamp
+        k = 0
+        while dest.exists():
+            k += 1
+            dest = rd / "quarantine" / f"{stamp}-{k}"
+        dest.mkdir(parents=True)
+        for merged in ("games.jsonl", "summary.json"):
+            (rd / merged).unlink(missing_ok=True)
+        with open(rd / "quarantine.jsonl", "a") as log:
+            for name, left in bad.items():
+                (rd / "workers" / name).rename(dest / name)
+                log.write(json.dumps({"inv": name, "to": str((dest / name).relative_to(rd)), "unfinished": left,
+                                      "at": stamp}) + "\n")
+                moved["invocations"] += 1
+                moved["games_unfinished"] += len(left)
+    return moved
 
 
 def lost_segment_s(open_path: Path, run_dirs: "list[Path]") -> float:

@@ -192,3 +192,19 @@ def test_committed_views_match_their_sources() -> None:
     """A source was edited and scripts/docs_build.py was not run: the view on disk is stale."""
     for path, text in docs_build.outputs().items():
         assert (REPO / path).read_text() == text, f"{path} is stale; run `uv run python scripts/docs_build.py`"
+
+
+def test_map_renders_a_report_read_by_its_statistics(repo: Path) -> None:
+    (repo / "docs/data/arms/pilot.yaml").write_text(yaml.safe_dump({
+        "arm": "pilot", "adr": "ADR-0002", "rules": [],
+        "reads": [{"id": "r-recall", "kind": "report", "ckpt": "big/iter-1", "ref": "the plan's 80% bar",
+                   "report": "data/runs/recall.json"},
+                  {"id": "r-skip", "kind": "report", "ckpt": "big/iter-1", "ref": "r", "report": "data/runs/x.json",
+                   "omitted": "the lift was confirmed"}]}))
+    (repo / "docs/data/reads/r-recall.json").write_text(json.dumps(
+        {"stats": {"weighted_recall": 0.9312, "unserved": 0}, "verdict": "go", "source": ["data/runs/recall.json"]}))
+    panel = project_map.ledger_panel(repo)
+    li = next(x for x in panel.split("<li>") if "a report against the plan" in x)
+    assert 'weighted_recall <b class="num">0.9312</b>; unserved <b class="num">0</b>; verdict go.' in li
+    assert "head to head" not in li and "± " not in li
+    assert "omitted: the lift was confirmed" in panel

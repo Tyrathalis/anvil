@@ -1,0 +1,362 @@
+# The lookahead-distillation pilot (registry O-010; plan docs/design/v2-lookahead-pilot.md). Written 12-13 before
+# the generation's launch; revised 12-13 after Astra's and Neon's reviews of the scripts. Every line of the plan is a rule here, in the plan's words; the lines were agreed by the
+# user 12-13 and are not changed by this file. A rule's band is min <= stat < max unless it says otherwise
+# (min_exclusive, max_inclusive), so "under t = 1" is max 1, "t = 1 to under 2" is min 1 and max 2, "+1.0pp or
+# more" is min 1.0, "under +0.3pp" is max 0.3, "t under -2" is max -2, "at or under one half" is max 0 inclusive and
+# "more than 2 points" is min 2 exclusive. Paired reads test the by-game t; the matchup-clustered error prints beside.
+#
+# The scripts, in order: scripts/v2_lookahead_gen.sh (the generation, its lift and its recall; TRANCHE=t2 for the
+# second tranche), scripts/lookahead_fit_grid.sh (the fit and each dose's served checkpoint), then
+# scripts/v2_lookahead_shakedown.sh (the shakedown's stops) and scripts/v2_lookahead_reads.sh (the strength reads,
+# the head to head and the precons; STAGES=double for line 4's doubling). Each read below is filled in with its run
+# directories (a, b) or its report as it finishes; a read not run stays MISSING and its rules NOT READ. A
+# conditional read whose condition did not hold gets `omitted: <reason>` (its rules print OMITTED), so a missing
+# required read and a read not needed read differently. A report read's `expect` names the identity its report
+# must carry, so a stale report at its path (a smoke's) is refused. A rule whose read is on file and whose
+# statistic is missing or not finite is UNREADABLE and holds the close, like an unresolved TRIGGERED rule.
+#
+# What the rules cannot carry, read by hand at the close:
+#   - Line 3 is "both doses read under +0.3pp": both `*-under-fail-line` rules triggered. AN INTERPRETATION THAT
+#     AWAITS THE USER'S CONFIRMATION BEFORE ANY STRENGTH READ: a dose dropped at the fit's selection (only step zero
+#     eligible) or stopped at its shakedown is not read and cannot pass, and line 3 is read on the doses that were
+#     read. A dose not read is not a measured loss: lines.json names each such dose, why (stopped or dropped) and
+#     the reason (the stops it met), and its strength reads get `omitted` with that reason here.
+#   - Line 4 is "otherwise": no dose passes and not every dose read is under the fail line. The doubling is for the
+#     better-reading dose alone, on the user's choice; its `*-doubled` read is judged on lines 2 and 3, and there
+#     is no second doubling. Only the chosen dose's doubled read is run, and v2_lookahead_reads.sh refuses any
+#     other (it must be the lines' better dose, after an unclear verdict); final.json then holds the decision
+#     the precon stage reads.
+#   - The head to head runs only when the better-reading dose reads +0.3pp or more (a `*-pass` or `*-unclear` rule
+#     triggered on it); the precon read only on a pass, on the passing dose (the better if both pass).
+#   - The lift's gain is printed beside a pass (line 2): it does not say what share of the lift transferred.
+#   - The second tranche's own lift is printed with no line and is no read here: only the pooled read decides.
+arm: v2-lookahead-pilot
+adr: ADR-0139
+verdict_ckpt: the passing dose's served checkpoint (scripts/lookahead_fit_grid.sh's selection)
+reference_ckpt: big-run/iter-405
+
+# The seed manifest: every seed base and schedule of the pilot. No other read uses these bases.
+seeds:
+  jar: {path: data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar, sha256: cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277, fork_commit: a56adb3c27}
+  teacher: {path: data/training/big-run/iter-405/train/last.pt, sha256: e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88, serving: "greedy, no carry, --abilities data/embeddings/abil-cf2ca6ba-m13-qwen3"}
+  abilities:
+    path: data/embeddings/abil-cf2ca6ba-m13-qwen3
+    sha256:
+      abil-cf2ca6ba-m13-qwen3-texts.json: e3661b1f31edf677d07cfe7751d97ef453cd7c2d6f642fde4644d14e03604aa4
+      abil-cf2ca6ba-m13-qwen3.json: 640a7dad74d78da9afd12346804db53a546cb71c00ab809189a38d5d15b79a7e
+      abil-cf2ca6ba-m13-qwen3.safetensors: dde88fa303d185844d1883204d4f85f3133240e840beed0eda1c1b843778ba61
+  schedule: {pairs: data/runs/d5arm-d0-s0-20260714-143546/pairs.txt, sha256: 3b3f576f5e0980299835188b878f09207761afa0f0d66ee5c4e8ca8b5fe3781c, rows: 200, unordered: 195}
+  generation: {seed_base: 20270501, pairs: data/pool/lookahead-pilot/pairs-gen-20270501.txt, sha256: 38cacbf6c611c6bea900317637e168d9041d865ea1d047bcc1c02792ec34e4a9, matchups: 500, games_per_pair: 5, games_per_seat: 2500, workers: 24, servers: 0, arms: [searched, plain]}
+  tranche2: {seed_base: 20270502, pairs: data/pool/lookahead-pilot/pairs-t2-20270502.txt, sha256: 4f9ad3ddcfb1c7e604b8a4222e8a489991c5dba6efc8e9815de9ba441f62efd4, matchups: 500, games_per_pair: 5, games_per_seat: 2500, workers: 24, servers: 0, arms: [searched, plain], run: only on a near miss of line 1}
+  shakedown: {seed_base: 20270510, pairs: schedule, games_per_pair: 1, games_per_seat: 250}
+  strength: {seed_bases: [20270511, 20270512], pairs: schedule, games_per_pair: 5, games_per_seat: 2500}
+  head_to_head: {seed_base: 20270513, pairs: schedule, games_per_pair: 5, games_per_seating: 5000}
+  doubling: {seed_bases: [20270514, 20270515], pairs: schedule, games_per_pair: 5, games_per_seat: 2500}
+  precon_abilities:
+    path: data/embeddings/abil-precon-m13-qwen3
+    sha256:
+      abil-precon-m13-qwen3-texts.json: 1eddcb38a70113f85d0efc732ad55f201eaaafc5a9c90dd5b5ae2d2e163aaf00
+      abil-precon-m13-qwen3.json: d1a85533c50131fd1935d37ce649ef16a6405ff7341c8af8812a17262b39aec6
+      abil-precon-m13-qwen3.safetensors: d21ffba401b5eab60d6d0c15c226f82dda57847c1eba3efd2929e24702daff05
+  precon: {seed_base: 20270516, pairs: data/runs/m13-precon/pairs.txt, sha256: 92ba3e29bc819bb32ec0345c3a2702be7d2daff6168641f0df509eb52987d70e, pool_version: precon-620a4be5, games_per_pair: 2, games_per_seat: 1000, rows: 500}
+  search_flags: -search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.01855 -searchfloor 0.1
+  census_rawcap: 268435456
+
+reads:
+  - id: la-lift
+    kind: paired
+    ckpt: big-run/iter-405 with lookahead on priority options, no carry
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without lookahead, no carry
+    seed_bases: [20270501]
+    note: line 1; the generation's searched arms minus its plain arms (data/runs/lookahead-pilot/gen/{search,plain}.done)
+  - id: la-lift-pooled
+    kind: paired
+    ckpt: big-run/iter-405 with lookahead on priority options, no carry
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without lookahead, no carry
+    seed_bases: [20270501, 20270502]
+    note: line 1 on a near miss; the generation and the second tranche pooled
+  - id: la-gen-recall
+    kind: report
+    ckpt: big-run/iter-405 allocation head (tau 0.01855, floor 0.1)
+    ref: the search's own margins on the generation's searched games
+    report: data/runs/lookahead-pilot/gen/recall.json
+    expect: {seed_bases: [20270501]}
+    note: the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.906 on the 12-05 read
+  - id: la-t2-recall
+    kind: report
+    ckpt: big-run/iter-405 allocation head (tau 0.01855, floor 0.1)
+    ref: the search's own margins on the second tranche's searched games
+    report: data/runs/lookahead-pilot/t2/recall.json
+    expect: {seed_bases: [20270502]}
+    note: run only with the second tranche
+  - id: la-T05-shakedown
+    kind: report
+    ckpt: the T = 0.05 dose's served checkpoint
+    ref: big-run/iter-405 without the carry, on the same seeds
+    report: data/runs/lookahead-pilot/shakedown/T05.json
+    expect: {tag: T05, seed_bases: [20270510]}
+    note: 500 games at seed base 20270510 on the schedule's matchups
+  - id: la-T025-shakedown
+    kind: report
+    ckpt: the T = 0.025 dose's served checkpoint
+    ref: big-run/iter-405 without the carry, on the same seeds
+    report: data/runs/lookahead-pilot/shakedown/T025.json
+    expect: {tag: T025, seed_bases: [20270510]}
+    note: 500 games at seed base 20270510 on the schedule's matchups
+  - id: la-T05-plain
+    kind: paired
+    ckpt: the T = 0.05 dose's served checkpoint
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270511, 20270512]
+    note: lines 2 to 4; 10,000 pairs, iter-405's arms shared with the other dose
+  - id: la-T025-plain
+    kind: paired
+    ckpt: the T = 0.025 dose's served checkpoint
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270511, 20270512]
+    note: lines 2 to 4; 10,000 pairs, iter-405's arms shared with the other dose
+  - id: la-h2h
+    kind: h2h
+    ckpt: the better-reading dose's served checkpoint
+    ref: big-run/iter-405 without the carry
+    report: data/runs/lookahead-pilot/reads/h2h-report.json
+    expect: {seed_base: 20270513, b: data/training/big-run/iter-405/train/last.pt, games_per_seat: 5000}
+    note: line 5; the dose is A, 5,000 games a seating at seed base 20270513; run only if the dose reads +0.3pp or more
+  - id: la-precon
+    kind: paired
+    ckpt: the passing dose's served checkpoint, card table extended
+    opponent: plain heuristic on held-out precons
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry, card table extended
+    seed_bases: [20270516]
+    note: line 6; 2,000 pairs; run only on a pass
+  - id: la-T05-doubled
+    kind: paired
+    ckpt: the T = 0.05 dose's served checkpoint
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270511, 20270512, 20270514, 20270515]
+    note: line 4's doubling to 20,000 pairs, run only if the user chooses it and this is the better dose
+  - id: la-T025-doubled
+    kind: paired
+    ckpt: the T = 0.025 dose's served checkpoint
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270511, 20270512, 20270514, 20270515]
+    note: line 4's doubling to 20,000 pairs, run only if the user chooses it and this is the better dose
+
+rules:
+  # line 1, the lift
+  - id: lift-unconfirmed
+    source: the plan, line 1 (the user, 12-13)
+    read: la-lift
+    stat: t
+    max: 1
+    then: the lift is unconfirmed at this size; nothing is fitted. The transfer question stays open; this is not a result against the engine as a source
+  - id: lift-near-miss
+    source: the plan, line 1 (the user, 12-13)
+    read: la-lift
+    stat: t
+    min: 1
+    max: 2
+    then: one second tranche of 5,000 pairs (TRANCHE=t2, seed base 20270502, 500 further matchups); the two are pooled and the pooled lift is judged at t = 2; its searched games join the training set
+  - id: lift-confirmed
+    source: the plan, line 1 (the user, 12-13)
+    read: la-lift
+    stat: t
+    min: 2
+    then: the fit runs on the generation's searched games
+  - id: lift-pooled-unconfirmed
+    source: the plan, line 1 (the user, 12-13)
+    read: la-lift-pooled
+    stat: t
+    max: 2
+    then: the pooled lift is unconfirmed; nothing is fitted and there is no third tranche
+  - id: lift-pooled-confirmed
+    source: the plan, line 1 (the user, 12-13)
+    read: la-lift-pooled
+    stat: t
+    min: 2
+    then: the fit runs on both tranches' searched games
+  # the allocation's weighted recall
+  - id: gen-recall-under-80
+    source: the plan, The games (the user, 12-13)
+    read: la-gen-recall
+    stat: weighted_recall
+    max: 0.80
+    then: the recall is talked over with the user before the fit
+  - id: t2-recall-under-80
+    source: the plan, The games (the user, 12-13)
+    read: la-t2-recall
+    stat: weighted_recall
+    max: 0.80
+    then: the recall is talked over with the user before the fit
+  # the shakedown's stops, each dose
+  - id: T05-shakedown-capped
+    source: the plan, The fit (the user, 12-13)
+    read: la-T05-shakedown
+    stat: capped
+    min: 10
+    then: the T = 0.05 dose stops; it has no strength read
+  - id: T05-shakedown-veto
+    source: the plan, The fit (the user, 12-13)
+    read: la-T05-shakedown
+    stat: first_veto_pct
+    min: 3.5
+    then: the T = 0.05 dose stops; it has no strength read
+  - id: T05-shakedown-crash
+    source: the plan, The fit (the user, 12-13)
+    read: la-T05-shakedown
+    stat: crashes
+    min: 1
+    then: the T = 0.05 dose stops; it has no strength read (a skipped game counts as a crash)
+  - id: T05-shakedown-pass
+    source: the plan, The fit (the user, 12-13)
+    read: la-T05-shakedown
+    stat: pass_gap_pp
+    abs: true
+    min: 2
+    min_exclusive: true
+    then: the T = 0.05 dose stops; its first-ask pass rate is more than 2 points from the teacher's on the same games
+  - id: T025-shakedown-capped
+    source: the plan, The fit (the user, 12-13)
+    read: la-T025-shakedown
+    stat: capped
+    min: 10
+    then: the T = 0.025 dose stops; it has no strength read
+  - id: T025-shakedown-veto
+    source: the plan, The fit (the user, 12-13)
+    read: la-T025-shakedown
+    stat: first_veto_pct
+    min: 3.5
+    then: the T = 0.025 dose stops; it has no strength read
+  - id: T025-shakedown-crash
+    source: the plan, The fit (the user, 12-13)
+    read: la-T025-shakedown
+    stat: crashes
+    min: 1
+    then: the T = 0.025 dose stops; it has no strength read (a skipped game counts as a crash)
+  - id: T025-shakedown-pass
+    source: the plan, The fit (the user, 12-13)
+    read: la-T025-shakedown
+    stat: pass_gap_pp
+    abs: true
+    min: 2
+    min_exclusive: true
+    then: the T = 0.025 dose stops; its first-ask pass rate is more than 2 points from the teacher's on the same games
+  # lines 2 to 4, each dose
+  - id: T05-pass
+    source: the plan, line 2 (the user, 12-13)
+    read: la-T05-plain
+    stat: delta_pp
+    min: 1.0
+    then: pass; the charter's test of the three sources starts with the engine. The gain is printed beside the lift; the head to head runs and, if this is the passing dose, the precon read
+  - id: T05-under-fail-line
+    source: the plan, line 3 (the user, 12-13)
+    read: la-T05-plain
+    stat: delta_pp
+    max: 0.3
+    then: fail if the other dose is under +0.3pp too, or was not read (that reading awaits the user's confirmation); the recipe is put aside, a decision and not a proof
+  - id: T05-unclear
+    source: the plan, line 4 (the user, 12-13)
+    read: la-T05-plain
+    stat: delta_pp
+    min: 0.3
+    max: 1.0
+    then: unclear unless the other dose passes; the user chooses between one doubling of the better dose's paired read and moving on with the question open. The head to head runs if this is the better dose
+  - id: T025-pass
+    source: the plan, line 2 (the user, 12-13)
+    read: la-T025-plain
+    stat: delta_pp
+    min: 1.0
+    then: pass; the charter's test of the three sources starts with the engine. The gain is printed beside the lift; the head to head runs and, if this is the passing dose, the precon read
+  - id: T025-under-fail-line
+    source: the plan, line 3 (the user, 12-13)
+    read: la-T025-plain
+    stat: delta_pp
+    max: 0.3
+    then: fail if the other dose is under +0.3pp too, or was not read (that reading awaits the user's confirmation); the recipe is put aside, a decision and not a proof
+  - id: T025-unclear
+    source: the plan, line 4 (the user, 12-13)
+    read: la-T025-plain
+    stat: delta_pp
+    min: 0.3
+    max: 1.0
+    then: unclear unless the other dose passes; the user chooses between one doubling of the better dose's paired read and moving on with the question open. The head to head runs if this is the better dose
+  # line 4's doubling, judged on lines 2 and 3
+  - id: T05-doubled-pass
+    source: the plan, lines 4 and 2 (the user, 12-13)
+    read: la-T05-doubled
+    stat: delta_pp
+    min: 1.0
+    then: pass on the doubled read
+  - id: T05-doubled-fail
+    source: the plan, lines 4 and 3 (the user, 12-13)
+    read: la-T05-doubled
+    stat: delta_pp
+    max: 0.3
+    then: fail on the doubled read; the recipe is put aside
+  - id: T05-doubled-unclear
+    source: the plan, line 4 (the user, 12-13)
+    read: la-T05-doubled
+    stat: delta_pp
+    min: 0.3
+    max: 1.0
+    then: still unclear; there is no second doubling, and the question stays open
+  - id: T025-doubled-pass
+    source: the plan, lines 4 and 2 (the user, 12-13)
+    read: la-T025-doubled
+    stat: delta_pp
+    min: 1.0
+    then: pass on the doubled read
+  - id: T025-doubled-fail
+    source: the plan, lines 4 and 3 (the user, 12-13)
+    read: la-T025-doubled
+    stat: delta_pp
+    max: 0.3
+    then: fail on the doubled read; the recipe is put aside
+  - id: T025-doubled-unclear
+    source: the plan, line 4 (the user, 12-13)
+    read: la-T025-doubled
+    stat: delta_pp
+    min: 0.3
+    max: 1.0
+    then: still unclear; there is no second doubling, and the question stays open
+  # line 5, the head to head: beside the lines, decides nothing by itself
+  - id: h2h-clear-loss
+    source: the plan, line 5 (the user, 12-13)
+    read: la-h2h
+    stat: t
+    max: -2
+    then: a loss at t under -2 suspends a pass until it is talked over
+  - id: h2h-at-or-under-half
+    source: the plan, line 5 (the user, 12-13)
+    read: la-h2h
+    stat: delta_pp
+    max: 0
+    max_inclusive: true
+    then: a score at or under one half is said aloud with the result
+  # line 6, the precons: reported beside a pass, decides nothing by itself
+  - id: precon-reported
+    source: the plan, line 6 (the user, 12-13)
+    read: la-precon
+    stat: delta_pp
+    min: -.inf
+    then: the precon read is reported beside the pass and decides nothing by itself (this rule triggers on every read, so the close names where it was reported)

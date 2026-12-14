@@ -9,8 +9,26 @@ difference is taken on (a game scored on both sides). A game the harness skipped
 read from the run's `skips.json` and named under the table, for a paired read's two sides and for a head to
 head's two seat runs. A rule is tested on the unrounded statistic.
 
+A paired read may span several seed bases; one that declares them (`seed_bases`) is paired by
+paired_arms.validated_pairs, the lookahead pilot's live pairing: one run per (seed base, bridged seat) on each
+side, both seats, exactly the declared bases, complete ranges, and each game's seed and ordered decks the same on
+both sides. It prints each base apart beside the pooled figure, with the matchup-clustered standard error beside
+the by-game one. A read that declares no bases keeps the older positional pairing. A `report` read takes named
+statistics (`stats`) from a JSON file a read script wrote (a shakedown's counts, the allocation's recall); its
+rules test them by name. A report read's `expect` (and a head to head's) names fields the report must carry
+(in its `identity` block, or at its top level), so a stale report at the path is refused. A read with
+`omitted: <reason>` was not run on purpose (a conditional read whose condition did not hold); its rules print
+OMITTED with the reason.
+
+A rule's band is `min <= stat < max`; `min_exclusive` makes the lower bound strict and `max_inclusive` the upper
+bound inclusive (a line "at or under one half", "more than 2 points").
+
 A rule that is TRIGGERED and has no resolution (acted or waived) in the arm's file makes the exit code 3, so a close cannot pass it
-by silence. A read whose runs are not on disk is reported as MISSING and its rules as NOT READ.
+by silence; so does a rule that is UNREADABLE (its read exists, and the statistic it tests is missing or not
+finite). A read whose runs are not on disk is reported as MISSING and its rules as NOT READ.
+
+The arm's `seeds` block, when present, is a mapping of mappings, each with a seed base or bases, a `sha256` that
+is 64 hex digits, or a path; a `pairs` file named with its `sha256` must hash to it when it is on disk.
 
 Usage:
   uv run python scripts/arm_close_report.py --arm m13-control2
@@ -33,12 +51,23 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paired_arms import CAP, VOID, _paired, _scores  # noqa: E402
+from paired_arms import (  # noqa: E402
+    CAP,
+    VOID,
+    _paired,
+    _scores,
+    clustered_se,
+    matchups_of,
+    validated_pairs,
+)
 
 REPO = Path(__file__).resolve().parents[1]
-ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "reads", "rules", "resolutions"}
-READ_KEYS = {"id", "kind", "ckpt", "opponent", "a", "b", "ref", "report", "note"}
-RULE_KEYS = {"id", "source", "read", "stat", "abs", "min", "max", "then"}
+ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions"}
+READ_KEYS = {"id", "kind", "ckpt", "opponent", "a", "b", "ref", "report", "note", "seed_bases", "expect", "omitted"}
+RULE_KEYS = {"id", "source", "read", "stat", "abs", "min", "max", "min_exclusive", "max_inclusive", "then"}
+PAIRED_STATS = ("t", "delta_pp")
+# keys a record gained after records began: a record on file without one keeps its date when the new one has it
+ADDED_KEYS = ("skipped", "seed_bases", "by_base", "paired_se_matchup", "t_matchup")
 RESOLUTION_KEYS = {"rule", "action", "by", "date", "note"}
 SEED_KEYS = ("seed_base", "pairs_sha256", "n_pairs", "games_per_pair")
 # a read's seat arm is <name>arm-s<seat>-<stamp>; scripts/final_read.py writes its battery to <name>-analysis
@@ -51,21 +80,50 @@ def check_keys(what: str, row: dict, allowed: set[str], required: set[str]) -> N
         raise SystemExit(f"{what}: unknown keys {sorted(extra)}, missing keys {sorted(missing)}")
 
 
+def check_seeds(name: str, seeds) -> None:
+    """The `seeds` block's shape, and each frozen pairs file's hash where the file is on disk."""
+    import hashlib
+
+    if not isinstance(seeds, dict):
+        raise SystemExit(f"arm {name}: seeds is a mapping")
+    for k, v in seeds.items():
+        if not isinstance(v, dict):
+            if isinstance(v, (str, int)):
+                continue  # a flag string or a number recorded beside the entries
+            raise SystemExit(f"arm {name}: seeds.{k} is a mapping, a string or a number")
+        if "seed_base" in v and not isinstance(v["seed_base"], int):
+            raise SystemExit(f"arm {name}: seeds.{k}.seed_base is an integer")
+        if "seed_bases" in v and not (isinstance(v["seed_bases"], list) and all(isinstance(b, int) for b in v["seed_bases"])):
+            raise SystemExit(f"arm {name}: seeds.{k}.seed_bases is a list of integers")
+        if "sha256" in v and not (isinstance(v["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", v["sha256"])):
+            if not isinstance(v["sha256"], dict):
+                raise SystemExit(f"arm {name}: seeds.{k}.sha256 is 64 hex digits")
+        if isinstance(v.get("pairs"), str) and isinstance(v.get("sha256"), str) and (REPO / v["pairs"]).exists():
+            if hashlib.sha256((REPO / v["pairs"]).read_bytes()).hexdigest() != v["sha256"]:
+                raise SystemExit(f"arm {name}: seeds.{k}: {v['pairs']} does not hash to its frozen sha256")
+
+
 def load_arm(name: str) -> dict:
     arm = yaml.safe_load((REPO / "docs/data/arms" / f"{name}.yaml").read_text())
     check_keys(f"arm {name}", arm, ARM_KEYS, {"arm", "adr", "reads", "rules"})
-    ids = set()
+    if "seeds" in arm:
+        check_seeds(name, arm["seeds"])
+    kinds = {}
     for r in arm["reads"]:
         check_keys(f"read {r.get('id')}", r, READ_KEYS, {"id", "kind", "ckpt", "ref"})
-        if r["kind"] not in ("paired", "h2h"):
-            raise SystemExit(f"read {r['id']}: kind is paired or h2h")
-        ids.add(r["id"])
+        if r["kind"] not in ("paired", "h2h", "report"):
+            raise SystemExit(f"read {r['id']}: kind is paired, h2h or report")
+        if r["kind"] == "report" and "report" not in r:
+            raise SystemExit(f"read {r['id']}: a report read names its report file")
+        kinds[r["id"]] = r["kind"]
     for rule in arm["rules"]:
         check_keys(f"rule {rule.get('id')}", rule, RULE_KEYS, {"id", "source", "read", "stat", "then"})
-        if rule["read"] not in ids:
+        if rule["read"] not in kinds:
             raise SystemExit(f"rule {rule['id']}: no read {rule['read']}")
-        if rule["stat"] not in ("t", "delta_pp") or ("min" not in rule and "max" not in rule):
-            raise SystemExit(f"rule {rule['id']}: stat is t or delta_pp, with min, max or both")
+        if "min" not in rule and "max" not in rule:
+            raise SystemExit(f"rule {rule['id']}: a rule has min, max or both")
+        if kinds[rule["read"]] != "report" and rule["stat"] not in PAIRED_STATS:
+            raise SystemExit(f"rule {rule['id']}: stat is t or delta_pp on a {kinds[rule['read']]} read")
     for w in arm.get("resolutions") or []:
         check_keys(f"resolution of {w.get('rule')}", w, RESOLUTION_KEYS, RESOLUTION_KEYS)
         if w["action"] not in ("acted", "waived"):
@@ -79,12 +137,63 @@ def skipped_games(run_dir: Path) -> list[int]:
     return sorted(json.loads(path.read_text())["indices"]) if path.exists() else []
 
 
+def _base_figures(diffs: list[float], clusters: list) -> dict:
+    delta, se = _paired(diffs)
+    se_m = clustered_se(diffs, clusters)
+    return {"paired_n": len(diffs), "paired_delta": round(delta, 4), "paired_se": round(se, 4),
+            "t": round(delta / se, 2) if se else None, "paired_se_matchup": _r4(se_m),
+            "t_matchup": _r2(delta / se_m) if se_m and math.isfinite(se_m) else None}
+
+
+def validated_read(spec: dict, a_dirs: list[Path], b_dirs: list[Path]) -> dict:
+    """A paired read that declares its seed bases, through the pilot's one pairing (validated_pairs)."""
+    got = validated_pairs(a_dirs, b_dirs, spec["seed_bases"])
+    rows = got["rows"]
+    diffs, clusters = [r["d"] for r in rows], [r["matchup"] for r in rows]
+    if len(diffs) < 2:
+        raise SystemExit(f"{spec['id']}: fewer than two pairs")
+    delta, se = _paired(diffs)
+    if se == 0:
+        raise SystemExit(f"{spec['id']}: the paired differences have no variance, so the read has no t")
+    se_m = clustered_se(diffs, clusters)
+    by_base = {}
+    if len(got["bases"]) > 1:
+        for b in got["bases"]:
+            idx = [k for k, r in enumerate(rows) if r["base"] == b]
+            by_base[str(b)] = _base_figures([diffs[k] for k in idx], [clusters[k] for k in idx])
+    if len(got["fork_commit"]) != 1:
+        raise SystemExit(f"{spec['id']}: side a's runs are on several fork commits {got['fork_commit']}")
+    score = sum(got["a_scores"]) / len(got["a_scores"])
+    return {
+        "n_scored": len(got["a_scores"]), "score": round(score, 4),
+        "se": round(math.sqrt(score * (1 - score) / len(got["a_scores"])), 4),
+        "paired_n": len(diffs), "paired_delta": round(delta, 4), "paired_se": round(se, 4),
+        "t": round(delta / se, 2), "caps": got["kinds"]["a"][CAP], "voids": got["kinds"]["a"][VOID],
+        "scoring_rule": "win 1, rules draw 0.5, cap 0, void out", "source": spec["a"],
+        "seed_base": got["bases"][0] if len(got["bases"]) == 1 else None, "fork_commit": got["fork_commit"][0],
+        "seed_bases": got["bases"], "paired_se_matchup": _r4(se_m), "t_matchup": _r2(delta / se_m) if se_m else None,
+        **({"by_base": by_base} if by_base else {}),
+        **({"skipped": got["skipped"]} if got["skipped"] else {}),
+        "_delta": delta, "_t": delta / se,
+    }
+
+
+def _r4(x: float) -> float | None:
+    return round(x, 4) if math.isfinite(x) else None
+
+
+def _r2(x: float) -> float | None:
+    return round(x, 2) if math.isfinite(x) else None
+
+
 def paired_read(spec: dict) -> dict | None:
     a_dirs, b_dirs = [REPO / p for p in spec["a"]], [REPO / p for p in spec["b"]]
     # a read not yet run has no directories
     if not a_dirs or not b_dirs or not all((d / "games.jsonl").exists() for d in a_dirs + b_dirs):
         return None
-    diffs, a_all, kinds_a, meta, skipped = [], [], Counter(), {}, {}
+    if "seed_bases" in spec:
+        return validated_read(spec, a_dirs, b_dirs)
+    diffs, clusters, bases, a_all, kinds_a, meta, skipped = [], [], [], [], Counter(), {}, {}
     for ad, bd in zip(a_dirs, b_dirs, strict=True):
         aw, _ah, ka = _scores(ad)
         bw, _bh, _kb = _scores(bd)
@@ -93,26 +202,67 @@ def paired_read(spec: dict) -> dict | None:
             if ra.get(key) != rb.get(key):
                 raise SystemExit(f"{spec['id']}: {ad.name} and {bd.name} differ in {key}; not paired")
         meta = {"seed_base": int(ra["seed_base"]), "fork_commit": ra.get("fork_commit", "")[:10]}
+        mu = matchups_of(ad)
         kinds_a += Counter(ka.values())
         a_all += list(aw.values())
-        diffs += [aw[i] - bw[i] for i in sorted(set(aw) & set(bw))]
+        common = sorted(set(aw) & set(bw))
+        diffs += [aw[i] - bw[i] for i in common]
+        clusters += [mu.get(i) for i in common]
+        bases += [int(ra["seed_base"])] * len(common)
         for side, d in (("a", ad), ("b", bd)):
             if got := skipped_games(d):
                 skipped.setdefault(side, {})[d.name] = got
+    on = sorted(set(bases))
+    if "seed_bases" in spec and sorted(spec["seed_bases"]) != on:
+        raise SystemExit(f"{spec['id']}: the runs are on seed bases {on}, the read declares {sorted(spec['seed_bases'])}")
     score = sum(a_all) / len(a_all)
     delta, se = _paired(diffs)
     if se == 0:
         raise SystemExit(f"{spec['id']}: the paired differences have no variance, so the read has no t")
+    se_m = clustered_se(diffs, clusters)
+    by_base = {}
+    if len(on) > 1:
+        for b in on:
+            idx = [k for k, x in enumerate(bases) if x == b]
+            by_base[str(b)] = _base_figures([diffs[k] for k in idx], [clusters[k] for k in idx])
+    if len(on) > 1:
+        # a read on several bases names no single one
+        meta["seed_base"] = None
     return {
         "n_scored": len(a_all), "score": round(score, 4),
         "se": round(math.sqrt(score * (1 - score) / len(a_all)), 4),
         "paired_n": len(diffs), "paired_delta": round(delta, 4), "paired_se": round(se, 4),
         "t": round(delta / se, 2), "caps": kinds_a[CAP], "voids": kinds_a[VOID],
         "scoring_rule": "win 1, rules draw 0.5, cap 0, void out", "source": spec["a"], **meta,
+        "seed_bases": on, "paired_se_matchup": round(se_m, 4), "t_matchup": round(delta / se_m, 2) if se_m else None,
+        **({"by_base": by_base} if by_base else {}),
         # a read with no skipped game carries no key
         **({"skipped": skipped} if skipped else {}),
         "_delta": delta, "_t": delta / se,
     }
+
+
+def check_expect(spec: dict, j: dict) -> None:
+    """Refuse a report that does not carry the fields the read expects (in its `identity` block, or at its top
+    level): a stale report at the read's path, or another read's."""
+    ident = {**j, **(j.get("identity") or {})}
+    for k, want in (spec.get("expect") or {}).items():
+        if ident.get(k) != want:
+            raise SystemExit(f"{spec['id']}: {spec['report']} has {k} {ident.get(k)!r}, the read expects {want!r}: "
+                             "another read's report")
+
+
+def report_read(spec: dict) -> dict | None:
+    """A read script's report: its named statistics (`stats`) and the counts beside them."""
+    path = REPO / spec["report"]
+    if not path.exists():
+        return None
+    j = json.loads(path.read_text())
+    if not isinstance(j.get("stats"), dict):
+        raise SystemExit(f"{spec['id']}: {spec['report']} has no stats")
+    check_expect(spec, j)
+    return {"stats": j["stats"], "source": [spec["report"]],
+            **({"verdict": j["verdict"]} if isinstance(j.get("verdict"), str) else {})}
 
 
 def h2h_read(spec: dict) -> dict | None:
@@ -120,6 +270,7 @@ def h2h_read(spec: dict) -> dict | None:
     if not report.exists():
         return None
     j = json.loads(report.read_text())
+    check_expect(spec, j)
     # the report's arm_dirs: the run with the read's checkpoint in seat 0, and the one with it in seat 1
     skipped = {}
     for seat, d in sorted((j.get("arm_dirs") or {}).items()):
@@ -141,15 +292,29 @@ def rule_outcome(rule: dict, read: dict | None, waivers: dict, exact: tuple[floa
     rule is tested on them, and on the record's rounded figures only where a caller has none."""
     if read is None:
         return "NOT READ", ""
-    name = "t" if rule["stat"] == "t" else "the paired difference in points"
-    delta, t = exact if exact is not None else (read["paired_delta"], read["t"])
-    v = t if rule["stat"] == "t" else delta * 100
+    if "omitted" in read:
+        return "OMITTED", read["omitted"]
+    if "stats" in read:
+        name = rule["stat"]
+        raw = read["stats"].get(name)
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw):
+            # the read is there and the figure is not: fail closed, never "not triggered"
+            return "UNREADABLE", f"the report has no finite {name}"
+        v = float(raw)
+    else:
+        name = "t" if rule["stat"] == "t" else "the paired difference in points"
+        delta, t = exact if exact is not None else (read["paired_delta"], read["t"])
+        v = t if rule["stat"] == "t" else delta * 100
+        if v is None or not math.isfinite(v):
+            return "UNREADABLE", f"the read has no finite {name}"
     x = abs(v) if rule.get("abs") else v
-    lo, hi = rule.get("min", -math.inf), rule.get("max", math.inf)
+    lo, hi = float(rule.get("min", -math.inf)), float(rule.get("max", math.inf))
     # two decimals, unless they would print the statistic as equal to a bound it is not equal to
     nd = 4 if any(round(x, 2) == round(b, 2) and x != b for b in (lo, hi) if math.isfinite(b)) else 2
-    test = f"|{name}| = {x:.{nd}f}" if rule.get("abs") else f"{name} = {x:+.{nd}f}"
-    if not lo <= x < hi:
+    test = f"\\|{name}\\| = {x:.{nd}f}" if rule.get("abs") else f"{name} = {x:+.{nd}f}"
+    above = x > lo if rule.get("min_exclusive") else x >= lo
+    below = x <= hi if rule.get("max_inclusive") else x < hi
+    if not (above and below):
         return "not triggered", test
     if rule["id"] in waivers:
         w = waivers[rule["id"]]
@@ -219,10 +384,11 @@ def battery_anomalies(loop: str | None, specs: list[dict]) -> list[str]:
 
 def record_date(old: dict, got: dict, today: str) -> str:
     """The date of a read's record: the day a figure in it last changed. It stays when the record on file equals
-    the new one, and when the two differ only in that the new one has `skipped` and the old had no such key."""
+    the new one, and when the two differ only in that the new one has keys the old had none of, of those added
+    after records began (`ADDED_KEYS`: `skipped`, the bases and the matchup-clustered figures)."""
     if not old:
         return today
-    new = {k: v for k, v in got.items() if k != "date" and (k != "skipped" or "skipped" in old)}
+    new = {k: v for k, v in got.items() if k != "date" and (k not in ADDED_KEYS or k in old)}
     return old.get("date", today) if new == {k: v for k, v in old.items() if k != "date"} else today
 
 
@@ -243,6 +409,58 @@ def skipped_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]
             "a head to head.", "", *out]
 
 
+def rule_band(rule: dict) -> str:
+    """A rule's band as printed: `≥ min and < max`, with `>` and `≤` where the rule makes the bound so; a rule
+    with no finite bound prints `any`, and an absolute rule names its magnitude."""
+    lo, hi = rule.get("min"), rule.get("max")
+    if lo is not None and not math.isfinite(float(lo)):
+        lo = None
+    if hi is not None and not math.isfinite(float(hi)):
+        hi = None
+    if lo is None and hi is None:
+        return "any"
+    lo_s = f"{'>' if rule.get('min_exclusive') else '≥'} {lo}" if lo is not None else ""
+    hi_s = f"{'≤' if rule.get('max_inclusive') else '<'} {hi}" if hi is not None else ""
+    band = " and ".join(x for x in (lo_s, hi_s) if x)
+    return f"magnitude {band}" if rule.get("abs") else band
+
+
+def base_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]:
+    """For each paired read that declares its seed bases: each base apart, then the pooled figure, with the
+    by-game and the matchup-clustered standard errors."""
+    out = []
+    for spec in specs:
+        r = reads[spec["id"]]
+        if spec["kind"] != "paired" or "seed_bases" not in spec or r is None:
+            continue
+        parts = [f"{b}: {100 * f['paired_delta']:+.2f} ± {100 * f['paired_se']:.2f} by game, "
+                 f"± {100 * f['paired_se_matchup']:.2f} by matchup ({f['paired_n']} pairs)"
+                 for b, f in (r.get("by_base") or {}).items()]
+        pooled = (f"{'pooled' if parts else ', '.join(map(str, r['seed_bases']))}: {100 * r['paired_delta']:+.2f} ± "
+                  f"{100 * r['paired_se']:.2f} by game (t {r['t']:+.2f}), ± {100 * r['paired_se_matchup']:.2f} by matchup"
+                  + (f" (t {r['t_matchup']:+.2f})" if r.get("t_matchup") is not None else ""))
+        out.append(f"- `{spec['id']}`: " + "; ".join([*parts, pooled]))
+    if not out:
+        return []
+    return ["", "By seed base, with the matchup-clustered error beside the by-game one (rules test the by-game t):", "", *out]
+
+
+def report_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]:
+    """The report reads: their statistics, or MISSING."""
+    rows = []
+    for spec in specs:
+        if spec["kind"] != "report":
+            continue
+        r = reads[spec["id"]]
+        stats = ("MISSING" if r is None else f"OMITTED: {r['omitted']}" if "omitted" in r else ", ".join(
+            f"{k} {v:.4g}" if isinstance(v, (int, float)) else f"{k} {v}" for k, v in r["stats"].items())
+            or "no statistics")
+        rows.append(f"| `{spec['id']}` | `{spec['ckpt']}` | `{spec['ref']}` | {stats} |")
+    if not rows:
+        return []
+    return ["", "## Reports", "", "| read | checkpoint | against | statistics |", "|---|---|---|---|", *rows]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="an arm's closeout packet from its record and its run artifacts")
     ap.add_argument("--arm", required=True)
@@ -257,9 +475,13 @@ def main() -> None:
     reads: dict[str, dict | None] = {}
     exact: dict[str, tuple[float, float]] = {}
     for spec in arm["reads"]:
-        got = paired_read(spec) if spec["kind"] == "paired" else h2h_read(spec)
+        if "omitted" in spec:
+            reads[spec["id"]] = {"omitted": spec["omitted"]}
+            continue
+        got = {"paired": paired_read, "h2h": h2h_read, "report": report_read}[spec["kind"]](spec)
         if got is not None:
-            exact[spec["id"]] = (got.pop("_delta"), got.pop("_t"))
+            if spec["kind"] != "report":
+                exact[spec["id"]] = (got.pop("_delta"), got.pop("_t"))
             got = {"id": spec["id"], "arm": arm["arm"], "kind": spec["kind"], "ckpt": spec["ckpt"], "ref": spec["ref"],
                    "opponent": spec.get("opponent"), "note": spec.get("note"), **got,
                    "generated_by": "scripts/arm_close_report.py"}
@@ -267,7 +489,7 @@ def main() -> None:
                 out = REPO / "docs/data/reads" / f"{spec['id']}.json"
                 old = json.loads(out.read_text()) if out.exists() else {}
                 got["date"] = record_date(old, got, today)
-                out.write_text(json.dumps(got, indent=1) + "\n")
+                out.write_text(json.dumps(got, indent=1, allow_nan=False) + "\n")
         reads[spec["id"]] = got
 
     lines = [
@@ -281,8 +503,11 @@ def main() -> None:
     ]
     for spec in arm["reads"]:
         r = reads[spec["id"]]
-        if r is None:
-            lines.append(f"| `{spec['id']}` | `{spec['ckpt']}` | `{spec['ref']}` | MISSING | | | | | | | |")
+        if spec["kind"] == "report":
+            continue
+        if r is None or "omitted" in r:
+            what = "MISSING" if r is None else f"OMITTED: {r['omitted']}"
+            lines.append(f"| `{spec['id']}` | `{spec['ckpt']}` | `{spec['ref']}` | {what} | | | | | | | |")
             continue
         note = f" ({r['note']})" if r.get("note") else ""
         # a head to head has one count: its score and its distance from a half are on the same games
@@ -295,14 +520,15 @@ def main() -> None:
             f"| {r['t']:+.2f} | {r['n_scored']} | {pairs} | {r['caps']} | {r['voids']} | {n_skip} |"
         )
     lines += skipped_lines(arm["reads"], reads)
+    lines += base_lines(arm["reads"], reads)
+    lines += report_lines(arm["reads"], reads)
     lines += ["", "## Pre-registered rules", "", "| rule | source | outcome | test | if triggered |", "|---|---|---|---|---|"]
     open_rules = []
     for rule in arm["rules"]:
         outcome, test = rule_outcome(rule, reads[rule["read"]], waivers, exact.get(rule["read"]))
-        if outcome == "TRIGGERED":
+        if outcome in ("TRIGGERED", "UNREADABLE"):
             open_rules.append(rule["id"])
-        lo, hi = rule.get("min"), rule.get("max")
-        band = " and ".join(x for x in (f"≥ {lo}" if lo is not None else "", f"< {hi}" if hi is not None else "") if x)
+        band = rule_band(rule)
         lines.append(f"| `{rule['id']}` on `{rule['read']}` ({band}) | {rule['source']} | **{outcome}** | {test} | {rule['then']} |")
     lines += ["", "A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom and why) before the close is written.", "",
               "## The battery's anomalies", ""] + battery_anomalies(arm.get("loop"), arm["reads"])
@@ -318,7 +544,7 @@ def main() -> None:
     if not a.check or a.dry_run:
         print(text, end="")
     if open_rules:
-        print(f"OPEN: triggered with no resolution: {', '.join(open_rules)}", file=sys.stderr)
+        print(f"OPEN: triggered with no resolution, or unreadable: {', '.join(open_rules)}", file=sys.stderr)
         raise SystemExit(3)
 
 

@@ -20,6 +20,9 @@ sys.path.insert(0, str(REPO / "scripts"))
 import arm_close_report as acr  # noqa: E402
 import read_arms  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _pilot_runs import pilot_run  # noqa: E402
+
 SEEDS = {"seed_base": 7, "pairs_sha256": "x", "n_pairs": 2, "games_per_pair": 3, "fork_commit": "abcdef0123456789"}
 
 
@@ -346,3 +349,246 @@ def test_the_promotion_read_is_done_only_when_its_reports_read(tmp_path):
     (out / "promo.md").unlink()
     (out / "promo.md").mkdir()
     assert run() == 4 and not (out / "DONE").exists()
+
+
+# ---- the lookahead pilot's additions: bounds, reads on several bases, report reads, the pilot's arm file ----
+
+def test_a_strict_max_and_its_inclusive_form_at_the_bound():
+    # the plan's line 5: "a loss at t under -2"; t = -2 exactly is not under it
+    rule = {"id": "loss", "stat": "t", "max": -2}
+    assert acr.rule_outcome(rule, {"paired_delta": 0.0, "t": 0.0}, {}, exact=(-0.01, -2.0))[0] == "not triggered"
+    assert acr.rule_outcome(rule, {"paired_delta": 0.0, "t": 0.0}, {}, exact=(-0.01, -2.0001))[0] == "TRIGGERED"
+    # "at or under one half": the bound itself triggers with max_inclusive, and the test prints it
+    half = {"id": "half", "stat": "delta_pp", "max": 0, "max_inclusive": True}
+    assert acr.rule_outcome(half, {}, {}, exact=(0.0, 0.0)) == ("TRIGGERED", "the paired difference in points = +0.00")
+    assert acr.rule_outcome(half, {}, {}, exact=(0.000001, 1.0))[0] == "not triggered"
+    assert acr.rule_band(half) == "≤ 0" and acr.rule_band(rule) == "< -2"
+
+
+def test_a_strict_min_on_a_magnitude():
+    # "more than 2 points" from the teacher's pass rate, either way
+    rule = {"id": "gap", "stat": "pass_gap_pp", "abs": True, "min": 2, "min_exclusive": True}
+    read = {"stats": {"pass_gap_pp": -2.0}}
+    assert acr.rule_outcome(rule, read, {}) == ("not triggered", "\\|pass_gap_pp\\| = 2.00")  # a table cell
+    assert acr.rule_outcome(rule, {"stats": {"pass_gap_pp": -2.01}}, {})[0] == "TRIGGERED"
+    assert acr.rule_outcome(rule, {"stats": {"pass_gap_pp": 2.01}}, {})[0] == "TRIGGERED"
+    assert acr.rule_band(rule) == "magnitude > 2"
+    assert acr.rule_band({"min": float("-inf")}) == "any"
+
+
+def test_a_read_with_no_finite_statistic_is_unreadable_and_holds_the_close():
+    rule = {"id": "gap", "stat": "pass_gap_pp", "min": 2}
+    for stats in ({}, {"pass_gap_pp": None}, {"pass_gap_pp": float("nan")}, {"pass_gap_pp": "2"}):
+        assert acr.rule_outcome(rule, {"stats": stats}, {})[0] == "UNREADABLE", stats
+    t_rule = {"id": "t", "stat": "t", "max": -2}
+    assert acr.rule_outcome(t_rule, {"paired_delta": 0, "t": 0}, {}, exact=(0.0, float("nan")))[0] == "UNREADABLE"
+    # an absent read is not unreadable: it was not run
+    assert acr.rule_outcome(rule, None, {})[0] == "NOT READ"
+    assert acr.rule_outcome(rule, {"omitted": "the lift was confirmed"}, {}) == ("OMITTED", "the lift was confirmed")
+
+
+def _arm(root: Path, text: str, name: str = "x") -> None:
+    (root / "docs/data/arms").mkdir(parents=True, exist_ok=True)
+    (root / "docs/data/arms" / f"{name}.yaml").write_text(text)
+
+
+def test_an_unreadable_rule_fails_the_close_and_an_omitted_one_does_not(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    (tmp_path / "data/runs").mkdir(parents=True)
+    (tmp_path / "data/runs/q.json").write_text(json.dumps({"stats": {}, "verdict": "no-read"}))
+    _arm(tmp_path, "arm: x\nadr: ADR-0\nreads:\n"
+         "  - {id: q, kind: report, ckpt: c, ref: r, report: data/runs/q.json}\n"
+         "  - {id: o, kind: report, ckpt: c, ref: r, report: data/runs/o.json, omitted: the tranche was not needed}\n"
+         "rules:\n  - {id: r1, source: s, read: q, stat: capped, min: 1, then: x}\n"
+         "  - {id: r2, source: s, read: o, stat: capped, min: 1, then: x}\n")
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "x", "--dry-run"])
+    with pytest.raises(SystemExit) as e:
+        acr.main()
+    assert e.value.code == 3
+    out, err = capsys.readouterr()
+    assert "**UNREADABLE**" in out and "**OMITTED**" in out and "OMITTED: the tranche was not needed" in out
+    assert "r1" in err and "r2" not in err
+
+
+def _pilot_pair(root: Path, bases=(11, 12), a_res=("WLWW", "WWLW"), b_res=("LLWL", "LWWL")):
+    a, b = [], []
+    for base in bases:
+        for seat in (0, 1):
+            a.append(str(pilot_run(root, f"data/runs/xarm-s{seat}-{base}0613-060000", base, seat, a_res[seat]).relative_to(root)))
+            b.append(str(pilot_run(root, f"data/runs/yarm-s{seat}-{base}0613-070000", base, seat, b_res[seat]).relative_to(root)))
+    return a, b
+
+
+def test_a_read_on_two_bases_records_both_and_prints_each_apart(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b = _pilot_pair(tmp_path)
+    spec = {"id": "two", "kind": "paired", "a": a, "b": b, "seed_bases": [11, 12]}
+    r = acr.paired_read(spec)
+    assert r is not None
+    assert r["seed_bases"] == [11, 12] and r["seed_base"] is None and set(r["by_base"]) == {"11", "12"}
+    # seat 0: W-L, L-L, W-W, W-L; seat 1: W-L, W-W, L-W, W-L: 3 of 8 up
+    assert r["by_base"]["11"]["paired_n"] == 8 and r["by_base"]["11"]["paired_delta"] == pytest.approx(0.375)
+    assert r["paired_n"] == 16 and r["paired_se_matchup"] > 0
+    lines = acr.base_lines([spec], {"two": r})
+    assert lines[-1].startswith("- `two`: 11: +37.50") and "; 12: " in lines[-1] and "; pooled: " in lines[-1]
+    # the runs in another order pair the same way: they pair by (seed base, seat), not by position
+    again = acr.paired_read({**spec, "b": list(reversed(b))})
+    assert again is not None and again["paired_delta"] == r["paired_delta"] and again["paired_se"] == r["paired_se"]
+    # one base: no by-base block, the base named in the line
+    one = acr.paired_read({**spec, "a": a[:2], "b": b[:2], "seed_bases": [11]})
+    assert one is not None and "by_base" not in one and one["seed_base"] == 11
+    assert acr.base_lines([{**spec, "seed_bases": [11]}], {"two": one})[-1].startswith("- `two`: 11: +37.50 ± ")
+    # the keys added since records began leave a record's date where it was
+    old = {k: v for k, v in one.items() if k not in acr.ADDED_KEYS}
+    assert acr.record_date({**old, "date": "2026-12-01"}, one, "2026-12-14") == "2026-12-01"
+
+
+def test_a_declared_read_refuses_every_pairing_but_the_right_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b = _pilot_pair(tmp_path)
+    spec = {"id": "two", "kind": "paired", "a": a, "b": b, "seed_bases": [11, 12]}
+    for bad, match in (({"seed_bases": [11, 13]}, "declares"),
+                       ({"a": a + a[:1]}, "both seed base 11, seat 0"),
+                       ({"a": a[:3], "b": b[:3]}, "lacks a seat"),
+                       ({"a": a[:2], "b": b[2:]}, "other \\(seed base, seat\\) keys")):
+        with pytest.raises(SystemExit, match=match):
+            acr.paired_read({**spec, **bad})
+    # a game missing from a range, a wrong seed, other decks, another jar
+    games = tmp_path / a[0] / "games.jsonl"
+    keep = games.read_text()
+    games.write_text("".join(keep.splitlines(keepends=True)[1:]))
+    with pytest.raises(SystemExit, match="neither played nor skipped"):
+        acr.paired_read(spec)
+    rows = [json.loads(x) for x in keep.splitlines()]
+    games.write_text("".join(json.dumps({**r, "seed": r["seed"] + (r["i"] == 1)}) + "\n" for r in rows))
+    with pytest.raises(SystemExit, match="not seed base 11's"):
+        acr.paired_read(spec)
+    games.write_text("".join(json.dumps({**r, "decks": list(reversed(r["decks"]))}) + "\n" for r in rows))
+    with pytest.raises(SystemExit, match="is not one game"):
+        acr.paired_read(spec)
+    games.write_text(keep)
+    m = json.loads((tmp_path / b[0] / "run.json").read_text())
+    (tmp_path / b[0] / "run.json").write_text(json.dumps({**m, "jar_sha256": "k" * 64}))
+    with pytest.raises(SystemExit, match="jar_sha256"):
+        acr.paired_read(spec)
+
+
+def test_a_report_read_and_its_rules(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    spec = {"id": "rec", "kind": "report", "report": "data/runs/r.json", "expect": {"seed_bases": [20270501]}}
+    assert acr.report_read(spec) is None
+    (tmp_path / "data/runs").mkdir(parents=True)
+    rep = {"stats": {"weighted_recall": 0.79}, "rows": {}, "identity": {"seed_bases": [20270501]}}
+    (tmp_path / "data/runs/r.json").write_text(json.dumps(rep))
+    r = acr.report_read(spec)
+    assert r is not None and r["stats"] == {"weighted_recall": 0.79}
+    rule = {"id": "under", "stat": "weighted_recall", "max": 0.8}
+    assert acr.rule_outcome(rule, r, {}) == ("TRIGGERED", "weighted_recall = +0.79")
+    # a stale report at the path (a smoke's, on another base) is refused
+    (tmp_path / "data/runs/r.json").write_text(json.dumps({**rep, "identity": {"seed_bases": [20270590]}}))
+    with pytest.raises(SystemExit, match="another read's report"):
+        acr.report_read(spec)
+    (tmp_path / "data/runs/r.json").write_text(json.dumps({"rows": {}}))
+    with pytest.raises(SystemExit, match="no stats"):
+        acr.report_read(spec)
+
+
+def test_a_head_to_heads_report_must_be_the_expected_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    (tmp_path / "data/runs").mkdir(parents=True)
+    rep = {"a": "dose.pt", "b": "teacher.pt", "seed_base": 20270513, "games_scored": 10, "a_score": 0.55, "se": 0.02,
+           "t_vs_half": 2.5, "draws": 0, "crashes": 0, "arm_dirs": {}}
+    (tmp_path / "data/runs/h.json").write_text(json.dumps(rep))
+    spec = {"id": "h", "kind": "h2h", "report": "data/runs/h.json", "expect": {"seed_base": 20270513, "b": "teacher.pt"}}
+    assert acr.h2h_read(spec)["score"] == 0.55
+    (tmp_path / "data/runs/h.json").write_text(json.dumps({**rep, "seed_base": 20261115}))
+    with pytest.raises(SystemExit, match="seed_base"):
+        acr.h2h_read(spec)
+
+
+def test_the_seed_manifest_is_checked(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    (tmp_path / "data/pool").mkdir(parents=True)
+    (tmp_path / "data/pool/p.txt").write_text("a.dck\tb.dck\n")
+    import hashlib
+
+    good = hashlib.sha256(b"a.dck\tb.dck\n").hexdigest()
+    acr.check_seeds("x", {"gen": {"seed_base": 1, "pairs": "data/pool/p.txt", "sha256": good}, "flags": "-search"})
+    for bad, match in (({"gen": {"seed_base": "1"}}, "integer"), ({"gen": {"sha256": "abc"}}, "64 hex"),
+                       ({"gen": {"seed_bases": [1, "2"]}}, "list of integers"), ([], "mapping"),
+                       ({"gen": {"pairs": "data/pool/p.txt", "sha256": "0" * 64}}, "does not hash")):
+        with pytest.raises(SystemExit, match=match):
+            acr.check_seeds("x", bad)
+
+
+def test_a_paired_reads_rule_names_t_or_the_difference(tmp_path, monkeypatch):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    arm = ("arm: x\nadr: ADR-0\nreads:\n  - {id: p, kind: paired, ckpt: c, ref: r, a: [], b: []}\n"
+           "  - {id: q, kind: report, ckpt: c, ref: r, report: data/runs/q.json}\n"
+           "rules:\n  - {id: r1, source: s, read: p, stat: capped, min: 1, then: x}\n")
+    _arm(tmp_path, arm)
+    with pytest.raises(SystemExit, match="t or delta_pp"):
+        acr.load_arm("x")
+    _arm(tmp_path, arm.replace("read: p,", "read: q,"))
+    assert acr.load_arm("x")["rules"][0]["stat"] == "capped"
+    _arm(tmp_path, arm.replace(", report: data/runs/q.json", ""))
+    with pytest.raises(SystemExit, match="names its report file"):
+        acr.load_arm("x")
+
+
+PILOT = REPO / "docs/data/arms/v2-lookahead-pilot.yaml"
+
+
+def test_the_pilots_arm_file_reads_nothing_before_its_runs(tmp_path, monkeypatch, capsys):
+    (tmp_path / "docs/data/arms").mkdir(parents=True)
+    (tmp_path / "docs/data/arms" / PILOT.name).write_text(PILOT.read_text())
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "v2-lookahead-pilot", "--dry-run"])
+    acr.main()
+    out = capsys.readouterr().out
+    arm = acr.load_arm("v2-lookahead-pilot")
+    rows = [line for line in out.splitlines() if line.startswith("| `") and " on `" in line]
+    assert len(rows) == len(arm["rules"]) >= 30 and all("**NOT READ**" in line for line in rows)
+    # every paired read records its seed bases
+    assert all(r.get("seed_bases") for r in arm["reads"] if r["kind"] == "paired")
+
+
+def _outcomes(arm: dict, read: str, delta_pp: float, t: float) -> set[str]:
+    return {r["id"] for r in arm["rules"] if r["read"] == read
+            and acr.rule_outcome(r, {"paired_delta": 0, "t": 0}, {}, exact=(delta_pp / 100, t))[0] == "TRIGGERED"}
+
+
+def test_the_pilots_lines_trigger_one_rule_each_at_their_boundaries(monkeypatch):
+    monkeypatch.setattr(acr, "REPO", REPO)
+    arm = acr.load_arm("v2-lookahead-pilot")
+    # line 1: t = 1 is the near miss, t = 2 the confirmation; exactly one rule a value
+    for t, want in ((0.999, "lift-unconfirmed"), (1.0, "lift-near-miss"), (1.999, "lift-near-miss"), (2.0, "lift-confirmed")):
+        assert _outcomes(arm, "la-lift", 1.0, t) == {want}, t
+    for t, want in ((1.999, "lift-pooled-unconfirmed"), (2.0, "lift-pooled-confirmed")):
+        assert _outcomes(arm, "la-lift-pooled", 1.0, t) == {want}, t
+    # lines 2 to 4 on each dose, and on its doubling
+    for dose in ("T05", "T025"):
+        for d, want in ((0.2999, "under-fail-line"), (0.3, "unclear"), (0.9999, "unclear"), (1.0, "pass")):
+            assert _outcomes(arm, f"la-{dose}-plain", d, 1.0) == {f"{dose}-{want}"}, (dose, d)
+        for d, want in ((0.2999, "fail"), (0.3, "unclear"), (1.0, "pass")):
+            assert _outcomes(arm, f"la-{dose}-doubled", d, 1.0) == {f"{dose}-doubled-{want}"}, (dose, d)
+    # line 5: a score of one half exactly is said aloud and does not suspend; t under -2 suspends
+    assert _outcomes(arm, "la-h2h", 0.0, -2.0) == {"h2h-at-or-under-half"}
+    assert _outcomes(arm, "la-h2h", -0.5, -2.0001) == {"h2h-at-or-under-half", "h2h-clear-loss"}
+    assert _outcomes(arm, "la-h2h", 0.01, 0.1) == set()
+    # line 6 decides nothing, so it triggers on every read: its resolution names where it was reported
+    assert _outcomes(arm, "la-precon", -5.0, -3.0) == {"precon-reported"}
+    # the shakedown's stops and the recall, on their reports
+    shake = {r["id"]: r for r in arm["rules"] if r["read"] == "la-T05-shakedown"}
+
+    def stops(**stats):
+        base = {"capped": 9, "crashes": 0, "first_veto_pct": 3.49, "pass_gap_pp": 2.0}
+        return {k for k, r in shake.items() if acr.rule_outcome(r, {"stats": {**base, **stats}}, {})[0] == "TRIGGERED"}
+    assert stops() == set()
+    assert stops(capped=10) == {"T05-shakedown-capped"} and stops(crashes=1) == {"T05-shakedown-crash"}
+    assert stops(first_veto_pct=3.5) == {"T05-shakedown-veto"} and stops(pass_gap_pp=-2.01) == {"T05-shakedown-pass"}
+    assert stops(pass_gap_pp=None) == set()  # unreadable, which holds the close: never a clear stop
+    assert {r["id"] for r in shake.values() if acr.rule_outcome(r, {"stats": {}}, {})[0] == "UNREADABLE"} == set(shake)
+    recall = next(r for r in arm["rules"] if r["id"] == "gen-recall-under-80")
+    assert acr.rule_outcome(recall, {"stats": {"weighted_recall": 0.8}}, {})[0] == "not triggered"
+    assert acr.rule_outcome(recall, {"stats": {"weighted_recall": 0.7999}}, {})[0] == "TRIGGERED"

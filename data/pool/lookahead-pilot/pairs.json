@@ -1,0 +1,24 @@
+{
+ "doc": "docs/design/v2-lookahead-pilot.md, The games; written by scripts/lookahead_pairs.py",
+ "pool_version": "cf2ca6ba",
+ "decks": 113,
+ "unordered_matchups": 6328,
+ "schedule": "data/runs/d5arm-d0-s0-20260714-143546/pairs.txt",
+ "schedule_sha256": "3b3f576f5e0980299835188b878f09207761afa0f0d66ee5c4e8ca8b5fe3781c",
+ "schedule_rows": 200,
+ "schedule_unordered": 195,
+ "tranches": {
+  "gen": {
+   "file": "data/pool/lookahead-pilot/pairs-gen-20270501.txt",
+   "seed": 20270501,
+   "pairs": 500,
+   "sha256": "38cacbf6c611c6bea900317637e168d9041d865ea1d047bcc1c02792ec34e4a9"
+  },
+  "t2": {
+   "file": "data/pool/lookahead-pilot/pairs-t2-20270502.txt",
+   "seed": 20270502,
+   "pairs": 500,
+   "sha256": "4f9ad3ddcfb1c7e604b8a4222e8a489991c5dba6efc8e9815de9ba441f62efd4"
+  }
+ }
+}
