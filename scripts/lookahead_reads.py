@@ -1324,10 +1324,10 @@ def _position(t: float, lr: float | None, step: int | None) -> dict:
     return {"dose": t, "fit_type": "dose", "lr": lr, "step": step}
 
 
-# the names under which a selection may publish its chosen evaluation's and checkpoint's sha256 (the evaluator
-# helper's fields, read when present)
-SELECTION_EVAL_KEYS = ("evaluation_sha256", "eval_sha256")
-SELECTION_CKPT_KEYS = ("ckpt_sha256", "checkpoint_sha256")
+# the fields under which the fit grid publishes its chosen evaluation's and checkpoint's sha256, on the selection,
+# the manifest's entry and the entry's chosen record (scripts/lookahead_fit_grid.py)
+SELECTION_EVAL_KEY = "chosen_eval_sha256"
+SELECTION_CKPT_KEY = "chosen_ckpt_sha256"
 
 
 def plan_anchor_stores() -> list[tuple[str, int | None]]:
@@ -1445,14 +1445,13 @@ def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | N
             raise SystemExit(f"doses: {ev_path} read {ev.get('ckpt')}, not the fit's checkpoint {ck}")
         if not ck.is_file() or sha256(ck) != ev.get("ckpt_sha256"):
             raise SystemExit(f"doses: {tag}'s checkpoint {ck} is gone or is not the one its evaluation read")
-        # where the selection publishes its chosen evaluation's and checkpoint's digests, they must hold too
-        for src in (ch or {}, pch or {}):
-            for k in SELECTION_EVAL_KEYS:
-                if k in src and src[k] != sha256(ev_path):
-                    raise SystemExit(f"doses: {ev_path} is not the evaluation its selection published ({k})")
-            for k in SELECTION_CKPT_KEYS:
-                if k in src and src[k] != ev["ckpt_sha256"]:
-                    raise SystemExit(f"doses: {ck} is not the checkpoint its selection published ({k})")
+        # the selection, the manifest's entry and its chosen record each publish the chosen evaluation's and
+        # checkpoint's digests (the fit grid's chosen_eval_sha256 / chosen_ckpt_sha256); all must hold
+        for where, src in (("selection", sel), ("manifest entry", pub), ("manifest chosen", pch or {})):
+            if src.get(SELECTION_EVAL_KEY) != sha256(ev_path):
+                raise SystemExit(f"doses: {ev_path} is not the evaluation the {where} published ({SELECTION_EVAL_KEY})")
+            if src.get(SELECTION_CKPT_KEY) != ev["ckpt_sha256"]:
+                raise SystemExit(f"doses: {ck} is not the checkpoint the {where} published ({SELECTION_CKPT_KEY})")
         done = _load(fdir / "done.json", "doses")
         if (done.get("contract_digest") != cdigest or done.get("grid_position") != _position(t, lr, None)
                 or done.get("step") != FIT_GRID["steps"]

@@ -507,7 +507,8 @@ def test_the_arms_are_their_registered_recipe_as_they_are_now(tmp_path, monkeypa
 @pytest.mark.parametrize("change,match", [
     ("anchors", "anchor stores"),
     ("abilities", "ability table"),
-    ("published_ckpt", "not the checkpoint its selection published"),
+    ("published_ckpt", "not the checkpoint the selection published"),
+    ("published_eval", "not the evaluation the manifest entry published"),
 ])
 def test_the_fits_inputs_are_the_plans(tmp_path, monkeypatch, change, match):
     w = World(tmp_path, monkeypatch)
@@ -522,9 +523,12 @@ def test_the_fits_inputs_are_the_plans(tmp_path, monkeypatch, change, match):
         lr.write_json(w.fit / "contract.json", c)
     else:
         sel = json.loads((w.fit / "selection-T0.05.json").read_text())
-        sel["chosen"]["ckpt_sha256"] = "0" * 64
+        if change == "published_ckpt":
+            sel["chosen_ckpt_sha256"] = "0" * 64
         lr.write_json(w.fit / "selection-T0.05.json", sel)
         man = json.loads((w.fit / "manifest.json").read_text())
+        if change == "published_eval":
+            man["selections"]["0.05"]["chosen_eval_sha256"] = "0" * 64
         man["selections"]["0.05"]["sha256"] = sha(w.fit / "selection-T0.05.json")
         lr.write_json(w.fit / "manifest.json", man)
     with pytest.raises(SystemExit, match=match):

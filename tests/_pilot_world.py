@@ -183,6 +183,7 @@ class World:
             if step is None:
                 sel.update(dropped=True, dropped_why="step zero, the teacher, has the best G", chosen=None)
                 pch = None
+                dig = {"chosen_eval_sha256": None, "chosen_ckpt_sha256": None}
             else:
                 fdir = fit / f"fit-T{t:g}-lr{lr_:g}"
                 fdir.mkdir(exist_ok=True)
@@ -200,10 +201,12 @@ class World:
                 sel.update(dropped=False, dropped_why=None,
                            chosen={"path": str(ev), "step": step, "lr": lr_, "placebo_seed": None, "temperature": t,
                                    "G": 0.01, "inside_limits": True})
-                pch = {"step": step, "lr": lr_, "G": 0.01}
+                dig = {"chosen_eval_sha256": sha(ev), "chosen_ckpt_sha256": sha(ck)}
+                sel.update(dig)
+                pch = {"step": step, "lr": lr_, "G": 0.01, **dig}
             sp = fit / f"selection-T{t:g}.json"
             lr.write_json(sp, sel)
-            published[f"{t:g}"] = {"path": str(sp), "sha256": sha(sp), "dropped": sel["dropped"], "chosen": pch}
+            published[f"{t:g}"] = {"path": str(sp), "sha256": sha(sp), "dropped": sel["dropped"], "chosen": pch, **dig}
         lr.write_json(fit / "manifest.json", {"state": "finished", "contract_digest": cd, "selections": published})
 
     # ---- the shakedown ----
