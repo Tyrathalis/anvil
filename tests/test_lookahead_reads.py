@@ -674,3 +674,17 @@ def test_the_reads_refuse_a_dose_without_a_shakedown_verdict(tmp_path):
     (tmp_path / "reads/STOP").write_text("")
     rc, log = _reads(tmp_path, "lines", {"T05": "go"}, {"DELTA_T05": "1.0"})
     assert rc == 3 and "a STOP stands" in log
+
+
+def test_a_scan_mismatch_where_the_natural_choice_was_played_is_counted_and_bounded(tmp_path):
+    """A search row whose scan mismatched but whose natural choice was played leaves the game unaffected (the join
+    sets the row aside), so verify counts it apart; over 0.1% of the search rows it is a problem."""
+    log = tmp_path / "s.log"
+    log.write_text(GOOD_LOG)
+    rows = [_row(0, 7, "head", 0.1, scan_mis=15, applied="natural")]
+    bad, rec = lr.verify_arm(_searched(tmp_path, "nat", rows=rows), True, WANT, [log])
+    r = rec["runs"]["nat-s0"]
+    assert r["scan_mis_natural"] == 1 and not r.get("scan_mis_nonzero")
+    assert any("where the natural choice was played, over 0.1%" in b for b in bad)
+    assert not any("where the search acted" in b for b in bad)
+    assert lr.SCAN_MIS_NATURAL_MAX * 109_924 > 1  # the generation's one row in 109,924 is inside the bound
