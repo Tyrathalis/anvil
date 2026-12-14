@@ -58,14 +58,15 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`2d10c8b369`"
+    value: "`a56adb3c27`"
     note: >-
-      `master`, pushed, on upstream `2d8fef80a0`; moved 12-10 from `24598437de`. The served jar is
-      `data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar`. It plays every game without
-      `-forcebranch` as `24598437de` did (500 of 500 hashes), so figures read on that jar stand; it is a
-      boundary for `-forcebranch` runs. No Monte Carlo figure of an earlier jar compares with one on this pin
-      ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)), and no with-lookahead figure
-      of a jar before `68168fb214` does ([ADR-0133](docs/decisions/ADR-0133-m13-search-copies-leak.md)).
+      `master`, pushed, on upstream `2d8fef80a0`; moved 12-13 from `2d10c8b369`. The search names an
+      option by host card, ability key, label and ordinal (`O-085`). The served jar is
+      `data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar`. It plays every game without `-search`
+      as `2d10c8b369` did (500 of 500 heuristic hashes; 32 of 32 bridged games and 32,272 windows identical
+      by obs-diff), so figures read without lookahead stand; it is a boundary for lookahead (`-search`)
+      figures, and for `-forcebranch` figures as `2d10c8b369` was. No Monte Carlo figure of an earlier jar
+      compares with one on this pin ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)).
       History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
   - id: fork-checkout
     thing: Fork checkout
