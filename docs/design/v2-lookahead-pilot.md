@@ -104,6 +104,12 @@ A pass costs about 23 box hours (1 offline, spent; about 4.3 of generation; abou
 5. **The head to head is reported beside the lines and decides nothing by itself.** A loss at t under −2 suspends a pass until it is talked over, and a score at or under one half is said aloud.
 6. **The precon read is reported beside a pass and decides nothing by itself.**
 
+**Three readings of these lines (agreed by the user 12-14, after the generation and before any strength read).**
+
+- **A dose that is not read cannot pass, and fail is read on the doses that were read.** A dose is not read when the checkpoint rule picks step zero for it or the shakedown stops it. With one dose read, line 3 is that dose under +0.3pp.
+- **One surviving dose goes on to the strength reads alone.**
+- **The precon read waits while the head to head suspends a pass.** It plays once the suspension is talked over and lifted.
+
 **What the lines can resolve.** At 0.47pp one dose with a true gain of +1.2pp passes about two times in three, and a true gain of zero passes about 2% of the time. With two doses a pass by chance when neither helps is about 3%. A true lift of +1.2pp clears line 1 about 57% of the time at first and more with the tranche. A network that gains against the heuristic and is level head to head passes; the head to head suspends a pass only on a clear loss.
 
 ## What has to be built
