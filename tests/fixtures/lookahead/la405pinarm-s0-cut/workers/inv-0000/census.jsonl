@@ -1,0 +1,623 @@
+{"ev":"start","g":0,"seed":5025835122951487539}
+{"s":9,"g":0,"t":1,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":19,"g":0,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":29,"g":0,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":36,"g":0,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":38,"g":0,"t":1,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":40,"g":0,"t":1,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":42,"g":0,"t":1,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":46,"g":0,"t":1,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":48,"g":0,"t":1,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":51,"g":0,"t":2,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":53,"g":0,"t":2,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":56,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":2}
+{"s":58,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":63,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":66,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":70,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":74,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":78,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":82,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":88,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"floor","n_opts":0}
+{"s":90,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":93,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":96,"g":0,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":98,"g":0,"t":2,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":100,"g":0,"t":2,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":102,"g":0,"t":2,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":105,"g":0,"t":2,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":107,"g":0,"t":2,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":109,"g":0,"t":2,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":114,"g":0,"t":3,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":116,"g":0,"t":3,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":123,"g":0,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":125,"g":0,"t":3,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":127,"g":0,"t":3,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":129,"g":0,"t":3,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":133,"g":0,"t":3,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":135,"g":0,"t":3,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":138,"g":0,"t":4,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":140,"g":0,"t":4,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":143,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":145,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":148,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":151,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":156,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":164,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":169,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":177,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":181,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":185,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":189,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":193,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":198,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":205,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":210,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":217,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":222,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":229,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":234,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":241,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":246,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":253,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":258,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":36,"copy":true,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":265,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":268,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":270,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":273,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":276,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":280,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":287,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":291,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":299,"g":0,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":301,"g":0,"t":4,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":303,"g":0,"t":4,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":305,"g":0,"t":4,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":308,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":310,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":313,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":316,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":320,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":384,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"Target player reveals their hand. You choose a nonland card ","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":388,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":395,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":1}
+{"s":403,"g":0,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":405,"g":0,"t":4,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":410,"g":0,"t":5,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":412,"g":0,"t":5,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":419,"g":0,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":421,"g":0,"t":5,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":423,"g":0,"t":5,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":425,"g":0,"t":5,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":429,"g":0,"t":5,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":431,"g":0,"t":5,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":434,"g":0,"t":6,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":436,"g":0,"t":6,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":439,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":455,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":458,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":6}
+{"s":554,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":6,"pick":"Grist, the Hunger Tide","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":562,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":568,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":572,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":574,"g":0,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":576,"g":0,"t":6,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":578,"g":0,"t":6,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":580,"g":0,"t":6,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":583,"g":0,"t":6,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":585,"g":0,"t":6,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":587,"g":0,"t":6,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":592,"g":0,"t":7,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":594,"g":0,"t":7,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":601,"g":0,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":603,"g":0,"t":7,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":605,"g":0,"t":7,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":607,"g":0,"t":7,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":611,"g":0,"t":7,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":613,"g":0,"t":7,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":616,"g":0,"t":8,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":618,"g":0,"t":8,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":621,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":699,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Contamination","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":701,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"Target player discards two cards at random.","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":702,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"Target player discards two cards at random.","nat":"Contamination","margin":"0.12109349999999997"}
+{"s":707,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":715,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":717,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":1}
+{"s":727,"g":0,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":729,"g":0,"t":8,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":731,"g":0,"t":8,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":733,"g":0,"t":8,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":736,"g":0,"t":8,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":1}
+{"s":744,"g":0,"t":8,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":746,"g":0,"t":8,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":751,"g":0,"t":9,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":753,"g":0,"t":9,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":760,"g":0,"t":9,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":762,"g":0,"t":9,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":764,"g":0,"t":9,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":766,"g":0,"t":9,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":770,"g":0,"t":9,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":772,"g":0,"t":9,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":775,"g":0,"t":10,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":777,"g":0,"t":10,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":780,"g":0,"t":10,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":812,"g":0,"t":10,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Contamination","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":813,"g":0,"t":10,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"pass","nat":"Contamination","margin":"0.1025395"}
+{"s":815,"g":0,"t":10,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":817,"g":0,"t":10,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":819,"g":0,"t":10,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":822,"g":0,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":903,"g":0,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Contamination","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":911,"g":0,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":914,"g":0,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":916,"g":0,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":918,"g":0,"t":10,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":923,"g":0,"t":11,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":925,"g":0,"t":11,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":932,"g":0,"t":11,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":934,"g":0,"t":11,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":936,"g":0,"t":11,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":938,"g":0,"t":11,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":942,"g":0,"t":11,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":944,"g":0,"t":11,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":950,"g":0,"t":12,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":955,"g":0,"t":12,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":957,"g":0,"t":12,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":960,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":978,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":981,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":9}
+{"s":1151,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":9,"pick":"Strangleroot Geist - Creature 2 / 1","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":1153,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"Each opponent sacrifices a creature or planeswalker with the","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":1154,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"Each opponent sacrifices a creature or planeswalker with the","nat":"Strangleroot Geist - Creature 2 / 1","margin":"0.171875"}
+{"s":1165,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1175,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1177,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"floor","n_opts":0}
+{"s":1185,"g":0,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1187,"g":0,"t":12,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1189,"g":0,"t":12,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1191,"g":0,"t":12,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1194,"g":0,"t":12,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":1196,"g":0,"t":12,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1198,"g":0,"t":12,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1203,"g":0,"t":13,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1205,"g":0,"t":13,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1209,"g":0,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1211,"g":0,"t":13,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1213,"g":0,"t":13,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1215,"g":0,"t":13,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1226,"g":0,"t":13,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1231,"g":0,"t":13,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1240,"g":0,"t":13,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1242,"g":0,"t":13,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1245,"g":0,"t":14,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":1247,"g":0,"t":14,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":1250,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":6}
+{"s":1288,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":6,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":1291,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":8}
+{"s":1750,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"The Swarmweaver - Creature 2 / 3","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":1759,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1764,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1770,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"floor","n_opts":1}
+{"s":1805,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"Hogaak, Arisen Necropolis - Creature 8 / 8","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":1810,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1812,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":1813,"g":0,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1815,"g":0,"t":14,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1817,"g":0,"t":14,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1819,"g":0,"t":14,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1821,"g":0,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":1822,"g":0,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1824,"g":0,"t":14,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1834,"g":0,"t":15,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1836,"g":0,"t":15,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1838,"g":0,"t":15,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1842,"g":0,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1844,"g":0,"t":15,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1847,"g":0,"t":15,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1849,"g":0,"t":15,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1851,"g":0,"t":15,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1853,"g":0,"t":15,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1857,"g":0,"t":15,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1859,"g":0,"t":15,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":1862,"g":0,"t":16,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":1864,"g":0,"t":16,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":1870,"g":0,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":9}
+{"s":2115,"g":0,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":9,"pick":"Destroy target nonland permanent with mana value 3 or less.","oneshot":true,"veto":"no_shape_fit","hostSas":1,"fits":0}
+{"s":2116,"g":0,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"Strangleroot Geist - Creature 2 / 1","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false,"reask":1}
+{"s":2117,"g":0,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"pass","nat":"Strangleroot Geist - Creature 2 / 1","margin":"0.32617199999999996"}
+{"s":2119,"g":0,"t":16,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":2122,"g":0,"t":16,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":2124,"g":0,"t":16,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":2126,"g":0,"t":16,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":2128,"g":0,"t":16,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":2132,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":9}
+{"s":2813,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":9,"pick":"Surrak, Elusive Hunter - Creature 4 / 3","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":2816,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":2817,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"Play land","nat":"Surrak, Elusive Hunter - Creature 4 / 3","margin":"0.10302700000000004"}
+{"s":2824,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":11}
+{"s":3041,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":11,"pick":"Grist, the Hunger Tide","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":3044,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"Surrak, Elusive Hunter - Creature 4 / 3","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":3045,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":15,"by":"search","pick":"Surrak, Elusive Hunter - Creature 4 / 3","nat":"Grist, the Hunger Tide","margin":"0.11523450000000002"}
+{"s":3051,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":3057,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":3132,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Strangleroot Geist - Creature 2 / 1","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":3141,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3147,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":3152,"g":0,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3154,"g":0,"t":16,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3159,"g":0,"t":17,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3161,"g":0,"t":17,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3168,"g":0,"t":17,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3170,"g":0,"t":17,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3173,"g":0,"t":17,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3175,"g":0,"t":17,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3177,"g":0,"t":17,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3179,"g":0,"t":17,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3183,"g":0,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3185,"g":0,"t":17,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":3188,"g":0,"t":18,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":6,"pick":"pass","oneshot":true,"oor":false}
+{"s":3190,"g":0,"t":18,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":3196,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":11}
+{"s":3469,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":11,"pick":"Destroy target nonland permanent with mana value 3 or less.","oneshot":true,"veto":"no_shape_fit","hostSas":1,"fits":0}
+{"s":3470,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"Grist, the Hunger Tide","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false,"reask":1}
+{"s":3482,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3492,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":3899,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"+1: Create a 1/1 black and green Insect creature token, then","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":3902,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3908,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":3984,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"Hogaak, Arisen Necropolis - Creature 8 / 8","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":3989,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3991,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":1}
+{"s":3992,"g":0,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3994,"g":0,"t":18,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3996,"g":0,"t":18,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":3998,"g":0,"t":18,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4000,"g":0,"t":18,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":1}
+{"s":4001,"g":0,"t":18,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4003,"g":0,"t":18,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4008,"g":0,"t":19,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4010,"g":0,"t":19,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4020,"g":0,"t":19,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4022,"g":0,"t":19,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4025,"g":0,"t":19,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4027,"g":0,"t":19,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4030,"g":0,"t":19,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4032,"g":0,"t":19,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4036,"g":0,"t":19,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4038,"g":0,"t":19,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":4041,"g":0,"t":20,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":4043,"g":0,"t":20,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":4045,"g":0,"t":20,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"head","n_opts":10}
+{"s":4203,"g":0,"t":20,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"Questing Beast - Creature 4 / 4","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":4212,"g":0,"t":20,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4214,"g":0,"t":20,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":2}
+{"s":4215,"g":0,"t":20,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4217,"g":0,"t":20,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4220,"g":0,"t":20,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4222,"g":0,"t":20,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4226,"g":0,"t":20,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4228,"g":0,"t":20,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4230,"g":0,"t":20,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":2}
+{"s":4231,"g":0,"t":20,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4233,"g":0,"t":20,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4245,"g":0,"t":21,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4249,"g":0,"t":21,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4251,"g":0,"t":21,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4263,"g":0,"t":21,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4267,"g":0,"t":21,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4269,"g":0,"t":21,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4273,"g":0,"t":21,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4275,"g":0,"t":21,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4278,"g":0,"t":21,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4280,"g":0,"t":21,"ph":"COMBAT_END","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4284,"g":0,"t":21,"ph":"MAIN2","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4286,"g":0,"t":21,"ph":"END_OF_TURN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":4289,"g":0,"t":22,"ph":"UPKEEP","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":4291,"g":0,"t":22,"ph":"DRAW","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":4293,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"floor","n_opts":12}
+{"s":4679,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":12,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":4681,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":10}
+{"s":4682,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"Cemetery Prowler - Creature 3 / 4","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":4688,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4696,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4707,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"searchAlloc","d":25,"by":"skip","n_opts":5}
+{"s":4713,"g":0,"t":22,"ph":"MAIN1","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4718,"g":0,"t":22,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4724,"g":0,"t":22,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4730,"g":0,"t":22,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4742,"g":0,"t":22,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4749,"g":0,"t":22,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":4754,"g":0,"t":22,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-863946","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"ev":"copy_skips","g":0,"copies":239}
+{"ev":"end","g":0,"winner":"Anvil(1)-dc-863946","turns":22,"ms":80816}
+{"ev":"start","g":12,"seed":1315040532033056565}
+{"s":44199,"g":12,"t":1,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44201,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":44202,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44204,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44206,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44212,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44218,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44224,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44230,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44236,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44242,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44248,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":44249,"g":12,"t":1,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44251,"g":12,"t":1,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44253,"g":12,"t":1,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44255,"g":12,"t":1,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44257,"g":12,"t":1,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":44258,"g":12,"t":1,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44260,"g":12,"t":1,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44265,"g":12,"t":2,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44267,"g":12,"t":2,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44271,"g":12,"t":2,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44273,"g":12,"t":2,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44275,"g":12,"t":2,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44277,"g":12,"t":2,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44283,"g":12,"t":2,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44288,"g":12,"t":2,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44290,"g":12,"t":2,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44293,"g":12,"t":3,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":44295,"g":12,"t":3,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":44297,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":44298,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44300,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44302,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44304,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44306,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44308,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44310,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44312,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":3}
+{"s":44313,"g":12,"t":3,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44315,"g":12,"t":3,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44317,"g":12,"t":3,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44319,"g":12,"t":3,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44321,"g":12,"t":3,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":44322,"g":12,"t":3,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44324,"g":12,"t":3,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44326,"g":12,"t":3,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44328,"g":12,"t":3,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44333,"g":12,"t":4,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44335,"g":12,"t":4,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44339,"g":12,"t":4,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44341,"g":12,"t":4,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44343,"g":12,"t":4,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44345,"g":12,"t":4,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44352,"g":12,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"{T}: Add {R}.","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44355,"g":12,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":44358,"g":12,"t":4,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":44360,"g":12,"t":4,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":44363,"g":12,"t":5,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44365,"g":12,"t":5,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44367,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":44368,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44370,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44372,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Exile target creature. Its controller gains life equal to it","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44376,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":44378,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Exile target creature. Its controller gains life equal to it","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44382,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":44384,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44386,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44388,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44390,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":44391,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44393,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44395,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Exile target creature. Its controller gains life equal to it","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44399,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44401,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Exile target creature. Its controller gains life equal to it","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44405,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44407,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Exile target creature. Its controller gains life equal to it","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44411,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44413,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":44414,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44416,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44418,"g":12,"t":5,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44420,"g":12,"t":5,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44422,"g":12,"t":5,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44424,"g":12,"t":5,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44426,"g":12,"t":5,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":3}
+{"s":44427,"g":12,"t":5,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44429,"g":12,"t":5,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44431,"g":12,"t":5,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44433,"g":12,"t":5,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44438,"g":12,"t":6,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44440,"g":12,"t":6,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44450,"g":12,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44455,"g":12,"t":6,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44457,"g":12,"t":6,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44459,"g":12,"t":6,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44461,"g":12,"t":6,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44463,"g":12,"t":6,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44465,"g":12,"t":6,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":44468,"g":12,"t":7,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44470,"g":12,"t":7,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44472,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":44473,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44475,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":34,"copy":true,"by":"search","pick":"pass"}
+{"s":44477,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Evoke—Exile a blue card from your hand. (You may cast this s","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44480,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44486,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44490,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":35,"copy":true,"by":"bridge","options":1,"pick":"Evoke—Exile a blue card from your hand. (You may cast this s","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44527,"g":12,"t":7,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44529,"g":12,"t":7,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44531,"g":12,"t":7,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44533,"g":12,"t":7,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44535,"g":12,"t":7,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":5}
+{"s":44590,"g":12,"t":7,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44592,"g":12,"t":7,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44598,"g":12,"t":7,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44602,"g":12,"t":7,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44607,"g":12,"t":8,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44609,"g":12,"t":8,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"pass","oneshot":true,"oor":false}
+{"s":44618,"g":12,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Evoke—Exile a blue card from your hand. (You may cast this s","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44621,"g":12,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44629,"g":12,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44633,"g":12,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44638,"g":12,"t":8,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44640,"g":12,"t":8,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44642,"g":12,"t":8,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44644,"g":12,"t":8,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44651,"g":12,"t":8,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44655,"g":12,"t":8,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44657,"g":12,"t":8,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44660,"g":12,"t":9,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44662,"g":12,"t":9,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44664,"g":12,"t":9,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":44669,"g":12,"t":9,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44671,"g":12,"t":9,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44673,"g":12,"t":9,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44675,"g":12,"t":9,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44677,"g":12,"t":9,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":44682,"g":12,"t":9,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44684,"g":12,"t":9,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44689,"g":12,"t":10,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44691,"g":12,"t":10,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44698,"g":12,"t":10,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44706,"g":12,"t":10,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44708,"g":12,"t":10,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44710,"g":12,"t":10,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44712,"g":12,"t":10,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44720,"g":12,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44725,"g":12,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44729,"g":12,"t":10,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44731,"g":12,"t":10,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44734,"g":12,"t":11,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44736,"g":12,"t":11,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44738,"g":12,"t":11,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":44743,"g":12,"t":11,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44745,"g":12,"t":11,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44747,"g":12,"t":11,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44749,"g":12,"t":11,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44751,"g":12,"t":11,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"head","n_opts":4}
+{"s":44756,"g":12,"t":11,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44758,"g":12,"t":11,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44763,"g":12,"t":12,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44765,"g":12,"t":12,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44772,"g":12,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44783,"g":12,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44792,"g":12,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44800,"g":12,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44803,"g":12,"t":12,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44805,"g":12,"t":12,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44811,"g":12,"t":12,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44815,"g":12,"t":12,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44817,"g":12,"t":12,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44819,"g":12,"t":12,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44821,"g":12,"t":12,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44828,"g":12,"t":12,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44833,"g":12,"t":12,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44836,"g":12,"t":12,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44838,"g":12,"t":12,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44841,"g":12,"t":13,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44843,"g":12,"t":13,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"pass","oneshot":true,"oor":false}
+{"s":44845,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":5}
+{"s":44846,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":5,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44848,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":12}
+{"s":44849,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":12,"pick":"Aragorn, King of Gondor - Creature 4 / 4","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44861,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44865,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44870,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44874,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":44875,"g":12,"t":13,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44877,"g":12,"t":13,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44879,"g":12,"t":13,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44881,"g":12,"t":13,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44883,"g":12,"t":13,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":0}
+{"s":44884,"g":12,"t":13,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44889,"g":12,"t":13,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44893,"g":12,"t":13,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44901,"g":12,"t":14,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44910,"g":12,"t":14,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44914,"g":12,"t":14,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44916,"g":12,"t":14,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44921,"g":12,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44924,"g":12,"t":14,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44926,"g":12,"t":14,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44929,"g":12,"t":14,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44932,"g":12,"t":14,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44937,"g":12,"t":14,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44941,"g":12,"t":14,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44943,"g":12,"t":14,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44956,"g":12,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44960,"g":12,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44966,"g":12,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44974,"g":12,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44976,"g":12,"t":14,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44981,"g":12,"t":14,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44985,"g":12,"t":14,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":0,"pick":"pass","oneshot":true,"oor":false}
+{"s":44988,"g":12,"t":15,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":44990,"g":12,"t":15,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":9,"pick":"Choose target creature or planeswalker. You get {E}{E}{E} (t","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":44994,"g":12,"t":15,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45000,"g":12,"t":15,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45002,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":9}
+{"s":45003,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":9,"pick":"Look at the top three cards of your library. Put one of them","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45013,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":45017,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":45023,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":3}
+{"s":45024,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45026,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":3}
+{"s":45027,"g":12,"t":15,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45029,"g":12,"t":15,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45032,"g":12,"t":15,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45034,"g":12,"t":15,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45036,"g":12,"t":15,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"floor","n_opts":3}
+{"s":45041,"g":12,"t":15,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45043,"g":12,"t":15,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45051,"g":12,"t":16,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45057,"g":12,"t":16,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45059,"g":12,"t":16,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45066,"g":12,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45069,"g":12,"t":16,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45071,"g":12,"t":16,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45079,"g":12,"t":16,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45083,"g":12,"t":16,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45087,"g":12,"t":16,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45090,"g":12,"t":16,"ph":"COMBAT_DECLARE_BLOCKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45095,"g":12,"t":16,"ph":"COMBAT_DAMAGE","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45097,"g":12,"t":16,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45105,"g":12,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45114,"g":12,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45120,"g":12,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45122,"g":12,"t":16,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45127,"g":12,"t":16,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45131,"g":12,"t":16,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":3,"pick":"pass","oneshot":true,"oor":false}
+{"s":45134,"g":12,"t":17,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"pass","oneshot":true,"oor":false}
+{"s":45136,"g":12,"t":17,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"pass","oneshot":true,"oor":false}
+{"s":45138,"g":12,"t":17,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":14}
+{"s":45139,"g":12,"t":17,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":14,"pick":"pass","oneshot":true,"oor":false}
+{"s":45141,"g":12,"t":17,"ph":"COMBAT_BEGIN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"pass","oneshot":true,"oor":false}
+{"s":45143,"g":12,"t":17,"ph":"COMBAT_DECLARE_ATTACKERS","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"pass","oneshot":true,"oor":false}
+{"s":45145,"g":12,"t":17,"ph":"COMBAT_END","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":10,"pick":"pass","oneshot":true,"oor":false}
+{"s":45147,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":14}
+{"s":45148,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":14,"pick":"Parallax Wave","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45155,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":1,"pick":"pass","oneshot":true,"oor":false}
+{"s":45161,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":4}
+{"s":45162,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Remove a fade counter from Parallax Wave: Exile target creat","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45165,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":45167,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":4}
+{"s":45168,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Remove a fade counter from Parallax Wave: Exile target creat","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45171,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":2,"pick":"pass","oneshot":true,"oor":false}
+{"s":45173,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"floor","n_opts":4}
+{"s":45204,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":4,"pick":"Play land","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45206,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":8}
+{"s":45207,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"Remove a fade counter from Parallax Wave: Exile target creat","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45210,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":45212,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"floor","n_opts":8}
+{"s":45249,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"Remove a fade counter from Parallax Wave: Exile target creat","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45252,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"pass","oneshot":true,"oor":false}
+{"s":45254,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":8}
+{"s":45255,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":8,"pick":"Remove a fade counter from Parallax Wave: Exile target creat","oneshot":true,"rung":"single","hostSas":1,"fits":1,"divided":false}
+{"s":45258,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45260,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"searchAlloc","d":25,"by":"skip","n_opts":7}
+{"s":45261,"g":12,"t":17,"ph":"MAIN2","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45263,"g":12,"t":17,"ph":"END_OF_TURN","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45271,"g":12,"t":18,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45276,"g":12,"t":18,"ph":"UPKEEP","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45278,"g":12,"t":18,"ph":"DRAW","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45283,"g":12,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"s":45291,"g":12,"t":18,"ph":"MAIN1","p":"Anvil(1)-dc-864163","m":"chooseSpellAbilityToPlay","d":17,"by":"bridge","options":7,"pick":"pass","oneshot":true,"oor":false}
+{"ev":"copy_skips","g":12,"copies":68}
+{"ev":"end","g":12,"winner":"Heur(2)-dc-863362","turns":18,"ms":21092}

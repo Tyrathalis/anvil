@@ -1,0 +1,491 @@
+{
+ "source": "optidsmokearm-s0-20261213-165039 inv-0000: seed 8400346345582116969, index 0, sw 17; the row as labels.jsonl writes it and the decisions the join found for it (natural ask, its veto retries, forced ask), observations left out",
+ "header": {
+  "players": [
+   {
+    "name": "Anvil(1)-dc-863946",
+    "deck": "dc-863946",
+    "cmd": [
+     "Grist, the Hunger Tide"
+    ],
+    "profile": "Default"
+   },
+   {
+    "name": "Heur(2)-dc-864920",
+    "deck": "dc-864920",
+    "cmd": [
+     "Hidetsugu and Kairi"
+    ],
+    "profile": "Cautious"
+   }
+  ]
+ },
+ "row": {
+  "ev": "search",
+  "i": 0,
+  "seed": 8400346345582116969,
+  "t": 10,
+  "ph": "MAIN1",
+  "sw": 17,
+  "seat": 0,
+  "n_opts": 14,
+  "mana_skipped": 5,
+  "rolls": 2,
+  "leaf": "next",
+  "opts": [
+   {
+    "o": 0,
+    "label": "pass",
+    "v": [
+     0.41211,
+     0.80078
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     5,
+     1
+    ],
+    "ms": 425,
+    "n_surf": 1
+   },
+   {
+    "o": 1,
+    "label": "All lands you control become 1/1 creatures until end of turn",
+    "e": 49,
+    "ak": "81248fccce1694db",
+    "oi": 0,
+    "v": [
+     0.54297,
+     0.89453
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     6,
+     3
+    ],
+    "ms": 468,
+    "n_surf": 1
+   },
+   {
+    "o": 2,
+    "label": "Return target creature card from your graveyard to the battl",
+    "e": 49,
+    "ak": "7a05ebb844994b08",
+    "oi": 1,
+    "v": [
+     0.46094,
+     0.83594
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     6,
+     3
+    ],
+    "ms": 526,
+    "n_surf": 1
+   },
+   {
+    "o": 3,
+    "label": "Exile target artifact or enchantment. If this spell was kick",
+    "e": 81,
+    "ak": "44a1090ea055998f",
+    "oi": 2,
+    "v": [
+     null,
+     null
+    ],
+    "kind": [
+     "void",
+     "skip"
+    ],
+    "calls": [
+     1,
+     0
+    ],
+    "ms": 52,
+    "n_surf": 0,
+    "vr": "no_shape_fit"
+   },
+   {
+    "o": 4,
+    "label": "Accursed Marauder - Creature 2 / 1",
+    "e": 2,
+    "ak": "61e35ff166333c64",
+    "oi": 3,
+    "v": [
+     0.71484,
+     0.78906
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     7,
+     4
+    ],
+    "ms": 549,
+    "n_surf": 1
+   },
+   {
+    "o": 5,
+    "label": "Wall of Roots - Creature 0 / 5",
+    "e": 95,
+    "ak": "b3f8712b767a33b8",
+    "oi": 4,
+    "v": [
+     0.55859,
+     0.84375
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     6,
+     3
+    ],
+    "ms": 456,
+    "n_surf": 1
+   },
+   {
+    "o": 6,
+    "label": "{T}: Target 1/1 creature gets +1/+2 until end of turn.",
+    "e": 58,
+    "ak": "6f14ed10c50a356c",
+    "oi": 8,
+    "v": [
+     0.57031,
+     0.86328
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     6,
+     3
+    ],
+    "ms": 400,
+    "n_surf": 0
+   },
+   {
+    "o": 7,
+    "label": "{1}{B}{G}: Until end of turn, this land becomes a 2/2 black ",
+    "e": 42,
+    "ak": "4e5c8dd6854d6a22",
+    "oi": 11,
+    "v": [
+     0.42578,
+     0.82422
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     6,
+     3
+    ],
+    "ms": 461,
+    "n_surf": 1
+   },
+   {
+    "o": 8,
+    "label": "Play land",
+    "e": 55,
+    "ak": "0f3724e4c1beb146",
+    "oi": 12,
+    "v": [
+     0.85547,
+     0.85547
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     2,
+     2
+    ],
+    "ms": 223,
+    "n_surf": 0
+   },
+   {
+    "o": 9,
+    "label": "Play land",
+    "e": 78,
+    "ak": "43b7359e2f89014c",
+    "oi": 13,
+    "v": [
+     0.86328,
+     0.86328
+    ],
+    "kind": [
+     "leaf",
+     "leaf"
+    ],
+    "calls": [
+     2,
+     2
+    ],
+    "ms": 171,
+    "n_surf": 0
+   }
+  ],
+  "copy_ms": 205,
+  "ms": 3742,
+  "alloc": {
+   "p": 0.0496,
+   "by": "head",
+   "ms": 26
+  },
+  "nat": "Wall of Roots - Creature 0 / 5",
+  "nat_e": 95,
+  "nat_k": "b3f8712b767a33b8",
+  "nat_o": 5,
+  "scan_mis": 0,
+  "act_e": 55,
+  "act_k": "0f3724e4c1beb146",
+  "by": "search",
+  "margin": 0.16211,
+  "act_o": 8,
+  "act": "Play land",
+  "logp": -0.8727,
+  "p": [
+   0.0,
+   0.0018,
+   0.0001,
+   0.0,
+   0.0066,
+   0.0009,
+   0.0016,
+   0.0,
+   0.4178,
+   0.5711
+  ],
+  "applied": "act"
+ },
+ "decisions": [
+  {
+   "k": "dec",
+   "s": 432,
+   "t": 10,
+   "ph": "MAIN1",
+   "p": 0,
+   "m": "chooseSpellAbilityToPlay",
+   "d": 17,
+   "by": "bridge",
+   "opts": [
+    {
+     "e": 49,
+     "sa": "All lands you control become 1/1 creatures until end of turn. They're still lands.",
+     "kind": "spell",
+     "x": 0,
+     "ak": "81248fccce1694db",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 49,
+     "sa": "Return target creature card from your graveyard to the battlefield. You lose life equal to its mana value. ",
+     "kind": "spell",
+     "x": 0,
+     "ak": "7a05ebb844994b08",
+     "tg": [
+      {
+       "e": 10
+      }
+     ],
+     "tn": 1
+    },
+    {
+     "e": 81,
+     "sa": "Exile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead. ",
+     "kind": "spell",
+     "x": 0,
+     "ak": "44a1090ea055998f",
+     "tg": [
+      {
+       "e": 100
+      },
+      {
+       "e": 204
+      }
+     ],
+     "tn": 1
+    },
+    {
+     "e": 2,
+     "sa": "Accursed Marauder - Creature 2 / 1",
+     "kind": "spell",
+     "x": 0,
+     "ak": "61e35ff166333c64",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 95,
+     "sa": "Wall of Roots - Creature 0 / 5",
+     "kind": "spell",
+     "x": 0,
+     "ak": "b3f8712b767a33b8",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 91,
+     "sa": "{T}: Add {B}.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "aa2b06e5bbd99ea2",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 91,
+     "sa": "{T}: Add {G}.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "d578aa6d2a5a3685",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 58,
+     "sa": "{T}: Add {G}.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "54d0c98049d605eb",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 58,
+     "sa": "{T}: Target 1/1 creature gets +1/+2 until end of turn.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "6f14ed10c50a356c",
+     "tg": [
+      {
+       "e": 204
+      }
+     ],
+     "tn": 1
+    },
+    {
+     "e": 28,
+     "sa": "{T}: Add {G}.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "f610bd5fb7b869c9",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 42,
+     "sa": "{T}: Add {B} or {G}.",
+     "kind": "ability",
+     "x": 0,
+     "ak": "3761981ed5f570b0",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 42,
+     "sa": "{1}{B}{G}: Until end of turn, this land becomes a 2/2 black and green Elemental creature with deathtouch. It's still a l",
+     "kind": "ability",
+     "x": 0,
+     "ak": "4e5c8dd6854d6a22",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 55,
+     "sa": "Play land",
+     "kind": "land",
+     "x": 0,
+     "ak": "0f3724e4c1beb146",
+     "tg": [],
+     "tn": 0
+    },
+    {
+     "e": 78,
+     "sa": "Play land",
+     "kind": "land",
+     "x": 0,
+     "ak": "43b7359e2f89014c",
+     "tg": [],
+     "tn": 0
+    }
+   ],
+   "ret": [
+    {
+     "e": 95,
+     "sa": "Wall of Roots - Creature 0 / 5",
+     "kind": "spell",
+     "ak": "b3f8712b767a33b8"
+    }
+   ],
+   "oi": 4
+  },
+  {
+   "k": "dec",
+   "s": 434,
+   "t": 10,
+   "ph": "MAIN1",
+   "p": 0,
+   "m": "chooseSpellAbilityToPlay",
+   "d": 17,
+   "by": "search",
+   "opts": [
+    {
+     "e": 55,
+     "sa": "Play land",
+     "kind": "land",
+     "x": 0,
+     "ak": "0f3724e4c1beb146",
+     "tg": [],
+     "tn": 0
+    }
+   ],
+   "ret": [
+    {
+     "e": 55,
+     "sa": "Play land",
+     "kind": "land",
+     "ak": "0f3724e4c1beb146"
+    }
+   ],
+   "oi": 0
+  }
+ ],
+ "expect": {
+  "dec": 0,
+  "chain": [],
+  "forced": 1,
+  "o_to_dec": {
+   "1": 0,
+   "2": 1,
+   "3": 2,
+   "4": 3,
+   "5": 4,
+   "6": 8,
+   "7": 11,
+   "8": 12,
+   "9": 13
+  },
+  "nat_opt": 4,
+  "act_opt": 12,
+  "try_opt": 12
+ }
+}
