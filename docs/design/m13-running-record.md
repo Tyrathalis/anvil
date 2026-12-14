@@ -1402,7 +1402,7 @@
   - **The user agreed to the three readings of the later lines** (12-14 morning); they are written under the plan's lines (`ae26144`).
   - **The shakedown launched** at 08:14 as `la-shakedown` (`data/runs/lookahead-pilot/shakedown`), seed base 20270510: `iter-405` and each dose play 500 games against the heuristic.
   - **Surprised:** the grid took half its budget, because an evaluation ran at 77 seconds a checkpoint against the 5 minutes Phase 0 timed.
-- **12-14 08:55, the lookahead pilot's shakedown clears both doses, and the strength reads are launched (`O-010`).** The shakedown ran from 08:14 to 08:49 as `la-shakedown` (`data/runs/lookahead-pilot/shakedown`), seed base 20270510, 500 games an arm against the heuristic.
+- **12-14 08:51, the lookahead pilot's shakedown clears both doses, and the strength reads are launched (`O-010`).** The shakedown ran from 08:14 to 08:49 as `la-shakedown` (`data/runs/lookahead-pilot/shakedown`), seed base 20270510, 500 games an arm against the heuristic.
   - **T 0.05 goes on.** It reads 1 capped game, 0 crashes, a first-attempt veto rate of 2.15% and a first-ask pass rate of 85.57%, +0.06 points from the teacher's 85.52% on the same games.
   - **T 0.025 goes on.** It reads 2 capped games, 0 crashes, a veto rate of 1.70% and a pass rate of 85.53%, +0.01 points from the teacher's.
   - **The stops** are ten or more capped games, a veto rate of 3.5% or more, any crash, and a pass rate more than 2 points from the teacher's. The teacher had 3 capped games.
