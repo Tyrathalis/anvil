@@ -1394,3 +1394,11 @@
   - **Surprised:**
     - Every review round of the later stages found real defects, about seven a round. All were in how evidence is bound across kills, resumes and reruns, and none was in the experiment. The rounds narrowed and stopped at the third.
     - A zero-tolerance gate stopped the generation on one row in 109,924 that the training join already sets aside.
+- **12-14 08:16, the lookahead pilot's fit grid serves both doses, and the shakedown is launched (`O-010`).** The grid ran from 05:01 to 08:13 as `la-fit` (contract `b244d131f300`, `data/runs/lookahead-pilot/fit`), six fits of 4,000 steps with 48 checkpoint evaluations, in 3.2 box hours against a budget of about 6.5.
+  - **Both doses serve step 2,000 at rate 1e-5.** T 0.05 reads G +0.00340 ± 0.00035 there, within one error of its best inside the limits (+0.00367 ± 0.00036 at step 3,500 of the same rate), with 17 of 25 checkpoints inside. T 0.025 reads G +0.00477 ± 0.00048, within one error of its best (+0.00511 ± 0.00052 at step 4,000 of the same rate), with 12 of 25 inside. Neither rule picked step zero, so no dose is dropped at selection.
+  - **Rate 3e-5 is outside the limits at every checkpoint of both doses,** on the X factor's divergence (0.028 to 0.253 against 0.025). Its G is the highest on the grid (+0.0062 ± 0.0005 at T 0.025, step 4,000), so the limits and not the gain set the served rate.
+  - **T 0.025 sits near the void-mass limit.** Its served checkpoint reads a rise of 0.00060 ± 0.00053 against 0.001, and the checkpoints either side of it at the same rate (steps 1,500 and 2,500) read 0.0014 and are outside. The X factor's divergence there is 0.0186 ± 0.0031 against 0.025.
+  - **The handoff accepts both doses** (`lookahead_reads.py doses`), bound to the selections' published digests.
+  - **The user agreed to the three readings of the later lines** (12-14 morning); they are written under the plan's lines (`ae26144`).
+  - **The shakedown launched** at 08:14 as `la-shakedown` (`data/runs/lookahead-pilot/shakedown`), seed base 20270510: `iter-405` and each dose play 500 games against the heuristic.
+  - **Surprised:** the grid took half its budget, because an evaluation ran at 77 seconds a checkpoint against the 5 minutes Phase 0 timed.
