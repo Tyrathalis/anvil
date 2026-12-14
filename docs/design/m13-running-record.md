@@ -1375,3 +1375,22 @@
   - **The interpretation of line 3 waits on the user:** a dose dropped at selection or stopped at the shakedown is not read, and fail is read on the doses that were.
   - **The evaluator's second round** (an input manifest, a contract on every artifact, an owned cache, a strict `select`) is in its helper's worktree. Its kill-and-resume toy grid has not finished, and it lands after the generation, so that no code changes under a live run.
   - **Surprised:** each confirming round found real defects in the recovery paths, never in the experiment. A kill can come between a game's last row and its worker's leak tally in more ways than the first two builds allowed for.
+- **12-14 05:02, the lookahead pilot's generation confirms its lift, and the fit grid launches (`O-010`).** The generation played 5,000 searched and 5,000 plain games of `iter-405` on 500 matchups off the evaluation schedule, base 20270501, from 00:22 to 05:00 (`data/runs/lookahead-pilot/gen`).
+  - **Line 1, confirmed.** The lift is **+1.72 ± 0.53pp** on 4,998 pairs (t +3.22; the matchup-clustered error is the same), 401 pairs up and 315 down, so no second tranche plays.
+  - **Recall, above its line.** The weighted recall is 0.908 ± 0.010, above the 80% below which it is talked over.
+  - **The searched arm against the heuristic.** It reads 0.6250 ± 0.0068 on 5,000 games, with 0 crashes and 40 capped. That is level with `iter-405`'s with-lookahead read of 0.6214 on the earlier pin.
+  - **A stop at verify.** The generation stopped once, at the searched arm's verify. One search row in 109,924 (game 595, `scan_mis` 15, two identical creature spells in the window) had an option scan that disagreed with the natural ask's list. The natural choice was played, and the join sets such a row aside. The verify now counts such rows apart and fails only over 0.1% of search rows (`2d5829d`). The run was relaunched and resumed at the plain arm without replaying a game. The cause is registry `O-087`.
+  - **The later stages and the evaluator landed** on `main` as `ab9efc3` after three more rounds of review:
+    - Part B was reviewed by [Astra](../ops/gpt-la-partb-review-2026-12-14.md), Astra's [narrow confirmation](../ops/gpt-la-partb2-review-2026-12-14.md) and [Neon's last review](../ops/neon-la-final-review-2026-12-14.md);
+    - the evaluator was reviewed by [Astra](../ops/gpt-la-eval-review-2026-12-14.md), [Neon](../ops/neon-la-eval-review-2026-12-14.md) and [Neon's confirmation](../ops/neon-la-eval2-review-2026-12-14.md).
+
+    The suite gives 926 passed. A toy grid of the final evaluator survived a kill mid-fit and a kill mid-evaluation, and refused a changed input. Its two selections were handed to the shakedown by the landed reader.
+  - **The recall was reread** under the landed code, so that it carries the identity the strict close requires, by rerunning the generation driver's reads stage. The lift is unchanged.
+  - **The fit grid launched** at 05:01 as `la-fit` (contract `b244d131f300`): two doses, three rates, 4,000 steps, with a checkpoint every 500.
+  - **Three readings wait on the user before any strength read:**
+    - a dose dropped at selection or stopped at the shakedown is not read, and fail is read on the doses that were (line 3);
+    - one surviving dose goes on to the reads;
+    - the precon read waits while the head to head suspends a pass.
+  - **Surprised:**
+    - Every review round of the later stages found real defects, about seven a round. All were in how evidence is bound across kills, resumes and reruns, and none was in the experiment. The rounds narrowed and stopped at the third.
+    - A zero-tolerance gate stopped the generation on one row in 109,924 that the training join already sets aside.
