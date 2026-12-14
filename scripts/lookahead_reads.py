@@ -753,7 +753,13 @@ def scan_invocation(wd: Path) -> dict:
                 if "scan_mis" not in row:
                     c["scan_mis_missing"] += 1
                 elif row["scan_mis"] != 0:
-                    c["scan_mis_nonzero"] += 1
+                    # a window whose natural ask lists its options otherwise than the scan: where the natural choice
+                    # was played (the search did not act) the game is unaffected and the join sets the row aside
+                    # (identity_scan_mismatch), so it is counted and printed; where the search acted it is a problem
+                    if row.get("applied") == "natural":
+                        c["scan_mis_natural"] += 1
+                    else:
+                        c["scan_mis_nonzero"] += 1
                 c["options_without_identity"] += sum(
                     1 for o in row.get("opts") or [] if o.get("label") != "pass" and not ("e" in o and "oi" in o))
     if (wd / "census.jsonl").exists():
@@ -771,9 +777,10 @@ def scan_invocation(wd: Path) -> dict:
     return out
 
 
+SCAN_MIS_NATURAL_MAX = 0.001  # the share of search rows that may mismatch their scan where the natural choice was played
 ROW_PROBLEMS = (("answer_rows", "search rows carry the answer stage's fields"),
                 ("scan_mis_missing", "search rows without option identity (no scan_mis)"),
-                ("scan_mis_nonzero", "search rows whose option scan mismatched (scan_mis > 0)"),
+                ("scan_mis_nonzero", "search rows whose option scan mismatched (scan_mis > 0) where the search acted"),
                 ("options_without_identity", "searched options without a host and an index"),
                 ("search_leaks", "searched windows leaked (search_leaks; read it before the numbers)"),
                 ("leak_census_rows", "searchLeak rows in the census (read them before the numbers)"),
@@ -930,6 +937,9 @@ def verify_arm(run_dirs: list[Path], search: bool, want: dict, logs: list[Path] 
         if not search and r["search_rows"]:
             bad.append(f"{rd.name}: the plain arm has {r['search_rows']} search rows")
         bad += [f"{rd.name}: {r[k]} {what}" for k, what in ROW_PROBLEMS if r.get(k)]
+        if r.get("scan_mis_natural", 0) > SCAN_MIS_NATURAL_MAX * max(r.get("search_rows", 0), 1):
+            bad.append(f"{rd.name}: {r['scan_mis_natural']} search rows whose option scan mismatched where the natural "
+                       f"choice was played, over {SCAN_MIS_NATURAL_MAX:.1%} of {r.get('search_rows', 0)} search rows")
         if r["invocations"] == 0:
             bad.append(f"{rd.name}: no worker invocations on file")
     if sorted(str(s) for s in seats) != ["0", "1"]:

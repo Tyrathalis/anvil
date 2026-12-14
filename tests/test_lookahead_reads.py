@@ -837,3 +837,17 @@ def test_the_shakedown_plays_the_fits_doses_and_names_a_dropped_one(tmp_path):
     rc, log, calls = _driver(tmp_path / "b", "v2_lookahead_shakedown.sh",
                              {"FAKE_DOSE_LINES": "dropped T05 x\ndropped T025 y"})
     assert rc == 0 and "every dose is dropped" in log and "lash" not in calls
+
+
+def test_a_scan_mismatch_where_the_natural_choice_was_played_is_counted_and_bounded(tmp_path):
+    """A search row whose scan mismatched but whose natural choice was played leaves the game unaffected (the join
+    sets the row aside), so verify counts it apart; over 0.1% of the search rows it is a problem."""
+    log = tmp_path / "s.log"
+    log.write_text(GOOD_LOG)
+    rows = [_row(0, 7, "head", 0.1, scan_mis=15, applied="natural")]
+    bad, rec = lr.verify_arm(_searched(tmp_path, "nat", rows=rows), True, WANT, [log])
+    r = rec["runs"]["nat-s0"]
+    assert r["scan_mis_natural"] == 1 and not r.get("scan_mis_nonzero")
+    assert any("where the natural choice was played, over 0.1%" in b for b in bad)
+    assert not any("where the search acted" in b for b in bad)
+    assert lr.SCAN_MIS_NATURAL_MAX * 109_924 > 1  # the generation's one row in 109,924 is inside the bound

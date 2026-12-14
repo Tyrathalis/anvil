@@ -910,9 +910,10 @@ schedule's decks before anything plays, then runs, in order:
    `h2h_read.py --resume --pause-exit 3` binds the read to its queue by identity
    (`data/runs/<name>-h2h.identity.json`), refuses another identity under the same name, quarantines an
    unfinished invocation, resumes at the game, and exits 3 on a stop with games to play. Each segment's
-   finished games are recorded at its start and end. Line 5 requires both arms complete, the frozen
-   recipe, the identity record unchanged since the report, its queue's arms, the routing of every segment
-   that served games (every fleet child's) from the counts files as they are, and figures that recompute
+   finished games are recorded at its start and at its end, however it ended. Line 5 requires both arms
+   complete, the frozen recipe, the identity record unchanged since the report, its queue's arms, every
+   segment's counts with every fleet child's, both seats' routing in a segment that routed asks and a
+   recorded idle end in one that routed none, read from the counts files as they are, and figures that recompute
    from the games; the decision keeps the report's digest;
 4. the precon read at 20270516, two games a matchup over the 500 precon matchups, when the decision
    reads a pass. The precon decks must be installed as their copies in `data/runs/m13-precon/decks`. An

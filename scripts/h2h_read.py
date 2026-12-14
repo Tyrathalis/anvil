@@ -33,11 +33,12 @@ invocation is moved out of its run whole and its games play again, and an arm
 whose games finished before its merge is merged. Each server segment (one each
 launch that starts the servers) is counted in the record before its servers
 start, with each arm's finished games at its start and, once its servers
-stopped, at its end. The report is refused unless the launch's identity still
-holds, its arms are the record's queue, and every segment left its routing
-counts: a segment that served games routed both seats, none unrouted, with
-every fleet child's counts (`fleet_parts`), and a segment is idle only on its
-recorded end with no game finished and no ask. Each arm must hold every game of its range
+stopped (however the segment ended), at its end. The report is refused unless
+the launch's identity still holds, its arms are the record's queue, and every
+segment left its routing counts, each with every fleet child's
+(`fleet_parts`) and none unrouted: a segment that routed asks routed both
+seats, whether or not a game finished, and one that routed none is idle only
+on its recorded end with no game finished. Each arm must hold every game of its range
 once, with the seed its base gives and the decks its schedule names. The
 report is written atomically, with an `identity` block: both checkpoints by
 content, the schedule, the jar, the serving and its ability table, the seed
@@ -207,9 +208,11 @@ def counts_files(name: str) -> dict[str, list[Path]]:
 
 def segment_problems(record: dict, parts: dict[str, list[dict]]) -> list[str]:
     """A queue-bound read's routing evidence against its identity record: one counts file a server segment for
-    each seat arm. A segment that served games (its finished games moved, or its end was never recorded) must
-    have routed asks from both seats, none unrouted, counters from the B checkpoint, and every fleet child's
-    counts; a segment is idle only on explicit evidence (its end recorded, no game finished, no ask routed)."""
+    each seat arm. Every segment's counts must hold every fleet child's (a dead child's asks are unknown) and
+    none unrouted. A segment that routed asks must have routed them from both seats, with counters from the B
+    checkpoint, whether or not a game finished (a skipped game, or a worker lost before its game finished,
+    routes asks and finishes none); a segment that routed none is idle only on explicit evidence, its end
+    recorded with no game finished."""
     out = []
     n = int(record.get("segments") or 0)
     games = record.get("segment_games") or []
@@ -230,17 +233,18 @@ def segment_problems(record: dict, parts: dict[str, list[dict]]) -> list[str]:
                 out.append(f"arm s{seat} segment {k}: no routing counters")
                 continue
             seen = {int(x): v for x, v in req.items()}
-            if c["seat_unrouted"] or set(seen) - {0, 1}:
+            if "servers" in c and c.get("fleet_parts") != c["servers"]:
+                out.append(f"arm s{seat} segment {k}: counts of {c.get('fleet_parts')} of its {c['servers']} servers")
+            elif c["seat_unrouted"] or set(seen) - {0, 1}:
                 out.append(f"arm s{seat} segment {k}: asks unrouted or from seats {sorted(seen)}")
-            elif idle:
-                if sum(seen.values()):
-                    out.append(f"arm s{seat} segment {k}: recorded idle, and it routed {sum(seen.values())} asks")
+            elif not sum(seen.values()):
+                if not idle:
+                    out.append(f"arm s{seat} segment {k} routed no asks and is not recorded idle (its end "
+                               + ("finished games)" if "after" in seg else "was never recorded)"))
             elif not (seen.get(0) and seen.get(1)):
-                out.append(f"arm s{seat} segment {k} served games and routed asks from seats {sorted(seen)} only")
+                out.append(f"arm s{seat} segment {k} routed asks from seats {sorted(seen)} only")
             elif not any(x.startswith(f"seat{b_seat}_") for x in c):
                 out.append(f"arm s{seat} segment {k}: no counters from the seat-{b_seat} checkpoint")
-            elif "servers" in c and c.get("fleet_parts") != c["servers"]:
-                out.append(f"arm s{seat} segment {k}: counts of {c.get('fleet_parts')} of its {c['servers']} servers")
     return out
 
 
@@ -410,9 +414,17 @@ def _resume_queue(a, plan: list, n_srv: int) -> "tuple[dict[int, Path], dict[int
         finally:
             for srv in servers:
                 _stop_server(srv)
-        if dirs is not None:
-            rec["segment_games"][-1]["after"] = finished_games(dirs)
-            _write_atomic(ident_path, rec)
+            # the segment's end is recorded however it ended (a harness error or an interrupt too), so an arm it
+            # never touched stands idle on evidence; a first launch that failed after its queue was written finds
+            # its arms through the queue. A failure here leaves the end unrecorded (unproven), never masks the
+            # segment's own error
+            try:
+                cur = dirs if dirs is not None else h2h_identity_runs(rec, ident)
+                rec["segment_games"][-1]["after"] = finished_games(cur)
+                _write_atomic(ident_path, rec)
+            except (Exception, SystemExit) as e:
+                print(f"[h2h] the segment's end is not recorded ({e}); its routing will read unproven")
+    assert dirs is not None  # a segment that raised has left; one that returned has its arms
     if voided := {d.name: v for d in dirs if (v := yield_voids(d))}:
         raise SystemExit(f"[h2h] GPU-yield voids in {voided}: the arms need reconciling by hand")
     if not settled(dirs):

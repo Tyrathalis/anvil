@@ -268,12 +268,12 @@ def test_line_five_reads_only_the_frozen_head_to_head(tmp_path, monkeypatch, cha
 @pytest.mark.parametrize("counts,games,match", [
     # Astra's counterexample: an empty routing object a seating
     ({0: {}, 1: {}}, None, "no routing counters"),
-    # a segment that served games with no asks routed, or one seat's asks only
-    ({0: {"seat_requests": {}, "seat_unrouted": 0}}, None, "served games and routed asks from seats"),
+    # a segment that finished games with no asks routed, or one seat's asks only
+    ({0: {"seat_requests": {}, "seat_unrouted": 0}}, None, "routed no asks and is not recorded idle \\(its end finished"),
     ({1: {"seat_requests": {"0": 4}, "seat_unrouted": 0, "seat0_asks": 4}}, None, "seats \\[0\\] only"),
-    # an idle segment needs its end recorded: one never recorded served games
+    # an idle segment needs its end recorded
     ({0: {"seat_requests": {}, "seat_unrouted": 0}, 1: {"seat_requests": {}, "seat_unrouted": 0}},
-     [{"before": {"0": 0, "1": 0}}], "served games and routed asks"),
+     [{"before": {"0": 0, "1": 0}}], "routed no asks and is not recorded idle \\(its end was never recorded"),
     # a fleet whose merged counts lack a child's
     ({0: {"seat_requests": {"0": 5, "1": 5}, "seat_unrouted": 0, "seat1_asks": 5, "servers": 2, "fleet_parts": 1}},
      None, "counts of 1 of its 2 servers"),
@@ -296,9 +296,10 @@ def test_an_idle_segment_stands_on_explicit_evidence():
     assert h2h_read.segment_problems(record, parts) == []
     # the idle segment's counts gone: unproven, whatever the other said
     assert "1 routing counts for 2" in h2h_read.segment_problems(record, {**parts, "0": parts["0"][1:]})[0]
-    # an idle segment that routed asks is not idle
-    loud = {"0": [{**served, "seat1_x": 1}, {**served, "seat1_x": 1}], "1": parts["1"]}
-    assert any("recorded idle" in x for x in h2h_read.segment_problems(record, loud))
+    # a segment that routed asks stands on its routing, not on its games: one seat's asks only refuses
+    loud = {"0": [{"seat_requests": {"0": 5}, "seat_unrouted": 0, "seat1_x": 1}, {**served, "seat1_x": 1}],
+            "1": parts["1"]}
+    assert any("seats [0] only" in x for x in h2h_read.segment_problems(record, loud))
 
 
 def test_line_five_is_rechecked_when_the_decision_is_used(tmp_path, monkeypatch):
@@ -372,11 +373,11 @@ def test_a_head_to_head_refuses_another_identity_under_its_name(tmp_path, monkey
     monkeypatch.setattr(sp, "queue_id", lambda group: f"{group}-{next(ids)}")
     a = _h2h_args(tmp_path)
     plan = _plan(tmp_path, a)
-    # the first launch records its identity, then its servers start
+    # the first launch records its identity, then its servers start (here they fail, and its end is recorded)
     with pytest.raises(_Started):
         h2h_read._resume_queue(a, plan, 1)
     rec = json.loads((tmp_path / "hx-h2h.identity.json").read_text())
-    assert rec["segments"] == 1 and rec["segment_games"] == [{"before": {"0": 0, "1": 0}}]
+    assert rec["segments"] == 1 and rec["segment_games"] == [{"before": {"0": 0, "1": 0}, "after": {"0": 0, "1": 0}}]
     for s in (0, 1):
         (tmp_path / f"hx-s{s}-server.counts.json").write_text("{}")
     # Astra's counterexample: another port under the same name, no live-writer check, the counts deleted and the
@@ -598,3 +599,93 @@ def test_the_pilots_pairing_requires_its_provenance(tmp_path):
     (a[0] / "games.jsonl").write_text("".join(json.dumps(x) + "\n" for x in g))
     with pytest.raises(SystemExit, match="not its scheduled row"):
         validated_pairs(a, side("f"), [7])
+
+
+# ---- Neon's three defects of the segment evidence ----
+
+def test_an_active_segment_that_finished_no_game_stands_on_its_routing():
+    """Neon's defect 2: a resumed segment whose one game went to skips.json, or whose worker was lost before
+    its game finished, routed asks cleanly from both seats and finished none; it is not refused as idle."""
+    import h2h_read
+
+    record = {"segments": 2, "segment_games": [{"before": {"0": 0, "1": 0}, "after": {"0": 3, "1": 4}},
+                                               {"before": {"0": 3, "1": 4}, "after": {"0": 3, "1": 4}}]}
+    s0 = {"seat_requests": {"0": 40, "1": 40}, "seat_unrouted": 0, "seat1_asks": 40}
+    s1 = {"seat_requests": {"0": 40, "1": 40}, "seat_unrouted": 0, "seat0_asks": 40}
+    assert h2h_read.segment_problems(record, {"0": [s0, s0], "1": [s1, s1]}) == []
+    # routing from one seat only, or none from the B checkpoint, still refuses where no game finished
+    one = {"seat_requests": {"0": 40}, "seat_unrouted": 0, "seat1_asks": 40}
+    assert any("seats [0] only" in x for x in h2h_read.segment_problems(record, {"0": [s0, one], "1": [s1, s1]}))
+    noB = {"seat_requests": {"0": 40, "1": 40}, "seat_unrouted": 0}
+    assert any("seat-1 checkpoint" in x for x in h2h_read.segment_problems(record, {"0": [s0, noB], "1": [s1, s1]}))
+
+
+def test_an_idle_segment_needs_every_fleet_childs_counts():
+    """Neon's defect 3: an idle segment whose merged counts lack a dead fleet child's (its asks unknown)."""
+    import h2h_read
+
+    record = {"segments": 1, "segment_games": [{"before": {"0": 0, "1": 0}, "after": {"0": 0, "1": 0}}]}
+    idle = {"seat_requests": {}, "seat_unrouted": 0, "servers": 2}
+    assert h2h_read.segment_problems(record, {"0": [{**idle, "fleet_parts": 2}], "1": [{**idle, "fleet_parts": 2}]}) == []
+    got = h2h_read.segment_problems(record, {"0": [{**idle, "fleet_parts": 1}], "1": [{**idle, "fleet_parts": 2}]})
+    assert got == ["arm s0 segment 0: counts of 1 of its 2 servers"]
+
+
+def test_a_segment_that_failed_records_its_end(tmp_path, monkeypatch):
+    """Neon's defect 1: a harness error during a segment shuts its fleets down cleanly and leaves an untouched
+    arm's counts empty; the segment's end is recorded in the same `finally`, so the untouched arm stands idle
+    on evidence and the read publishes once its games are played, never refused for good."""
+    import itertools
+    import subprocess
+
+    import final_read
+    import h2h_read
+
+    import anvil.training.selfplay as sp
+
+    monkeypatch.setattr(h2h_read, "RUNS_DIR", tmp_path)
+    ids = itertools.count()
+    monkeypatch.setattr(sp, "queue_id", lambda group: f"{group}-{next(ids)}")
+    a = _h2h_args(tmp_path)
+    stopped: list = []
+    monkeypatch.setattr(h2h_read, "_stop_server", lambda srv: stopped.append(srv))
+    plan = [(p, c, (lambda s=s: f"srv{s}"), argv) for s, (p, c, _, argv) in enumerate(_plan(tmp_path, a))]
+    # the first launch fails after its servers started and before its queue: the end is recorded all the same
+    def fail(*args, **kw):
+        raise subprocess.CalledProcessError(1, "harness")
+
+    monkeypatch.setattr(h2h_read, "launch_queue", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        h2h_read._resume_queue(a, plan, 1)
+    assert stopped == ["srv0", "srv1"]
+    rec = json.loads((tmp_path / "hx-h2h.identity.json").read_text())
+    assert rec["segment_games"] == [{"before": {"0": 0, "1": 0}, "after": {"0": 0, "1": 0}}]
+    # a resumed segment whose harness fails while arm s0 plays and s1 is untouched: s1's end equals its start
+    arms = [tmp_path / f"hxarm-s{s}" for s in (0, 1)]
+    for d in arms:
+        d.mkdir()
+    done = {arms[0]: {"i": {0, 1}}, arms[1]: {"i": {0}}}
+    monkeypatch.setattr(sp, "_games_done", lambda d: done[d])
+    monkeypatch.setattr(h2h_read, "h2h_identity_runs", lambda record, ident: arms)
+    monkeypatch.setattr(final_read, "live_writers", lambda dirs, gid: [])
+    monkeypatch.setattr(final_read, "_stopped", lambda dirs: False)
+    monkeypatch.setattr(sp, "yield_voids", lambda d: None)
+    monkeypatch.setattr(sp, "quarantine_unfinished", lambda dirs: {"invocations": 0})
+    monkeypatch.setattr(h2h_read, "batches_short", lambda dirs: True)
+    monkeypatch.setattr(h2h_read, "_run", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        h2h_read._resume_queue(a, plan, 1)
+    rec = json.loads((tmp_path / "hx-h2h.identity.json").read_text())
+    assert rec["segments"] == 2 and rec["segment_games"][1] == {"before": {"0": 2, "1": 1}, "after": {"0": 2, "1": 1}}
+    # the routing such a failure leaves (s0 served before the error, s1 untouched) then a segment that finishes
+    # s1: no segment is refused
+    served = {"seat_requests": {"0": 5, "1": 5}, "seat_unrouted": 0}
+    idle = {"seat_requests": {}, "seat_unrouted": 0}
+    rec["segments"] = 3
+    rec["segment_games"].append({"before": {"0": 2, "1": 1}, "after": {"0": 2, "1": 2}})
+    parts = {"0": [idle, {**served, "seat1_x": 1}, idle], "1": [idle, idle, {**served, "seat0_x": 1}]}
+    assert h2h_read.segment_problems(rec, parts) == []
+    # without the end recorded, as before the fix, the untouched arm's empty counts read unproven
+    rec["segment_games"][1].pop("after")
+    assert any("arm s1 segment 1 routed no asks and is not recorded idle" in x
+               for x in h2h_read.segment_problems(rec, parts))
