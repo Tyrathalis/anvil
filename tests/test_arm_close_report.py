@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 
 import arm_close_report as acr  # noqa: E402
+import lookahead_reads as lr  # noqa: E402
 import read_arms  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -679,16 +680,47 @@ def _close(monkeypatch, *flags) -> int:
     return 0
 
 
-def _verified(root: Path, runs: list[str], sha: str, name: str) -> str:
-    """A completion record, as the drivers write it, over `runs`, with a passing verify report."""
-    ver = root / f"data/runs/{name}.verify.json"
-    ver.write_text(json.dumps({"ok": True, "problems": []}))
+def _verified(root: Path, runs: list[str], sha: str, name: str, role: str = "plain") -> str:
+    """A completion record, as the drivers write it, over `runs`: its manifest, and a passing verify report of
+    those runs in `role`."""
     import hashlib
 
+    ver = root / f"data/runs/{name}.verify.json"
+    ver.write_text(json.dumps({"ok": True, "problems": [], "arm": role, "runs": {Path(r).name: {} for r in runs}}))
+    man = root / f"data/runs/{name}.manifest.json"
+    man.write_text(json.dumps({"tranche": "gen", "role": "teacher"}))
     rec = root / f"data/runs/{name}.done.json"
-    rec.write_text(json.dumps({"runs": runs, "ckpt_sha256": sha, "verify": str(ver.relative_to(root)),
-                               "verify_sha256": hashlib.sha256(ver.read_bytes()).hexdigest()}))
+    rec.write_text(json.dumps({"runs": runs, "ckpt_sha256": sha, "role": role,
+                               "verify": str(ver.relative_to(root)), "verify_sha256": hashlib.sha256(ver.read_bytes()).hexdigest(),
+                               "manifest": str(man.relative_to(root)),
+                               "manifest_sha256": hashlib.sha256(man.read_bytes()).hexdigest()}))
     return str(rec.relative_to(root))
+
+
+def _applicable(monkeypatch, required: dict[str, bool], expect: dict) -> None:
+    """The pilot's evidence, as lookahead_reads.pilot_applicability reads it, replaced for a close test."""
+    import yaml
+
+    ids = [r["id"] for r in yaml.safe_load(PILOT.read_text())["reads"]]
+    monkeypatch.setattr(lr, "pilot_applicability", lambda *a, **k: {
+        "required": {i: (required.get(i, False), "its condition held" if required.get(i) else "its condition did not hold")
+                     for i in ids}, "expect": expect})
+
+
+def _lift_fill(tmp_path: Path):
+    a, b = _pilot_pair(tmp_path, bases=(20270501,))
+    va, vb = _verified(tmp_path, a, "a" * 64, "search", "searched"), _verified(tmp_path, b, "a" * 64, "plain")
+    rec = {"stats": {"weighted_recall": 0.95}, "identity": {"runs": a, "seed_bases": [20270501]}}
+    (tmp_path / "data/runs/recall.json").write_text(json.dumps(rec))
+    exp = {"a_ckpt_sha256": "a" * 64, "b_ckpt_sha256": "a" * 64, "a_role": "searched", "b_role": "plain"}
+    fill = {"la-lift": {"a": a, "b": b, "verified": {"a": [va], "b": [vb]}, "expect": exp},
+            "la-gen-recall": {"report": "data/runs/recall.json", "expect": {"seed_bases": [20270501], "runs": a}}}
+    evidence = {"la-lift": {"a": a, "b": b, **exp}, "la-gen-recall": {"runs": a, "seed_bases": [20270501]}}
+    return a, b, va, vb, fill, evidence
+
+
+def _held(capsys) -> list[str]:
+    return [x for x in capsys.readouterr().err.splitlines() if x.startswith("HELD")]
 
 
 def test_the_pilots_packet_with_every_conditional_read_omitted(tmp_path, monkeypatch, capsys):
@@ -709,27 +741,122 @@ def test_the_pilots_packet_with_every_conditional_read_omitted(tmp_path, monkeyp
 
 def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(acr, "REPO", tmp_path)
-    a, b = _pilot_pair(tmp_path, bases=(20270501,))
-    va, vb = _verified(tmp_path, a, "a" * 64, "search"), _verified(tmp_path, b, "a" * 64, "plain")
-    rec = {"stats": {"weighted_recall": 0.95}, "identity": {"runs": a, "seed_bases": [20270501]}}
-    (tmp_path / "data/runs/recall.json").write_text(json.dumps(rec))
-    fill = {"la-lift": {"a": a, "b": b, "verified": {"a": [va], "b": [vb]},
-                        "expect": {"a_ckpt_sha256": "a" * 64, "b_ckpt_sha256": "a" * 64}},
-            "la-gen-recall": {"report": "data/runs/recall.json", "expect": {"seed_bases": [20270501]}}}
-    _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, fill)
+    a, b, va, vb, fill, evidence = _lift_fill(tmp_path)
+    _applicable(monkeypatch, {"la-lift": True, "la-gen-recall": True}, evidence)
+    keep = {"la-lift", "la-gen-recall"}
+    _pilot_close(tmp_path, keep, {**fill, "la-gen-recall": {**fill["la-gen-recall"], "expect": {"seed_bases": [20270501]}}})
     _close(monkeypatch, "--strict")
     err = capsys.readouterr().err
     assert "la-gen-recall: its expect does not name the report's runs" in err and "la-lift" not in err.split("OPEN")[0]
-    fill["la-gen-recall"]["expect"] = {"seed_bases": [20270501], "runs": a}
-    # a record naming other runs, a verify report changed since, another checkpoint: each holds the close
+    # a record naming other runs, another checkpoint, another role: each holds the close
     for change, match in (({"verified": {"a": [va], "b": [va]}}, "side b's completion records name other runs"),
-                          ({"expect": {"a_ckpt_sha256": "b" * 64, "b_ckpt_sha256": "a" * 64}}, "side a's arms serve"),
+                          ({"expect": {**fill["la-lift"]["expect"], "a_ckpt_sha256": "b" * 64}}, "side a's arms serve"),
+                          ({"expect": {**fill["la-lift"]["expect"], "b_role": "searched"}}, "side b's arms are ['plain']"),
                           ({}, None)):
-        _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, {**fill, "la-lift": {**fill["la-lift"], **change}})
+        _pilot_close(tmp_path, keep, {**fill, "la-lift": {**fill["la-lift"], **change}})
         _close(monkeypatch, "--strict")
-        held = [x for x in capsys.readouterr().err.splitlines() if x.startswith("HELD")]
-        assert (match is None and held == []) or any(match in x for x in held), (match, held)
-    (tmp_path / "data/runs/search.verify.json").write_text(json.dumps({"ok": False}))
-    _pilot_close(tmp_path, {"la-lift", "la-gen-recall"}, fill)
+        held = _held(capsys)
+        assert held == [] if match is None else any(match in x for x in held), (match, held)
+    # a verify report changed since its record, or a manifest: each holds it
+    for f in ("search.verify.json", "plain.manifest.json"):
+        old = (tmp_path / "data/runs" / f).read_text()
+        (tmp_path / "data/runs" / f).write_text(json.dumps({"ok": False}))
+        _pilot_close(tmp_path, keep, fill)
+        _close(monkeypatch, "--strict")
+        assert any("changed or is gone" in x for x in _held(capsys)), f
+        (tmp_path / "data/runs" / f).write_text(old)
+
+
+def test_the_strict_close_refuses_what_the_evidence_does_not_say(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b, va, vb, fill, evidence = _lift_fill(tmp_path)
+    keep = {"la-lift", "la-gen-recall"}
+    _applicable(monkeypatch, {"la-lift": True, "la-gen-recall": True}, evidence)
+    # the lift's sides swapped, records and roles with them: the evidence's searched side is a
+    rev = {"a": b, "b": a, "verified": {"a": [vb], "b": [va]},
+           "expect": {**fill["la-lift"]["expect"], "a_role": "plain", "b_role": "searched"}}
+    _pilot_close(tmp_path, keep, {**fill, "la-lift": rev})
     _close(monkeypatch, "--strict")
-    assert "verify report changed or is gone" in capsys.readouterr().err
+    held = _held(capsys)
+    assert any("la-lift: side a is not the evidence's a side" in x for x in held)
+    assert any("its expect's a_role is 'plain', the evidence's 'searched'" in x for x in held)
+    # a recall without an identity, and one of other runs
+    (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95}}))
+    _pilot_close(tmp_path, keep, {**fill, "la-gen-recall": {"report": "data/runs/recall.json", "expect": {}}})
+    _close(monkeypatch, "--strict")
+    assert any("la-gen-recall: data/runs/recall.json carries no identity" in x for x in _held(capsys))
+    (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95},
+                                                                "identity": {"runs": b, "seed_bases": [20270501]}}))
+    _pilot_close(tmp_path, keep, {**fill, "la-gen-recall": {**fill["la-gen-recall"], "expect": {"seed_bases": [20270501], "runs": b}}})
+    _close(monkeypatch, "--strict")
+    assert any("la-gen-recall: its report's identity has runs" in x for x in _held(capsys))
+    # an empty omission, a read omitted that the evidence calls for, and one on file it does not
+    _pilot_close(tmp_path, keep, {**fill, "la-lift-pooled": {"omitted": " "}})
+    (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95},
+                                                                "identity": {"runs": a, "seed_bases": [20270501]}}))
+    _close(monkeypatch, "--strict")
+    assert any("la-lift-pooled: omitted with no reason" in x for x in _held(capsys))
+    _applicable(monkeypatch, {"la-lift": True, "la-gen-recall": True, "la-t2-recall": True}, evidence)
+    _pilot_close(tmp_path, keep, fill)
+    _close(monkeypatch, "--strict")
+    assert any("la-t2-recall: omitted, and the evidence calls for it" in x for x in _held(capsys))
+    _applicable(monkeypatch, {"la-lift": True}, evidence)
+    _close(monkeypatch, "--strict")
+    assert any("la-gen-recall: on file, and the evidence does not call for it" in x for x in _held(capsys))
+
+
+def test_a_held_strict_close_publishes_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    a, b, va, vb, fill, evidence = _lift_fill(tmp_path)
+    _applicable(monkeypatch, {"la-lift": True, "la-gen-recall": True}, evidence)
+    keep = {"la-lift", "la-gen-recall"}
+    _pilot_close(tmp_path, keep, {**fill, "la-lift-pooled": {"omitted": ""}})
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "v2-lookahead-pilot", "--strict"])
+    with pytest.raises(SystemExit):
+        acr.main()
+    assert "no read record and no packet were written" in capsys.readouterr().err
+    assert not (tmp_path / "docs/data/reads").exists() or not list((tmp_path / "docs/data/reads").iterdir())
+    assert not (tmp_path / "docs/generated/arms/v2-lookahead-pilot.md").exists()
+
+
+def test_the_strict_close_on_the_pilots_own_evidence(tmp_path, monkeypatch, capsys):
+    """The close against pilot_applicability on evidence as the drivers leave it: no dose read, its reads omitted
+    with the evidence's reasons; a stopped dose's census statistics the report does not read print NOT APPLICABLE."""
+    from _pilot_world import World
+
+    w = World(tmp_path, monkeypatch)
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    monkeypatch.setattr(lr, "pilot_seeds", lambda *a, **k: w.seeds)
+    w.generation()
+    w.fit_grid({"T05": 1500, "T025": None})
+    w.shakedown({"T05": "stopped"})
+    rep = json.loads((w.shake / "T05.json").read_text())
+    rep["stats_unread"] = {"first_veto_pct": "the census is incomplete; the dose stopped on capped",
+                           "pass_gap_pp": "the census is incomplete; the dose stopped on capped"}
+    lr.write_json(w.shake / "T05.json", rep)
+    w.done(w.shake, ["doses.json", "T05.json"])
+    ev = lr.pilot_applicability(w.reads, w.shake, w.fit, None, w.gen, w.t2)
+    need = sorted(k for k, (v, _) in ev["required"].items() if v)
+    assert need == ["la-T05-shakedown", "la-gen-recall", "la-lift"]
+    assert "dropped at the fit's selection" in ev["required"]["la-T025-shakedown"][1]
+    rel = lambda rs: [str(Path(r)) for r in rs]  # noqa: E731
+    g_s, g_p = (json.loads((w.gen / f).read_text()) for f in ("search.done.json", "plain.done.json"))
+    tsha = w.seeds["teacher"]["sha256"]
+    pilot = "data/runs/lookahead-pilot"
+    fill = {"la-lift": {"a": rel(g_s["runs"]), "b": rel(g_p["runs"]),
+                        "verified": {"a": [f"{pilot}/gen/search.done.json"], "b": [f"{pilot}/gen/plain.done.json"]},
+                        "expect": {k: ev["expect"]["la-lift"][k] for k in ("a_role", "b_role", "a_ckpt_sha256", "b_ckpt_sha256")}},
+            "la-gen-recall": {"expect": ev["expect"]["la-gen-recall"]},
+            "la-T05-shakedown": {"expect": rep["identity"]}}
+    arm = _pilot_close(tmp_path, set(fill), fill)
+    for r in arm["reads"]:
+        if r["id"] not in fill:
+            r["omitted"] = ev["required"][r["id"]][1]
+    import yaml
+
+    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    _close(monkeypatch, "--strict")
+    out, err = capsys.readouterr()
+    assert [x for x in err.splitlines() if x.startswith("HELD")] == [], err
+    assert "**NOT APPLICABLE**" in out and "the census is incomplete" in out
+    assert tsha in json.dumps(ev["expect"]["la-lift"])

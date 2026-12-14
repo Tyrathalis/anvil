@@ -20,12 +20,20 @@ rules test them by name. A report read's `expect` (and a head to head's) names f
 `omitted: <reason>` was not run on purpose (a conditional read whose condition did not hold); its rules print
 OMITTED with the reason.
 
-`--strict` is the close: every read is on file or omitted on purpose (a MISSING read holds the close, its rules
-NOT READ and open), a report's or head to head's `expect` names every field of its `identity` block, and a
-paired read that declares its bases names the completion records of its arms (`verified: {a: [...], b: [...]}`,
-the drivers' `<stage>.done.json`): each still binds its verify report, the records' runs are exactly the read's,
-and each side's records serve one checkpoint, the one `expect` names (`a_ckpt_sha256`, `b_ckpt_sha256`). A
-statistic that is not finite is written as null and its read's rules are UNREADABLE.
+`--strict` is the close, and it publishes nothing (no read record, no packet) unless it holds nothing and leaves
+no rule open. Every read is on file or omitted on purpose with a reason (a MISSING read holds the close, its rules
+NOT READ and open; an empty reason holds it). A report or head to head carries an identity (a report's runs and
+seed bases, a head to head's checkpoints, schedule and jar by content and its completion), and its `expect` names
+every field of it. A paired read that declares its bases names the completion records of its arms
+(`verified: {a: [...], b: [...]}`, the drivers' `<stage>.done.json`): each still binds its manifest and its verify
+report, the report is of the record's runs, the records' runs are exactly the read's, each side's records are of
+one role (`expect`'s `a_role`, `b_role`: searched or plain) and serve one checkpoint (`a_ckpt_sha256`,
+`b_ckpt_sha256`). An arm with `evidence: lookahead-pilot` is checked against its stages' own completion evidence
+(scripts/lookahead_reads.py pilot_applicability): a read the evidence does not call for must be omitted, one it
+calls for must not be, and each read is what the evidence says it is (a paired read's runs side by side, so a
+reversed lift is refused; a report's identity). A statistic that is not finite is written as null and its read's
+rules are UNREADABLE; a report may name statistics it does not read and why (`stats_unread`: a shakedown whose
+census is incomplete and whose dose an outcome stop settled), whose rules print NOT APPLICABLE.
 
 A rule's band is `min <= stat < max`; `min_exclusive` makes the lower bound strict and `max_inclusive` the upper
 bound inclusive (a line "at or under one half", "more than 2 points").
@@ -69,7 +77,14 @@ from paired_arms import (  # noqa: E402
 )
 
 REPO = Path(__file__).resolve().parents[1]
-ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions"}
+ARM_KEYS = {"arm", "loop", "adr", "verdict_ckpt", "reference_ckpt", "seeds", "reads", "rules", "resolutions",
+            "evidence"}
+# an arm whose stages leave their own completion evidence: the strict close reads from it which reads are called
+# for and what each must be (`evidence: lookahead-pilot`, scripts/lookahead_reads.py pilot_applicability)
+EVIDENCE = ("lookahead-pilot",)
+# the identity a report read of the strict close must carry, by kind
+REPORT_IDENTITY = {"report": ("runs|dose", "seed_bases"), "h2h": ("a_sha256", "b_sha256", "pairs_sha256",
+                                                                  "jar_sha256", "complete")}
 READ_KEYS = {"id", "kind", "ckpt", "opponent", "a", "b", "ref", "report", "note", "seed_bases", "expect", "omitted",
              "verified"}
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -268,9 +283,17 @@ def check_expect(spec: dict, j: dict) -> None:
 
 
 def identity_problems(spec: dict, j: dict) -> list[str]:
-    """For the strict close: the fields of a report's `identity` block its read's `expect` does not name."""
-    return [f"{spec['id']}: its expect does not name the report's {k}" for k in (j.get("identity") or {})
-            if k not in (spec.get("expect") or {})]
+    """For the strict close: a report with no identity, or without the fields its kind's identity carries
+    (`REPORT_IDENTITY`), and the fields of its identity its read's `expect` does not name."""
+    ident = j.get("identity") or {}
+    if not ident:
+        return [f"{spec['id']}: {spec.get('report')} carries no identity"]
+    out = [f"{spec['id']}: its report's identity has no {k}" for k in REPORT_IDENTITY[spec["kind"]]
+           if not any(x in ident for x in k.split("|"))]
+    if spec["kind"] == "h2h" and ident.get("complete") is not True:
+        out.append(f"{spec['id']}: its report does not record both arms complete")
+    return out + [f"{spec['id']}: its expect does not name the report's {k}" for k in ident
+                  if k not in (spec.get("expect") or {})]
 
 
 def verified_problems(spec: dict) -> list[str]:
@@ -280,9 +303,12 @@ def verified_problems(spec: dict) -> list[str]:
     v = spec.get("verified")
     if not isinstance(v, dict) or not v.get("a") or not v.get("b"):
         return [f"{spec['id']}: no completion records (verified: {{a: [...], b: [...]}}) name its arms"]
+    def sha(p: Path) -> str:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+
     out = []
     for side in ("a", "b"):
-        runs, shas = set(), set()
+        runs, shas, roles = set(), set(), set()
         for rec_path in v[side]:
             path = REPO / rec_path
             if not path.exists():
@@ -290,19 +316,102 @@ def verified_problems(spec: dict) -> list[str]:
                 continue
             rec = json.loads(path.read_text())
             ver = REPO / rec.get("verify", "")
-            if not ver.is_file() or hashlib.sha256(ver.read_bytes()).hexdigest() != rec.get("verify_sha256"):
+            man = REPO / rec.get("manifest", "")
+            if not ver.is_file() or sha(ver) != rec.get("verify_sha256"):
                 out.append(f"{spec['id']}: {rec_path}'s verify report changed or is gone")
-            elif json.loads(ver.read_text()).get("ok") is not True:
+            elif (vr := json.loads(ver.read_text())).get("ok") is not True:
                 out.append(f"{spec['id']}: {rec_path}'s verify report does not pass")
-            runs |= {str(Path(r)) for r in rec.get("runs") or []}
+            elif sorted(vr.get("runs") or {}) != sorted(Path(r).name for r in rec.get("runs") or []):
+                out.append(f"{spec['id']}: {rec_path}'s verify report is of other runs than the record's")
+            elif vr.get("arm") != rec.get("role"):
+                out.append(f"{spec['id']}: {rec_path}'s verify report checks the {vr.get('arm')} arm, not its {rec.get('role')}")
+            if not man.is_file() or sha(man) != rec.get("manifest_sha256"):
+                out.append(f"{spec['id']}: {rec_path}'s manifest changed or is gone")
+            runs |= {_runpath(r) for r in rec.get("runs") or []}
             shas.add(rec.get("ckpt_sha256"))
-        if runs != {str(Path(r)) for r in spec[side]}:
+            roles.add(rec.get("role"))
+        if runs != {_runpath(r) for r in spec[side]}:
             out.append(f"{spec['id']}: side {side}'s completion records name other runs than the read's")
-        want = (spec.get("expect") or {}).get(f"{side}_ckpt_sha256")
+        exp = spec.get("expect") or {}
+        want = exp.get(f"{side}_ckpt_sha256")
         if want is None:
             out.append(f"{spec['id']}: its expect does not name side {side}'s checkpoint ({side}_ckpt_sha256)")
         elif shas != {want}:
             out.append(f"{spec['id']}: side {side}'s arms serve {sorted(map(str, shas))}, not {want}")
+        role = exp.get(f"{side}_role")
+        if role is None:
+            out.append(f"{spec['id']}: its expect does not name side {side}'s role ({side}_role)")
+        elif roles != {role}:
+            out.append(f"{spec['id']}: side {side}'s arms are {sorted(map(str, roles))}, not {role}")
+    return out
+
+
+def _runpath(r) -> str:
+    import os
+
+    p = Path(r)
+    return os.path.realpath(p if p.is_absolute() else REPO / p)
+
+
+def _same(x, y) -> bool:
+    """Two identity values alike: run lists by real path, anything else exactly."""
+    if isinstance(x, list) and isinstance(y, list) and all(isinstance(v, str) for v in [*x, *y]) and \
+            any("/" in v for v in [*x, *y]):
+        return sorted(_runpath(v) for v in x) == sorted(_runpath(v) for v in y)
+    return x == y
+
+
+def evidence_problems(arm: dict) -> list[str]:
+    """For the strict close of an arm with `evidence`: each read against what its stages' completion evidence
+    calls for and says it is (scripts/lookahead_reads.py pilot_applicability)."""
+    if arm.get("evidence") not in EVIDENCE:
+        return [f"evidence {arm.get('evidence')!r} is not one of {EVIDENCE}"]
+    import os
+
+    import lookahead_reads
+
+    # the stages' paths are the drivers', relative to the repository (lookahead_reads.PILOT, RUNS)
+    here, pilot = os.getcwd(), lookahead_reads.PILOT
+    try:
+        os.chdir(REPO)
+        ev = lookahead_reads.pilot_applicability(pilot / "reads", pilot / "shakedown", pilot / "fit", None,
+                                                 pilot / "gen", pilot / "t2")
+    except (SystemExit, OSError, ValueError, KeyError, TypeError) as e:
+        return [f"the pilot's evidence does not read: {e}"]
+    finally:
+        os.chdir(here)
+    out = []
+    for spec in arm["reads"]:
+        rid = spec["id"]
+        if rid not in ev["required"]:
+            out.append(f"{rid}: the evidence does not name this read")
+            continue
+        need, why = ev["required"][rid]
+        if need and "omitted" in spec:
+            out.append(f"{rid}: omitted, and the evidence calls for it ({why})")
+        if not need and "omitted" not in spec:
+            out.append(f"{rid}: on file, and the evidence does not call for it ({why}): omit it with that reason")
+        if not need or "omitted" in spec:
+            continue
+        want = ev["expect"].get(rid)
+        if want is None:
+            out.append(f"{rid}: the evidence it is called for by is not complete")
+            continue
+        if spec["kind"] == "paired":
+            exp = spec.get("expect") or {}
+            for k in ("a", "b"):
+                if not _same(list(spec.get(k) or []), list(want[k])):
+                    out.append(f"{rid}: side {k} is not the evidence's {k} side (its runs, in their roles)")
+            for k in ("a_role", "b_role", "a_ckpt_sha256", "b_ckpt_sha256"):
+                if exp.get(k) != want[k]:
+                    out.append(f"{rid}: its expect's {k} is {exp.get(k)!r}, the evidence's {want[k]!r}")
+        else:
+            path = REPO / spec["report"]
+            j = json.loads(path.read_text()) if path.exists() else {}
+            ident = j.get("identity") or {}
+            for k, v in want.items():
+                if not _same(ident.get(k), v):
+                    out.append(f"{rid}: its report's identity has {k} {ident.get(k)!r}, the evidence's {v!r}")
     return out
 
 
@@ -316,7 +425,8 @@ def report_read(spec: dict) -> dict | None:
         raise SystemExit(f"{spec['id']}: {spec['report']} has no stats")
     check_expect(spec, j)
     return {"stats": j["stats"], "source": [spec["report"]], "_identity": identity_problems(spec, j),
-            **({"verdict": j["verdict"]} if isinstance(j.get("verdict"), str) else {})}
+            **({"verdict": j["verdict"]} if isinstance(j.get("verdict"), str) else {}),
+            **({"stats_unread": j["stats_unread"]} if isinstance(j.get("stats_unread"), dict) else {})}
 
 
 def h2h_read(spec: dict) -> dict | None:
@@ -325,7 +435,7 @@ def h2h_read(spec: dict) -> dict | None:
         return None
     j = json.loads(report.read_text())
     check_expect(spec, j)
-    ident = identity_problems(spec, j) or ([] if j.get("identity") else [f"{spec['id']}: the report has no identity"])
+    ident = identity_problems(spec, j)
     # the report's arm_dirs: the run with the read's checkpoint in seat 0, and the one with it in seat 1
     skipped = {}
     for seat, d in sorted((j.get("arm_dirs") or {}).items()):
@@ -351,6 +461,9 @@ def rule_outcome(rule: dict, read: dict | None, waivers: dict, exact: tuple[floa
         return "OMITTED", read["omitted"]
     if "stats" in read:
         name = rule["stat"]
+        if name in (read.get("stats_unread") or {}):
+            # the report says why it does not read this statistic: a stop of another kind settled the read
+            return "NOT APPLICABLE", read["stats_unread"][name]
         raw = read["stats"].get(name)
         if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw):
             # the read is there and the figure is not: fail closed, never "not triggered"
@@ -557,8 +670,13 @@ def main() -> None:
     reads: dict[str, dict | None] = {}
     exact: dict[str, tuple[float, float]] = {}
     held: list[str] = []  # the strict close's open evidence
+    records: list[tuple[Path, dict]] = []  # the read records, published once the close may be
+    if a.strict and arm.get("evidence"):
+        held += evidence_problems(arm)
     for spec in arm["reads"]:
         if "omitted" in spec:
+            if a.strict and not str(spec["omitted"] or "").strip():
+                held.append(f"{spec['id']}: omitted with no reason")
             reads[spec["id"]] = {"omitted": spec["omitted"]}
             continue
         got = {"paired": paired_read, "h2h": h2h_read, "report": report_read}[spec["kind"]](spec)
@@ -585,7 +703,7 @@ def main() -> None:
                 out = REPO / "docs/data/reads" / f"{spec['id']}.json"
                 old = json.loads(out.read_text()) if out.exists() else {}
                 got["date"] = record_date(old, got, today)
-                out.write_text(json.dumps(got, indent=1, allow_nan=False) + "\n")
+                records.append((out, got))
         reads[spec["id"]] = got
 
     lines = [
@@ -634,7 +752,14 @@ def main() -> None:
                                capture_output=True, text=True, check=False).stdout
         lines += ["", "## In-loop reads", ""] + [ln for ln in table.splitlines() if not ln.startswith("# ")]
     text = "\n".join(lines) + "\n"
-    if not a.check:
+    # the strict close publishes nothing it would have to withdraw: no record and no packet while anything holds
+    publish = not a.check and not (a.strict and (held or open_rules))
+    if publish:
+        for out, got in records:
+            out.write_text(json.dumps(got, indent=1, allow_nan=False) + "\n")
+    elif not a.check:
+        print("the strict close holds: no read record and no packet were written", file=sys.stderr)
+    if publish:
         out = REPO / "docs/generated/arms" / f"{arm['arm']}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text)

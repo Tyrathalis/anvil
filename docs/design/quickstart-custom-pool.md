@@ -850,58 +850,81 @@ the subcommand exits 4:
 
 | Subcommand | What it reads |
 |---|---|
-| `paired --a <runs> --b <runs> --bases <b,...> --line lift\|dose\|doubled\|none` | a paired read by seed base and pooled, by game and clustered by matchup and by seed index, with the plan's line |
-| `recall --runs <runs>` | the allocation's weighted recall on searched runs: only a window the head took counts, a floor window weighs 1/floor, an unserved one is counted apart, and a window with no margin counts as a negative |
+| `paired --a <runs> --b <runs> --bases <b,...> --line lift\|dose\|doubled\|none` | a paired read by seed base and pooled, by game and clustered by matchup and by seed index, with the plan's line; the pairing requires each run's jar, schedule and counts and compares decks whole |
+| `recall --runs <runs>` | the allocation's weighted recall on searched runs: only a window the head took counts, a floor window weighs 1/floor, an unserved one is counted apart, and a window with no margin counts as a negative; its report carries an identity (the runs, their seed bases and purposes) |
 | `shakedown --dose <runs> --teacher <runs> --verdict <file>` | capped games, crashes and skips, the first-attempt veto rate and the first-ask pass rate beside the teacher's, each stop decided on exact counts |
-| `lines --dose <tag>=<paired.json>\|stopped:<why>\|dropped:<why>` (once a dose, in tie order) | lines 2 to 4 over the doses, naming each dose not read |
-| `final --lines <lines.json> [--doubled <paired.json> --doubled-dose <tag>] [--h2h <h2h.json>]` | the decision the precon stage reads, after one doubling of the better dose |
-| `h2h --report <h2h.json> --dose --a --b` | line 5 on a head-to-head report, checked to be of that dose and base |
-| `verify`, `manifest`, `decks`, `done-mark`, `done-check` | the checks and completion records the drivers use |
+| `doses --fit --teacher-ckpt --gen --t2` | the production fit's two doses, from its contract, selections, evaluations and checkpoints |
+| `shakedown-check --shake --doses --teacher-ckpt` | each dose's outcome from the shakedown's completion: `go TAG CKPT`, `stopped TAG REASONS` or `dropped TAG REASON` |
+| `decide --reads --shake --fit --teacher-ckpt --gen --t2 [--check]` | lines 2 to 5 and the final decision, recomputed from every stage's evidence into `lines.json` and `final.json` (`--check` compares) |
+| `h2h --report <h2h.json> --dose --a --b` | line 5 on a head-to-head report, checked to be the frozen recipe's full read of that dose |
+| `precon --reads --shake --fit --teacher-ckpt --gen --t2` | the precon pairing, on the decision as it recomputes |
+| `verify`, `manifest`, `decks [--source-dir]`, `done-mark`, `done-check`, `done-digests`, `extension-mark`, `extension-check` | the checks and completion records the drivers use |
 
 After the fit (`scripts/lookahead_fit_grid.py`, its `--out` at `data/runs/lookahead-pilot/fit`), the
 reads run in two scripts:
 
 ```bash
-uv run python scripts/lookahead_reads.py doses --fit data/runs/lookahead-pilot/fit   # what they will read
+uv run python scripts/lookahead_reads.py doses --fit data/runs/lookahead-pilot/fit \
+  --teacher-ckpt data/training/big-run/iter-405/train/last.pt   # what they will read
 bash scripts/v2_lookahead_shakedown.sh
 bash scripts/v2_lookahead_reads.sh
 DOUBLE=T05 STAGES="double precon" bash scripts/v2_lookahead_reads.sh
 ```
 
-Both take their doses from the fit and from nothing else. `lookahead_reads.py doses` reads each of the
-plan's two doses from the grid's `selection-T0.05.json` and `selection-T0.025.json`, which must be the
-selections its finished `manifest.json` published. A selection that serves a checkpoint names the
-evaluation it chose, and that evaluation names the checkpoint and its SHA-256, which the file on disk
-must still have. A selection that dropped its dose gives the dose dropped, with the selection's
-reason. `FIT` points both scripts at another grid.
+Both take their doses from the production fit and from nothing else. `lookahead_reads.py doses` first
+requires line 1 confirmed (the generation's `DONE` still holding its digests, and on a near miss the
+second tranche's pooled lift). It then requires the grid's `contract.json` to be the production grid's
+(its version, both doses, the three learning rates, 4,000 steps saved every 500, the plan's rule), its
+teacher to be the frozen one by content, and its training runs to be the confirmed lift's searched runs.
+Each dose is read from `selection-T0.05.json` and `selection-T0.025.json`, which must be the selections
+the finished `manifest.json` published under the contract's digest. A served dose's chosen evaluation
+must be the grid's own `eval-<step>.json` at the selection's step and rate, with the contract's digest,
+its grid position and its G. Its checkpoint must be the fit's `step-<step>.pt`, whose SHA-256 the
+evaluation and the fit's `done.json` both name. A selection that dropped its dose gives the dose
+dropped, with the selection's reason. `FIT` points both scripts at another grid.
 
 The shakedown plays 500 games for each dose the fit serves and for `iter-405`, on the read schedule at
-seed base 20270510. It writes `doses.json` and each dose's verdict, `go`, `stopped` or `no-read` (the
-last exits 4). A census-derived stop (the veto rate, the pass gap) counts only when every game read has
-one census, opened with its seed and closed; capped games and crashes stop a dose whatever its census.
-The reads script refuses doses other than the ones the shakedown read, and a shakedown not bound to the
-dose's selected checkpoint. It plays only the doses whose verdict is `go`, and names the others in
-`lines.json` as not read, with their reasons: stopped, with the stops met, or dropped, with the
-selection's. It refuses a dose with no verdict. It checks the schedule's decks before anything plays,
-then runs, in order:
+seed base 20270510; when every dose is dropped it plays nothing. It writes `doses.json`, each dose's
+report and verdict, `go`, `stopped` or `no-read` (the last exits 4), and a `DONE` with their digests. A
+census-derived stop (the veto rate, the pass gap) counts only when every game read has one census,
+opened with its seed and closed; capped games and crashes stop a dose whatever its census. When the
+census is incomplete the report gives neither rate and names the statistics it does not read
+(`stats_unread`), whose rules print NOT APPLICABLE at the close.
+
+The reads script takes each dose's outcome from `shakedown-check`, which requires the shakedown's
+`DONE` to hold, its doses to be the fit's, the teacher's arms and each played dose's arms done for their
+checkpoints, and each report of those arms with its verdict file's verdict. It plays only the doses
+that went on; when none did, it plays no reference and the decision reads `no-dose-read`. It checks the
+schedule's decks before anything plays, then runs, in order:
 1. each dose against the heuristic at seed bases 20270511 and 20270512, paired with one shared pair of
-   `iter-405` arms, each pairing taking its arms through their completion records;
-2. the lines, into `lines.json` and `final.json`, bound to `doses.json`, the paired files and the arms'
-   records; a pass whose head to head is due waits for it before the precon read;
-3. the head to head at 20270513, when the better dose reads +0.3pp or more, into `final.json` as line 5.
-   `h2h_read.py --pause-exit 3` makes a stop with games to play exit 3. Its report carries an identity
-   (both checkpoints and the schedule and jar by content, the arms complete) that line 5 checks;
-4. the precon read at 20270516, two games a matchup over the 500 precon matchups, when `final.json`
-   reads a pass. An extended card table is reused only when it was made from the same checkpoint.
+   `iter-405` arms, each arm taken through its completion record;
+2. the lines: `decide` recomputes them and the decision from the evidence of every stage before, into
+   `lines.json` and `final.json`; a pass whose head to head is due waits for it before the precon read;
+3. the head to head at 20270513, when the better dose reads +0.3pp or more, as line 5: 5,000 games a
+   seating, five games a pair, on the read schedule, whatever the environment says.
+   `h2h_read.py --resume --pause-exit 3` binds the read to its queue by identity
+   (`data/runs/<name>-h2h.identity.json`), quarantines an unfinished invocation, resumes at the game, and
+   exits 3 on a stop with games to play. Its report records every segment's routing by seat; line 5
+   requires both arms complete, the frozen recipe, the routing of every segment, and figures that
+   recompute from the games;
+4. the precon read at 20270516, two games a matchup over the 500 precon matchups, when the decision
+   reads a pass. The precon decks must be installed as their copies in `data/runs/m13-precon/decks`. An
+   extended card table is reused only under its extension record (`extension.json`: the source
+   checkpoint and the table by content), and the precon pairing names each side's extension.
 
 `DOUBLE=<tag>` adds seed bases 20270514 and 20270515 for line 4's one doubling. It is refused unless
-the lines read unclear, the tag is their better dose, and the lines still stand on their evidence; a
-second doubling is refused. Its decision replaces the lines' in `final.json`. A decision that does not
-recompute is removed, never left standing.
+the lines read unclear and the tag is their better dose; a second doubling is refused. The decision is
+withdrawn while the doubling plays, and `decide` then reads it from all four bases. Every stage that
+changes evidence removes the decision first, and a decision that does not recompute is removed, never
+left standing.
 
-At the close, `scripts/arm_close_report.py --arm v2-lookahead-pilot --strict` holds the close on any read
-that is neither on file nor omitted, a report whose identity its `expect` does not pin, and a paired read
-whose arms' completion records (`verified:`) do not bind them to the checkpoints `expect` names.
+At the close, `scripts/arm_close_report.py --arm v2-lookahead-pilot --strict` reads which reads the
+evidence calls for from the stages' own completions (`lookahead_reads.pilot_applicability`). It holds the
+close, and publishes no record and no packet, on any read that is neither on file nor omitted with a
+reason, a read the evidence calls for that is omitted or one it does not that is on file, a paired read
+whose sides are not the evidence's (a reversed lift), whose roles or checkpoints differ, or whose arms'
+completion records (`verified:`) no longer bind their manifests and verify reports, and a report with no
+identity or one its `expect` does not pin.
 
 ## 9. What it costs
 

@@ -11,23 +11,26 @@ gives no verdict, never a clear one.
              1's verdict on the generation and the second tranche pooled, `--line lift` on the generation alone
              (the second tranche's own lift is printed with no line: only the pooled read decides), `--line dose`
              lines 2 to 4 for one dose, `--line doubled` the doubled read.
-  doses      the fit's outcome for each of the plan's two doses (scripts/lookahead_fit_grid.py's
-             `selection-T<T>.json` under its `--out`, bound to the grid's finished manifest): the served
-             checkpoint, by content, or the dose dropped with the selection's reason. The shakedown and the
-             strength reads take their doses from it and from nothing else.
-  lines      the strength lines over the doses: each dose's paired file, or the reason it was not read (stopped
-             at its shakedown, dropped at the fit's selection); both of the plan's doses are accounted for, and
-             with `--doses` and `--bindings` each paired file is bound to the arms of the dose's selected
-             checkpoint and the teacher's. Pass, fail or unclear; the better-reading dose; whether the head to
-             head runs (+0.3pp or more) and the precon read (on a pass, after the head to head where it runs).
-  final      the decision after the lines, one doubling and the head to head, each bound to the lines (their
-             doses, their paired files, the doubled read's arms and the head to head's checkpoints): the doubling
-             is of the lines' better dose after an unclear verdict, on the two original seed bases and the two
-             added ones, and is judged on lines 2 and 3; its decision is the one the precon stage reads.
-  h2h        line 5 on a head to head report (scripts/h2h_read.py) checked against the dose and base it should
-             be of, by its identity (both checkpoints by content, the schedule, the jar, its arms complete): t
-             under -2 suspends a pass; a score at or under one half is said aloud. The matchup-clustered error is
-             printed beside the report's own.
+  doses      the production fit's outcome for each of the plan's two doses, once line 1 is confirmed: the
+             grid's contract (scripts/lookahead_fit_grid.py's `contract.json`: the production grid, the frozen
+             teacher by content, the confirmed lift's searched runs), its finished manifest's selections, each
+             served dose's chosen evaluation at its grid position and its checkpoint by content, bound by the
+             contract's digest; or the dose dropped with the selection's reason. Every later stage takes its
+             doses from it and from nothing else.
+  shakedown-check  each dose's outcome from the shakedown's completion (its DONE's digests, its doses the
+             fit's, the teacher's and each dose's arms through their records, each report of those arms with
+             its verdict file's verdict): go, stopped with its stops, or dropped.
+  decide     lines 2 to 5 and the final decision, recomputed from every stage's evidence (doses, the
+             shakedown's outcomes, the strength arms through their completion records, the one doubling, the
+             full head to head report): pass, fail, unclear or no-dose-read; the better dose; whether the head
+             to head and the precon read are due. `--check` compares lines.json and final.json with it.
+  h2h        line 5 on a head to head report (scripts/h2h_read.py --resume): the frozen recipe's read of the
+             dose against the teacher (both by content, the seed base, 5,000 games a seating at five a pair,
+             the schedule, the jar, the serving), its two arms complete and of its queue, every segment routed
+             to both seats, and its figures recomputed from the games: t under -2 suspends a pass; a score at
+             or under one half is said aloud. The matchup-clustered error is printed beside the report's own.
+  precon     the precon pairing of the passing dose and the teacher, on the decision as it recomputes and
+             each side's extension record (`extension-mark`, `extension-check`: the source by content).
   recall     the allocation's weighted recall on searched runs: the weight of the windows where the search's
              margin reached the acting bar that the head searched (`alloc.by` = head), over the weight of every
              such window, a floor window standing for 1 / floor windows (anvil.training.search_join.alloc_fields,
@@ -44,7 +47,9 @@ gives no verdict, never a clear one.
              unfinished invocation; `--out` writes the reconciliation, streamed.
   manifest   write a stage's manifest after checking it against the arm file's frozen hashes, or refuse a
              relaunch whose identity differs from it.
-  decks      the pairs file's decks are installed as the pool built them (anvil.pool.verify_installed_decks).
+  decks      the pairs file's decks are installed as the pool built them (anvil.pool.verify_installed_decks),
+             or with `--source-dir` as the copies there (the held-out precons).
+  done-mark, done-check, done-digests  a stage's completion record and a directory's DONE, by digest.
 
 Exit codes: 0 read (whatever the verdict), 1 a check failed, 4 the read has no verdict on its evidence.
 
@@ -589,23 +594,44 @@ def shakedown_read(dose: list[Path], teacher: list[Path]) -> dict:
     out["verdict"] = "stopped" if out["stopped"] else "no-read" if why else "go"
     # the arm file's rules test these; each is exact (a rational's nearest float keeps a bound it equals)
     stats: dict = {"capped": d["capped"], "crashes": crashes}
-    if veto is not None:
-        stats["first_veto_pct"] = float(100 * veto)
-    if pd is not None and pt is not None:
-        stats["pass_gap_pp"] = out["pass_gap_pp"] = float(100 * (pd - pt))
-    # incomplete evidence gives no clear verdict: with no stop met, the arm's rules find nothing to read
+    if why:
+        # an incomplete census reads no rate: the outcome counts stand, the census's rates are not published
+        for side, keys in (("dose", ("first_veto_rate", "first_veto_se", "first_ask_pass_rate", "first_ask_pass_se")),
+                           ("teacher", ("first_ask_pass_rate", "first_ask_pass_se"))):
+            out[side].update(dict.fromkeys(keys))
+        if out["stopped"]:
+            # a stop of the outcomes settled the dose; the census's rules are not applicable, and say why
+            out["stats_unread"] = dict.fromkeys(("first_veto_pct", "pass_gap_pp"),
+                                                "the census evidence is incomplete (" + "; ".join(why) + "); the dose "
+                                                "stopped on " + ", ".join(out["reasons"]))
+    else:
+        if veto is not None:
+            stats["first_veto_pct"] = float(100 * veto)
+        if pd is not None and pt is not None:
+            stats["pass_gap_pp"] = out["pass_gap_pp"] = float(100 * (pd - pt))
+    # incomplete evidence with no stop met gives no clear verdict: the arm's rules find nothing to read
     out["stats"] = stats if out["verdict"] != "no-read" else {}
     return out
 
 
 # ---- verify and manifest ----
 
+_SHA_MEMO: dict[tuple, str] = {}
+
+
 def sha256(path: Path) -> str:
+    """A file's sha256, remembered within the process by its real path, size and modification time (the decision
+    path hashes the teacher and each checkpoint many times)."""
+    st = os.stat(path)
+    key = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
+    if key in _SHA_MEMO:
+        return _SHA_MEMO[key]
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
-    return h.hexdigest()
+    _SHA_MEMO[key] = h.hexdigest()
+    return _SHA_MEMO[key]
 
 
 MODEL_LINE = re.compile(r"^\[server\] model (\S+) step=\S+ pass_delta=(\S+) device=\S+ sample=(\S+) .*sched_binding=(\S+)")
@@ -797,12 +823,10 @@ def reconcile_run(rd: Path, search: bool, m: dict) -> tuple[list[str], dict]:
                 leaks, windows = map(sum, zip(*sc["tallies"], strict=True))
                 r["search_leaks"] += leaks
                 r["leak_windows"] += windows
-                # a game that crashes between the leak check and its row's write leaves one window without a row,
-                # so a crashed game may add one window; a row the tally does not cover is never allowed
+                # a game that crashes between the leak check and its row's write leaves one window without a row
                 crashed = sum(1 for g in sc["finished"].values() if g.get("status") not in CRASH_FREE)
                 if not rows <= windows <= rows + crashed:
-                    bad.append(f"{rd.name}/{wd.name}: the leak tally covers {windows} searched windows, the "
-                               f"labels hold {rows} search rows ({crashed} crashed game(s))")
+                    bad.append(f"{rd.name}/{wd.name}: the leak tally covers {windows} searched windows, the labels hold {rows} search rows ({crashed} crashed game(s))")
     if extra := sorted(set(finisher) - want):
         bad.append(f"{rd.name}: workers finished games outside the range or skipped: {extra[:5]}")
     for i in sorted(want):
@@ -1094,145 +1118,508 @@ def done_check(key: Path, manifest: Path, ckpt: Path, name: str, role: str) -> b
     if not verify.exists() or sha256(verify) != rec.get("verify_sha256"):
         raise SystemExit(f"done: {key.name}'s verify report changed or is gone")
     now = done_binding(key, manifest, ckpt, name, role, runs, verify)
-    if diff := [k for k in now if now[k] != rec.get(k)]:
+    # the manifest and the report are named by path as their driver gave them: alike by real path, bound by digest
+    same = {k: (os.path.realpath(now[k]) == os.path.realpath(str(rec.get(k) or "")) if k in ("manifest", "verify")
+                else now[k] == rec.get(k)) for k in now}
+    if diff := [k for k in now if not same[k]]:
         raise SystemExit(f"done: {key.name} was done under another {', '.join(diff)}: move its marker aside or "
                          "use a new directory")
     return True
 
 
-# ---- the fit's doses, and the decisions bound to them ----
+# ---- the evidence of the pilot's decisions, each stage bound to the one before it ----
 
-def fit_doses(fit: Path) -> dict:
-    """Each of the plan's doses as the fit left it (scripts/lookahead_fit_grid.py under `--out` = `fit`): the
-    grid's manifest finished, with one published selection a dose, its file unchanged since (`sha256`); a
-    selection that dropped its dose gives the dose dropped, with the selection's reason; one that serves a
-    checkpoint names the evaluation it chose, and that evaluation names the checkpoint and its content hash,
-    which the file on disk must still have, at the dose's temperature. Any other state refuses."""
-    man_path = fit / "manifest.json"
-    if not man_path.exists():
-        raise SystemExit(f"doses: no grid manifest {man_path}: the fit has not run there")
-    man = json.loads(man_path.read_text())
+ARM_FILE = Path(__file__).resolve().parents[1] / "docs/data/arms/v2-lookahead-pilot.yaml"
+PILOT = Path("data/runs/lookahead-pilot")
+GEN_NAME, T2_NAME = "lagen", "lat2"  # scripts/v2_lookahead_gen.sh's reads: <name>s searched, <name>p plain
+SHAKE_BASE = 20270510
+# the production fit (scripts/lookahead_fit_grid.py's contract, "grid"): a finished exploratory grid is not it
+FIT_CONTRACT_VERSION = "lookahead-fit-grid-v2"
+FIT_GRID = {"doses": [0.05, 0.025], "lrs": [3e-6, 1e-5, 3e-5], "fit_type": "dose", "steps": 4000,
+            "save_every": 500, "warmup": 150, "batch": 256}
+FIT_CHECKPOINTS = sorted({0, *range(FIT_GRID["save_every"], FIT_GRID["steps"] + 1, FIT_GRID["save_every"]),
+                          FIT_GRID["steps"]})
+
+
+def pilot_seeds(arm_file: Path = ARM_FILE) -> dict:
+    import yaml
+
+    return yaml.safe_load(arm_file.read_text())["seeds"]
+
+
+def canonical_digest(obj) -> str:
+    """The sha256 of an object's canonical JSON (anvil.training.lookahead_inputs.digest: the fit's contract)."""
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def _real(p) -> str:
+    return os.path.realpath(str(p))
+
+
+def _load(path: Path, what: str) -> dict:
+    if not Path(path).is_file():
+        raise SystemExit(f"{what}: {path} is not there")
+    try:
+        return json.loads(Path(path).read_text())
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{what}: {path} does not parse ({e})") from None
+
+
+def _same_runs(x, y) -> bool:
+    return sorted(_real(r) for r in x) == sorted(_real(r) for r in y)
+
+
+def done_digests(d: Path, done: str = "DONE") -> dict[str, str]:
+    """A driver's completion file (`<d>/DONE`: one `<file> <sha256>` a line, written last and atomically), each
+    file still the one it names. Refused when it is gone, empty or malformed, or when a file changed since."""
+    path = Path(d) / done
+    if not path.is_file():
+        raise SystemExit(f"done: {path} is not there: the stage is not done")
+    out: dict[str, str] = {}
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{64}", parts[1]) or parts[0] in out:
+            raise SystemExit(f"done: {path} has a line that is not one file and its sha256: {line!r}")
+        out[parts[0]] = parts[1]
+    if not out:
+        raise SystemExit(f"done: {path} names no file")
+    for name, h in out.items():
+        f = Path(d) / name
+        if not f.is_file() or sha256(f) != h:
+            raise SystemExit(f"done: {f} is gone or changed since {path} was written")
+    return out
+
+
+def arm_runs(key: Path, ckpt: Path, name: str, role: str, stage: str, m_role: str, base: int) -> list[str]:
+    """A read's two run directories through its completion record (`done_check` on `<key>.done.json`): the
+    record still binds to the manifest, the checkpoint, the read's name and the arm's role (searched or plain),
+    and the manifest is of the stage, the manifest's role (teacher or dose) and the seed base."""
+    manifest = key.with_name(key.name + ".manifest.json")
+    if not done_check(key, manifest, ckpt, name, role):
+        raise SystemExit(f"bound: {key.name} ({name}) is not done")
+    m = _load(manifest, "bound")
+    if (m.get("tranche"), m.get("role"), m.get("seed_base")) != (stage, m_role, base):
+        raise SystemExit(f"bound: {manifest} is the {m.get('role')} arm of {m.get('tranche')} at "
+                         f"{m.get('seed_base')}, not the {m_role} arm of {stage} at {base}")
+    rec = _load(key.with_name(key.name + ".done.json"), "bound")
+    return list(rec["runs"])
+
+
+def searched_record(path: Path, teacher_sha: str) -> list[str]:
+    """The searched runs a generation's completion record (`<gen>/search.done.json`) binds, of the teacher."""
+    rec = _load(path, "fit")
+    if rec.get("role") != "searched" or rec.get("ckpt_sha256") != teacher_sha:
+        raise SystemExit(f"fit: {path} is not the teacher's searched arm (role {rec.get('role')})")
+    ver = Path(rec.get("verify") or "")
+    if not ver.is_file() or sha256(ver) != rec.get("verify_sha256") or _load(ver, "fit").get("ok") is not True:
+        raise SystemExit(f"fit: {path}'s verify report changed, is gone or does not pass")
+    return list(rec["runs"])
+
+
+def lift_state(gen: Path = PILOT / "gen", t2: Path = PILOT / "t2", teacher_sha: str | None = None) -> dict:
+    """Line 1 as the generation's completion left it: the lift's line (and the pooled line after a near miss),
+    each read from a stage whose DONE still holds, and the searched runs the fit is to train on (the
+    generation's, with the second tranche's when the pooled lift confirms)."""
+    done_digests(gen)
+    lift = _load(gen / "lift.json", "lift")
+    out: dict = {"gen_done_sha256": sha256(gen / "DONE"), "line": lift.get("line"), "pooled": None, "searched": []}
+    tsha = teacher_sha or pilot_seeds()["teacher"]["sha256"]
+    if out["line"] == "near-miss":
+        if not (t2 / "DONE").exists():
+            return {**out, "state": "awaiting-t2"}
+        done_digests(t2)
+        pooled = _load(t2 / "lift-pooled.json", "lift")
+        out.update(pooled=pooled.get("line"), t2_done_sha256=sha256(t2 / "DONE"))
+        if out["pooled"] == "confirmed":
+            out["searched"] = searched_record(gen / "search.done.json", tsha) + searched_record(t2 / "search.done.json", tsha)
+        out["state"] = "confirmed" if out["pooled"] == "confirmed" else "unconfirmed"
+    elif out["line"] == "confirmed":
+        out["searched"] = searched_record(gen / "search.done.json", tsha)
+        out["state"] = "confirmed"
+    elif out["line"] == "unconfirmed":
+        out["state"] = "unconfirmed"
+    else:
+        raise SystemExit(f"lift: {gen / 'lift.json'} reads line {out['line']!r}")
+    return out
+
+
+def _position(t: float, lr: float | None, step: int | None) -> dict:
+    # lookahead_distill.grid_position for a dose's fit
+    return {"dose": t, "fit_type": "dose", "lr": lr, "step": step}
+
+
+def fit_contract(fit: Path, teacher_sha: str | None, searched: list[str] | None) -> tuple[str, dict]:
+    """The fit grid's contract (`<fit>/contract.json`, its digest the grid's name), refused unless it is the
+    production fit: its version, the plan's grid (both doses, the three rates, the schedule, the warm-up and the
+    batch), the plan's rule, this directory as its output, the frozen teacher by content, and the searched runs
+    the lift's line names as its training runs."""
+    contract = _load(fit / "contract.json", "fit")
+    cdigest = canonical_digest(contract)
+    bad = []
+    if contract.get("version") != FIT_CONTRACT_VERSION:
+        bad.append(f"version {contract.get('version')!r}")
+    grid = contract.get("grid") or {}
+    bad += [f"grid.{k} {grid.get(k)!r}, not {v!r}" for k, v in FIT_GRID.items() if grid.get(k) != v]
+    if grid.get("checkpoints") != FIT_CHECKPOINTS:
+        bad.append(f"grid.checkpoints {grid.get('checkpoints')}")
+    if (contract.get("rule") or {}).get("name") != "plan":
+        bad.append(f"rule {(contract.get('rule') or {}).get('name')!r}")
+    if _real((contract.get("paths") or {}).get("out") or "") != _real(fit):
+        bad.append(f"its output is {(contract.get('paths') or {}).get('out')}, not {fit}")
+    inputs = contract.get("inputs") or {}
+    if teacher_sha is not None and (inputs.get("teacher") or {}).get("sha256") != teacher_sha:
+        bad.append("its teacher is not the frozen teacher")
+    if searched is not None and sorted(r.get("path", "") for r in inputs.get("runs") or []) != sorted(_real(r) for r in searched):
+        bad.append("its runs are not the searched runs the lift's line names")
+    if bad:
+        raise SystemExit(f"fit: {fit / 'contract.json'} is not the production fit's contract: " + "; ".join(bad))
+    return cdigest, contract
+
+
+def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | None = None) -> dict:
+    """Each of the plan's doses as the production fit left it (scripts/lookahead_fit_grid.py, its `--out` =
+    `fit`). The contract is the production fit's (`fit_contract`); the run state is finished under it, with one
+    published selection a dose, each unchanged since (its sha256) and of the contract, the dose, the plan's rule
+    and the grid's expected schedule. A dropped selection gives its reason. A served one names its chosen
+    evaluation, which must be the grid's file at the chosen position (dose, rate, step) under the contract, of
+    the chosen step, rate and G, inside the limits; its checkpoint is the fit's own file at that step, whose
+    sha256 is the evaluation's and the fit's completion record's. Any other state refuses."""
+    cdigest, _ = fit_contract(fit, teacher_sha, searched)
+    man = _load(fit / "manifest.json", "doses")
     if man.get("state") != "finished" or not isinstance(man.get("selections"), dict):
         raise SystemExit(f"doses: the grid at {fit} is not finished (state {man.get('state')!r}): no selection stands")
+    if man.get("contract_digest") != cdigest:
+        raise SystemExit(f"doses: {fit / 'manifest.json'} is the run state of another contract")
     want = {f"{t:g}": tag for tag, t in PILOT_DOSES.items()}
     if sorted(man["selections"]) != sorted(want):
         raise SystemExit(f"doses: the grid published selections for {sorted(man['selections'])}, the plan's doses "
                          f"are {sorted(want)}")
-    out: dict = {"fit": str(fit), "manifest_sha256": sha256(man_path), "order": list(PILOT_DOSES), "doses": {}}
+    out: dict = {"fit": _real(fit), "contract_digest": cdigest, "contract_sha256": sha256(fit / "contract.json"),
+                 "order": list(PILOT_DOSES), "doses": {}}
     for t_key, tag in want.items():
+        t = PILOT_DOSES[tag]
         pub = man["selections"][t_key]
         sel_path = fit / f"selection-T{t_key}.json"
-        if not sel_path.exists() or Path(pub.get("path", "")).name != sel_path.name or sha256(sel_path) != pub.get("sha256"):
+        if not sel_path.exists() or _real(pub.get("path", "")) != _real(sel_path) or sha256(sel_path) != pub.get("sha256"):
             raise SystemExit(f"doses: {sel_path} is gone or is not the selection the grid published")
-        sel = json.loads(sel_path.read_text())
-        rec = {"temperature": PILOT_DOSES[tag], "selection": str(sel_path), "selection_sha256": pub["sha256"]}
+        sel = _load(sel_path, "doses")
+        expect = {"temperature": t, "fit_type": "dose", "lrs": FIT_GRID["lrs"], "steps": FIT_CHECKPOINTS,
+                  "contract_digest": cdigest}
+        if (sel.get("contract_digest") != cdigest or sel.get("label") != f"T{t_key}" or sel.get("rule") != "plan"
+                or not str(sel.get("mode") or "").startswith("grid") or sel.get("expect") != expect):
+            raise SystemExit(f"doses: {sel_path} is not the production grid's selection of T {t:g}")
+        if bool(sel.get("dropped")) != bool(pub.get("dropped")):
+            raise SystemExit(f"doses: {sel_path} and the grid's manifest disagree on whether {tag} is dropped")
+        ch = sel.get("chosen")
+        pch = pub.get("chosen")
+        if (ch is None) != (pch is None) or (ch and (ch.get("step"), ch.get("lr")) != (pch.get("step"), pch.get("lr"))):
+            raise SystemExit(f"doses: {sel_path}'s choice is not the one the grid's manifest published")
+        rec = {"temperature": t, "selection": _real(sel_path), "selection_sha256": pub["sha256"]}
         if sel.get("dropped"):
             if not str(sel.get("dropped_why") or "").strip():
                 raise SystemExit(f"doses: {sel_path} drops {tag} and gives no reason")
+            if ch is not None and ch.get("step") != 0:
+                raise SystemExit(f"doses: {sel_path} drops {tag} and chooses step {ch.get('step')}")
             out["doses"][tag] = {**rec, "dropped": sel["dropped_why"]}
             continue
-        ch = sel.get("chosen") or {}
-        ev_path = Path(ch.get("path") or "")
-        if not ev_path.is_file():
-            raise SystemExit(f"doses: {sel_path} serves an evaluation {ev_path} that is not on disk")
-        ev = json.loads(ev_path.read_text())
-        ck = Path(ev.get("ckpt") or "")
+        step, lr = ch.get("step"), ch.get("lr")
+        if not isinstance(step, int) or step <= 0 or step not in FIT_CHECKPOINTS or lr not in FIT_GRID["lrs"]:
+            raise SystemExit(f"doses: {sel_path} serves step {step} at rate {lr}, not a trained checkpoint of the grid")
+        if ch.get("temperature") != t or ch.get("placebo_seed") is not None or ch.get("inside_limits") is not True:
+            raise SystemExit(f"doses: {sel_path}'s choice is not a dose of T {t:g} inside the limits")
+        fdir = fit / f"fit-T{t:g}-lr{lr:g}"
+        ev_path = fdir / f"eval-{step}.json"
+        if _real(ch.get("path") or "") != _real(ev_path):
+            raise SystemExit(f"doses: {sel_path} chose {ch.get('path')}, not the grid's evaluation {ev_path}")
+        ev = _load(ev_path, "doses")
+        fitrec = ev.get("fit") or {}
+        if (ev.get("contract_digest") != cdigest or ev.get("grid_position") != _position(t, lr, step)
+                or ev.get("step") != step or fitrec.get("temperature") != t or fitrec.get("lr") != lr
+                or fitrec.get("placebo_seed") is not None or ev.get("inside_limits") is not True
+                or ((ev.get("tilted") or {}).get("G") or {}).get("mean") != ch.get("G")):
+            raise SystemExit(f"doses: {ev_path} is not the evaluation {sel_path} chose (contract, position, step, "
+                             "rate, limits or G differ)")
+        ck = fdir / f"step-{step}.pt"
+        if _real(ev.get("ckpt") or "") != _real(ck):
+            raise SystemExit(f"doses: {ev_path} read {ev.get('ckpt')}, not the fit's checkpoint {ck}")
         if not ck.is_file() or sha256(ck) != ev.get("ckpt_sha256"):
             raise SystemExit(f"doses: {tag}'s checkpoint {ck} is gone or is not the one its evaluation read")
-        if (ev.get("fit") or {}).get("temperature") != PILOT_DOSES[tag] or ch.get("temperature") != PILOT_DOSES[tag]:
-            raise SystemExit(f"doses: {sel_path}'s checkpoint is not of T {PILOT_DOSES[tag]:g}")
-        if not ev.get("step"):
-            raise SystemExit(f"doses: {sel_path} serves step zero, the teacher, without dropping {tag}")
-        out["doses"][tag] = {**rec, "ckpt": str(ck), "ckpt_sha256": ev["ckpt_sha256"], "step": ev.get("step"),
-                             "lr": ch.get("lr"), "evaluation": str(ev_path)}
+        done = _load(fdir / "done.json", "doses")
+        if (done.get("contract_digest") != cdigest or done.get("grid_position") != _position(t, lr, None)
+                or done.get("step") != FIT_GRID["steps"]
+                or (done.get("checkpoints") or {}).get(str(step)) != ev["ckpt_sha256"]):
+            raise SystemExit(f"doses: {fdir / 'done.json'} does not bind {ck} as this contract's completed fit")
+        out["doses"][tag] = {**rec, "ckpt": _real(ck), "ckpt_sha256": ev["ckpt_sha256"], "step": step, "lr": lr,
+                             "grid_position": ev["grid_position"], "evaluation": _real(ev_path),
+                             "evaluation_sha256": sha256(ev_path), "fit_done_sha256": sha256(fdir / "done.json")}
     return out
 
 
-def _binding(bindings: Path, key: str) -> dict:
-    path = bindings / f"{key}.done.json"
-    if not path.exists():
-        raise SystemExit(f"bound: no completion record {path}")
-    return json.loads(path.read_text())
+def shakedown_outcomes(shake: Path, doses: dict, teacher: Path) -> dict:
+    """Each dose's shakedown as its driver left it: its DONE still holds (the doses it read and every verdict's
+    report, by digest), it read these very doses, the teacher's arms and each played dose's arms are done for
+    their checkpoints, and each report is of those arms and checkpoints with its verdict the verdict file's.
+    Returns {tag: {"outcome": go | stopped | dropped, "reason"}} with the evidence's digests."""
+    digests = done_digests(shake)
+    if "doses.json" not in digests:
+        raise SystemExit(f"shakedown: {shake / 'DONE'} does not cover doses.json")
+    if _load(shake / "doses.json", "shakedown").get("doses") != doses["doses"]:
+        raise SystemExit(f"shakedown: the fit's doses are not the ones the shakedown in {shake} read")
+    tsha = sha256(teacher)
+    played = [t for t in doses["order"] if "dropped" not in doses["doses"][t]]
+    t_runs = arm_runs(shake / "405", teacher, "lash405", "plain", "shakedown", "teacher", SHAKE_BASE) if played else []
+    out: dict = {"done_sha256": sha256(shake / "DONE"), "teacher_sha256": tsha, "teacher_runs": t_runs, "doses": {}}
+    for tag in doses["order"]:
+        d = doses["doses"][tag]
+        if "dropped" in d:
+            out["doses"][tag] = {"outcome": "dropped", "reason": d["dropped"]}
+            continue
+        runs = arm_runs(shake / tag, Path(d["ckpt"]), f"lash{tag}", "plain", "shakedown", "dose", SHAKE_BASE)
+        if f"{tag}.json" not in digests:
+            raise SystemExit(f"shakedown: {shake / 'DONE'} does not cover {tag}.json")
+        rep = _load(shake / f"{tag}.json", "shakedown")
+        ident = rep.get("identity") or {}
+        if (ident.get("tag") != tag or ident.get("ckpt_sha256") != d["ckpt_sha256"] or ident.get("teacher_sha256") != tsha
+                or not _same_runs(ident.get("dose") or [], runs) or not _same_runs(ident.get("teacher") or [], t_runs)
+                or ident.get("seed_bases") != [SHAKE_BASE]):
+            raise SystemExit(f"shakedown: {shake / f'{tag}.json'} is not the read of {tag}'s and the teacher's arms")
+        vf = shake / f"{tag}.verdict"
+        if not vf.is_file() or vf.read_text().strip() != rep.get("verdict"):
+            raise SystemExit(f"shakedown: {vf} is not the verdict {shake / f'{tag}.json'} gives")
+        if rep["verdict"] == "go":
+            out["doses"][tag] = {"outcome": "go", "reason": ""}
+        elif rep["verdict"] == "stopped" and rep.get("reasons"):
+            out["doses"][tag] = {"outcome": "stopped", "reason": ", ".join(rep["reasons"])}
+        else:
+            raise SystemExit(f"shakedown: {tag} reads {rep['verdict']!r}: no strength read without a go or a stop")
+    return out
 
 
-def bound_runs(bindings: Path, tag: str, bases, ckpt_sha: str) -> list[str]:
-    """The runs of `tag`'s reads at `bases` (each `<bindings>/<tag>-<base>.done.json`), each read of the
-    checkpoint `ckpt_sha`."""
+def strength_runs(reads: Path, tag: str, ckpt: Path, bases) -> list[str]:
+    """A side's strength arms at `bases`, each through its completion record: `<reads>/<tag>-<base>`, the read
+    `lard<tag>-<last two digits>`, the stage strength or doubling by base, the teacher's role for tag 405."""
     runs: list[str] = []
     for b in bases:
-        rec = _binding(bindings, f"{tag}-{b}")
-        if rec.get("ckpt_sha256") != ckpt_sha:
-            raise SystemExit(f"bound: {tag}'s read at {b} is of another checkpoint")
-        runs += rec.get("runs") or []
+        stage = "doubling" if b in DOUBLING_BASES else "strength"
+        runs += arm_runs(reads / f"{tag}-{b}", ckpt, f"lard{tag}-{str(b)[-2:]}", "plain", stage,
+                         "teacher" if tag == "405" else "dose", b)
     return runs
 
 
-def _same_runs(x, y) -> bool:
-    return sorted(str(Path(r)) for r in x) == sorted(str(Path(r)) for r in y)
+def h2h_evidence(report: Path, dose: str, a_ckpt: Path, teacher: Path, seeds: dict) -> dict:
+    """Line 5 from the full head to head report (scripts/h2h_read.py), refused unless it is the frozen recipe's
+    read of this dose's checkpoint (A) against the teacher (B), by content: the seed base, 5,000 games a seating,
+    five games a pair, the schedule, the jar, the serving and its ability table, its queue's two seat arms each
+    complete on the scheduled games with the seeds their base gives, the routing of every server segment, and
+    its figures as they recompute from the arms' games."""
+    from h2h_read import score as h2h_score_all
+
+    rep = _load(report, "h2h")
+    ident = rep.get("identity") or {}
+    hh = seeds["head_to_head"]
+    want = {"a_sha256": sha256(a_ckpt), "b_sha256": sha256(teacher), "seed_base": hh["seed_base"],
+            "games_per_seat": hh["games_per_seating"], "games_per_pair": hh["games_per_pair"],
+            "pairs_sha256": seeds["schedule"]["sha256"], "jar_sha256": seeds["jar"]["sha256"],
+            "server_args": f"--abilities {seeds['abilities']['path']} --no-carry",
+            "abilities_sha256": seeds["abilities"]["sha256"], "complete": True}
+    if want["b_sha256"] != seeds["teacher"]["sha256"]:
+        raise SystemExit("h2h: the teacher's checkpoint is not the frozen teacher")
+    if bad := [k for k, v in want.items() if ident.get(k) != v]:
+        raise SystemExit(f"h2h: {report} is not the frozen head to head of {dose} against the teacher: {bad} differ")
+    if _real(rep.get("a") or "") != _real(a_ckpt) or _real(rep.get("b") or "") != _real(teacher):
+        raise SystemExit(f"h2h: {report} is of {rep.get('a')} against {rep.get('b')}")
+    name, queue = ident.get("name"), ident.get("queue")
+    arms: dict[int, list[dict]] = {}
+    for seat in (0, 1):
+        rd = Path((ident.get("arm_dirs") or {}).get(str(seat)) or "")
+        m = _load(rd / "run.json", "h2h")
+        if (not str(m.get("purpose", "")).startswith(f"{name}arm-s{seat}") or (m.get("queue") or {}).get("group") != queue
+                or m.get("bridge_seats") is not None or m.get("games") != want["games_per_seat"]
+                or m.get("games_per_pair") != want["games_per_pair"] or m.get("seed_base") != want["seed_base"]
+                or m.get("pairs_sha256") != want["pairs_sha256"] or m.get("jar_sha256") != want["jar_sha256"]):
+            raise SystemExit(f"h2h: {rd} is not seat {seat}'s arm of the head to head's queue {queue}")
+        arms[seat] = list(run_games(rd, m, schedule=True, strict=True).values())
+        routing = (ident.get("routing") or {}).get(str(seat)) or []
+        if not routing or len(routing) != ident.get("segments"):
+            raise SystemExit(f"h2h: seat {seat}'s arm has routing for {len(routing)} of {ident.get('segments')} "
+                             "server segments")
+        for k, c in enumerate(routing):
+            seen = {int(s): n for s, n in (c.get("seat_requests") or {}).items()}
+            if c.get("seat_unrouted") or set(seen) - {0, 1} or (sum(seen.values()) and not (seen.get(0) and seen.get(1))):
+                raise SystemExit(f"h2h: seat {seat}'s server segment {k} did not route both seats")
+    got = h2h_score_all(arms)
+    for k in ("a_score", "se", "t_vs_half"):
+        if not (finite(got[k]) and finite(rep.get(k)) and math.isclose(got[k], rep[k], rel_tol=1e-9, abs_tol=1e-12)):
+            raise SystemExit(f"h2h: {report}'s {k} {rep.get(k)} does not recompute from its arms ({got[k]})")
+    if got["games_scored"] != rep.get("games_scored"):
+        raise SystemExit(f"h2h: {report} scores {rep.get('games_scored')} games, its arms {got['games_scored']}")
+    out = {**h2h_line(rep), "dose": dose, "report": str(report), "report_sha256": sha256(report),
+           "seed_base": rep["seed_base"], "a_sha256": ident["a_sha256"], "b_sha256": ident["b_sha256"]}
+    se_m = h2h_matchup_se(rep)
+    out["se_matchup"] = se_m
+    out["t_matchup"] = (rep["a_score"] - 0.5) / se_m if finite(se_m) and se_m else None
+    return out
 
 
-def bind_lines(out: dict, doses: dict, doses_path: Path, files: dict[str, str], bindings: Path) -> None:
-    """The lines bound to their evidence: the doses' file, each read dose's paired file and the arms it pairs
-    (the dose's selected checkpoint's on side a, the teacher's on side b, at the strength bases)."""
-    teacher = {_binding(bindings, f"405-{b}").get("ckpt_sha256") for b in STRENGTH_BASES}
-    if len(teacher) != 1:
-        raise SystemExit("lines: the teacher's strength reads are of more than one checkpoint")
-    out["doses_sha256"] = sha256(doses_path)
-    out["teacher_sha256"] = teacher.pop()
-    out["paired"] = {}
-    for tag, f in files.items():
-        d = doses["doses"].get(tag) or {}
-        if "ckpt_sha256" not in d:
-            raise SystemExit(f"lines: {tag} is read and the fit serves it no checkpoint")
-        pj = json.loads(Path(f).read_text())
-        a = bound_runs(bindings, tag, STRENGTH_BASES, d["ckpt_sha256"])
-        if not out["teacher_sha256"]:
-            raise SystemExit("lines: the doses name no teacher checkpoint")
-        b = bound_runs(bindings, "405", STRENGTH_BASES, out["teacher_sha256"])
-        if not (_same_runs(pj.get("a") or [], a) and _same_runs(pj.get("b") or [], b)):
-            raise SystemExit(f"lines: {f} does not pair {tag}'s selected checkpoint's arms with the teacher's")
-        out["paired"][tag] = {"path": f, "sha256": sha256(Path(f)), "a": a, "b": b}
-    for tag, d in doses["doses"].items():
-        if "dropped" in d and (out["not_read"].get(tag) or {}).get("why") != "dropped at the fit's selection":
-            raise SystemExit(f"lines: the fit dropped {tag}; the lines do not name it dropped")
-        if "dropped" not in d and (out["not_read"].get(tag) or {}).get("why") == "dropped at the fit's selection":
-            raise SystemExit(f"lines: the fit serves {tag}; the lines name it dropped")
+def precon_extension(out_dir: Path, source: Path, version: str, names: Path) -> dict:
+    """An extended card table's record (`<out>/extension.json`): the source checkpoint and the extended file by
+    content, the table version, the names file and the script that built it. Refused unless it holds now."""
+    rec = _load(out_dir / "extension.json", "precon")
+    ext = out_dir / f"ckpt-{version}-idnull.pt"
+    want = {"source_sha256": sha256(source), "version": version, "names_sha256": sha256(names),
+            "script_sha256": sha256(Path(__file__).resolve().parent / "m13_precon_table.py")}
+    if bad := [k for k, v in want.items() if rec.get(k) != v]:
+        raise SystemExit(f"precon: {out_dir / 'extension.json'} is not of {source} as it is now: {bad} differ")
+    if not ext.is_file() or sha256(ext) != rec.get("output_sha256"):
+        raise SystemExit(f"precon: {ext} is gone or is not the file its extension record names")
+    return rec
 
 
-def lines_problems(lines: dict, doses_path: Path) -> list[str]:
-    """How the lines no longer stand on their evidence: the doses' file or a paired file changed since."""
-    bad = []
-    if "doses_sha256" not in lines:
-        return ["the lines are not bound to the fit's doses"]
-    if not doses_path.exists() or sha256(doses_path) != lines["doses_sha256"]:
-        bad.append(f"{doses_path} changed since the lines were read")
-    for tag, rec in (lines.get("paired") or {}).items():
-        if not Path(rec["path"]).exists() or sha256(Path(rec["path"])) != rec["sha256"]:
-            bad.append(f"{tag}'s paired file {rec['path']} changed since the lines were read")
-    return bad
+def decide(reads: Path, shake: Path, fit: Path, teacher: Path, gen: Path = PILOT / "gen", t2: Path = PILOT / "t2",
+           seeds: dict | None = None) -> tuple[dict, dict]:
+    """The pilot's decision, reconstructed from verified evidence and from nothing a stage wrote about it: the
+    lift's line and the fit's training runs, the production fit's doses, each dose's shakedown, the strength
+    arms of each dose that went on (through their completion records) paired anew with the teacher's, the lines
+    over them, the one doubling where `<reads>/doubled.tag` names it (its arms all done), and line 5 from the
+    full head to head report (`<reads>/h2h-report.json`) where one stands. No dose read is an outcome: the
+    teacher's strength arms are not needed then. Returns (lines, final)."""
+    seeds = seeds or pilot_seeds()
+    tsha = sha256(teacher)
+    if tsha != seeds["teacher"]["sha256"]:
+        raise SystemExit(f"decide: {teacher} is not the frozen teacher")
+    lift = lift_state(gen, t2, tsha)
+    if lift["state"] != "confirmed":
+        raise SystemExit(f"decide: the lift reads {lift['state']}: nothing is fitted")
+    doses = fit_doses(fit, tsha, lift["searched"])
+    sk = shakedown_outcomes(shake, doses, teacher)
+    deltas: dict[str, float] = {}
+    not_read: dict[str, dict] = {}
+    paired: dict[str, dict] = {}
+    for tag in doses["order"]:
+        o = sk["doses"][tag]
+        if o["outcome"] == "dropped":
+            not_read[tag] = {"why": "dropped at the fit's selection", "reason": o["reason"]}
+        elif o["outcome"] == "stopped":
+            not_read[tag] = {"why": "stopped at its shakedown", "reason": o["reason"]}
+        else:
+            a = strength_runs(reads, tag, Path(doses["doses"][tag]["ckpt"]), STRENGTH_BASES)
+            b = strength_runs(reads, "405", teacher, STRENGTH_BASES)
+            t = paired_table([Path(r) for r in a], [Path(r) for r in b], list(STRENGTH_BASES))
+            if not finite(t["pooled"].get("t")):
+                raise SystemExit(f"decide: {tag}'s paired read has no finite difference")
+            deltas[tag] = t["pooled"]["delta_pp"]
+            paired[tag] = {"a": a, "b": b, "pooled": t["pooled"], "by_base": t["by_base"]}
+    lines = strength_lines(deltas, not_read)
+    lines.update(lift=lift, doses=doses, shakedown=sk, teacher_sha256=tsha, paired=paired)
+    doubled = doubled_dose = None
+    if (reads / "doubled.tag").exists():
+        doubled_dose = (reads / "doubled.tag").read_text().strip()
+        if doubled_dose not in paired:
+            raise SystemExit(f"decide: the doubling names {doubled_dose}, which has no strength read")
+        bases = [*STRENGTH_BASES, *DOUBLING_BASES]
+        a = strength_runs(reads, doubled_dose, Path(doses["doses"][doubled_dose]["ckpt"]), bases)
+        b = strength_runs(reads, "405", teacher, bases)
+        doubled = paired_table([Path(r) for r in a], [Path(r) for r in b], bases)
+    h2h = None
+    if (reads / "h2h-report.json").exists():
+        if not lines.get("h2h"):
+            raise SystemExit("decide: a head to head stands where none is due")
+        better = lines["better"]
+        h2h = h2h_evidence(reads / "h2h-report.json", better, Path(doses["doses"][better]["ckpt"]), teacher, seeds)
+    final = final_decision(lines, doubled, doubled_dose, h2h)
+    if doubled is not None:
+        final["doubled"] = {"a": doubled["a"], "b": doubled["b"], "pooled": doubled["pooled"],
+                            "by_base": doubled["by_base"]}
+    final["lines_sha256"] = canonical_digest(_clean(lines))
+    return lines, final
 
 
-def bind_final(out: dict, lines: dict, doses: dict, doses_path: Path, doubled: dict | None, doubled_dose: str | None,
-               h2h: dict | None, bindings: Path) -> None:
-    """The decision bound to the lines' evidence: the lines still stand; a doubled read pairs the dose's
-    original arms and its doubling arms (the same checkpoint) with the teacher's; line 5 is of the better
-    dose's selected checkpoint against the teacher's."""
-    if bad := lines_problems(lines, doses_path):
-        raise SystemExit("final: " + "; ".join(bad))
-    out["lines_doses_sha256"] = lines["doses_sha256"]
-    if doubled is not None and doubled_dose is not None:
-        orig = lines["paired"][doubled_dose]
-        d = doses["doses"][doubled_dose]
-        a = orig["a"] + bound_runs(bindings, doubled_dose, DOUBLING_BASES, d["ckpt_sha256"])
-        b = orig["b"] + bound_runs(bindings, "405", DOUBLING_BASES, lines["teacher_sha256"])
-        if not (_same_runs(doubled.get("a") or [], a) and _same_runs(doubled.get("b") or [], b)):
-            raise SystemExit("final: the doubled read does not pair the dose's original and doubling arms with the "
-                             "teacher's")
-    if h2h is not None:
-        d = doses["doses"].get(lines.get("better")) or {}
-        if h2h.get("a_sha256") != d.get("ckpt_sha256") or h2h.get("b_sha256") != lines["teacher_sha256"]:
-            raise SystemExit("final: the head to head is not of the better dose's selected checkpoint against the "
-                             "teacher's")
+def precon_runs(reads: Path, final: dict, doses: dict, teacher: Path, seeds: dict | None = None) -> tuple[list, list]:
+    """The precon read's arms (line 6) on a decision that calls for it: the passing dose's and the teacher's
+    extended tables, each bound by its extension record to the checkpoint the decision names, and each arm
+    through its completion record."""
+    seeds = seeds or pilot_seeds()
+    if not final.get("precon"):
+        raise SystemExit("precon: the decision does not call for the precon read")
+    pc = seeds["precon"]
+    version, base = pc["pool_version"], pc["seed_base"]
+    names = Path(pc["pairs"]).parent / "precon-names.txt"
+    sides = []
+    for tag, src in (("pc" + final["dose"], Path(doses["doses"][final["dose"]]["ckpt"])), ("pc405", teacher)):
+        out = reads / f"precon-{tag[2:]}"
+        precon_extension(out, src, version, names)
+        ext = out / f"ckpt-{version}-idnull.pt"
+        sides.append(arm_runs(reads / f"{tag}-{base}", ext, f"lard{tag}-{str(base)[-2:]}", "plain", "precon", "dose", base))
+    return sides[0], sides[1]
+
+
+def pilot_applicability(reads: Path = PILOT / "reads", shake: Path = PILOT / "shakedown", fit: Path = PILOT / "fit",
+                        teacher: Path | None = None, gen: Path = PILOT / "gen", t2: Path = PILOT / "t2") -> dict:
+    """Which of the arm file's reads the evidence calls for ({read id: (required, why)}) and, for each read it
+    calls for, what it must be (`expect`: the runs of each side and their roles, a report's identity). Read
+    from the stages' completions (lift_state, decide), never from the arm file."""
+    seeds = pilot_seeds()
+    teacher = teacher or Path(seeds["teacher"]["path"])
+    tsha = sha256(teacher)
+    lift = lift_state(gen, t2, tsha)
+    req: dict[str, tuple[bool, str]] = {}
+    expect: dict[str, dict] = {}
+    g_s = _load(gen / "search.done.json", "close")
+    g_p = _load(gen / "plain.done.json", "close")
+    req["la-lift"] = (True, "line 1 is always read")
+    expect["la-lift"] = {"a": g_s["runs"], "b": g_p["runs"], "a_role": "searched", "b_role": "plain",
+                         "a_ckpt_sha256": tsha, "b_ckpt_sha256": tsha}
+    req["la-gen-recall"] = (True, "the generation's recall is always read")
+    expect["la-gen-recall"] = {"runs": g_s["runs"], "seed_bases": [20270501]}
+    near = lift["line"] == "near-miss"
+    for rid in ("la-lift-pooled", "la-t2-recall"):
+        req[rid] = (near, "the lift was a near miss" if near else f"the lift read {lift['line']}, not a near miss")
+    if near and lift["state"] != "awaiting-t2":
+        t_s, t_p = _load(t2 / "search.done.json", "close"), _load(t2 / "plain.done.json", "close")
+        expect["la-lift-pooled"] = {"a": g_s["runs"] + t_s["runs"], "b": g_p["runs"] + t_p["runs"],
+                                    "a_role": "searched", "b_role": "plain", "a_ckpt_sha256": tsha, "b_ckpt_sha256": tsha}
+        expect["la-t2-recall"] = {"runs": t_s["runs"], "seed_bases": [20270502]}
+    later = [f"la-{t}-{k}" for t in PILOT_DOSES for k in ("shakedown", "plain", "doubled")] + ["la-h2h", "la-precon"]
+    if lift["state"] != "confirmed":
+        for rid in later:
+            req[rid] = (False, f"the lift reads {lift['state']}: nothing is fitted")
+        return {"required": req, "expect": expect}
+    lines, final = decide(reads, shake, fit, teacher, gen, t2, seeds)
+    doses, sk = lines["doses"], lines["shakedown"]
+    for tag in PILOT_DOSES:
+        d, o = doses["doses"][tag], sk["doses"][tag]
+        served = "dropped" not in d
+        req[f"la-{tag}-shakedown"] = (served, "the fit serves it" if served else f"dropped at the fit's selection ({d.get('dropped')})")
+        if served:
+            expect[f"la-{tag}-shakedown"] = {"tag": tag, "seed_bases": [SHAKE_BASE], "ckpt_sha256": d["ckpt_sha256"],
+                                             "teacher_sha256": tsha, "dose": _load(shake / f"{tag}.done.json", "close")["runs"],
+                                             "teacher": sk["teacher_runs"]}
+        went = o["outcome"] == "go"
+        req[f"la-{tag}-plain"] = (went, "its shakedown reads go" if went else f"{o['outcome']} ({o['reason']})")
+        if went:
+            expect[f"la-{tag}-plain"] = {"a": lines["paired"][tag]["a"], "b": lines["paired"][tag]["b"], "a_role": "plain",
+                                         "b_role": "plain", "a_ckpt_sha256": d["ckpt_sha256"], "b_ckpt_sha256": tsha}
+        dbl = "doubled" in final and final.get("by") == "doubling" and final.get("dose") == tag
+        req[f"la-{tag}-doubled"] = (dbl, "the user chose its doubling" if dbl else "no doubling of it was played")
+        if dbl:
+            expect[f"la-{tag}-doubled"] = {"a": final["doubled"]["a"], "b": final["doubled"]["b"], "a_role": "plain",
+                                           "b_role": "plain", "a_ckpt_sha256": d["ckpt_sha256"], "b_ckpt_sha256": tsha}
+    due = bool(lines.get("h2h"))
+    req["la-h2h"] = (due, "the better dose reads +0.3pp or more" if due else "no dose reads +0.3pp or more")
+    if due and "h2h" in final:
+        expect["la-h2h"] = {"a_sha256": doses["doses"][lines["better"]]["ckpt_sha256"], "b_sha256": tsha,
+                            "seed_base": H2H_BASE}
+    pcr = bool(final.get("precon"))
+    req["la-precon"] = (pcr, "the decision is a pass" if pcr else f"the decision is {final['verdict']}"
+                        + ("; awaiting the head to head" if final.get("awaiting_h2h") else ""))
+    if pcr:
+        a, b = precon_runs(reads, final, doses, teacher, seeds)
+        ext = {t: _load(reads / f"precon-{t}" / "extension.json", "close")["output_sha256"] for t in (final["dose"], "405")}
+        expect["la-precon"] = {"a": a, "b": b, "a_role": "plain", "b_role": "plain",
+                               "a_ckpt_sha256": ext[final["dose"]], "b_ckpt_sha256": ext["405"]}
+    return {"required": req, "expect": expect}
 
 
 # ---- the command line ----
@@ -1258,33 +1645,48 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--out")
     p = sub.add_parser("doses")
     p.add_argument("--fit", required=True, type=Path, help="the fit grid's --out (scripts/lookahead_fit_grid.py)")
+    p.add_argument("--teacher-ckpt", required=True, type=Path, help="the frozen teacher, the fit's by content")
+    p.add_argument("--gen", type=Path, default=PILOT / "gen", help="the generation's directory (line 1)")
+    p.add_argument("--t2", type=Path, default=PILOT / "t2", help="the second tranche's directory")
     p.add_argument("--out")
-    p = sub.add_parser("lines")
-    p.add_argument("--dose", action="append", default=[], metavar="TAG=PAIRED.json|stopped:WHY|dropped:WHY",
-                   help="a dose's paired file, or why it was not read; in the order that breaks a tie")
-    p.add_argument("--doses", type=Path, help="the fit's doses (lookahead_reads.py doses --out), to bind the lines to")
-    p.add_argument("--bindings", type=Path, help="the reads' directory of completion records (<tag>-<base>.done.json)")
-    p.add_argument("--out")
-    p = sub.add_parser("lines-check")
-    p.add_argument("--lines", required=True, type=Path)
-    p.add_argument("--doses", required=True, type=Path)
-    p = sub.add_parser("final")
-    p.add_argument("--lines", required=True)
-    p.add_argument("--doubled", help="the doubled read's paired file")
-    p.add_argument("--doubled-dose")
-    p.add_argument("--h2h", help="line 5's file (lookahead_reads.py h2h --out)")
-    p.add_argument("--doses", type=Path, help="the fit's doses, as the lines were bound to")
-    p.add_argument("--bindings", type=Path, help="the reads' directory of completion records")
-    p.add_argument("--out")
+    p = sub.add_parser("shakedown-check")
+    p.add_argument("--shake", required=True, type=Path)
+    p.add_argument("--doses", required=True, type=Path, help="the fit's doses now (lookahead_reads.py doses --out)")
+    p.add_argument("--teacher-ckpt", required=True, type=Path)
+    p = sub.add_parser("decide")
+    p.add_argument("--reads", required=True, type=Path, help="the strength reads' directory")
+    p.add_argument("--shake", required=True, type=Path)
+    p.add_argument("--fit", required=True, type=Path)
+    p.add_argument("--teacher-ckpt", required=True, type=Path)
+    p.add_argument("--gen", type=Path, default=PILOT / "gen")
+    p.add_argument("--t2", type=Path, default=PILOT / "t2")
+    p.add_argument("--check", action="store_true",
+                   help="refuse (exit 1) unless the stored lines.json and final.json are the decision as it recomputes")
     p = sub.add_parser("h2h")
-    p.add_argument("--report", required=True)
+    p.add_argument("--report", required=True, type=Path)
     p.add_argument("--dose", required=True, help="the dose's tag")
-    p.add_argument("--a", required=True, help="the dose's checkpoint, which must be the report's A")
-    p.add_argument("--b", required=True, help="the teacher's checkpoint, which must be the report's B")
-    p.add_argument("--seed-base", type=int, default=H2H_BASE)
-    p.add_argument("--games", type=int, help="the games a seating the report must have")
-    p.add_argument("--pairs", help="the schedule the report must be on")
-    p.add_argument("--jar-sha", help="the jar the report's arms must be on")
+    p.add_argument("--a", required=True, type=Path, help="the dose's checkpoint, which must be the report's A")
+    p.add_argument("--b", required=True, type=Path, help="the teacher's checkpoint, which must be the report's B")
+    p.add_argument("--out")
+    p = sub.add_parser("done-digests")
+    p.add_argument("--dir", required=True, type=Path, help="a driver's directory whose DONE names its files' digests")
+    p = sub.add_parser("extension-mark")
+    p.add_argument("--out-dir", required=True, type=Path)
+    p.add_argument("--source", required=True, type=Path)
+    p.add_argument("--version", required=True)
+    p.add_argument("--names", required=True, type=Path)
+    p = sub.add_parser("extension-check")
+    p.add_argument("--out-dir", required=True, type=Path)
+    p.add_argument("--source", required=True, type=Path)
+    p.add_argument("--version", required=True)
+    p.add_argument("--names", required=True, type=Path)
+    p = sub.add_parser("precon")
+    p.add_argument("--reads", required=True, type=Path)
+    p.add_argument("--shake", required=True, type=Path)
+    p.add_argument("--fit", required=True, type=Path)
+    p.add_argument("--teacher-ckpt", required=True, type=Path)
+    p.add_argument("--gen", type=Path, default=PILOT / "gen")
+    p.add_argument("--t2", type=Path, default=PILOT / "t2")
     p.add_argument("--out")
     p = sub.add_parser("recall")
     p.add_argument("--runs", required=True)
@@ -1328,6 +1730,9 @@ def _parser() -> argparse.ArgumentParser:
             p.add_argument("--verify", required=True, type=Path)
     p = sub.add_parser("decks")
     p.add_argument("--pairs", required=True)
+    p.add_argument("--source-dir", type=Path,
+                   help="the decks' source copies by file name (the held-out precons' data/runs/m13-precon/decks): "
+                        "each deck of the pairs file, installed under its whole identifier, must be its copy")
     return ap
 
 
@@ -1356,63 +1761,19 @@ def _cmd_paired(a) -> None:
         raise SystemExit(4)
 
 
-def _cmd_lines(a) -> None:
-    doses: dict[str, float] = {}
-    not_read: dict[str, dict] = {}
-    files = {}
-    for spec in a.dose:
-        tag, _, val = spec.partition("=")
-        if tag in doses or tag in not_read:
-            raise SystemExit(f"lines: dose {tag} given twice")
-        if val.startswith(("stopped:", "dropped:")):
-            why, _, reason = val.partition(":")
-            not_read[tag] = {"why": "stopped at its shakedown" if why == "stopped" else "dropped at the fit's selection",
-                             "reason": reason or "no reason given"}
-            continue
-        pj = json.loads(Path(val).read_text())
-        if pj.get("line") is None or pj["line"] == "no-read":
-            raise SystemExit(f"lines: {val} has no dose line")
-        doses[tag] = pj["pooled"]["delta_pp"]
-        files[tag] = val
-    out = strength_lines(doses, not_read)
-    out["paired_files"] = files
-    if a.doses or a.bindings:
-        if not (a.doses and a.bindings):
-            raise SystemExit("lines: --doses and --bindings go together")
-        bind_lines(out, json.loads(a.doses.read_text()), a.doses, files, a.bindings)
-    print(f"lines: {out['verdict']}: {out['say']}")
-    if out.get("better") is not None:
-        print(f"better-reading dose {out['better']} ({out['better_pp']:+.2f}pp); head to head "
-              f"{'runs' if out['h2h'] else 'does not run'}; precon {'runs' if out['precon'] else 'does not run'}")
-    write_json(a.out, out)
-
-
 def _cmd_h2h(a) -> None:
-    rep = json.loads(Path(a.report).read_text())
-    want = [("a", a.a), ("b", a.b), ("seed_base", a.seed_base)] + ([("games_per_seat", a.games)] if a.games else [])
-    for k, v in want:
-        if rep.get(k) != v:
-            raise SystemExit(f"h2h: {a.report} has {k} {rep.get(k)}, not {v}: another head to head's report")
-    ident = rep.get("identity") or {}
-    checks = [("a_sha256", sha256(Path(a.a))), ("b_sha256", sha256(Path(a.b)))]
-    checks += [("pairs_sha256", sha256(Path(a.pairs)))] if a.pairs else []
-    checks += [("jar_sha256", a.jar_sha)] if a.jar_sha else []
-    for k, v in checks:
-        if ident.get(k) != v:
-            raise SystemExit(f"h2h: {a.report}'s {k} is {ident.get(k)}, not {v}: not this head to head")
-    if ident.get("complete") is not True:
-        raise SystemExit(f"h2h: {a.report} does not record both arms complete")
-    out = {**h2h_line(rep), "dose": a.dose, "report": a.report, "report_sha256": sha256(Path(a.report)),
-           "seed_base": rep["seed_base"], "a_sha256": ident["a_sha256"], "b_sha256": ident["b_sha256"]}
-    se_m = h2h_matchup_se(rep)
-    out["se_matchup"] = se_m
-    out["t_matchup"] = (rep["a_score"] - 0.5) / se_m if finite(se_m) and se_m else None
+    out = h2h_evidence(a.report, a.dose, a.a, a.b, pilot_seeds())
+    se_m = out["se_matchup"]
     print(f"line 5: {out['say']}" + (f"; ± {se_m:.4f} by matchup" if finite(se_m) else ""))
     write_json(a.out, out)
 
 
 def _cmd_recall(a) -> None:
-    out = recall_report(_dirs(a.runs), a.bar, a.floor)
+    runs = _dirs(a.runs)
+    out = recall_report(runs, a.bar, a.floor)
+    # what the report is of: its runs, their seed bases and the reads they are arms of
+    out["identity"] = {"runs": [str(d) for d in runs], "seed_bases": sorted({int(_manifest(d)["seed_base"]) for d in runs}),
+                       "purposes": sorted({str(_manifest(d).get("purpose")) for d in runs})}
     rec = out["weighted_recall"]
     print(f"rows by allocation {out['rows']}; positives (margin >= {a.bar}) {out['positives']}; acts {out['acts']}; "
           f"skip rows {out['skip_rows']}; no margin {out['no_margin_by_verdict']}; unserved rows "
@@ -1502,42 +1863,104 @@ def _cmd_manifest(a) -> None:
 
 
 def _cmd_decks(a) -> None:
-    from anvil.pool import verify_installed_decks
+    from anvil.pool import forge_user_decks, verify_installed_decks
 
     names = sorted({d for line in Path(a.pairs).read_text().splitlines() if line.strip() for d in line.split()})
-    bad = verify_installed_decks(names)
+    if a.source_dir is None:
+        bad = verify_installed_decks(names)
+    else:
+        # a deck installed under its whole identifier (a subdirectory of the deck store) against its source copy
+        bad = []
+        for name in names:
+            src, inst = a.source_dir / Path(name).name, forge_user_decks() / name
+            if not src.is_file():
+                bad.append(f"{name}: no source copy in {a.source_dir}")
+            elif not inst.is_file():
+                bad.append(f"{name}: not installed in {forge_user_decks()}")
+            elif sha256(src) != sha256(inst):
+                bad.append(f"{name}: the installed copy differs from its source")
     for b in bad:
         print(f"decks: {b}", file=sys.stderr)
     if bad:
         raise SystemExit(1)
-    print(f"decks: the {len(names)} decks of {a.pairs} are installed as the pool built them")
+    print(f"decks: the {len(names)} decks of {a.pairs} are installed as "
+          + ("the pool built them" if a.source_dir is None else f"their copies in {a.source_dir}"))
 
 
 def _cmd_doses(a) -> None:
-    out = fit_doses(a.fit)
+    tsha = sha256(a.teacher_ckpt)
+    if tsha != pilot_seeds()["teacher"]["sha256"]:
+        raise SystemExit(f"doses: {a.teacher_ckpt} is not the frozen teacher")
+    lift = lift_state(a.gen, a.t2, tsha)
+    if lift["state"] != "confirmed":
+        raise SystemExit(f"doses: the lift reads {lift['state']}: nothing is fitted")
+    out = fit_doses(a.fit, tsha, lift["searched"])
     for tag in out["order"]:
         d = out["doses"][tag]
         print(f"dropped {tag} {d['dropped']}" if "dropped" in d else f"read {tag} {d['ckpt']}")
     write_json(a.out, out)
 
 
-def _cmd_lines_check(a) -> None:
-    if bad := lines_problems(json.loads(a.lines.read_text()), a.doses):
-        raise SystemExit("lines-check: " + "; ".join(bad))
-    print(f"lines-check: {a.lines} stands on {a.doses}")
+def _cmd_shakedown_check(a) -> None:
+    doses = _load(a.doses, "shakedown")
+    out = shakedown_outcomes(a.shake, doses, a.teacher_ckpt)
+    for tag in doses["order"]:
+        o = out["doses"][tag]
+        rest = doses["doses"][tag]["ckpt"] if o["outcome"] == "go" else o["reason"]
+        print(f"{o['outcome']} {tag} {rest}")
 
 
-def _cmd_final(a) -> None:
-    lines = json.loads(Path(a.lines).read_text())
-    doubled = json.loads(Path(a.doubled).read_text()) if a.doubled else None
-    h2h = json.loads(Path(a.h2h).read_text()) if a.h2h else None
-    out = final_decision(lines, doubled, a.doubled_dose, h2h)
-    if a.doses or a.bindings:
-        if not (a.doses and a.bindings):
-            raise SystemExit("final: --doses and --bindings go together")
-        bind_final(out, lines, json.loads(a.doses.read_text()), a.doses, doubled, a.doubled_dose, h2h, a.bindings)
-    print(f"final: {out['verdict']}: {out['say']}; precon {'runs' if out['precon'] else 'does not run'}")
-    write_json(a.out, out)
+def _cmd_decide(a) -> None:
+    lines, final = decide(a.reads, a.shake, a.fit, a.teacher_ckpt, a.gen, a.t2)
+    paths = {"lines": a.reads / "lines.json", "final": a.reads / "final.json"}
+    if a.check:
+        for k, obj in (("lines", lines), ("final", final)):
+            if not paths[k].is_file() or json.loads(paths[k].read_text()) != _clean(obj):
+                raise SystemExit(f"decide: {paths[k]} is not the decision as it recomputes from its evidence")
+        print(f"decide: {paths['final']} stands: {final['verdict']}")
+        return
+    for f in paths.values():
+        f.unlink(missing_ok=True)
+    write_json(paths["lines"], lines)
+    write_json(paths["final"], final)
+    print(f"lines: {lines['verdict']}: {lines['say']}")
+    if lines.get("better") is not None:
+        print(f"better-reading dose {lines['better']} ({lines['better_pp']:+.2f}pp); head to head "
+              f"{'due' if lines['h2h'] else 'not due'}")
+    print(f"final: {final['verdict']}: {final['say']}; precon {'runs' if final['precon'] else 'does not run'}")
+
+
+def _cmd_done_digests(a) -> None:
+    got = done_digests(a.dir)
+    print(f"done: {a.dir / 'DONE'} holds for {len(got)} files")
+
+
+def _extension_want(a) -> dict:
+    ext = a.out_dir / f"ckpt-{a.version}-idnull.pt"
+    return {"source": str(a.source), "source_sha256": sha256(a.source), "output": str(ext),
+            "output_sha256": sha256(ext), "version": a.version, "names": str(a.names),
+            "names_sha256": sha256(a.names), "script_sha256": sha256(Path(__file__).resolve().parent / "m13_precon_table.py")}
+
+
+def _cmd_extension_mark(a) -> None:
+    write_json(a.out_dir / "extension.json", _extension_want(a))
+
+
+def _cmd_extension_check(a) -> None:
+    # exit 0 bound, 2 no record, 1 a record of another source or output
+    if not (a.out_dir / "extension.json").exists():
+        raise SystemExit(2)
+    precon_extension(a.out_dir, a.source, a.version, a.names)
+
+
+def _cmd_precon(a) -> None:
+    # the decision recomputed from its evidence, never read from a file a stage wrote
+    lines, final = decide(a.reads, a.shake, a.fit, a.teacher_ckpt, a.gen, a.t2)
+    a_runs, b_runs = precon_runs(a.reads, final, lines["doses"], a.teacher_ckpt)
+    t = paired_table([Path(r) for r in a_runs], [Path(r) for r in b_runs], [pilot_seeds()["precon"]["seed_base"]])
+    print(f"## {final['dose']} minus iter-405 on held-out precons")
+    print(f"pooled: {fmt(t['pooled'])}")
+    write_json(a.out, t)
 
 
 def _cmd_done_mark(a) -> None:
@@ -1552,10 +1975,11 @@ def _cmd_done_check(a) -> None:
 
 def main() -> None:
     a = _parser().parse_args()
-    {"paired": _cmd_paired, "lines": _cmd_lines, "h2h": _cmd_h2h, "recall": _cmd_recall,
-     "shakedown": _cmd_shakedown, "verify": _cmd_verify, "manifest": _cmd_manifest, "decks": _cmd_decks,
-     "final": _cmd_final, "done-mark": _cmd_done_mark, "done-check": _cmd_done_check, "doses": _cmd_doses,
-     "lines-check": _cmd_lines_check}[a.cmd](a)
+    {"paired": _cmd_paired, "h2h": _cmd_h2h, "recall": _cmd_recall, "shakedown": _cmd_shakedown,
+     "verify": _cmd_verify, "manifest": _cmd_manifest, "decks": _cmd_decks, "done-mark": _cmd_done_mark,
+     "done-check": _cmd_done_check, "doses": _cmd_doses, "shakedown-check": _cmd_shakedown_check,
+     "decide": _cmd_decide, "done-digests": _cmd_done_digests, "extension-mark": _cmd_extension_mark,
+     "extension-check": _cmd_extension_check, "precon": _cmd_precon}[a.cmd](a)
 
 
 if __name__ == "__main__":

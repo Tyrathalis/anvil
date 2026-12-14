@@ -13,9 +13,12 @@
 # 5,000) were read on it. No generation matchup is on the schedule, but the fit's anchor stores hold 433
 # training-eligible games on 131 of the schedule's matchups, so the schedule is not wholly untrained-on (it is the
 # read's own seeds that are new). Seed base 20270510 is used by no other read.
-# The doses are the fit's (scripts/lookahead_reads.py doses on FIT, scripts/lookahead_fit_grid.py's --out): each
-# dose's served checkpoint is the one its selection-T<T>.json chose, by content; a dose the selection dropped is
-# not played and is named dropped, with the selection's reason, in doses.json beside the verdicts. The decks of the
+# The doses are the fit's (scripts/lookahead_reads.py doses on FIT, scripts/lookahead_fit_grid.py's --out): the
+# grid must be the production fit (its contract: the plan's grid, rule and output, the frozen teacher, and as its
+# runs the searched runs line 1 names, read from the generation's completion under GEN_DIR and T2_DIR), and each
+# dose's served checkpoint is the one its selection-T<T>.json chose, bound through the chosen evaluation and the
+# fit's completion record by content; a dose the selection dropped is not played and is named dropped, with the
+# selection's reason, in doses.json beside the verdicts. The decks of the
 # schedule are checked installed as the pool built them before anything plays.
 # Each arm is checked against its manifest (scripts/lookahead_reads.py verify); the verdict file (<tag>.verdict:
 # go, stopped or no-read) is written by the read itself, after any earlier one is removed, and the read records
@@ -28,10 +31,11 @@
 #   uv run python -m anvil.runs launch --name la-shakedown --dir data/runs/lookahead-pilot/shakedown \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/lash*' --stall-min 120 --resume-on-gone \
 #     -- bash scripts/v2_lookahead_shakedown.sh
-#   env: FIT (the fit grid's directory, data/runs/lookahead-pilot/fit), WORKERS, PORT, JAR.
+#   env: FIT (the fit grid's directory, data/runs/lookahead-pilot/fit), GEN_DIR, T2_DIR, WORKERS, PORT, JAR.
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 FIT=${FIT:-$REPO/data/runs/lookahead-pilot/fit}
+GEN_DIR=${GEN_DIR:-$REPO/data/runs/lookahead-pilot/gen}; T2_DIR=${T2_DIR:-$REPO/data/runs/lookahead-pilot/t2}
 D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/shakedown}; mkdir -p "$D"
 SEED=${SEED:-20270510}; GAMES=${GAMES:-250}; GPP=${GPP:-1}; WORKERS=${WORKERS:-24}; PORT=${PORT:-50334}; SERVERS=0
 PAIRS=${PAIRS:-data/runs/d5arm-d0-s0-20260714-143546/pairs.txt}
@@ -52,7 +56,8 @@ preflight
 $PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
   || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }
 # the doses: the fit's selections, and nothing else
-DOSE_LINES=$($PY scripts/lookahead_reads.py doses --fit "$FIT" --out "$D/doses.json" 2>>"$D/queue.log") \
+DOSE_LINES=$($PY scripts/lookahead_reads.py doses --fit "$FIT" --teacher-ckpt "$TEACHER" --gen "$GEN_DIR" --t2 "$T2_DIR" \
+  --out "$D/doses.json" 2>>"$D/queue.log") \
   || { log "the fit's selections under $FIT do not read (see $D/queue.log)"; exit 1; }
 
 # arm TAG CKPT: the network alone on the shakedown's seeds, under its own manifest, resumed at the game
@@ -65,7 +70,8 @@ arm() {
 }
 
 log "shakedown: doses from $FIT: $(echo "$DOSE_LINES" | tr '\n' ';') teacher $TEACHER seed $SEED games $GAMES/seat gpp $GPP"
-arm 405 "$TEACHER"
+# the teacher's arm is the reference of every dose played; with every dose dropped there is none to play
+if grep -q '^read ' <<< "$DOSE_LINES"; then arm 405 "$TEACHER"; else log "shakedown: every dose is dropped; nothing is played"; fi
 bad=0
 while read -r kind tag ckpt <&3; do
   if [[ $kind == dropped ]]; then log "$tag: dropped at the fit's selection ($ckpt): not played"; continue; fi

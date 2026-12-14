@@ -94,7 +94,7 @@ if [[ $TRANCHE == t2 ]]; then
   [[ $($PY -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["tranche"], m["seed_base"])' "$GEN_DIR/manifest.json" 2>/dev/null) == "gen 20270501" ]] \
     || { log "t2: $GEN_DIR is not the generation's (its manifest)"; exit 1; }
   gen_arms_done || { log "t2: the generation's arms are not both done"; exit 1; }
-  [[ -f "$GEN_DIR/DONE" ]] || { log "t2: the generation's reads are not done"; exit 1; }
+  $PY scripts/lookahead_reads.py done-digests --dir "$GEN_DIR" >> "$D/queue.log" 2>&1 || { log "t2: the generation's reads are not done (or its DONE does not match its digests)"; exit 1; }
   [[ $($PY -c 'import json,sys; print(json.load(open(sys.argv[1])).get("line"))' "$GEN_DIR/lift.json" 2>/dev/null) == near-miss ]] \
     || { log "t2: the generation's lift is not a near miss (line 1): the second tranche is not run"; exit 1; }
 fi

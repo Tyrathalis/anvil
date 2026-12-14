@@ -108,18 +108,21 @@ def seat_runs(dirs: list[Path], side: str) -> dict[tuple[int, str | None], tuple
     return out
 
 
-def scheduled_rows(run_dir: Path, m: dict) -> list[list[str]]:
+def scheduled_rows(run_dir: Path, m: dict, strict: bool = False) -> list[list[str]]:
     """The run's copy of its pairs file (`pairs.txt`, the decks of each row by file name), checked against the
-    manifest's hash and row count."""
+    manifest's hash and row count. `strict` (the pilot's pairing) requires both in the manifest and keeps each
+    deck's identifier whole (`anvil-precons/pc-000.dck`, not `pc-000.dck`)."""
     import hashlib
 
     path = run_dir / "pairs.txt"
     if not path.exists():
         raise _pairing_error(f"{run_dir.name} has no pairs.txt: its schedule is unknown")
     raw = path.read_bytes()
+    if strict and not (m.get("pairs_sha256") and m.get("n_pairs")):
+        raise _pairing_error(f"{run_dir.name}: its manifest names no pairs_sha256 or n_pairs: its schedule is unproven")
     if m.get("pairs_sha256") and hashlib.sha256(raw).hexdigest() != m["pairs_sha256"]:
         raise _pairing_error(f"{run_dir.name}: its pairs.txt is not the schedule its manifest names")
-    rows = [[Path(d).name for d in line.split()] for line in raw.decode().splitlines() if line.strip()]
+    rows = [[d if strict else Path(d).name for d in line.split()] for line in raw.decode().splitlines() if line.strip()]
     if not rows or (m.get("n_pairs") is not None and len(rows) != int(m["n_pairs"])):
         raise _pairing_error(f"{run_dir.name}: its pairs.txt has {len(rows)} rows, its manifest {m.get('n_pairs')}")
     return rows
@@ -138,15 +141,23 @@ def skip_set(run_dir: Path, start: int, n: int) -> set[int]:
     return set(idx)
 
 
-def run_games(run_dir: Path, m: dict, schedule: bool = False) -> dict[int, dict]:
+def run_games(run_dir: Path, m: dict, schedule: bool = False, strict: bool = False) -> dict[int, dict]:
     """A run's game records by index, refused unless they cover its range once each (the skipped games aside, a
     skipped game never also played), each carries the seed its seed base and index give, and with `schedule`
-    each plays the ordered decks of its row of the run's pairs file (row (i // games per pair) mod rows)."""
+    each plays the ordered decks of its row of the run's pairs file (row (i // games per pair) mod rows).
+    `strict` (the pilot's) also requires a positive whole games-per-pair and the jar's hash in the manifest, and
+    compares the decks by their whole identifiers."""
     path = run_dir / "games.jsonl"
     if not path.exists():
         raise _pairing_error(f"{run_dir.name} has no games.jsonl (the harness did not merge its games)")
     base, start, n = int(m["seed_base"]), int(m.get("start_index", 0)), int(m["games"])
-    rows = scheduled_rows(run_dir, m) if schedule else None
+    if strict:
+        gpp_m = m.get("games_per_pair")
+        if not (isinstance(gpp_m, int) and not isinstance(gpp_m, bool) and gpp_m > 0):
+            raise _pairing_error(f"{run_dir.name}: its manifest's games_per_pair is {gpp_m!r}, not a positive count")
+        if not m.get("jar_sha256"):
+            raise _pairing_error(f"{run_dir.name}: its manifest names no jar_sha256: its engine is unproven")
+    rows = scheduled_rows(run_dir, m, strict) if schedule else None
     gpp = int(m.get("games_per_pair") or 1)
     games: dict[int, dict] = {}
     with open(path) as fh:
@@ -163,7 +174,8 @@ def run_games(run_dir: Path, m: dict, schedule: bool = False) -> dict[int, dict]
                 raise _pairing_error(f"{run_dir.name}: game {i} has no seed")
             if int(g["seed"]) != game_seed(base, i):
                 raise _pairing_error(f"{run_dir.name}: game {i} has seed {g['seed']}, not seed base {base}'s")
-            if rows is not None and [Path(d).name for d in g.get("decks") or []] != rows[(i // gpp) % len(rows)]:
+            decks = list(g.get("decks") or []) if strict else [Path(d).name for d in g.get("decks") or []]
+            if rows is not None and decks != rows[(i // gpp) % len(rows)]:
                 raise _pairing_error(f"{run_dir.name}: game {i} plays {g.get('decks')}, not its scheduled row "
                                      f"{rows[(i // gpp) % len(rows)]}")
             games[i] = g
@@ -177,19 +189,22 @@ def run_games(run_dir: Path, m: dict, schedule: bool = False) -> dict[int, dict]
 
 
 def validated_pairs(a_dirs: list[Path], b_dirs: list[Path], bases: list[int] | None = None,
-                    mirrored: bool = True, same_jar: bool = True, schedule: bool = True) -> dict:
+                    mirrored: bool = True, same_jar: bool = True, schedule: bool = True, strict: bool = True) -> dict:
     """The one pairing of the lookahead pilot's live reads and its close (scripts/lookahead_reads.py,
     scripts/arm_close_report.py on a read that declares its seed bases). Each side holds exactly one run per
     (seed base, bridged seat), the same keys on both sides, both seats of every base when `mirrored`, and
     exactly the declared `bases`. The two runs of a key share the manifest's `PAIR_KEYS` (and the jar when
     `same_jar`, one jar across every base of both sides); no run is on both sides; each covers its range once
     (`run_games`) with the seeds its base gives and, with `schedule`, the ordered decks its pairs file schedules;
-    and each game pairs with the game of the same index, seed and ordered decks. A game void on either side
-    leaves the pairing.
+    and each game pairs with the game of the same index, seed and ordered decks. `strict` (the default) takes
+    `run_games`'s strict checks: every manifest names its jar, its schedule's hash and row count and a positive
+    games-per-pair, and decks compare by their whole identifiers. A game void on either side leaves the pairing.
     Returns the rows (base, seat, index, unordered matchup, A's score minus B's) and each side's counts."""
     A, B = seat_runs([Path(d) for d in a_dirs], "a"), seat_runs([Path(d) for d in b_dirs], "b")
     if both := sorted({d.resolve() for d, _ in A.values()} & {d.resolve() for d, _ in B.values()}):
         raise _pairing_error(f"runs on both sides: {[p.name for p in both]}")
+    if strict and (none := sorted(d.name for d, m in [*A.values(), *B.values()] if not m.get("jar_sha256"))):
+        raise _pairing_error(f"runs name no jar_sha256: {none}")
     if same_jar and len(jars := {m.get("jar_sha256") for _, m in [*A.values(), *B.values()]}) != 1:
         raise _pairing_error(f"the runs are on {len(jars)} jars (jar_sha256), not one")
     if set(A) != set(B):
@@ -211,7 +226,7 @@ def validated_pairs(a_dirs: list[Path], b_dirs: list[Path], bases: list[int] | N
         for k in PAIR_KEYS + (("jar_sha256",) if same_jar else ()):
             if ma.get(k) != mb.get(k):
                 raise _pairing_error(f"{ad.name} and {bd.name} differ in {k} ({ma.get(k)} != {mb.get(k)})")
-        ga, gb = run_games(ad, ma, schedule), run_games(bd, mb, schedule)
+        ga, gb = run_games(ad, ma, schedule, strict), run_games(bd, mb, schedule, strict)
         for side, d in (("a", ad), ("b", bd)):
             if (d / "skips.json").exists():
                 skipped.setdefault(side, {})[d.name] = sorted(json.loads((d / "skips.json").read_text())["indices"])
@@ -220,7 +235,8 @@ def validated_pairs(a_dirs: list[Path], b_dirs: list[Path], bases: list[int] | N
         a_scores += [s for x in ga.values() if (s := game_score(x)) is not None]
         for i in sorted(set(ga) & set(gb)):
             x, y = ga[i], gb[i]
-            if [Path(d).name for d in x.get("decks") or []] != [Path(d).name for d in y.get("decks") or []]:
+            if [d if strict else Path(d).name for d in x.get("decks") or []] != \
+                    [d if strict else Path(d).name for d in y.get("decks") or []]:
                 raise _pairing_error(f"game {i} of {ad.name} and {bd.name} is not one game: decks "
                                      f"{x.get('decks')} and {y.get('decks')}")
             if not x.get("decks"):
