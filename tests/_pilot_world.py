@@ -4,7 +4,8 @@ fit's contract, selections, evaluations, checkpoints and completion records, the
 DONE, the strength arms each through a real completion record (`lookahead_reads.done_mark`) under a manifest of
 the registered recipe, the doubling's record, the head to head bound to its queue, and the precon extensions.
 Every builder writes what the real stage writes, so `lookahead_reads.decide` and `pilot_applicability` run on it
-unchanged."""
+unchanged. The builders take the round's names, tags, bases, doses and grid from `self.rnd` (the pilot's here;
+tests/_round2_world.py builds the second round's beside it)."""
 
 from __future__ import annotations
 
@@ -82,18 +83,20 @@ class World:
             "search_flags": FLAGS, "census_rawcap": 1,
         }
         monkeypatch.setattr(lr, "pilot_seeds", lambda *a, **k: self.seeds)
+        self.rnd = lr.round_for(lr.PILOT_ARM)
         # the plan's anchor population: two stores under data/trajectories
         anchors = root / "data/trajectories"
         for n in ("onp405-a", "v2t405-h0x-b"):
             (anchors / n).mkdir(parents=True)
         self.anchors = [{"spec": os.path.realpath(anchors / "onp405-a"), "seat": None},
                         {"spec": os.path.realpath(anchors / "v2t405-h0x-b"), "seat": 0}]
-        pilot = root / lr.PILOT  # the drivers' own layout, data/runs/lookahead-pilot
+        pilot = root / self.rnd.dir  # the drivers' own layout, data/runs/lookahead-pilot
         self.gen, self.t2 = pilot / "gen", pilot / "t2"
         self.fit, self.shake, self.reads = pilot / "fit", pilot / "shakedown", pilot / "reads"
         for d in (self.gen, self.shake, self.reads):
             d.mkdir(parents=True)
         self.n = 0
+        self.strength_arms: dict[str, list[str]] = {}
 
     # ---- a stage's manifest, as `lookahead_reads.py manifest` writes it for the registered recipe ----
     def manifest(self, path: Path, stage: str, role: str, base: int, ckpt: Path) -> Path:
@@ -135,15 +138,16 @@ class World:
 
     def lift(self, path: Path, a, b, bases, pooled: bool, line: str | None = None) -> None:
         t = lr.paired_table([Path(r) for r in a], [Path(r) for r in b], bases)
-        got = lr.lift_line(t["pooled"]["t"], pooled)[0]
+        got = lr.lift_line(t["pooled"]["t"], pooled, self.rnd.t2_base is not None)[0]
         lr.write_json(path, {**t, "line": line or got})
 
     def generation(self, wins_s=(60, 60), line: str | None = None) -> None:
-        s, p = self.tranche(self.gen, lr.GEN_NAME, "gen", lr.GEN_BASE, wins_s)
+        base = self.rnd.gen_base
+        s, p = self.tranche(self.gen, self.rnd.names["generation"], "gen", base, wins_s)
         self.searched, self.gen_plain = s, p
-        self.lift(self.gen / "lift.json", s, p, [lr.GEN_BASE], False, line)
+        self.lift(self.gen / "lift.json", s, p, [base], False, line)
         lr.write_json(self.gen / "recall.json", {"stats": {"weighted_recall": 0.9},
-                                                 "identity": {"runs": s, "seed_bases": [lr.GEN_BASE]}})
+                                                 "identity": {"runs": s, "seed_bases": [base]}})
         self.done(self.gen, list(lr.GEN_FILES))
 
     def second_tranche(self, wins_s=(60, 60), line: str | None = None) -> None:
@@ -162,8 +166,9 @@ class World:
         fit = self.fit
         fit.mkdir(exist_ok=True)
         abil = os.path.realpath("abil")
+        grid, checkpoints = self.rnd.fit_grid, self.rnd.fit_checkpoints
         contract = {"version": lr.FIT_CONTRACT_VERSION,
-                    "grid": {**lr.FIT_GRID, "checkpoints": lr.FIT_CHECKPOINTS},
+                    "grid": {**grid, "checkpoints": checkpoints},
                     "rule": {"name": "plan"}, "paths": {"out": str(fit)},
                     "inputs": {"teacher": {"path": str(self.teacher), "sha256": sha(self.teacher)},
                                "runs": [{"path": os.path.realpath(r)} for r in (runs or self.searched)],
@@ -174,9 +179,9 @@ class World:
         cd = lr.canonical_digest(json.loads((fit / "contract.json").read_text()))
         published = {}
         self.ckpt = {}
-        for tag, t in lr.PILOT_DOSES.items():
+        for tag, t in self.rnd.doses.items():
             step = served.get(tag)
-            expect = {"temperature": t, "fit_type": "dose", "lrs": lr.FIT_GRID["lrs"], "steps": lr.FIT_CHECKPOINTS,
+            expect = {"temperature": t, "fit_type": "dose", "lrs": grid["lrs"], "steps": checkpoints,
                       "contract_digest": cd}
             sel = {"label": f"T{t:g}", "contract_digest": cd, "rule": "plan", "mode": "grid: the expected schedule",
                    "expect": expect}
@@ -195,7 +200,7 @@ class World:
                                    "grid_position": {"dose": t, "fit_type": "dose", "lr": lr_, "step": step},
                                    "fit": {"temperature": t, "lr": lr_, "placebo_seed": None}, "inside_limits": True,
                                    "tilted": {"G": {"mean": 0.01, "se": 0.001}}})
-                lr.write_json(fdir / "done.json", {"contract_digest": cd, "step": lr.FIT_GRID["steps"],
+                lr.write_json(fdir / "done.json", {"contract_digest": cd, "step": grid["steps"],
                                                    "grid_position": {"dose": t, "fit_type": "dose", "lr": lr_, "step": None},
                                                    "checkpoints": {str(step): sha(ck)}})
                 sel.update(dropped=False, dropped_why=None,
@@ -211,19 +216,20 @@ class World:
 
     # ---- the shakedown ----
     def shakedown(self, verdicts: dict[str, str], reasons: dict[str, list[str]] | None = None) -> None:
-        doses = lr.fit_doses(self.fit, sha(self.teacher), self.searched)
+        name, ttag, base = self.rnd.names["shakedown"], self.rnd.teacher_tag, self.rnd.shake_base
+        doses = lr.fit_doses(self.fit, sha(self.teacher), self.searched, self.rnd)
         lr.write_json(self.shake / "doses.json", doses)
         files = ["doses.json"]
         played = [t for t in doses["order"] if "dropped" not in doses["doses"][t]]
-        t_runs = self.arm(self.shake / "405", self.teacher, "lash405", "plain", "shakedown", "teacher",
-                          lr.SHAKE_BASE, (60, 60)) if played else []
+        t_runs = self.arm(self.shake / ttag, self.teacher, f"{name}{ttag}", "plain", "shakedown", "teacher",
+                          base, (60, 60)) if played else []
         for tag in played:
-            runs = self.arm(self.shake / tag, self.ckpt[tag], f"lash{tag}", "plain", "shakedown", "dose",
-                            lr.SHAKE_BASE, (60, 60))
+            runs = self.arm(self.shake / tag, self.ckpt[tag], f"{name}{tag}", "plain", "shakedown", "dose",
+                            base, (60, 60))
             v = verdicts[tag]
             lr.write_json(self.shake / f"{tag}.json", {
                 "identity": {"tag": tag, "ckpt_sha256": sha(self.ckpt[tag]), "teacher_sha256": sha(self.teacher),
-                             "dose": runs, "teacher": t_runs, "seed_bases": [lr.SHAKE_BASE]},
+                             "dose": runs, "teacher": t_runs, "seed_bases": [base]},
                 "stats": {"capped": 1 if v == "stopped" else 0, "crashes": 0, "first_veto_pct": 0.0, "pass_gap_pp": 0.0},
                 "verdict": v, "reasons": (reasons or {}).get(tag, ["capped"] if v == "stopped" else [])})
             (self.shake / f"{tag}.verdict").write_text(v + "\n")
@@ -231,12 +237,16 @@ class World:
         self.done(self.shake, files)
 
     # ---- the strength reads ----
-    def strength(self, tag: str, wins: tuple[int, int], bases=lr.STRENGTH_BASES) -> None:
-        ck = self.teacher if tag == "405" else self.ckpt[tag]
-        for b in bases:
+    def strength(self, tag: str, wins: tuple[int, int], bases=None) -> None:
+        rnd = self.rnd
+        ref = rnd.reference or {}
+        role = "teacher" if tag == rnd.teacher_tag else "reference" if tag == ref.get("tag") else "dose"
+        ck = self.teacher if role == "teacher" else Path(ref["path"]) if role == "reference" else self.ckpt[tag]
+        for b in bases or rnd.strength_bases:
             stage = "doubling" if b in lr.DOUBLING_BASES else "strength"
-            self.arm(self.reads / f"{tag}-{b}", ck, f"lard{tag}-{str(b)[-2:]}", "plain", stage,
-                     "teacher" if tag == "405" else "dose", b, wins)
+            self.strength_arms.setdefault(tag, []).extend(
+                self.arm(self.reads / f"{tag}-{b}", ck, f"{rnd.names['strength']}{tag}-{str(b)[-2:]}", "plain", stage,
+                         role, b, wins))
 
     def double_mark(self, tag: str) -> None:
         from types import SimpleNamespace

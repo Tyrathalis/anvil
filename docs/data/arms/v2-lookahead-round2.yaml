@@ -1,0 +1,236 @@
+# The lookahead pilot's second round (registry O-089; plan docs/design/v2-lookahead-round2.md). Written 12-14
+# before anything of the round ran. Every line of the plan is a rule here, in the plan's words; the lines were
+# agreed by the user 12-14 and are not changed by this file. A rule's band is min <= stat < max, so "under
+# t = 1" is max 1 and "t = 2 or more" is min 2. Paired reads test the by-game t; the matchup-clustered error
+# prints beside.
+#
+# The round is this file's to say: scripts/lookahead_reads.py reads the `seeds` block below when
+# LOOKAHEAD_ARM=v2-lookahead-round2 (its directory, its reads' name prefixes, its teacher and the teacher's
+# tag, its fit grid and one dose, its seed bases; docs/data/README.md), and the drivers evaluate it
+# (`lookahead_reads.py round-env`). One chain runs the round: scripts/v2_lookahead_round2.sh plays the
+# generation (scripts/v2_lookahead_gen.sh), reads line 1, runs the fit (scripts/lookahead_fit_grid.py), reads
+# line 2, plays the shakedown (scripts/v2_lookahead_shakedown.sh), reads line 3, and plays the strength read
+# with lines 4 to 6 (scripts/v2_lookahead_round2_reads.sh). Each read below is filled in with its run
+# directories (a, b) as it finishes; a read not run stays MISSING and its rules NOT READ, and a read a line
+# ended the round before gets `omitted: <reason>`. The close is the ordinary one,
+# `scripts/arm_close_report.py --arm v2-lookahead-round2` (the strict evidence close is the pilot's).
+#
+# What the rules cannot carry, read by hand at the close:
+#   - Line 6 is reported with its interval (`data/runs/lookahead-round2/reads/lines.json`, `interval95_pp`).
+#     There is no doubling unless the user asks for one.
+#   - The lift is printed beside the pilot's +1.72 +/- 0.53pp; one read of each does not resolve whether it
+#     shrank.
+#   - The fit's G is printed beside the pilot's (`fit-report.json`, `first_step`; lines.json, `fit_G`).
+#   - The recall is read as the pilot read it. The plan gives it no line, so the chain does not stop on it; the
+#     chain's log prints it at tau 0.0128 beside the pilot's 0.908 at tau 0.01855 when the generation's reads
+#     finish.
+#   - The teacher's allocation threshold is refitted for la-T05's trunk, tau 0.0128 (see `seeds.teacher` below),
+#     on the pilot generation's rows: iter-405's search margins on iter-405's games. The recall above is the
+#     first read of it on la-T05's own games.
+arm: v2-lookahead-round2
+adr: ADR-0139
+verdict_ckpt: la-R2, the fit's served checkpoint (scripts/lookahead_fit_grid.py's selection-T0.05.json under data/runs/lookahead-round2/fit)
+reference_ckpt: la-T05, the pilot's served T 0.05 checkpoint (data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt), served from its copy with an allocation fit at tau 0.0128 (data/training/la-round2-teacher/last.pt)
+
+# The seed manifest: every seed base, schedule and name of the round. No other read uses these bases; the
+# generation's is the base the pilot registered for a second tranche and never played.
+seeds:
+  dir: data/runs/lookahead-round2
+  names: {generation: l2gen, shakedown: l2sh, strength: l2rd}
+  jar: {path: data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar, sha256: cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277, fork_commit: a56adb3c27}
+  # The teacher is la-T05's weights in a file of its own. The pilot's fit wrote la-T05 without an allocation fit
+  # (`alloc_fit`), and a server serves the allocation head only with one, so the searched arm cannot play the
+  # pilot's file. The head is iter-405's, which the fit freezes, on a trunk the fit moved, and its scores are
+  # lower there: `lookahead_reads.py alloc-precheck` on the pilot generation's 109,736 joined search rows (7,780
+  # positives) reads, at iter-405's tau 0.01855, a weighted recall of 0.8465 +/- 0.0098 for la-T05 on 0.339 of
+  # windows, against iter-405's 0.9092 +/- 0.0097 on 0.431. M13's loop refitted tau to a recall of 0.9 at every
+  # iteration (the record's `source: loop`, `recall_pin: 0.9`), so refitting at the pin is the recipe. At tau
+  # 0.0128 la-T05 reads 0.9011 +/- 0.0097 on 0.421 of windows (the pin falls at 0.01282); the supervising
+  # session fixed the value at 0.0128 12-14, so it does not move with a rerun's numerics. `alloc_tau` is that
+  # value, `search_flags` below name it, and the copy's record carries it: `lookahead_reads.py restore-alloc
+  # --fitted <weights_of> --alloc-from <alloc_fit_of> --tau 0.0128 --evidence <the pre-check's report> --out
+  # <path>` writes the copy, every tensor the pilot's, with the evidence in the record's provenance
+  # (docs/design/quickstart-custom-pool.md, 8c). The sha256 below is the placeholder (64 zeros) until that
+  # file is written and its printed sha256 is filled in here; no command reads the round before then.
+  # `first_step.sha256` stays the pilot's file: the pilot's arms served it. The round checks that the two
+  # files hold the same weights (`first-step-check`, and `binding` under the pooled read in lines.json).
+  teacher: {tag: T05, path: data/training/la-round2-teacher/last.pt, sha256: "0000000000000000000000000000000000000000000000000000000000000000", serving: "greedy, no carry, --abilities data/embeddings/abil-cf2ca6ba-m13-qwen3", weights_of: data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt, alloc_fit_of: data/training/big-run/iter-405/train/last.pt, alloc_tau: 0.0128}
+  reference: {tag: "405", path: data/training/big-run/iter-405/train/last.pt, sha256: e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88}
+  first_step: {arm: v2-lookahead-pilot, read: la-T05-plain, dose: T05, sha256: 3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d}
+  abilities:
+    path: data/embeddings/abil-cf2ca6ba-m13-qwen3
+    sha256:
+      abil-cf2ca6ba-m13-qwen3-texts.json: e3661b1f31edf677d07cfe7751d97ef453cd7c2d6f642fde4644d14e03604aa4
+      abil-cf2ca6ba-m13-qwen3.json: 640a7dad74d78da9afd12346804db53a546cb71c00ab809189a38d5d15b79a7e
+      abil-cf2ca6ba-m13-qwen3.safetensors: dde88fa303d185844d1883204d4f85f3133240e840beed0eda1c1b843778ba61
+  schedule: {pairs: data/runs/d5arm-d0-s0-20260714-143546/pairs.txt, sha256: 3b3f576f5e0980299835188b878f09207761afa0f0d66ee5c4e8ca8b5fe3781c, rows: 200, unordered: 195}
+  generation: {seed_base: 20270502, pairs: data/pool/lookahead-pilot/pairs-t2-20270502.txt, sha256: 4f9ad3ddcfb1c7e604b8a4222e8a489991c5dba6efc8e9815de9ba441f62efd4, matchups: 500, games_per_pair: 5, games_per_seat: 2500, workers: 24, servers: 0, arms: [searched, plain]}
+  fit: {doses: {R2: 0.05}, lrs: [1.0e-5], steps: 4000, save_every: 500, warmup: 150, batch: 256}
+  shakedown: {seed_base: 20270519, pairs: schedule, games_per_pair: 1, games_per_seat: 250}
+  strength: {seed_bases: [20270517, 20270518], pairs: schedule, games_per_pair: 5, games_per_seat: 2500}
+  # the pilot's flags with the teacher's own threshold (`teacher.alloc_tau`); the pilot's was iter-405's 0.01855
+  search_flags: -search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.0128 -searchfloor 0.1
+  census_rawcap: 268435456
+
+reads:
+  - id: la2-lift
+    kind: paired
+    ckpt: la-T05 with lookahead on priority options, no carry
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: la-T05 without lookahead, no carry
+    seed_bases: [20270502]
+    note: line 1; the generation's searched arms minus its plain arms (data/runs/lookahead-round2/gen/{search,plain}.done)
+  - id: la2-gen-recall
+    kind: report
+    ckpt: la-T05 allocation head (tau 0.0128, floor 0.1)
+    ref: the search's own margins on the generation's searched games
+    report: data/runs/lookahead-round2/gen/recall.json
+    expect: {seed_bases: [20270502]}
+    note: the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.908 on the pilot's generation at iter-405's tau 0.01855, and 0.901 forecast for la-T05 at 0.0128 on the pilot generation's rows
+  - id: la2-fit
+    kind: report
+    ckpt: la-R2, the fit of la-T05 toward lookahead's values at T 0.05, rate 1e-5
+    ref: la-T05, the fit's teacher (step zero)
+    report: data/runs/lookahead-round2/fit-report.json
+    expect: {tag: R2, seed_bases: [20270502]}
+    note: line 2; the step the checkpoint rule served (scripts/lookahead_reads.py fit-report), zero when it dropped the dose; the fit's G beside the pilot's
+  - id: la2-R2-shakedown
+    kind: report
+    ckpt: la-R2
+    ref: la-T05 without the carry, on the same seeds
+    report: data/runs/lookahead-round2/shakedown/R2.json
+    expect: {tag: R2, seed_bases: [20270519]}
+    note: line 3; 500 games at seed base 20270519 on the schedule's matchups
+  - id: la2-R2-over-T05
+    kind: paired
+    ckpt: la-R2
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: la-T05 without the carry
+    seed_bases: [20270517, 20270518]
+    note: lines 4 to 6; 10,000 new pairs; the second step alone
+  - id: la2-R2-over-405
+    kind: paired
+    ckpt: la-R2
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270517, 20270518]
+    note: line 7; both steps together; decides nothing
+  - id: la2-T05-over-405
+    kind: paired
+    ckpt: la-T05
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270517, 20270518]
+    note: line 7; the first step on the new bases alone; decides nothing
+  - id: la2-T05-over-405-pooled
+    kind: paired
+    ckpt: la-T05
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405 without the carry
+    seed_bases: [20270511, 20270512, 20270517, 20270518]
+    note: line 7; the first step on the new bases pooled with the pilot's 9,997 pairs (the runs of v2-lookahead-pilot's read la-T05-plain, which are read and never written); decides nothing
+
+rules:
+  # line 1, the lift on la-T05
+  - id: lift-unconfirmed
+    source: the plan, line 1 (the user, 12-14)
+    read: la2-lift
+    stat: t
+    max: 1
+    then: lookahead's lift on this network is unconfirmed at this size, nothing is fitted, and the round stops there. The first step used up what a two-roll lookahead sees on this network; that is the same reading as "does not add", reached sooner
+  - id: lift-confirmed
+    source: the plan, line 1 (the user, 12-14)
+    read: la2-lift
+    stat: t
+    min: 1
+    then: the fit runs. There is no second tranche. The lift is printed beside the pilot's +1.72 +/- 0.53pp; one read of each does not resolve whether it shrank
+  # the allocation's weighted recall, read as the pilot read it
+  - id: gen-recall-under-80
+    source: the plan, What it is, 1 (read as the pilot read it; the pilot's plan, The games)
+    read: la2-gen-recall
+    stat: weighted_recall
+    max: 0.80
+    then: the recall is talked over with the user. The plan gives it no line, so the chain does not stop on it
+  # line 2, the fit
+  - id: fit-step-zero
+    source: the plan, line 2 (the user, 12-14)
+    read: la2-fit
+    stat: served_step
+    max: 1
+    then: the checkpoint rule picked step zero; no checkpoint inside the limits learned the ranking, and the round stops with that said
+  # line 3, the shakedown's stops
+  - id: R2-shakedown-capped
+    source: the plan, line 3 (the user, 12-14); the pilot's plan, The fit
+    read: la2-R2-shakedown
+    stat: capped
+    min: 10
+    then: a stop is a stop, as in the pilot, and the round ends with it
+  - id: R2-shakedown-veto
+    source: the plan, line 3 (the user, 12-14); the pilot's plan, The fit
+    read: la2-R2-shakedown
+    stat: first_veto_pct
+    min: 3.5
+    then: a stop is a stop, as in the pilot, and the round ends with it
+  - id: R2-shakedown-crash
+    source: the plan, line 3 (the user, 12-14); the pilot's plan, The fit
+    read: la2-R2-shakedown
+    stat: crashes
+    min: 1
+    then: a stop is a stop, as in the pilot, and the round ends with it (a skipped game counts as a crash)
+  - id: R2-shakedown-pass
+    source: the plan, line 3 (the user, 12-14); the pilot's plan, The fit
+    read: la2-R2-shakedown
+    stat: pass_gap_pp
+    abs: true
+    min: 2
+    min_exclusive: true
+    then: a stop is a stop, as in the pilot, and the round ends with it; the first-ask pass rate is more than 2 points from the teacher's on the same games
+  # lines 4 to 6, la-R2 minus la-T05 on the 10,000 new pairs
+  - id: step-adds
+    source: the plan, line 4 (the user, 12-14)
+    read: la2-R2-over-T05
+    stat: t
+    min: 2
+    then: the second step adds. The engine arm of O-011 is designed as a loop of several rounds, and the question of how many rounds a network can take becomes part of that test
+  - id: step-does-not-add
+    source: the plan, line 5 (the user, 12-14)
+    read: la2-R2-over-T05
+    stat: t
+    max: 1
+    then: the second step does not add at this size. The engine arm of O-011 is designed with a value refresh between rounds, or as a single step after another source, and that choice is talked over before O-011 is written
+  - id: step-unclear
+    source: the plan, line 6 (the user, 12-14)
+    read: la2-R2-over-T05
+    stat: t
+    min: 1
+    max: 2
+    then: unclear. It is reported with its interval. There is no doubling unless the user asks for one
+  # line 7, reported beside, deciding nothing
+  - id: both-steps-reported
+    source: the plan, line 7 (the user, 12-14)
+    read: la2-R2-over-405
+    stat: delta_pp
+    min: -.inf
+    then: la-R2 minus iter-405, both steps together, is reported beside the lines and decides nothing (this rule triggers on every read, so the close names where it was reported)
+  - id: first-step-reported
+    source: the plan, line 7 (the user, 12-14)
+    read: la2-T05-over-405
+    stat: delta_pp
+    min: -.inf
+    then: la-T05 minus iter-405 on the new bases is reported beside the lines and decides nothing (this rule triggers on every read, so the close names where it was reported)
+  - id: first-step-pooled-reported
+    source: the plan, line 7 (the user, 12-14)
+    read: la2-T05-over-405-pooled
+    stat: delta_pp
+    min: -.inf
+    then: la-T05 minus iter-405 pooled with the pilot's 9,997 pairs is reported beside the lines and decides nothing (this rule triggers on every read, so the close names where it was reported)

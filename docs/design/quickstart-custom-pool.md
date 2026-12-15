@@ -940,6 +940,126 @@ verify reports, a report that is not the very file the decision verified (its sh
 identity or one its `expect` does not pin, and statistics left unread other than a shakedown's census
 rates after a verified outcome stop.
 
+### 8c. Optional: a second round of the distillation
+
+A second round distils lookahead on the first round's served network ([plan](v2-lookahead-round2.md); its
+rules are in `docs/data/arms/v2-lookahead-round2.yaml`). The scripts of §8b run it unchanged, because a
+round is its arm file's to say. The environment variable `LOOKAHEAD_ARM` names the arm whose `seeds:`
+block the drivers and `scripts/lookahead_reads.py` read: the round's directory, the reads' name prefixes,
+the teacher and its tag, the fit's doses and rates, and every seed base
+([docs/data/README.md](../data/README.md) lists the keys). Unset, it is the pilot, and every command of
+§8b means what it meant. One round's command refuses the other's evidence, by the teacher's content, the
+seed bases, the fit's grid and the reads' names.
+
+The round's teacher is written once, before the launch, in three steps. The fit writes a checkpoint
+without an allocation fit (`alloc_fit`), and a server serves the allocation head only with one, so the
+first round's file cannot play the searched arm. The head is the first teacher's, which the fit freezes,
+on a trunk the fit moved, so its threshold is refitted and not copied: at `iter-405`'s tau 0.01855 the new
+teacher reads a weighted recall of 0.8465 ± 0.0098 on 0.339 of windows, against `iter-405`'s 0.9092 ±
+0.0097 on 0.431. M13's loop refitted the threshold to a recall of 0.9 at every iteration, and the round
+does the same once: at tau 0.0128 the new teacher reads 0.9011 ± 0.0097 on 0.421 of windows. The arm file
+fixes 0.0128 (`seeds.teacher.alloc_tau`, and `-searchalloc` in `seeds.search_flags`).
+
+First, the evidence. `alloc-precheck` scores the searched windows of the first round's generation under
+both checkpoints, as the fit builds and serves them. It reports each network's weighted recall by the
+recall read's own positives and weights, the share of windows each would search, how often the two decide
+alike, the threshold at the recall pin, and each network at every threshold of `--taus`:
+
+```sh
+uv run python scripts/lookahead_reads.py alloc-precheck \
+  --runs "$(cat data/runs/lookahead-pilot/gen/search.done)" --served 405 --tau 0.01855 --taus 0.01855,0.0128 \
+  --ckpt 405=data/training/big-run/iter-405/train/last.pt \
+  --ckpt T05=data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt \
+  --abilities data/embeddings/abil-cf2ca6ba-m13-qwen3 \
+  --scores data/training/la-round2-teacher/alloc-precheck.scores.jsonl \
+  --out data/training/la-round2-teacher/alloc-precheck.json
+```
+
+It needs the GPU for about four minutes and reads the runs one game at a time. The scores file (about 24
+MB) is kept beside the report: the report names it and each checkpoint by sha256, so the figures recompute
+from it without the GPU, and a second call reads it in place of scoring, after checking that its first
+line names these checkpoints and runs. The positives are the first teacher's searches on the first
+teacher's games, so the figures are a forecast of the round's own recall read and not that read.
+
+Second, the copy:
+
+```sh
+uv run python scripts/lookahead_reads.py restore-alloc \
+  --fitted data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt \
+  --alloc-from data/training/big-run/iter-405/train/last.pt \
+  --tau 0.0128 --evidence data/training/la-round2-teacher/alloc-precheck.json \
+  --out data/training/la-round2-teacher/last.pt
+```
+
+It runs on the CPU. The record it writes carries the threshold given, the definitions of the first
+teacher's record (the acting bar, the floor and its weight, the recall pin), that record's tau as
+`prev_tau`, and under `provenance` both files' sha256, the evidence's sha256 and its figures at both
+thresholds, the rows and positives, and the statement that the positives are the other network's. It
+refuses an `--out` that exists, two files whose allocation heads are not the same tensors, an evidence
+file that is not of these two checkpoints by sha256, and a threshold the evidence does not report. It
+writes the copy beside `--out`, reads it back, compares every tensor with the fitted file's by name, dtype,
+shape and bytes, and only then links it into place. It prints the copy's sha256 and the digest of the state
+dict, which is the same for the fitted file and the copy.
+
+Third, the fill and the proof. The printed sha256 replaces the 64 zeros at `seeds.teacher.sha256` in
+`docs/data/arms/v2-lookahead-round2.yaml`; until then every command of the round refuses to read it. Then:
+
+```sh
+uv run python scripts/docs_build.py
+LOOKAHEAD_ARM=v2-lookahead-round2 uv run python scripts/lookahead_reads.py first-step-check
+LOOKAHEAD_ARM=v2-lookahead-round2 uv run python scripts/lookahead_reads.py alloc-check
+```
+
+`first-step-check` passes when the teacher's file is the one the arm file freezes, holds the weights the
+first round's strength arms served (one digest for the two state dicts), and those arms stand for the
+pooled read. `alloc-check`, with no arguments, passes when the frozen teacher's record carries the tau the
+round's search flags name. The chain makes both checks again before anything plays, and `verify` holds the
+searched arm's checkpoint to the flags' tau once more after the play.
+
+One chain runs the round:
+
+```sh
+uv run python -m anvil.runs launch --name la-round2 --dir data/runs/lookahead-round2 --quiet-box \
+  --launched-by '<name> [<ref>]' --watch 'data/runs/l2*' --stall-min 120 --resume-on-gone \
+  -- bash scripts/v2_lookahead_round2.sh
+```
+
+`scripts/v2_lookahead_round2.sh` plays the generation, reads line 1, runs the fit, reads line 2, plays the
+shakedown, reads line 3, and plays the strength read with lines 4 to 6
+(`scripts/v2_lookahead_round2_reads.sh`). A stage whose evidence already stands and reads is skipped, so
+the same command resumes after a kill, a pause or a failure. A relaunch of a finished round plays and
+fits nothing; it reads the lines again from the same evidence. Before anything plays, the chain checks the
+teacher and the reference by content, the schedule's decks, the first round's strength arms that the
+pooled read takes, that the teacher's file holds the weights the first round's arms served
+(`lookahead_reads.py first-step-check` compares the two state dicts' digests), and that the teacher's
+checkpoint carries the allocation fit the search flags name (`lookahead_reads.py alloc-check`).
+
+| Exit | Meaning |
+|---|---|
+| 0 | The round is done. Either lines 4 to 6 are read (`data/runs/lookahead-round2/reads/lines.json`), or the round ended at line 1, 2 or 3, which is a result. `data/runs/lookahead-round2/OUTCOME` holds one sentence that says which. |
+| 1 | A check or a stage failed, or a run needs reconciling by hand. |
+| 3 | The round stopped at a `STOP`. No `OUTCOME` is written, and the same command resumes. |
+| 4 | A report did not read, and the same command reads it again. When `lines.json` is written, the lines stand and only a read beside them is missing. |
+
+The codes are those of §8b's drivers. `anvil.runs` records a round that ended at a line as `done`, so
+`OUTCOME` is the first file to read after it. `anvil.runs pause --name la-round2` writes `STOP` in the
+round's directory and in the watched runs. The drivers stop at it between reads, a live read drains at the
+game, and the chain passes it on to the fit, which reads `STOP` in its own directory.
+
+The allocation's recall has no line and stops nothing. When the generation's reads finish, the chain's log
+prints it at the round's tau beside the first round's 0.908 at tau 0.01855.
+
+The strength read plays `iter-405`, the teacher and the fit's served checkpoint on the two strength bases.
+`lookahead_reads.py round2-lines` recomputes the decision from every stage's evidence and judges the new
+network minus the teacher on its by-game t: 2 or more adds, under 1 does not add, and between them is
+unclear. It prints three reads beside the line that decide nothing: the new network minus `iter-405`, the
+teacher minus `iter-405` on the new bases, and that read pooled with the first round's own arms, which it
+reads through their completion records and never writes. The first round's arms are bound by the sha256 of
+the file they served and the round's arms by the teacher's, and `lines.json` records the binding with the
+state dicts' common digest (`paired.first_step_pooled.binding`). The round closes with the ordinary
+`scripts/arm_close_report.py --arm v2-lookahead-round2`, after its reads' run directories are filled in
+from `lines.json`.
+
 ## 9. What it costs
 
 | Stage | Wall (one 7950X + 4090) |

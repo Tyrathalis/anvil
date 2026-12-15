@@ -1,6 +1,9 @@
-# Sourced by the lookahead pilot's drivers (scripts/v2_lookahead_{gen,shakedown,reads}.sh; bash). The caller
-# sets D (its output directory), REPO, JAR, JAR_SHA, WORKERS, SERVERS, QUIET_FLAG and PY before sourcing, and
-# PRODUCTION=1 for a stage that must play its frozen recipe (every stage but a smoke).
+# Sourced by the lookahead pilot's drivers (scripts/v2_lookahead_{gen,shakedown,reads}.sh; bash) and the second
+# round's (scripts/v2_lookahead_round2{,_reads}.sh). The caller sets D (its output directory), REPO, JAR,
+# JAR_SHA, WORKERS, SERVERS, QUIET_FLAG and PY before sourcing, and PRODUCTION=1 for a stage that must play its
+# frozen recipe (every stage but a smoke). The arm whose `seeds` freeze the recipe is LOOKAHEAD_ARM's (the
+# pilot's when it is unset); lookahead_reads.py reads the same variable, so a driver exports it or leaves it
+# unset, and never sets it for one command alone.
 #
 # Exit codes, which every driver keeps: 0 done (a scientific stop, such as a dose stopped at its shakedown or
 # a lift that does not confirm, is done: its report says so); 1 a check or a stage failed, or the run needs
@@ -13,7 +16,9 @@
 # done once.
 #
 #   log MSG               a stamped line in $D/queue.log and on stdout
-#   stop_check WHERE      exit 3 when $D/STOP stands (anvil.runs pause writes it), naming WHERE it stopped
+#   stop_check WHERE      exit 3 when $D/STOP stands (anvil.runs pause writes it), naming WHERE it stopped; and
+#                         when $CHAIN_DIR/STOP does, for a driver a chain runs (the chain's run directory is
+#                         where a pause of the chain writes it)
 #   preflight             the jar's hash; the jar's .commit file; the fork checkout at that commit and clean
 #                         (the harness stamps run.json's fork_commit and fork_dirty from it, not from the jar).
 #                         ALLOW_FORK_HEAD=1 skips the checkout's check on a smoke only
@@ -35,10 +40,13 @@
 log() { echo "$(date -Iseconds) $*" | tee -a "$D/queue.log"; }
 
 stop_check() {
-  if [[ -f "$D/STOP" ]]; then
-    log "a STOP stands in $D: stopped before $1 (exit 3; \`anvil.runs relaunch\` or removing it resumes)"
-    exit 3
-  fi
+  local at
+  for at in "$D" ${CHAIN_DIR:+"$CHAIN_DIR"}; do
+    if [[ -f "$at/STOP" ]]; then
+      log "a STOP stands in $at: stopped before $1 (exit 3; \`anvil.runs relaunch\` or removing it resumes)"
+      exit 3
+    fi
+  done
 }
 
 sha_of() {
@@ -118,7 +126,7 @@ write_manifest() {
   local out=$1 stage=$2 role=$3 pairs=$4 base=$5 games=$6 gpp=$7 ckpt=$8 abil=$9 search=${10} sargs=${11}
   local anvil_commit
   anvil_commit=$(git rev-parse HEAD) || { log "the anvil commit cannot be read"; exit 1; }
-  $PY scripts/lookahead_reads.py manifest --out "$out" --frozen docs/data/arms/v2-lookahead-pilot.yaml \
+  $PY scripts/lookahead_reads.py manifest --out "$out" --frozen "docs/data/arms/${LOOKAHEAD_ARM:-v2-lookahead-pilot}.yaml" \
     --tranche "$stage" --role "$role" --pairs "$pairs" --jar "$JAR" --ckpt "$ckpt" --abilities "$abil" \
     "--search-flags=$search" "--server-args=$sargs" "--jvm-opts=$ANVIL_EXTRA_JVM_OPTS" --fork-commit "$JAR_COMMIT" \
     --anvil-commit "$anvil_commit" --seed-base "$base" --games "$games" --games-per-pair "$gpp" \

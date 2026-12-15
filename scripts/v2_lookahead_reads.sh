@@ -47,6 +47,11 @@
 #   env: FIT (the fit grid's directory), SHAKE_DIR, GEN_DIR, T2_DIR, STAGES ("ref dose lines h2h precon"), DOUBLE,
 #   WORKERS, PORT, JAR.
 set -u -o pipefail
+# These reads, their head to head, precon read and doubling are the pilot's alone: another round's strength read
+# is its own driver's (the second round's is scripts/v2_lookahead_round2_reads.sh).
+if [[ -n ${LOOKAHEAD_ARM:-} && $LOOKAHEAD_ARM != v2-lookahead-pilot ]]; then
+  echo "scripts/v2_lookahead_reads.sh is the pilot's; LOOKAHEAD_ARM selects $LOOKAHEAD_ARM"; exit 2
+fi
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 FIT=${FIT:-$REPO/data/runs/lookahead-pilot/fit}
 D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/reads}; mkdir -p "$D"
