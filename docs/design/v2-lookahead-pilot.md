@@ -1,6 +1,6 @@
 # The v2 lookahead-distillation pilot: does lookahead's lift on `iter-405` train into the network alone?
 
-**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a third draft of 2026-12-13. The user agreed that day to the second draft and then, after two reviews of it ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)), to the changes this draft makes: two doses in play in place of a dose rule, generation off the evaluation schedule, one second tranche on a near miss of the lift, a precon read on a pass, and a fix of option identity if it is small. The lines are agreed. The code is built and reviewed; Phase 0 kept both doses on 12-13 and the limits are frozen (below, agreed by the user after [Astra's review](../ops/gpt-phase0-review-2026-12-13.md)). The pilot ran 12-14 and closed with a pass on its lines (the result is below the lines; [packet](../generated/arms/v2-lookahead-pilot.md)).** The first draft's reviews are [GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md) and [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md).
+**Doc status:** living · the third of [ADR-0139](../decisions/ADR-0139-m13-closeout.md)'s three pre-charter pieces (registry `O-010`); **a third draft of 2026-12-13. The user agreed that day to the second draft and then, after two reviews of it ([GPT](../ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](../ops/neon-lookahead-plan2-review-2026-12-13.md)), to the changes this draft makes: two doses in play in place of a dose rule, generation off the evaluation schedule, one second tranche on a near miss of the lift, a precon read on a pass, and a fix of option identity if it is small. The lines are agreed. The code is built and reviewed; Phase 0 kept both doses on 12-13 and the limits are frozen (below, agreed by the user after [Astra's review](../ops/gpt-phase0-review-2026-12-13.md)). The pilot ran 12-14 and passed its lines; two reviews of the close reproduce its figures and limit what the pass bears (the result is below the lines; [packet](../generated/arms/v2-lookahead-pilot.md)).** The first draft's reviews are [GPT](../ops/gpt-lookahead-plan-review-2026-12-13.md) and [Neon](../ops/neon-lookahead-plan-review-2026-12-13.md).
 
 The pilot asks one question: when `iter-405` is trained toward what lookahead prefers among a window's options, does the network alone get stronger than `iter-405`? The answer picks whether the engine is the first of v2's three training sources ([sketch](v2-value-architecture-sketch.md), "one training signal at a time"). It also carries the question of M13's deferred soft-target arm (ADR-0139, decision 4).
 
@@ -114,22 +114,44 @@ A pass costs about 23 box hours (1 offline, spent; about 4.3 of generation; abou
 
 ### The result (12-14)
 
-**A pass on line 2, by a narrow margin on the line and a clear one over zero.** The figures are the [packet](../generated/arms/v2-lookahead-pilot.md)'s.
+**A pass on line 2: these two networks are stronger than `iter-405` against the heuristic, and whether the gain is a point or more is not resolved.** The figures are the [packet](../generated/arms/v2-lookahead-pilot.md)'s, and two reviews reproduced them from the workers' files ([Astra](../ops/gpt-la-close-review-2026-12-14.md), [Neon](../ops/neon-la-close-review-2026-12-14.md)).
 
 | Read | Figure | Line |
 |---|---|---|
-| The lift (line 1) | +1.72 ± 0.53pp on 4,998 pairs (t +3.22) | confirmed; no second tranche |
+| The lift of the search that made the targets (line 1) | +1.72 ± 0.53pp on 4,998 pairs (t +3.22) | confirmed; no second tranche |
 | The allocation's recall | 0.908 ± 0.010 | above 80% |
 | T 0.05 minus `iter-405` | +1.13 ± 0.38pp on 9,997 pairs (t +3.00; ± 0.40 by matchup) | pass |
 | T 0.025 minus `iter-405` | +0.98 ± 0.41pp on 9,998 pairs (t +2.41; ± 0.42 by matchup) | unclear on its own; the other dose passes |
+| T 0.05 minus T 0.025, paired | +0.14 ± 0.34pp on 9,997 pairs | not told apart |
 | Head to head, T 0.05 against `iter-405` (line 5) | 0.5042 ± 0.0031 on 9,998 games (t +1.35) | no suspension |
 | Held-out precons, T 0.05 minus `iter-405` (line 6) | +0.30 ± 0.76pp on 1,999 pairs (t +0.40) | reported; decides nothing |
 
-- **Both doses serve step 2,000 at rate 1e-5.** Rate 3e-5 had the highest G on the grid and was outside the limits at every checkpoint, on the X factor's divergence.
-- **The two doses are not told apart.** They differ by 0.15pp against errors of about 0.4pp each.
-- **T 0.05's two seed bases disagree:** +0.18 ± 0.53pp on 20270511 and +2.08 ± 0.54pp on 20270512. The pooled figure is 0.13pp over the line, a third of one error, so the read does not say whether the true gain is above or below one point. It is three errors over zero.
-- **Beside the lift,** the gain is +1.13pp against +1.72 ± 0.53pp; line 2 does not say what share transferred.
-- **The precon read is level** at this size, so the gain is not shown to carry to held-out decks.
+**What the pass bears** (the two reviews' readings, which agree):
+
+- **A gain over zero is well supported for these checkpoints against the plain heuristic on the pool's decks.** The interval on T 0.05 by matchup is about +0.3 to +1.9pp, and the two doses' mean is +1.06 ± 0.37pp.
+- **A gain of a point or more is not resolved.** The pooled figure is 0.13pp over the line, a third of one error. Taking the better of two doses whose reads correlate at 0.63 adds about that much by itself (Neon's computation).
+- **T 0.05's two seed bases disagree:** +0.18 ± 0.53pp on 20270511 and +2.08 ± 0.54pp on 20270512, a split of 1.90 ± 0.85pp by matchup. No one matchup or deck carries it.
+- **The two doses are one fit seed, one data order, one rate and one step,** and their weight changes have cosine 0.92. They corroborate each other and are not two replications. The errors hold no variance from refitting, regenerating or reselecting, so the read is of two checkpoints and not yet of the recipe.
+- **The head to head and the precon read detect no difference at their sizes.** Neither shows the gain carries beyond the heuristic or the pool, and neither rules it out (the precon interval is about −1.2 to +1.8pp).
+- **Nothing here says what share of the lift transferred.** The lift and the gain are on different matchups.
+
+**What the design does not rule out.**
+
+- **A gain from the perturbation and not from the values.** No shuffled-value fit on the generation's games was played. Phase 0's shuffled fits learned no G and drifted more than either dose, which makes this unlikely and does not test it in games.
+- **A gain that is specific to the heuristic opponent.**
+- **A gain that does not repeat** with another fit seed or generation, does not compound over a second round, or does not appear on v2's own network.
+
+On disk already, the reviews find that main-phase priority choices carry nearly all of the net gain (a net +119 of T 0.05's +113 score-changing pairs), and that schedule matchups absent from the anchor stores gain as much as those present (+1.20 ± 0.67pp against +1.10 ± 0.45pp), so familiarity with the schedule is not the explanation.
+
+**Departures from this plan,** none of which changes a figure:
+
+- The later stages' code landed while the generation played, not before any game.
+- The verify's tolerance for a scan mismatch on a naturally played row was set after the generation stopped on one such row (`O-087`).
+- The anchor's development fold holds out games as well as matchups.
+- The three readings above were agreed after five of the six fits had logged their evaluations, and before any strength game.
+- The closing session filled the arm file's reads from the pilot's own evidence by hand.
+
+**What follows waits on the user:** whether the test of the three sources (`O-011`) starts with the engine, with these limits written beside it. The pass picks an order of testing and does not pick v2's source.
 
 ## What has to be built
 
