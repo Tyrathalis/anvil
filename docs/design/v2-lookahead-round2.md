@@ -53,6 +53,14 @@ Each line is on a t, not on a point estimate, after the pilot's lesson that a li
 - **It does not add.** The engine arm of `O-011` is designed with a value refresh between rounds, or as a single step after another source, and that choice is talked over before `O-011` is written.
 - **The lift is gone (line 1).** The first step used up what a two-roll lookahead sees on this network. That is the same reading as "does not add", reached sooner.
 
+**Limits on those meanings (Astra's and Neon's review before launch, 12-14).** The lines stand as agreed; these say what each can bear.
+
+- **A stop at line 1 does not show that lookahead is used up.** A lift under t = 1 on 5,000 pairs is unconfirmed at this size. The round prints the share of windows searched and the rate of positives beside the pilot's, which tells a lookahead that finds less from an allocation that went stale on the new network.
+- **Step zero at line 2 does not show nothing was learned.** The rule serves the earliest checkpoint within one error of the best, and step zero can be that one beside a small real G.
+- **Line 5 is not equivalence.** A read just under t = 1 on 10,000 pairs has a 95% interval that reaches about +1.0pp at the pilot's errors (0.35pp), so a gain the size of the first step's is not excluded by it.
+- **The pooled first-step read keeps some of the pilot's optimism.** Its pilot half is the dose chosen as the better of two. The new bases alone are the clean read.
+- **The two lifts do not isolate the threshold.** The refit threshold searches 0.421 of windows where the pilot searched 0.431, and its positives are `iter-405`'s. A difference between the lifts is not a measure of shrinkage.
+
 ## Cost
 
 | Stage | Box hours |
