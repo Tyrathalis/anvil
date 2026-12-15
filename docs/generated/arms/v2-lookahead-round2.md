@@ -26,6 +26,23 @@ A skipped game killed its worker twice and was left out. It is in no `games.json
 - `la2-T05-over-405-pooled`: `lard405-11arm-s1-20261214-085116` (the reference side) skipped game 633
 - `la2-T05-over-405-pooled`: `lard405-12arm-s0-20261214-095136` (the reference side) skipped game 218
 
+## Crashes and model errors
+
+A crashed game is recorded and voids its pair. A model error is a decision the server could not answer, which the engine's fallback then made; no column above counts one.
+
+- `l2gens`: no game crashed or voided; no model error in its server log
+- `l2genp`: no game crashed or voided; no model error in its server log
+- `l2rdR2-17`: `StackOverflowError` in s0 game 2290; its server logged 1 model error on `mtg.surface.damage: ValueError('surface assignCombatDamage: nothing to decide')`
+- `l2rdR2-18`: `StackOverflowError` in s1 game 2414; no model error in its server log
+- `l2rdT05-17`: `StackOverflowError` in s0 games 989, 2290; its server logged 1 model error on `mtg.surface.damage: ValueError('surface assignCombatDamage: nothing to decide')`
+- `l2rdT05-18`: `StackOverflowError` in s1 game 2414; no model error in its server log
+- `l2rd405-17`: `StackOverflowError` in s0 game 2290; no model error in its server log
+- `l2rd405-18`: `StackOverflowError` in s1 games 1764, 2414; its server logged 1 model error on `mtg.surface.damage: ValueError('surface assignCombatDamage: nothing to decide')`
+- `lardT05-11`: no game crashed or voided; no model error in its server log
+- `lardT05-12`: `StackOverflowError` in s0 game 1413; no model error in its server log
+- `lard405-11`: no game crashed or voided; no model error in its server log
+- `lard405-12`: no game crashed or voided; no model error in its server log
+
 By seed base, with the matchup-clustered error beside the by-game one (rules test the by-game t):
 
 - `la2-lift`: 20270502: +1.62 ± 0.53 by game (t +3.08), ± 0.53 by matchup (t +3.05)

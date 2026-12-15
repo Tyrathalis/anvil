@@ -1019,3 +1019,41 @@ def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeyp
     (rd / "run.json").write_text(json.dumps({**m, "queue": {"group": "another"}}))
     _close(monkeypatch, "--strict")
     assert any("the pilot's evidence does not read" in x for x in _held(capsys))
+
+
+def test_the_packet_names_each_arms_crashes_and_its_servers_model_errors(tmp_path, monkeypatch):
+    """Two closes in two days left the crashes and a model error out of the record: the packet's columns count a
+    crash as a void and a model error nowhere. The section names both by arm, once an arm."""
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    runs = tmp_path / "data/runs"
+    runs.mkdir(parents=True)
+
+    def run(name, games):
+        (runs / name).mkdir()
+        (runs / name / "games.jsonl").write_text("".join(json.dumps(g) + "\n" for g in games))
+        return f"data/runs/{name}"
+
+    won = {"i": 0, "status": "won"}
+    a0 = run("xrdA-17arm-s0-20261215-072909", [won, {"i": 989, "status": "crash_or_hang:StackOverflowError"},
+                                               {"i": 2290, "status": "crash_or_hang:StackOverflowError"}])
+    a1 = run("xrdA-17arm-s1-20261215-072909", [won, {"i": 7, "status": "yield_clock"}])
+    b0 = run("xrdB-17arm-s0-20261215-034217", [won, {"i": 3, "status": "capped"}])
+    (runs / "xrdA-17-arm-server.log").write_text(
+        "[server] ready\n[server] MODEL ERROR on mtg.surface.damage seq=537: ValueError('nothing to decide')\n"
+        "  FALLBACK mtg.surface.damage: 1\n")
+    (runs / "xrdA-17-arm-server.seg1.log").write_text(
+        "[server] MODEL ERROR on mtg.surface.damage seq=9: ValueError('nothing to decide')\n")
+    specs = [{"id": "r1", "kind": "paired", "a": [a0, a1], "b": [b0]},
+             {"id": "r2", "kind": "paired", "a": [a0, a1], "b": [b0]},  # the same arms in a second read: once each
+             {"id": "r3", "kind": "paired", "a": [], "b": [], "omitted": "not run"},
+             {"id": "r4", "kind": "report", "report": "x.json"}]
+    out = acr.trouble_lines(specs)
+    assert "## Crashes and model errors" in out
+    rows = [x for x in out if x.startswith("- `")]
+    assert rows == [
+        "- `xrdA-17`: `StackOverflowError` in s0 games 989, 2290; `yield_clock` in s1 game 7; its server logged "
+        "2 model errors on `mtg.surface.damage: ValueError('nothing to decide')`",
+        "- `xrdB-17`: no game crashed or voided; no server log on disk"]
+    (runs / "xrdB-17-arm-server.log").write_text("[server] ready\n")
+    assert acr.trouble_lines(specs)[-1] == "- `xrdB-17`: no game crashed or voided; no model error in its server log"
+    assert acr.trouble_lines([specs[3]]) == []

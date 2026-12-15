@@ -654,6 +654,80 @@ def skipped_lines(specs: list[dict], reads: dict[str, dict | None]) -> list[str]
             "a head to head.", "", *out]
 
 
+ARM_RUN = re.compile(r"^(?P<arm>.+)arm-s\d+-\d{8}-\d{6}$")
+MODEL_ERROR = re.compile(r"MODEL ERROR on (?P<tag>\S+) seq=\d+: (?P<what>.*)$")
+
+
+def run_trouble(run_dir: Path) -> dict[str, list[int]]:
+    """A run's games that were recorded and not played to an end, by cause: every status that is not a win, a
+    rules draw or a cap (`crash_or_hang:<cause>`, a GPU-yield void), with the game indices."""
+    out: dict[str, list[int]] = {}
+    path = run_dir / "games.jsonl"
+    if not path.exists():
+        return out
+    with path.open() as f:
+        for line in f:
+            g = json.loads(line)
+            status = str(g.get("status") or "")
+            if status.startswith("crash_or_hang") or status == "yield_clock":
+                out.setdefault(status.split(":", 1)[-1], []).append(int(g["i"]))
+    return out
+
+
+def server_trouble(log: Path) -> dict[str, int] | None:
+    """An arm server's model errors by decision tag and exception, over its log and every segment a resume
+    shelved beside it. None when no log is on disk, which is never a clean read."""
+    logs = sorted(log.parent.glob(log.stem + ".seg*.log")) + ([log] if log.exists() else [])
+    if not logs:
+        return None
+    out: dict[str, int] = {}
+    for path in logs:
+        with path.open(errors="replace") as f:
+            for line in f:
+                if m := MODEL_ERROR.search(line):
+                    key = f"{m['tag']}: {m['what'].strip()}"
+                    out[key] = out.get(key, 0) + 1
+    return out
+
+
+def trouble_lines(specs: list[dict]) -> list[str]:
+    """One line per arm of the paired reads on file (each seat-run pair of one name, once): the games recorded as
+    crashed or voided, by cause, and the model errors its server logged. A close names these; the columns above
+    count a crash as a void and do not count a model error at all."""
+    arms: dict[str, list[Path]] = {}
+    for spec in specs:
+        if spec["kind"] != "paired" or "omitted" in spec:
+            continue
+        for p in [*spec.get("a", []), *spec.get("b", [])]:
+            run = REPO / p
+            m = ARM_RUN.match(run.name)
+            runs = arms.setdefault(m["arm"] if m else run.name, [])
+            if run not in runs:
+                runs.append(run)
+    out = []
+    for name, runs in arms.items():
+        games = []
+        for run in runs:
+            seat = re.search(r"arm-(s\d+)-", run.name)
+            for cause, idx in sorted(run_trouble(run).items()):
+                where = f"{seat[1]} " if seat else ""
+                games.append(f"`{cause}` in {where}game{'s' if len(idx) > 1 else ''} {', '.join(map(str, sorted(idx)))}")
+        srv = server_trouble(runs[0].parent / f"{name}-arm-server.log") if ARM_RUN.match(runs[0].name) else None
+        if srv is None:
+            server = "no server log on disk"
+        elif not srv:
+            server = "no model error in its server log"
+        else:
+            server = "its server logged " + "; ".join(f"{n} model error{'s' if n > 1 else ''} on `{k}`"
+                                                      for k, n in sorted(srv.items()))
+        out.append(f"- `{name}`: {'; '.join(games) if games else 'no game crashed or voided'}; {server}")
+    if not out:
+        return []
+    return ["", "## Crashes and model errors", "",
+            "A crashed game is recorded and voids its pair. A model error is a decision the server could not answer, "
+            "which the engine's fallback then made; no column above counts one.", "", *out]
+
+
 def rule_band(rule: dict) -> str:
     """A rule's band as printed: `≥ min and < max`, with `>` and `≤` where the rule makes the bound so; a rule
     with no finite bound prints `any`, and an absolute rule names its magnitude."""
@@ -812,6 +886,7 @@ def main() -> None:
             f"| {r['t']:+.2f} | {r['n_scored']} | {pairs} | {r['caps']} | {r['voids']} | {n_skip} |"
         )
     lines += skipped_lines(arm["reads"], reads)
+    lines += trouble_lines(arm["reads"])
     lines += base_lines(arm["reads"], reads)
     lines += report_lines(arm["reads"], reads)
     lines += ["", "## Pre-registered rules", "", "| rule | source | outcome | test | if triggered |", "|---|---|---|---|---|"]

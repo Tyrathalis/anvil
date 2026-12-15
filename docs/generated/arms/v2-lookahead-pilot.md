@@ -30,6 +30,21 @@ A skipped game killed its worker twice and was left out. It is in no `games.json
 - `la-h2h`: `la-h2h-39697191arm-s0-20261214-144433` (the checkpoint in seat 0) skipped game 2218
 - `la-h2h`: `la-h2h-39697191arm-s1-20261214-144433` (the checkpoint in seat 1) skipped game 2218
 
+## Crashes and model errors
+
+A crashed game is recorded and voids its pair. A model error is a decision the server could not answer, which the engine's fallback then made; no column above counts one.
+
+- `lagens`: no game crashed or voided; no model error in its server log
+- `lagenp`: `StackOverflowError` in s1 game 164; no model error in its server log
+- `lardT05-11`: no game crashed or voided; no model error in its server log
+- `lardT05-12`: `StackOverflowError` in s0 game 1413; no model error in its server log
+- `lard405-11`: no game crashed or voided; no model error in its server log
+- `lard405-12`: no game crashed or voided; no model error in its server log
+- `lardT025-11`: no game crashed or voided; no model error in its server log
+- `lardT025-12`: no game crashed or voided; no model error in its server log
+- `lardpcT05-16`: no game crashed or voided; no model error in its server log
+- `lardpc405-16`: `NullPointerException` in s0 game 590; no model error in its server log
+
 By seed base, with the matchup-clustered error beside the by-game one (rules test the by-game t):
 
 - `la-lift`: 20270501: +1.72 ± 0.53 by game (t +3.22), ± 0.53 by matchup (t +3.22)
