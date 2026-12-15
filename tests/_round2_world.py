@@ -1,8 +1,8 @@
 """The second round's evidence on disk beside the pilot's (tests/_pilot_world.py), for its decision tests. The
 pilot's world is built first, under the pilot's arm; its teacher is this round's reference, and this round's
 teacher is a file of its own that holds the weights of the pilot's served T 0.05 dose (the copy
-`lr.restore_alloc` writes; here two text files whose state-dict digests `Round2World.weights` gives, since a
-world's checkpoints are not torch files). `Round2World` then selects the round's arm (LOOKAHEAD_ARM) and serves
+`lr.restore_alloc` writes; here two text files whose state-dict digests `Round2World.weights` and serving
+configs `Round2World.configs` give, since a world's checkpoints are not torch files). `Round2World` then selects the round's arm (LOOKAHEAD_ARM) and serves
 both arm files from memory (`lr.arm_doc`), so every builder of the pilot's world writes the round's evidence
 under the round's own directory, names, bases, one dose and one rate."""
 
@@ -70,6 +70,9 @@ class Round2World(World):
         # the state-dict digest of each file by its sha256: the teacher's copy holds the first step's weights
         self.weights = {sha(self.teacher): "w" * 64, sha(self.first): "w" * 64}
         monkeypatch.setattr(lr, "state_digest", lambda path: self.weights[sha(Path(path))])
+        # each file's config without its allocation fit, likewise: the copy's is the first step's
+        self.configs = {sha(self.teacher): {"embed": "abil", "arch": 1}, sha(self.first): {"embed": "abil", "arch": 1}}
+        monkeypatch.setattr(lr, "serving_config", lambda path: self.configs[sha(Path(path))])
         self.docs = {
             ARM: {"arm": ARM, "seeds": self.seeds, "reads": []},
             lr.PILOT_ARM: {"arm": lr.PILOT_ARM, "seeds": pilot.seeds, "reads": [{

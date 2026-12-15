@@ -15,6 +15,11 @@
 # command (or `anvil.runs relaunch`, which removes the STOP files pause wrote) resumes: every stage is marked
 # done once.
 #
+#   fence_round DEST... [-- NAME...]   exit 2 unless every DEST is outside the directory of every round but the
+#                         selected one and every NAME under no other round's prefix (lookahead_reads.py fence,
+#                         which says what it refused). A driver sources this file and calls it before it makes
+#                         its directory or writes its first log line: one round's driver, given another's
+#                         OUT_DIR, NAME or CHAIN_DIR, changes nothing of the other's
 #   log MSG               a stamped line in $D/queue.log and on stdout
 #   stop_check WHERE      exit 3 when $D/STOP stands (anvil.runs pause writes it), naming WHERE it stopped; and
 #                         when $CHAIN_DIR/STOP does, for a driver a chain runs (the chain's run directory is
@@ -38,6 +43,16 @@
 #                         already there names another identity
 
 log() { echo "$(date -Iseconds) $*" | tee -a "$D/queue.log"; }
+
+fence_round() {
+  local args=() flag=--dest x
+  for x in "$@"; do
+    if [[ $x == -- ]]; then flag=--name; continue; fi
+    [[ -z $x ]] || args+=("$flag" "$x")
+  done
+  $PY scripts/lookahead_reads.py fence "${args[@]}" \
+    || { echo "refused: a destination or a run name of this launch is another round's (see above)" >&2; exit 2; }
+}
 
 stop_check() {
   local at

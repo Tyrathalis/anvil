@@ -1011,10 +1011,11 @@ LOOKAHEAD_ARM=v2-lookahead-round2 uv run python scripts/lookahead_reads.py alloc
 ```
 
 `first-step-check` passes when the teacher's file is the one the arm file freezes, holds the weights the
-first round's strength arms served (one digest for the two state dicts), and those arms stand for the
-pooled read. `alloc-check`, with no arguments, passes when the frozen teacher's record carries the tau the
-round's search flags name. The chain makes both checks again before anything plays, and `verify` holds the
-searched arm's checkpoint to the flags' tau once more after the play.
+first round's strength arms served (one digest for the two state dicts) under the same config apart from
+the allocation fit, and those arms stand for the pooled read. `alloc-check`, with no arguments, passes
+when the frozen teacher's record carries the tau the round's search flags name. The chain makes the first
+check again before anything plays, the generation's driver makes the second before its searched arm
+plays, and `verify` holds the searched arm's checkpoint to the flags' tau once more after the play.
 
 One chain runs the round:
 
@@ -1030,16 +1031,27 @@ shakedown, reads line 3, and plays the strength read with lines 4 to 6
 the same command resumes after a kill, a pause or a failure. A relaunch of a finished round plays and
 fits nothing; it reads the lines again from the same evidence. Before anything plays, the chain checks the
 teacher and the reference by content, the schedule's decks, the first round's strength arms that the
-pooled read takes, that the teacher's file holds the weights the first round's arms served
-(`lookahead_reads.py first-step-check` compares the two state dicts' digests), and that the teacher's
-checkpoint carries the allocation fit the search flags name (`lookahead_reads.py alloc-check`).
+pooled read takes, and that the teacher's file holds the weights the first round's arms served
+(`lookahead_reads.py first-step-check` compares the two state dicts' digests and the two configs). The
+generation's driver, which the chain runs first, checks before its searched arm plays that the teacher's
+checkpoint carries the allocation fit the search flags name (`lookahead_reads.py alloc-check`). The
+drivers take the worker count, the server count and the port from the arm file and their own defaults:
+`WORKERS`, `SERVERS` and `PORT` in the chain's environment reach none of them.
+
+Each round writes in its own directory and under its own run names. A command of
+`scripts/lookahead_reads.py` and every driver refuses a destination (`--out`, `--reads`, `OUT_DIR`,
+`CHAIN_DIR`) inside another registered round's directory and a run name under another round's prefix,
+before it writes or withdraws anything, and exits 2 from a driver. A smoke of the round's generation
+(`TRANCHE=smoke` with `LOOKAHEAD_ARM=v2-lookahead-round2`) names its reads `l2smoke`, not the pilot's
+`lasmoke`.
 
 | Exit | Meaning |
 |---|---|
 | 0 | The round is done. Either lines 4 to 6 are read (`data/runs/lookahead-round2/reads/lines.json`), or the round ended at line 1, 2 or 3, which is a result. `data/runs/lookahead-round2/OUTCOME` holds one sentence that says which. |
 | 1 | A check or a stage failed, or a run needs reconciling by hand. |
-| 3 | The round stopped at a `STOP`. No `OUTCOME` is written, and the same command resumes. |
-| 4 | A report did not read, and the same command reads it again. When `lines.json` is written, the lines stand and only a read beside them is missing. |
+| 2 | A usage error: a driver refused its launch (a destination or a run name of another round, a stage the round does not have). |
+| 3 | The round stopped at a `STOP`. No `OUTCOME` is written, and the same command resumes. The chain looks for a `STOP` once more before it writes `OUTCOME`, so a pause that arrives during the last read leaves the round paused. |
+| 4 | A report did not read, and the same command reads it again. When `lines.json` is written, the lines stand and only a read beside them is missing: `not_read` in the file names it (a read against `iter-405`, the pooled read, or the first round's G). |
 
 The codes are those of §8b's drivers. `anvil.runs` records a round that ended at a line as `done`, so
 `OUTCOME` is the first file to read after it. `anvil.runs pause --name la-round2` writes `STOP` in the
@@ -1047,7 +1059,13 @@ round's directory and in the watched runs. The drivers stop at it between reads,
 game, and the chain passes it on to the fit, which reads `STOP` in its own directory.
 
 The allocation's recall has no line and stops nothing. When the generation's reads finish, the chain's log
-prints it at the round's tau beside the first round's 0.908 at tau 0.01855.
+prints it at the round's tau beside the first round's 0.908 at tau 0.01855. Beside each recall it prints
+the share of the candidate windows that was searched (the head's share apart) and the weighted positive
+rate, the positive weight over the candidate windows. The first round's read 0.492 searched (the head
+0.434) and 0.0380 weighted positives a window. If line 1 stops the round, a positive rate that fell says
+lookahead has less to find on the new teacher, and a searched share or a recall that fell says the
+allocation no longer finds it. The log also prints the first round's lift with its error beside line 1,
+whichever way line 1 reads.
 
 The strength read plays `iter-405`, the teacher and the fit's served checkpoint on the two strength bases.
 `lookahead_reads.py round2-lines` recomputes the decision from every stage's evidence and judges the new
@@ -1056,7 +1074,8 @@ unclear. It prints three reads beside the line that decide nothing: the new netw
 teacher minus `iter-405` on the new bases, and that read pooled with the first round's own arms, which it
 reads through their completion records and never writes. The first round's arms are bound by the sha256 of
 the file they served and the round's arms by the teacher's, and `lines.json` records the binding with the
-state dicts' common digest (`paired.first_step_pooled.binding`). The round closes with the ordinary
+state dicts' common digest (`paired.first_step_pooled.binding`). The line needs only its own two arms: a
+read beside it that does not read is named in `not_read` and the line is still written, with exit 4. The round closes with the ordinary
 `scripts/arm_close_report.py --arm v2-lookahead-round2`, after its reads' run directories are filled in
 from `lines.json`.
 

@@ -404,3 +404,62 @@ def test_a_selection_binds_its_evaluation_and_checkpoint_and_a_relaunch_refuses_
     with pytest.raises(SystemExit, match="first published"):
         grid.main(seen["argv"] + ["--out", str(out)])
     assert not list(out.glob("selection-T*"))
+
+
+STUB_PARENT = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import lookahead_fit_grid as grid
+from anvil.runs import hold_dir_lock
+out, pidfile = Path(sys.argv[2]), sys.argv[3]
+grid._held.append(hold_dir_lock(out, "grid.lock"))
+# the grid's own runner, with a stub for the trainer: it names itself, then outlives its parent
+grid.run([sys.executable, "-c", "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(120)",
+          pidfile], Path(sys.argv[4]))
+"""
+
+
+def test_a_fit_that_outlives_a_killed_grid_keeps_a_relaunch_refused(tmp_path, monkeypatch):
+    import os
+    import signal
+    import subprocess
+    import time
+
+    from anvil.runs import DirLocked, hold_dir_lock
+
+    out, pidfile = tmp_path / "out", tmp_path / "stub.pid"
+    out.mkdir()
+    parent = subprocess.Popen([sys.executable, "-c", STUB_PARENT, str(REPO / "scripts"), str(out), str(pidfile),
+                               str(tmp_path / "stub.log")], cwd=REPO)
+    stub = None
+    try:
+        for _ in range(600):
+            if pidfile.exists() and pidfile.read_text().strip():
+                break
+            assert parent.poll() is None, "the stand-in grid ended before its fit started"
+            time.sleep(0.05)
+        stub = int(pidfile.read_text())
+        # the grid dies alone (a SIGKILL reaches no handler), and its fit lives on
+        parent.kill()
+        parent.wait(30)
+        os.kill(stub, 0)
+        # an immediate relaunch is refused, and nothing of the fit's directory is reset or written
+        seen = fake_grid(tmp_path, monkeypatch)
+        with pytest.raises(SystemExit, match="another launch holds this grid, or a fit or evaluation"):
+            grid.main(seen["argv"] + ["--out", str(out)])
+        assert seen["cmds"] == [] and tree(out) == ["grid.lock"] and grid._held == []
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+        if stub is not None:
+            os.kill(stub, signal.SIGKILL)
+    # once the fit has ended the lock is free, and the relaunch runs
+    for _ in range(200):
+        try:
+            hold_dir_lock(out, "grid.lock").close()
+            break
+        except DirLocked:
+            time.sleep(0.05)
+    grid.main(seen["argv"] + ["--out", str(out)])
+    assert (out / "manifest.json").is_file() and grid._held == []

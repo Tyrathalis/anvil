@@ -26,6 +26,7 @@ from _round2_world import ARM, Round2World, pilot_world, round2_seeds  # noqa: E
 from test_lookahead_reads import FAKE_PY, GOOD_LOG, WANT, _searched  # noqa: E402
 
 STATE_DIGEST = lr.state_digest  # the real one: Round2World gives its text checkpoints stand-in digests
+SERVING_CONFIG = lr.serving_config  # likewise
 
 
 @pytest.fixture
@@ -59,7 +60,8 @@ def test_the_default_arm_is_the_pilot_and_its_round_is_the_constants(monkeypatch
     assert lr.selected_arm() == lr.PILOT_ARM
     rnd = lr.the_round()
     assert rnd.arm == lr.PILOT_ARM and rnd.dir == lr.PILOT and rnd.arm_file == lr.ARM_FILE
-    assert rnd.names == {"generation": "lagen", "tranche2": "lat2", "shakedown": "lash", "strength": "lard"}
+    assert rnd.names == {"generation": "lagen", "tranche2": "lat2", "shakedown": "lash", "strength": "lard",
+                         "smoke": "lasmoke"}
     assert rnd.teacher_tag == "405" and rnd.doses == lr.PILOT_DOSES and list(rnd.doses) == ["T05", "T025"]
     assert rnd.fit_grid == lr.FIT_GRID and rnd.fit_checkpoints == lr.FIT_CHECKPOINTS
     assert (rnd.gen_base, rnd.t2_base, rnd.shake_base) == (20270501, 20270502, 20270510)
@@ -80,7 +82,7 @@ def test_the_second_round_reads_its_own_seeds(monkeypatch):
     rnd = real_round(monkeypatch)
     assert rnd.arm == ARM and rnd.dir == Path("data/runs/lookahead-round2")
     assert rnd.arm_file == REPO / "docs/data/arms/v2-lookahead-round2.yaml"
-    assert rnd.names == {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd"}
+    assert rnd.names == {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd", "smoke": "l2smoke"}
     assert str(rnd.teacher) == "data/training/la-round2-teacher/last.pt"
     assert rnd.first_step is not None
     assert rnd.first_step["sha256"] == "3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d"
@@ -317,6 +319,7 @@ def test_the_chains_reports_print_what_the_chain_reads(world, capsys):
     assert out[1].endswith(": confirmed") and out[2] == "searched " + ",".join(world.searched)
     # the pilot's own lift is printed beside, recomputed from the pilot's generation
     assert out[3].startswith("beside the first step's (v2-lookahead-pilot) lift +") and "on 240 pairs" in out[3]
+    assert " by game (t +" in out[3] and "pp ± " in out[3] and "pp ± " in out[1]  # each lift with its error
     # the recall, which has no line, beside the first step's
     assert out[4] == "recall the allocation's weighted recall on T05's searched games reads 0.900; the first step's read 0.900"
     # each recall is named at its own threshold where the round's flags name one
@@ -346,6 +349,41 @@ def test_an_unconfirmed_lift_prints_its_stop(world, capsys):
     lr._cmd_lift_state(SimpleNamespace(gen=None, t2=None, out=None))
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "state unconfirmed" and out[1].endswith(": unconfirmed; nothing is fitted") and out[2] == "searched "
+
+
+def test_line_1_stands_when_the_first_steps_arm_does_not_read(world, capsys):
+    world.generation()
+    world.seeds["first_step"] = {**world.seeds["first_step"], "arm": "v2-no-such-arm"}
+    lr._cmd_lift_state(SimpleNamespace(gen=None, t2=None, out=str(world.root / "lift-state.json")))
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "state confirmed" and out[2] == "searched " + ",".join(world.searched)
+    assert out[3].startswith("beside the first step's lift is not read: round: no arm file")
+    assert out[4].startswith("recall the allocation's weighted recall on T05's searched games reads 0.900; the first "
+                             "step's read not read (round: no arm file")
+    stored = json.loads((world.root / "lift-state.json").read_text())
+    assert stored["state"] == "confirmed" and stored["recall"]["first_step_tau"] is None
+
+
+def test_a_first_step_whose_lift_was_pooled_is_printed_beside(tmp_path, monkeypatch, capsys):
+    """A first step that needed its second tranche: the lift beside line 1 is the pooled one, on both tranches."""
+    from _pilot_world import World
+
+    w = World(tmp_path, monkeypatch)
+    w.generation(wins_s=(51, 51))  # two games up in 240: a near miss
+    w.second_tranche()
+    w.fit_grid({"T05": 2000, "T025": 2000})
+    w.shakedown({"T05": "go", "T025": "go"})
+    w.strength("405", (60, 60))
+    w.strength("T05", (64, 64))
+    assert lr.lift_state()["pooled"] == "confirmed"
+    world = Round2World(w, monkeypatch)
+    world.generation()
+    lr._cmd_lift_state(SimpleNamespace(gen=None, t2=None, out=None))
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "state confirmed"
+    assert out[3].startswith("beside the first step's (v2-lookahead-pilot) lift +") and out[3].endswith("on 480 pairs")
+    fl = lr.first_step_lift(world.rnd)
+    assert fl["line"] == "confirmed" and fl["n"] == 480 and fl["se_pp"] > 0
 
 
 # ---- one round's command refuses the other's evidence ----
@@ -416,6 +454,82 @@ def test_a_second_round_command_refuses_the_pilots_runs(world):
     assert not list(pilot.reads.glob("lines.json")) and sorted(p.name for p in (world.root / "data/runs").iterdir()
                                                                 if p.name.startswith("lookahead")) == [
         "lookahead-pilot", "lookahead-round2"]
+
+
+def test_a_refused_command_withdraws_nothing_of_another_round(world, monkeypatch, capsys):
+    """A command run under one round's selector with the other round's directory removes and writes nothing
+    there: the selector and the destination are checked before any withdrawal."""
+    world.played()
+    pilot = world.pilot
+    theirs = {f: pilot.reads / f for f in lr.DECISION_FILES}
+    for f in theirs.values():
+        f.write_text("the pilot's decision")
+    decide = SimpleNamespace(reads=pilot.reads, shake=pilot.shake, fit=pilot.fit, teacher_ckpt=pilot.teacher,
+                             gen=pilot.gen, t2=pilot.t2, check=False)
+    # the second round selected: the pilot's `decide` is refused before it withdraws the pilot's decision
+    with pytest.raises(SystemExit, match="this is the pilot's"):
+        lr._cmd_decide(decide)
+    with pytest.raises(SystemExit, match="this is the pilot's"):
+        lr._cmd_double_mark(SimpleNamespace(**vars(decide), tag="T05"))
+    # and the round's own lines, pointed at the pilot's reads, remove no lines.json there
+    for args in ({"reads": pilot.reads, "out": None}, {"reads": None, "out": pilot.reads / "lines.json"}):
+        with pytest.raises(SystemExit, match="is in the directory of v2-lookahead-pilot"):
+            lr._cmd_round2_lines(SimpleNamespace(shake=None, fit=None, gen=None, check=False, **args))
+    assert all(f.read_text() == "the pilot's decision" for f in theirs.values())
+    # the pilot selected: its `decide`, pointed at the round's reads, removes nothing of the round's
+    lr._cmd_round2_lines(SimpleNamespace(reads=None, shake=None, fit=None, gen=None, out=None, check=False))
+    lines = (world.reads / "lines.json").read_text()
+    (world.reads / "final.json").write_text("the round's")
+    monkeypatch.delenv(lr.ARM_ENV)
+    with pytest.raises(SystemExit, match=f"is in the directory of {ARM}"):
+        lr._cmd_decide(SimpleNamespace(**{**vars(decide), "reads": world.reads}))
+    assert (world.reads / "lines.json").read_text() == lines and (world.reads / "final.json").read_text() == "the round's"
+    capsys.readouterr()
+
+
+def test_the_fence_refuses_another_rounds_directory_and_names(world, monkeypatch, tmp_path_factory):
+    rounds = lr.registered_rounds()
+    assert rounds[lr.PILOT_ARM] == (lr.PILOT, ("lagen", "lat2", "lash", "lard", "la-h2h", "lasmoke"))
+    assert rounds[ARM] == (Path("data/runs/lookahead-round2"), ("l2gen", "l2sh", "l2rd", "l2smoke"))
+    scratch = tmp_path_factory.mktemp("scratch")
+    # the second round selected: its own directory and names, and a directory of no round, are free
+    lr.fence("x", [world.reads, world.reads / "lines.json", scratch / "out.json", None, "relative.json"],
+             ["l2gens", "l2rdT05-17", "l2smokep", "anything", None, ""])
+    for dest in (world.pilot.reads, world.pilot.reads / "lines.json", Path("data/runs/lookahead-pilot"),
+                 REPO / "data/runs/lookahead-pilot/gen/recall.json", "data/runs/lookahead-pilot/../lookahead-pilot/x"):
+        with pytest.raises(SystemExit, match="nothing is written or withdrawn there"):
+            lr.fence("x", [dest])
+    for name in ("lagens", "lard405-11", "la-h2h-abc", "lasmokes"):
+        with pytest.raises(SystemExit, match="under v2-lookahead-pilot's prefix"):
+            lr.fence("x", names=[name])
+    # the pilot selected: the other direction
+    monkeypatch.delenv(lr.ARM_ENV)
+    lr.fence("x", [world.pilot.reads, scratch / "out.json"], ["lagens", "lasmokes"])
+    with pytest.raises(SystemExit, match=f"is in the directory of {ARM}"):
+        lr.fence("x", [world.reads / "doses.json"])
+    with pytest.raises(SystemExit, match=f"under {ARM}'s prefix l2smoke"):
+        lr.fence("x", names=["l2smokes"])
+    # every command makes the check on its destinations before it runs: `--out`, and what else it writes to
+    for argv in (["paired", "--a", "x", "--b", "y", "--bases", "1", "--out", str(world.reads / "lift.json")],
+                 ["recall", "--runs", "x", "--out", str(world.root / world.rnd.dir / "gen/recall.json")],
+                 ["shakedown", "--tag", "R2", "--dose", "x", "--teacher", "y", "--verdict", str(world.shake / "R2.verdict")],
+                 ["done-mark", "--key", str(world.reads / "405-1"), "--manifest", "m", "--ckpt", "c", "--name", "lard405-11",
+                  "--role", "plain", "--runs", "r", "--verify", "v"],
+                 ["done-mark", "--key", str(scratch / "k"), "--manifest", "m", "--ckpt", "c", "--name", "l2rd405-17",
+                  "--role", "plain", "--runs", "r", "--verify", "v"],
+                 ["fence", "--dest", str(world.reads)], ["fence", "--name", "l2gen"]):
+        monkeypatch.setattr(sys, "argv", ["lookahead_reads.py", *argv])
+        with pytest.raises(SystemExit, match=f"{ARM}"):
+            lr.main()
+    monkeypatch.setattr(sys, "argv", ["lookahead_reads.py", "fence", "--dest", str(scratch), "--name", "lagen"])
+    lr.main()
+    # a round whose smoke would share the pilot's queue, or another of its own names, is refused
+    for smoke in ("lasmoke", "l2gen", "lasmokex"):
+        seeds = {**world.seeds, "names": {**world.seeds["names"], "smoke": smoke}}
+        with pytest.raises(SystemExit, match="is a prefix of, or begins with"):
+            lr.round_of(ARM, seeds)
+    assert lr.round_env(lr.round_of(ARM, {**world.seeds, "names": {**world.seeds["names"], "smoke": "l2smoke"}}))["LA_SMOKE_NAME"] == "l2smoke"
+    assert lr.round_env(lr.round_of(ARM, world.seeds))["LA_SMOKE_NAME"] == ""
 
 
 def test_the_two_rounds_runs_share_no_name(world):
@@ -535,7 +649,55 @@ def test_a_pooled_read_that_does_not_read_leaves_the_lines_standing(world, capsy
     for change in ({"sha256": "1" * 64}, {"read": "la-T025-plain"}, {"arm": ARM}):
         world.seeds["first_step"] = {**world.seeds["first_step"], **change}
         world.rnd = lr.the_round()
-        assert world.lines()["not_read"] == ["first_step_pooled"], change
+        out = world.lines()
+        # a first step's G that does not read is a read beside the lines too, and is named with the rest
+        g = ["first_step_G"] if "not_read" in out["fit_G"]["first_step"] else []
+        assert out["verdict"] == "adds" and out["not_read"] == ["first_step_pooled", *g], change
+        assert g or "sha256" not in change
+
+
+def test_the_line_stands_on_its_own_two_arms(world, capsys):
+    """The reference's arms, the first step's arms and the first step's G are beside the line: none of them
+    keeps la-R2 minus la-T05 from being read and written."""
+    world.played()
+    whole = world.lines()
+    assert whole["not_read"] == [] and whole["reference_sha256"] == sha(world.reference)
+    # one of the reference's completion records gone: every read against the reference is named, the line stands
+    key = world.reads / f"405-{world.rnd.strength_bases[0]}.done"
+    key.unlink()
+    out = world.lines()
+    assert out["verdict"] == "adds" and out["t"] == whole["t"] and out["paired"]["step"] == whole["paired"]["step"]
+    assert out["not_read"] == ["both_steps", "first_step", "first_step_pooled"]
+    assert all("the reference's arms do not read" in out["paired"][k]["not_read"] for k in out["not_read"])
+    assert not any(k.startswith("405-") for k in out["digests"])
+    args = SimpleNamespace(reads=None, shake=None, fit=None, gen=None, out=None, check=False)
+    with pytest.raises(SystemExit) as e:
+        lr._cmd_round2_lines(args)
+    got = capsys.readouterr()
+    assert e.value.code == 4 and json.loads((world.reads / "lines.json").read_text())["verdict"] == "adds"
+    assert got.err.strip() == "beside the lines, not read: both_steps, first_step, first_step_pooled"
+    # the line's own arms are not beside it: without one of them nothing is written
+    (world.reads / f"T05-{world.rnd.strength_bases[0]}.done").unlink()
+    with pytest.raises(SystemExit, match="done"):
+        lr._cmd_round2_lines(args)
+    assert not (world.reads / "lines.json").exists()
+
+
+def test_the_verdicts_sentence_is_in_the_file_and_on_one_line_of_the_output(world, capsys):
+    """The chain takes the verdict's sentence from lines.json (`sentence`). In the read's output the one line that
+    begins `lines: ` is that sentence, whatever order the two streams reach a file in."""
+    world.played()
+    read = world.docs[lr.PILOT_ARM]["reads"][0]
+    read["a"] = read["a"][:-1]  # the pooled read does not read: exit 4, and a line on the error stream
+    with pytest.raises(SystemExit) as e:
+        lr._cmd_round2_lines(SimpleNamespace(reads=None, shake=None, fit=None, gen=None, out=None, check=False))
+    got = capsys.readouterr()
+    stored = json.loads((world.reads / "lines.json").read_text())
+    assert e.value.code == 4 and stored["sentence"].startswith("adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +")
+    assert " by game (t +" in stored["sentence"] and stored["sentence"].endswith(f"on {stored['n']} pairs")
+    marked = [line for line in (got.out + got.err).splitlines() if line.startswith("lines: ")]
+    assert marked == ["lines: " + stored["sentence"]]
+    assert got.err.startswith("beside the lines, not read: first_step_pooled")
 
 
 def test_the_lines_command_writes_checks_and_withdraws(world, capsys):
@@ -804,11 +966,19 @@ def test_the_first_steps_weights_are_read_from_the_files(world, monkeypatch):
     """Without the world's stand-in digests: two torch files with one state dict are one network, and a file
     with another tensor is not."""
     monkeypatch.setattr(lr, "state_digest", STATE_DIGEST)
+    monkeypatch.setattr(lr, "serving_config", SERVING_CONFIG)
     _toy(world.first, {"embed": "e"})
     _toy(world.teacher, {"embed": "e", "alloc_fit": {"tau": 0.1}})
     world.seeds["teacher"]["sha256"], world.seeds["first_step"]["sha256"] = sha(world.teacher), sha(world.first)
     got = lr.first_step_weights(lr.the_round())
     assert got["same_file"] is False and got["state_dict_sha256"] == lr.state_digest(world.first)
+    assert got["config_equal_but_alloc_fit"] is True and lr.serving_config(world.teacher) == {"embed": "e"}
+    # the same weights under another config are served another way: a key a server reads changed, added or gone
+    for cfg in ({"embed": "other"}, {"embed": "e", "pay_fit": {"x": 1}}, {}):
+        _toy(world.teacher, {**cfg, "alloc_fit": {"tau": 0.1}})
+        world.seeds["teacher"]["sha256"] = sha(world.teacher)
+        with pytest.raises(SystemExit, match="configs of .* differ beside the allocation fit"):
+            lr.first_step_weights(lr.the_round())
     _toy(world.teacher, {"embed": "e", "alloc_fit": {"tau": 0.1}}, trunk=1.5)
     world.seeds["teacher"]["sha256"] = sha(world.teacher)
     with pytest.raises(SystemExit, match="does not hold the weights of the first step's checkpoint"):
@@ -816,6 +986,17 @@ def test_the_first_steps_weights_are_read_from_the_files(world, monkeypatch):
     # one file for both is one network with nothing to compare
     world.seeds["teacher"] = {**world.seeds["teacher"], "path": str(world.first), "sha256": sha(world.first)}
     assert lr.first_step_weights(lr.the_round())["same_file"] is True
+
+
+def test_a_teacher_served_another_way_is_not_pooled_with_the_first_steps_arms(world):
+    world.played()
+    assert world.lines()["paired"]["first_step_pooled"]["binding"]["config_equal_but_alloc_fit"] is True
+    world.configs[sha(world.teacher)] = {"embed": "abil", "arch": 2}
+    out = world.lines()
+    assert out["verdict"] == "adds" and out["not_read"] == ["first_step_pooled"]
+    assert "differ beside the allocation fit (arch)" in out["paired"]["first_step_pooled"]["not_read"]
+    with pytest.raises(SystemExit, match="differ beside the allocation fit"):
+        lr._cmd_first_step_check(SimpleNamespace())
 
 
 def test_the_precheck_reads_each_networks_recall_and_share_at_the_threshold():
@@ -882,6 +1063,9 @@ if script == "lookahead_fit_grid.py":
     note()
     fit = Path(arg("--out")); fit.mkdir(parents=True, exist_ok=True)
     state = env.get("FAKE_GRID_STATE", "finished")
+    if env.get("FAKE_GRID_SLEEPS"):  # a fit that runs until it is signalled
+        Path(env["FAKE_GRID_SLEEPS"]).write_text(str(os.getpid()))
+        time.sleep(120)
     if env.get("FAKE_GRID_WAITS"):  # a pause of the round arrives while the fit runs
         (fit.parent / "STOP").write_text("paused\n")
         for _ in range(200):
@@ -893,6 +1077,13 @@ if script == "lookahead_fit_grid.py":
     sys.exit(int(env.get("FAKE_GRID_RC", "0")))
 elif script == "lookahead_reads.py" and cmd == "round-env":
     sys.stdout.write(Path(env["FAKE_ROUND_ENV"]).read_text())
+elif script == "lookahead_reads.py" and cmd == "fence":
+    # the real fence, on the box's paths and the registered rounds' directories and prefixes
+    import subprocess
+    note()
+    if env.get("FAKE_FENCE_FAIL"):
+        sys.exit(1)
+    sys.exit(subprocess.run([sys.executable, env["FAKE_REAL_READS"], *args[1:]]).returncode)
 elif script == "lookahead_reads.py" and cmd in ("first-step-check", "alloc-check"):
     note()
     sys.exit(1 if env.get("FAKE_" + cmd.split("-")[0].upper() + "_FAIL") else 0)
@@ -901,9 +1092,12 @@ elif script == "lookahead_reads.py" and cmd == "lift-state":
     if env.get("FAKE_LIFT_FAIL"):
         sys.exit(1)
     state = env.get("FAKE_LIFT", "confirmed")
+    if env.get("FAKE_LIFT_STOPS"):  # a pause of the round arrives while line 1 is read
+        (Path(arg("--gen")).parent / "STOP").write_text("paused\n")
     print(f"state {state}")
     print(f"say line 1: lookahead's lift on T05 reads +0.50pp: {state}" + ("; nothing is fitted" if state == "unconfirmed" else ""))
     print("searched " + ("data/runs/sA,data/runs/sB" if state == "confirmed" else ""))
+    print("beside the first step's (v2-lookahead-pilot) lift +1.72pp ± 0.53 by game (t +3.22) on 4998 pairs")
     print("recall the allocation's weighted recall on T05's searched games reads 0.871 ± 0.011 at tau 0.0128; the first step's read 0.908 ± 0.010 at tau 0.01855")
     out()
 elif script == "lookahead_reads.py" and cmd == "fit-report":
@@ -922,9 +1116,14 @@ elif script == "lookahead_reads.py" and cmd == "done-mark":
 elif script == "lookahead_reads.py" and cmd == "round2-lines":
     note()
     rc = int(env.get("FAKE_LINES_RC", "0"))
+    if env.get("FAKE_LINES_STOPS"):  # a pause of the round arrives while the lines are read
+        (Path(arg("--reads")).parent / "STOP").write_text("paused\n")
     if rc in (0, 4) and not env.get("FAKE_LINES_NONE"):
-        out(json.dumps({"verdict": "adds"}))
-        print("lines: adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +1.00pp")
+        say = "adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +1.00pp"
+        if rc == 4:  # an unbuffered stderr line reaches the redirected output before a block-buffered stdout
+            print("beside the lines, not read: first_step_pooled", file=sys.stderr, flush=True)
+        out(json.dumps({"verdict": "adds", "sentence": say}))
+        print("lines: " + say)
     sys.exit(rc)
 elif script == "lookahead_reads.py" and cmd == "doses" and "--fit" in args and (
         (Path(arg("--fit")) / "manifest.json").exists() and json.loads((Path(arg("--fit")) / "manifest.json").read_text())["state"] != "finished"):
@@ -959,7 +1158,8 @@ def _box(tmp_path: Path) -> dict:
     digest = lambda name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()  # noqa: E731
     st = {"pairs": "schedule", "games_per_pair": 1, "games_per_seat": 2}
     rnd = lr.round_of(ARM, {
-        "dir": "data/runs/lookahead-round2", "names": {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd"},
+        "dir": "data/runs/lookahead-round2",
+        "names": {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd", "smoke": "l2smoke"},
         "jar": {"path": "f.jar", "sha256": digest("f.jar"), "fork_commit": head.strip()},
         "teacher": {"tag": "T05", "path": "T05.pt", "sha256": digest("T05.pt")},
         "reference": {"tag": "405", "path": "ref.pt", "sha256": digest("ref.pt")},
@@ -977,6 +1177,7 @@ def _box(tmp_path: Path) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in (lr.ARM_ENV, "STAGES", "OUT_DIR", "TRANCHE", "CHAIN_DIR")}
     return {**env, "PY": f"{sys.executable} {tmp_path / 'fake.py'}", "FAKE_BASE": str(tmp_path / "base.py"),
             "FAKE_LOG": str(tmp_path / "calls"), "FAKE_ROUND_ENV": str(tmp_path / "round.env"), "REPO": str(tmp_path),
+            "FAKE_REAL_READS": str(REPO / "scripts/lookahead_reads.py"),
             "FORGE_DIR": str(forge), "POLL": "0.1",
             "FAKE_DOSE_LINES": f"read R2 {tmp_path / 'R2.pt'}", "FAKE_OUTCOMES": f"go R2 {tmp_path / 'R2.pt'}"}
 
@@ -1018,6 +1219,10 @@ def test_the_chain_runs_the_round_and_a_relaunch_changes_nothing(tmp_path):
         assert (d / stage).exists(), stage
     assert "line 4: the second step adds" in (d / "OUTCOME").read_text() and "round 2 done" in log
     assert "line 3: R2 goes on to the strength read" in log
+    # the first step's lift is logged beside line 1 with its error, the fit running or not
+    assert "beside line 1: the first step's (v2-lookahead-pilot) lift +1.72pp ± 0.53 by game (t +3.22) on 4998 pairs" in log
+    # every driver was fenced before it made its directory, and nothing of the pilot's was touched
+    assert calls.count("lookahead_reads.py fence --dest") == 3 and not (tmp_path / "data/runs/lookahead-pilot").exists()
     # the same command again: every stage's evidence stands, so nothing plays, fits or is decided anew
     before = calls
     rc, log, calls = _run(tmp_path)
@@ -1033,6 +1238,7 @@ def test_the_chain_stops_at_line_1(tmp_path):
     assert rc == 0, log  # a stop at a line is a result: the round is done
     assert "line 1: lookahead's lift on T05 reads +0.50pp: unconfirmed; nothing is fitted, and the round stops there" in log
     assert "round 2 done: it ended at line 1" in log
+    assert "beside line 1: the first step's (v2-lookahead-pilot) lift +1.72pp ± 0.53 by game (t +3.22) on 4998 pairs" in log
     assert ("recall (no line): the allocation's weighted recall on T05's searched games reads 0.871 ± 0.011 at tau 0.0128; "
             "the first step's read 0.908 ± 0.010 at tau 0.01855") in log
     assert (d / "OUTCOME").read_text().split(" ", 1)[1].startswith("line 1: ")
@@ -1065,7 +1271,7 @@ def test_the_chain_stops_at_line_3(tmp_path):
     assert _played(calls) == ["l2gens", "l2genp", "l2shT05", "l2shR2"] and "round2-lines" not in calls
     # the strength read alone, on a dose that did not go on, plays nothing and writes no lines
     rc, log, calls2 = _run(tmp_path, "v2_lookahead_round2_reads.sh", FAKE_OUTCOMES="stopped R2 capped, crash")
-    assert rc == 0 and "line 3: R2 stopped at its shakedown" in log and "l2rd" not in calls2
+    assert rc == 0 and "line 3: R2 stopped at its shakedown" in log and not [n for n in _played(calls2) if n.startswith("l2rd")]
     assert not (d / "reads/lines.json").exists()
 
 
@@ -1073,8 +1279,11 @@ def test_the_chain_reports_lines_that_read_beside_a_read_that_did_not(tmp_path):
     rc, log, _ = _run(tmp_path, FAKE_LINES_RC="4")
     d = tmp_path / "data/runs/lookahead-round2"
     assert rc == 4, log
-    assert "line 4: the second step adds" in (d / "OUTCOME").read_text() and "a read beside them did not read" in log
-    assert (d / "reads/lines.json").exists()
+    assert "a read beside them did not read" in log and (d / "reads/lines.json").exists()
+    # the error stream's line reached the read's output first; OUTCOME is the verdict's sentence all the same
+    assert (d / "reads/lines.txt").read_text().splitlines()[0] == "beside the lines, not read: first_step_pooled"
+    outcome = (d / "OUTCOME").read_text().split(" ", 1)[1]
+    assert outcome == "adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +1.00pp\n"
 
 
 @pytest.mark.parametrize("extra,rc,say", [
@@ -1087,13 +1296,24 @@ def test_the_chain_reports_lines_that_read_beside_a_read_that_did_not(tmp_path):
     ({"FAKE_DOSES_FAIL": "1"}, 4, "does not read as the round's production fit's"),
     ({"FAKE_SHAKE_FAIL": "1"}, 4, "line 3 did not read from the shakedown's completion"),
     ({"FAKE_LIFT_FAIL": "1"}, 4, "line 1 did not read from the generation's completion"),
+    # a driver's usage error is passed on as one, and it refused before it played
+    ({"FAKE_FENCE_FAIL": "1"}, 2, "generation refused its launch (a usage error, exit 2"),
+    # a STOP that arrives while a line is read: the round is paused, and no OUTCOME says it ended
+    ({"FAKE_LIFT_STOPS": "1", "FAKE_LIFT": "unconfirmed"}, 3, "stopped before line 1's outcome"),
+    ({"FAKE_LINES_STOPS": "1"}, 3, "stopped before the round's outcome"),
 ])
 def test_a_stage_that_fails_stops_the_chain_with_no_outcome(tmp_path, extra, rc, say):
     got, log, calls = _run(tmp_path, **extra)
     assert got == rc and say in log, log
     assert not (tmp_path / "data/runs/lookahead-round2/OUTCOME").exists()
-    if "FAKE_FIRST_FAIL" in extra or "FAKE_ALLOC_FAIL" in extra:
+    if "FAKE_FIRST_FAIL" in extra or "FAKE_ALLOC_FAIL" in extra or "FAKE_FENCE_FAIL" in extra:
         assert "final_read.py" not in calls  # before any game
+    if "FAKE_LINES_STOPS" in extra:
+        # the pause lifted, the same command ends the round on the evidence that stands
+        (tmp_path / "data/runs/lookahead-round2/STOP").unlink()
+        got, log, calls2 = _run(tmp_path)
+        assert got == 0 and "line 4" in (tmp_path / "data/runs/lookahead-round2/OUTCOME").read_text(), log
+        assert _played(calls2) == _played(calls)
 
 
 def test_a_pause_of_the_round_reaches_the_fit_and_a_relaunch_resumes(tmp_path):
@@ -1111,6 +1331,121 @@ def test_a_pause_of_the_round_reaches_the_fit_and_a_relaunch_resumes(tmp_path):
     assert rc == 0, log
     assert not (d / "fit/STOP").exists() and calls3.count("lookahead_fit_grid.py") == 2
     assert _played(calls3)[:2] == ["l2gens", "l2genp"] and _played(calls3).count("l2gens") == 1
+
+
+def test_a_signal_to_the_chain_alone_reaches_the_fit_at_once(tmp_path):
+    """The chain looks for a STOP every POLL seconds while the fit runs; a TERM to the chain's own process is
+    passed on without waiting for the look to end."""
+    import signal
+    import time
+
+    pidfile = tmp_path / "grid.pid"
+    env = {**_box(tmp_path), "POLL": "60", "FAKE_GRID_SLEEPS": str(pidfile)}
+    chain = subprocess.Popen(["bash", str(tmp_path / "scripts/v2_lookahead_round2.sh")], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(600):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            assert chain.poll() is None, chain.stdout.read()
+            time.sleep(0.05)
+        grid = int(pidfile.read_text())
+        time.sleep(0.5)  # the chain is in its wait between looks
+        t0 = time.time()
+        chain.send_signal(signal.SIGTERM)
+        out, _ = chain.communicate(timeout=20)
+        assert time.time() - t0 < 15 and chain.returncode == 1, out
+        assert "this chain was sent a signal and passed it on to the fit" in out and "the chain stops (exit 1)" in out
+        with pytest.raises(ProcessLookupError):
+            os.kill(grid, 0)
+        assert not (tmp_path / "data/runs/lookahead-round2/OUTCOME").exists()
+    finally:
+        if chain.poll() is None:
+            chain.kill()
+        if pidfile.exists() and pidfile.read_text():
+            try:
+                os.kill(int(pidfile.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_the_chain_gives_its_drivers_no_counts_of_its_own(tmp_path):
+    """WORKERS, SERVERS and PORT in the chain's environment reach no driver: the generation's are the arm file's
+    (another count would be refused at its manifest), the other stages' the drivers' own."""
+    rc, log, calls = _run(tmp_path, WORKERS="7", SERVERS="2", PORT="59999")
+    assert rc == 0, log
+    reads = [line for line in calls.splitlines() if line.startswith("scripts/final_read.py")]
+    assert len(reads) == 10 and not any("--workers 7" in r or "59999" in r or "--servers 2" in r for r in reads)
+    assert all("--workers 1 --port 50330 --servers 0" in r for r in reads[:2])  # the generation: the arm file's
+    assert all("--workers 24 " in r and "--servers 0" in r for r in reads[2:])
+    assert not any("--workers 7" in line or "--servers 2" in line for line in calls.splitlines() if " manifest " in line)
+    text = (REPO / "scripts/v2_lookahead_round2.sh").read_text()
+    assert "-u WORKERS -u SERVERS -u PORT" in text and "env: QUIET=1" in text and "env: WORKERS" not in text
+
+
+def test_a_driver_refuses_another_rounds_directory_and_names(tmp_path):
+    """Each direction, before the directory is made or a line is logged: the round's drivers given the pilot's
+    directory or names, and the pilot's given the round's."""
+    pilot, round2 = tmp_path / "data/runs/lookahead-pilot", tmp_path / "data/runs/lookahead-round2"
+    for d in (pilot / "reads", pilot / "shakedown", round2 / "reads"):
+        d.mkdir(parents=True)
+        (d / "doses.json").write_text("theirs")
+        (d / "lines.json").write_text("theirs")
+
+    def untouched(d: Path) -> bool:
+        return sorted(p.name for p in d.iterdir()) == ["doses.json", "lines.json"] and (d / "doses.json").read_text() == "theirs"
+
+    # the round's strength read, shakedown and generation, pointed at the pilot's directory
+    for script, sub, extra in (("v2_lookahead_round2_reads.sh", "reads", {}),
+                               ("v2_lookahead_shakedown.sh", "shakedown", {"LOOKAHEAD_ARM": ARM}),
+                               ("v2_lookahead_gen.sh", "reads", {"LOOKAHEAD_ARM": ARM})):
+        rc, log, calls = _run(tmp_path, script, OUT_DIR=str(pilot / sub), **extra)
+        assert rc == 2 and "is in the directory of v2-lookahead-pilot" in log and untouched(pilot / sub), (script, log)
+        assert "final_read.py" not in calls and " doses " not in calls
+        (tmp_path / "calls").unlink()
+    # a run name of the pilot's under the round, and the chain's directory given as the pilot's
+    rc, log, calls = _run(tmp_path, "v2_lookahead_gen.sh", LOOKAHEAD_ARM=ARM, NAME="lagen")
+    assert rc == 2 and "under v2-lookahead-pilot's prefix lagen" in log and "final_read.py" not in calls
+    rc, log, calls = _run(tmp_path, "v2_lookahead_round2_reads.sh", CHAIN_DIR=str(pilot))
+    assert rc == 2 and "is in the directory of v2-lookahead-pilot" in log and "final_read.py" not in calls
+    assert not (round2 / "gen").exists() and untouched(round2 / "reads")
+    # the pilot's drivers (no arm selected), pointed at the round's directory or names
+    (tmp_path / "calls").unlink()
+    for script, extra in (("v2_lookahead_reads.sh", {"OUT_DIR": str(round2 / "reads")}),
+                          ("v2_lookahead_shakedown.sh", {"OUT_DIR": str(round2 / "reads")}),
+                          ("v2_lookahead_gen.sh", {"OUT_DIR": str(round2 / "reads")}),
+                          ("v2_lookahead_gen.sh", {"NAME": "l2gen", "OUT_DIR": str(tmp_path / "elsewhere")})):
+        rc, log, calls = _run(tmp_path, script, **extra)
+        assert rc == 2 and ARM in log and untouched(round2 / "reads"), (script, log)
+        assert "final_read.py" not in calls and not (tmp_path / "elsewhere").exists()
+    # a directory of no round is free, and a smoke of the round's generation plays under the round's own name
+    rc, log, calls = _run(tmp_path, "v2_lookahead_gen.sh", LOOKAHEAD_ARM=ARM, TRANCHE="smoke", PAIRS="gen-pairs.txt",
+                          SEED="7", OUT_DIR=str(tmp_path / "scratch-smoke"))
+    assert rc == 0, log
+    assert _played(calls) == ["l2smokes", "l2smokep"] and "lasmoke" not in calls
+    assert (tmp_path / "scratch-smoke/DONE").exists()
+
+
+def test_the_strength_read_alone_reads_a_dropped_dose_before_any_shakedown(tmp_path):
+    """Line 2 ends the round before a shakedown is played, so the strength driver run alone on a dropped dose
+    asks for none: it says line 2 from the fit's selection and is done."""
+    rc, log, calls = _run(tmp_path, "v2_lookahead_round2_reads.sh", FAKE_SHAKE_FAIL="1",
+                          FAKE_DOSE_LINES="dropped R2 step zero, the teacher, has the best G")
+    assert rc == 0, log
+    assert "line 2: R2 was dropped at the fit's selection (step zero, the teacher, has the best G)" in log
+    assert "shakedown-check" not in calls and "final_read.py" not in calls
+    assert not (tmp_path / "data/runs/lookahead-round2/reads/lines.json").exists()
+
+
+def test_the_allocation_check_is_the_generation_drivers(tmp_path):
+    """Where the check runs, as the quickstart says it: in the generation's driver before its searched arm, not
+    in the chain's own pre-check."""
+    chain = (REPO / "scripts/v2_lookahead_round2.sh").read_text()
+    gen = (REPO / "scripts/v2_lookahead_gen.sh").read_text()
+    assert "lookahead_reads.py alloc-check" not in chain and "lookahead_reads.py alloc-check" in gen
+    quick = " ".join((REPO / "docs/design/quickstart-custom-pool.md").read_text().split())
+    assert "The generation's driver, which the chain runs first, checks before its searched arm plays" in quick
+    assert "The chain makes both checks again" not in quick
 
 
 def test_a_driver_under_the_chain_stops_at_the_chains_stop(tmp_path):

@@ -44,6 +44,9 @@
 #   The --watch glob lets `anvil.runs pause` write STOP into the live arms, so a pause drains at the game.
 #   env: TRANCHE (gen | t2 | smoke), STAGES ("search plain reads"), and for a smoke PAIRS, SEED, OUT_DIR, NAME,
 #   GAMES (a seat), GPP, WORKERS, SERVERS, PORT, QUIET=1, ALLOW_FORK_HEAD; JAR, CKPT, ABIL, RAWCAP.
+# A launch writes in its own round alone: an OUT_DIR (or CHAIN_DIR) in another round's directory and a NAME under
+# another round's prefix are refused (exit 2) before the directory is made (lib: fence_round). A smoke's reads
+# are named by the round's own smoke prefix (the pilot's lasmoke; another arm's `seeds.names.smoke`).
 # Another round of the recipe is its arm file's to say: with LOOKAHEAD_ARM=<arm> in the environment, every
 # default below (the directory, the reads' name, the pairs file and seed base, the counts, the jar, the
 # teacher, the ability table, the search flags, the census cap) is read from that arm's `seeds` block
@@ -55,6 +58,7 @@ REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 TRANCHE=${TRANCHE:-gen}
 PY=${PY:-"uv run python"}
 DEF_DIR=data/runs/lookahead-pilot; DEF_GEN_NAME=lagen; DEF_T2_NAME=lat2; DEF_GEN_SEED=20270501
+DEF_SMOKE_NAME=lasmoke
 DEF_GEN_PAIRS=data/pool/lookahead-pilot/pairs-gen-20270501.txt
 DEF_T2_PAIRS=data/pool/lookahead-pilot/pairs-t2-20270502.txt; DEF_T2_SEED=20270502
 DEF_GAMES=2500; DEF_GPP=5; DEF_WORKERS=24; DEF_SERVERS=0
@@ -71,6 +75,7 @@ if [[ -n ${LOOKAHEAD_ARM:-} ]]; then
     || { echo "the round of LOOKAHEAD_ARM=$LOOKAHEAD_ARM does not read"; exit 1; }
   eval "$ROUND_ENV"
   DEF_DIR=$LA_DIR; DEF_GEN_NAME=$LA_GEN_NAME; DEF_T2_NAME=$LA_T2_NAME; DEF_GEN_SEED=$LA_GEN_SEED
+  DEF_SMOKE_NAME=${LA_SMOKE_NAME:-}   # the round's own (seeds.names.smoke): no two rounds' smokes share a queue
   DEF_GEN_PAIRS=$LA_GEN_PAIRS; DEF_T2_PAIRS=$LA_T2_PAIRS; DEF_T2_SEED=$LA_T2_SEED
   DEF_GAMES=$LA_GEN_GAMES; DEF_GPP=$LA_GEN_GPP
   DEF_WORKERS=${LA_GEN_WORKERS:-$DEF_WORKERS}; DEF_SERVERS=${LA_GEN_SERVERS:-$DEF_SERVERS}
@@ -82,14 +87,19 @@ case "$TRANCHE" in
   gen) DEF_PAIRS=$DEF_GEN_PAIRS; DEF_SEED=$DEF_GEN_SEED; DEF_NAME=$DEF_GEN_NAME ;;
   t2) DEF_PAIRS=$DEF_T2_PAIRS; DEF_SEED=$DEF_T2_SEED; DEF_NAME=$DEF_T2_NAME
       [[ -n $DEF_T2_SEED ]] || { echo "TRANCHE=t2: the round of $ARM_FILE has no second tranche"; exit 2; } ;;
-  smoke) DEF_PAIRS=""; DEF_SEED=""; DEF_NAME=lasmoke ;;
+  smoke) DEF_PAIRS=""; DEF_SEED=""; DEF_NAME=$DEF_SMOKE_NAME
+         [[ -n ${NAME:-$DEF_NAME} ]] || { echo "TRANCHE=smoke: the round of $ARM_FILE names no smoke prefix (seeds.names.smoke): set NAME"; exit 2; } ;;
   *) echo "TRANCHE=$TRANCHE is not gen, t2 or smoke"; exit 2 ;;
 esac
 PRODUCTION=1; [[ $TRANCHE == smoke ]] && PRODUCTION=
 PAIRS=${PAIRS:-$DEF_PAIRS}; SEED=${SEED:-$DEF_SEED}
 [[ -n $PAIRS && -n $SEED ]] || { echo "TRANCHE=$TRANCHE names no pairs file and seed: set PAIRS and SEED"; exit 2; }
-D=${OUT_DIR:-$REPO/$DEF_DIR/$TRANCHE}; mkdir -p "$D"
+D=${OUT_DIR:-$REPO/$DEF_DIR/$TRANCHE}
 NAME=${NAME:-$DEF_NAME}   # the two reads are ${NAME}s (searched) and ${NAME}p (plain)
+# shellcheck source=scripts/v2_lookahead_lib.sh
+source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}" -- "$NAME"   # before the directory is made: another round's is never written
+mkdir -p "$D"
 GAMES=${GAMES:-$DEF_GAMES}; GPP=${GPP:-$DEF_GPP}; WORKERS=${WORKERS:-$DEF_WORKERS}; SERVERS=${SERVERS:-$DEF_SERVERS}
 PORT=${PORT:-50330}
 JAR=${JAR:-$REPO/$DEF_JAR}
@@ -104,8 +114,6 @@ GEN_DIR=${GEN_DIR:-$REPO/$DEF_DIR/gen}  # the generation's, pooled with on the s
 GEN_NAME=${GEN_NAME:-$DEF_GEN_NAME}
 GEN_SEED=$DEF_GEN_SEED
 QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
-# shellcheck source=scripts/v2_lookahead_lib.sh
-source "$REPO/scripts/v2_lookahead_lib.sh"
 
 # ---- preflight: the jar, the fork checkout, the pairs, the decks, the manifest ----
 preflight

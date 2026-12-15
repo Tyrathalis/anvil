@@ -34,7 +34,8 @@
 # it records `paused`: after `done`, <dir>/OUTCOME says how the round ended.
 # The allocation's recall has no line and stops nothing: the log prints it at the round's tau (the arm file's
 # `-searchalloc`, the teacher's own threshold) beside the first step's at its tau when the generation's reads
-# finish.
+# finish, each with the share of its candidate windows that was searched and its weighted positive rate. The
+# first step's lift is logged beside line 1 whichever way line 1 reads.
 # A pause: `anvil.runs pause --name la-round2` writes STOP in the round's directory and in the watched runs.
 # The drivers stop at it between reads (CHAIN_DIR), a live read drains at the game, and the fit, which reads
 # STOP in its own directory, is sent one by this chain. `anvil.runs relaunch --name la-round2` resumes.
@@ -42,8 +43,9 @@
 #   uv run python -m anvil.runs launch --name la-round2 --dir data/runs/lookahead-round2 --quiet-box \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/l2*' --stall-min 120 --resume-on-gone \
 #     -- bash scripts/v2_lookahead_round2.sh
-#   env: WORKERS, QUIET=1 (the drivers'); FIT_DEVICE (cuda; the fit's --device); POLL (seconds between looks for a
-#   STOP while the fit runs, 15).
+#   env: QUIET=1 (the drivers'); FIT_DEVICE (cuda; the fit's --device); POLL (seconds between looks for a STOP
+#   while the fit runs, 15). The worker and server counts and the port are the arm file's and the drivers' own:
+#   WORKERS, SERVERS and PORT of this chain's environment reach no driver.
 set -u -o pipefail
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 export LOOKAHEAD_ARM=${LOOKAHEAD_ARM:-v2-lookahead-round2}
@@ -61,22 +63,25 @@ export CHAIN_DIR=$D   # the drivers stop at a STOP here as at one in their own d
 source "$REPO/scripts/v2_lookahead_lib.sh"
 # a driver takes the round from the arm file alone: no override of this chain's environment reaches one
 DRIVER=(env -u STAGES -u OUT_DIR -u NAME -u SEED -u PAIRS -u GAMES -u GPP -u CKPT -u ABIL -u RAWCAP -u JAR -u JAR_SHA
-        -u GEN_DIR -u GEN_NAME -u T2_DIR -u FIT -u SHAKE_DIR -u TEACHER -u REFERENCE -u TRANCHE)
+        -u GEN_DIR -u GEN_NAME -u T2_DIR -u FIT -u SHAKE_DIR -u TEACHER -u REFERENCE -u TRANCHE
+        -u WORKERS -u SERVERS -u PORT)
 jget() { $PY -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else v)' "$1" "$2"; }
 field() { sed -n "s/^$2 //p" "$1" | head -1; }   # field FILE KEY: the rest of the report's line `KEY ...`
 
 # line_stop N SENTENCE: the round ended at line N, which is a result: one sentence in the log and in OUTCOME, exit 0
 line_stop() {
+  stop_check "line $1's outcome"   # a STOP that arrived since the last look: the round is paused, not ended
   log "line $1: $2"
   echo "$(date -Iseconds) line $1: $2" > "$D/OUTCOME.tmp" && mv "$D/OUTCOME.tmp" "$D/OUTCOME" \
     || { log "OUTCOME could not be written"; exit 1; }
   log "round 2 done: it ended at line $1"
   exit 0
 }
-# stage NAME RC: a driver's exit, passed on (3 a STOP, 4 a report, anything else a failure)
+# stage NAME RC: a driver's exit, passed on (2 a usage error, 3 a STOP, 4 a report, anything else a failure)
 stage_rc() {
   case $2 in
     0) ;;
+    2) log "$1 refused its launch (a usage error, exit 2; see its output)"; exit 2 ;;
     3) log "$1 stopped at a STOP (exit 3); the same command resumes"; exit 3 ;;
     4) log "$1: a report did not read (exit 4); the same command reads it again"; exit 4 ;;
     *) log "$1 FAILED (rc $2; see its queue.log)"; exit 1 ;;
@@ -110,8 +115,10 @@ else
 fi
 STATE=$(field "$D/lift-state.txt" state); SAY=$(field "$D/lift-state.txt" say)
 RECALL=$(field "$D/lift-state.txt" recall); [[ -z $RECALL ]] || log "recall (no line): $RECALL"
+# the first step's lift, beside line 1 whichever way it reads (one read of each does not say the lift shrank)
+BESIDE=$(field "$D/lift-state.txt" beside); [[ -z $BESIDE ]] || log "beside line 1: $BESIDE"
 case $STATE in
-  confirmed) log "$SAY; the fit runs"; BESIDE=$(field "$D/lift-state.txt" beside); [[ -z $BESIDE ]] || log "beside line 1: $BESIDE" ;;
+  confirmed) log "$SAY; the fit runs" ;;
   unconfirmed) line_stop 1 "${SAY#line 1: }, and the round stops there" ;;
   *) log "line 1 reads '$STATE', which a round with no second tranche cannot"; exit 1 ;;
 esac
@@ -133,17 +140,24 @@ else
   $PY scripts/lookahead_fit_grid.py --teacher "$TEACHER" --abilities "$LA_ABIL" --doses "$LA_FIT_DOSES" --lrs "$LA_FIT_LRS" \
     --steps "$LA_FIT_STEPS" --save-every "$LA_FIT_SAVE_EVERY" --warmup "$LA_FIT_WARMUP" --batch "$LA_FIT_BATCH" \
     --device "${FIT_DEVICE:-cuda}" --runs "$SEARCHED" --out "$FIT" >> "$D/fit.log" 2>&1 &
-  GRID=$!
-  trap 'kill "$GRID" 2>/dev/null' TERM INT
-  # the fit reads STOP in its own directory: a pause of the round is passed on to it
-  while kill -0 "$GRID" 2>/dev/null; do
+  GRID=$!; SIGNALLED=
+  trap 'SIGNALLED=1; kill "$GRID" 2>/dev/null' TERM INT
+  # the fit reads STOP in its own directory: a pause of the round is passed on to it. The sleep between looks
+  # is waited on in the background, so a signal to this chain alone reaches the fit at once and not at the
+  # sleep's end.
+  while kill -0 "$GRID" 2>/dev/null && [[ -z $SIGNALLED ]]; do
     if [[ -f $D/STOP && -d $FIT && ! -f $FIT/STOP ]]; then
       echo "sent by scripts/v2_lookahead_round2.sh $(date -Iseconds)" > "$FIT/STOP" && log "fit: the round's STOP is passed on to $FIT"
     fi
-    sleep "${POLL:-15}"
+    sleep "${POLL:-15}" & NAP=$!
+    wait "$NAP" 2>/dev/null; kill "$NAP" 2>/dev/null
   done
   rc=0; wait "$GRID" || rc=$?
+  # a wait that a second signal cut short returns with the fit still stopping: wait for it to end
+  while kill -0 "$GRID" 2>/dev/null; do rc=0; wait "$GRID" || rc=$?; done
   trap - TERM INT
+  # a signalled chain stops here whatever the fit made of the signal; the same command resumes
+  [[ -z $SIGNALLED ]] || { log "fit: this chain was sent a signal and passed it on to the fit (the fit ended rc $rc); the chain stops (exit 1)"; exit 1; }
   [[ $rc -eq 0 ]] || { log "fit FAILED (rc $rc; see $D/fit.log)"; exit 1; }
   if [[ $(jget "$FIT/manifest.json" state) != finished ]]; then
     log "fit stopped at a STOP before it finished (exit 3); the same command resumes"; exit 3
@@ -187,7 +201,10 @@ stop_check "the strength read"
 log "reads: scripts/v2_lookahead_round2_reads.sh"
 rc=0; "${DRIVER[@]}" bash scripts/v2_lookahead_round2_reads.sh || rc=$?
 if [[ $rc -eq 0 || $rc -eq 4 ]] && [[ -f $READS/lines.json ]]; then
-  SAY=$(field "$READS/lines.txt" lines:)
+  stop_check "the round's outcome"   # a STOP that arrived during the reads: the round is paused, not ended
+  # the verdict's sentence, from the lines themselves and not from a line of the read's output
+  SAY=$(jget "$READS/lines.json" sentence)
+  [[ -n $SAY ]] || { log "$READS/lines.json carries no sentence of its verdict"; exit 1; }
   log "$SAY"
   echo "$(date -Iseconds) $SAY" > "$D/OUTCOME.tmp" && mv "$D/OUTCOME.tmp" "$D/OUTCOME" || { log "OUTCOME could not be written"; exit 1; }
 fi

@@ -53,8 +53,13 @@ if [[ -n ${LOOKAHEAD_ARM:-} && $LOOKAHEAD_ARM != v2-lookahead-pilot ]]; then
   echo "scripts/v2_lookahead_reads.sh is the pilot's; LOOKAHEAD_ARM selects $LOOKAHEAD_ARM"; exit 2
 fi
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
+PY=${PY:-"uv run python"}
 FIT=${FIT:-$REPO/data/runs/lookahead-pilot/fit}
-D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/reads}; mkdir -p "$D"
+D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/reads}
+# shellcheck source=scripts/v2_lookahead_lib.sh
+source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}"   # before the directory is made: another round's is never written
+mkdir -p "$D"
 SHAKE_DIR=${SHAKE_DIR:-$REPO/data/runs/lookahead-pilot/shakedown}
 GEN_DIR=${GEN_DIR:-$REPO/data/runs/lookahead-pilot/gen}; T2_DIR=${T2_DIR:-$REPO/data/runs/lookahead-pilot/t2}
 STAGES=${STAGES:-"ref dose lines h2h precon"}
@@ -70,10 +75,7 @@ ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
 PC=data/runs/m13-precon; PC_VERSION=precon-620a4be5; PC_ABIL=data/embeddings/abil-precon-m13-qwen3
 export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true"
 QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
-PY=${PY:-"uv run python"}
 PRODUCTION=1
-# shellcheck source=scripts/v2_lookahead_lib.sh
-source "$REPO/scripts/v2_lookahead_lib.sh"
 preflight
 jget() { $PY -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else v)' "$1" "$2"; }
 

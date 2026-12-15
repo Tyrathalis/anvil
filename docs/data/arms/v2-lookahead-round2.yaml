@@ -36,7 +36,7 @@ reference_ckpt: la-T05, the pilot's served T 0.05 checkpoint (data/runs/lookahea
 # generation's is the base the pilot registered for a second tranche and never played.
 seeds:
   dir: data/runs/lookahead-round2
-  names: {generation: l2gen, shakedown: l2sh, strength: l2rd}
+  names: {generation: l2gen, shakedown: l2sh, strength: l2rd, smoke: l2smoke}
   jar: {path: data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar, sha256: cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277, fork_commit: a56adb3c27}
   # The teacher is la-T05's weights in a file of its own. The pilot's fit wrote la-T05 without an allocation fit
   # (`alloc_fit`), and a server serves the allocation head only with one, so the searched arm cannot play the

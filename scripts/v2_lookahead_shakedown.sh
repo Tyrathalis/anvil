@@ -60,7 +60,11 @@ if [[ -n ${LOOKAHEAD_ARM:-} ]]; then
 fi
 FIT=${FIT:-$REPO/$DEF_DIR/fit}
 GEN_DIR=${GEN_DIR:-$REPO/$DEF_DIR/gen}; T2_DIR=${T2_DIR:-$REPO/$DEF_DIR/t2}
-D=${OUT_DIR:-$REPO/$DEF_DIR/shakedown}; mkdir -p "$D"
+D=${OUT_DIR:-$REPO/$DEF_DIR/shakedown}
+# shellcheck source=scripts/v2_lookahead_lib.sh
+source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}" -- "$SHAKE_NAME"   # before the directory is made: another round's is never written
+mkdir -p "$D"
 SEED=${SEED:-$DEF_SEED}; GAMES=${GAMES:-$DEF_GAMES}; GPP=${GPP:-$DEF_GPP}; WORKERS=${WORKERS:-24}; PORT=${PORT:-50334}; SERVERS=0
 PAIRS=${PAIRS:-$DEF_PAIRS}
 JAR=${JAR:-$REPO/$DEF_JAR}
@@ -73,8 +77,6 @@ RAWCAP=${RAWCAP:-$DEF_RAWCAP}
 export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Danvil.census.rawcap=$RAWCAP"
 QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
 PRODUCTION=1
-# shellcheck source=scripts/v2_lookahead_lib.sh
-source "$REPO/scripts/v2_lookahead_lib.sh"
 preflight
 $PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
   || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }

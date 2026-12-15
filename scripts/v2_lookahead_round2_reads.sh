@@ -38,7 +38,11 @@ eval "$ROUND_ENV"
 [[ -n ${LA_REFERENCE:-} && -n ${LA_REFERENCE_TAG:-} && ${LA_DOSE_TAGS:-} != *" "* && -n ${LA_DOSE_TAGS:-} ]] \
   || { echo "$LOOKAHEAD_ARM is not a second step (one dose, and a reference beside the teacher)"; exit 2; }
 FIT=${FIT:-$REPO/$LA_DIR/fit}
-D=${OUT_DIR:-$REPO/$LA_DIR/reads}; mkdir -p "$D"
+D=${OUT_DIR:-$REPO/$LA_DIR/reads}
+# shellcheck source=scripts/v2_lookahead_lib.sh
+source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}" -- "$LA_READ_NAME"   # before the directory is made: another round's is never written
+mkdir -p "$D"
 SHAKE_DIR=${SHAKE_DIR:-$REPO/$LA_DIR/shakedown}
 GEN_DIR=${GEN_DIR:-$REPO/$LA_DIR/gen}
 STAGES=${STAGES:-"ref teacher dose lines"}
@@ -53,16 +57,24 @@ ABIL=$LA_ABIL
 export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true"
 QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
 PRODUCTION=1
-# shellcheck source=scripts/v2_lookahead_lib.sh
-source "$REPO/scripts/v2_lookahead_lib.sh"
 preflight
 $PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
   || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }
 
 # ---- the dose: the fit's, as the shakedown read it; only a go is played ----
-$PY scripts/lookahead_reads.py doses --fit "$FIT" --teacher-ckpt "$TEACHER" --gen "$GEN_DIR" \
-  --out "$D/doses.json" > /dev/null 2>>"$D/queue.log" \
+DOSE_LINES=$($PY scripts/lookahead_reads.py doses --fit "$FIT" --teacher-ckpt "$TEACHER" --gen "$GEN_DIR" \
+  --out "$D/doses.json" 2>>"$D/queue.log") \
   || { log "the fit's selection under $FIT does not read as the round's production fit's (see $D/queue.log)"; exit 1; }
+read -r KIND TAG REST <<< "$DOSE_LINES"
+[[ $TAG == "$DTAG" && $(wc -l <<< "$DOSE_LINES") -eq 1 ]] \
+  || { log "the fit's doses do not read as the one dose $DTAG's: $DOSE_LINES"; exit 1; }
+if [[ $KIND == dropped ]]; then
+  # line 2 ended the round before any shakedown (the chain runs none on a dropped dose): said from the fit's
+  # selection, with no shakedown asked for
+  rm -f "$D/lines.json"
+  log "line 2: $DTAG was dropped at the fit's selection ($REST): the round ended there, and no strength read is played"
+  exit 0
+fi
 OUTCOMES=$($PY scripts/lookahead_reads.py shakedown-check --shake "$SHAKE_DIR" --doses "$D/doses.json" \
   --teacher-ckpt "$TEACHER" 2>>"$D/queue.log") \
   || { log "the shakedown in $SHAKE_DIR is not done on this dose (see $D/queue.log)"; exit 1; }
@@ -75,11 +87,7 @@ case $KIND in
     rm -f "$D/lines.json"
     log "line 3: $DTAG stopped at its shakedown ($REST): the round ended there, and no strength read is played"
     exit 0 ;;
-  dropped)
-    rm -f "$D/lines.json"
-    log "line 2: $DTAG was dropped at the fit's selection ($REST): the round ended there, and no strength read is played"
-    exit 0 ;;
-  *) log "the shakedown's outcome does not read: $OUTCOMES"; exit 1 ;;
+  *) log "the shakedown's outcome does not read on a dose the fit serves: $OUTCOMES"; exit 1 ;;
 esac
 [[ -f $DOSE_CKPT ]] || { log "the dose's checkpoint $DOSE_CKPT is not a file"; exit 1; }
 

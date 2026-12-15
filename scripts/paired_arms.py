@@ -53,6 +53,39 @@ def _paired(diffs: list[float]) -> tuple[float, float]:
     return mean, math.sqrt(var / n)
 
 
+T_BOUNDS = (1, 2)  # the by-game t's bounds a line is drawn at (the lookahead rounds' lines 1 and 4 to 6)
+
+
+def exact_t(diffs: list[float], t: float) -> float:
+    """The by-game t of `diffs` (`t`, the mean over its standard error as `_paired` gives them), made to stand
+    where it stands against the lines' bounds. The float quotient of an exact bound can fall a unit in the last
+    place under it (435 differences of +1 and 406 of -1 in 5,000 pairs is t = 1 exactly and divides to
+    0.9999999999999999), and a line read on it would be read on the wrong side. A score is a whole number of
+    halves, so the doubled differences are integers, and with S their sum and Q the sum of their squares
+    t squared is (n - 1) S^2 / (n Q - S^2) exactly: for a positive sum, `t` is returned as the bound k itself
+    when (n - 1) S^2 = k^2 (n Q - S^2), and moved to the nearest float on its own side of k when the float
+    stands on the other. Every other t is returned as it was given, bit for bit; so is one that is not finite,
+    and one of differences that are not halves. Every reader of a line takes its t through this function
+    (scripts/lookahead_reads.py summarize, scripts/arm_close_report.py's rule bands), so two of them cannot
+    read one line differently."""
+    doubled = [2 * d for d in diffs]
+    if not math.isfinite(t) or not all(math.isfinite(x) and x == int(x) for x in doubled):
+        return t
+    n, s, q = len(doubled), sum(int(x) for x in doubled), sum(int(x) ** 2 for x in doubled)
+    spread = n * q - s * s
+    if s <= 0 or spread <= 0:
+        return t
+    for k in T_BOUNDS:
+        side = (n - 1) * s * s - k * k * spread  # the sign of t - k
+        if side == 0:
+            return float(k)
+        if side < 0 and t >= k:
+            return math.nextafter(float(k), -math.inf)
+        if side > 0 and t <= k:
+            return math.nextafter(float(k), math.inf)
+    return t
+
+
 def matchups_of(run_dir: Path) -> dict[int, tuple[str, str]]:
     """Per game index: its unordered matchup, the two deck files of its `games.jsonl` record sorted by name
     (a record with no decks has none)."""
@@ -293,7 +326,7 @@ def main() -> None:
     print(f"paired games: {n}")
     print(
         f"A - B: {mean * 100:+.2f}pp ± {se * 100:.2f} "
-        f"(t={mean / se if se else float('inf'):.2f}, {up} up / {down} down)"
+        f"(t={exact_t(diffs, mean / se) if se else float('inf'):.2f}, {up} up / {down} down)"
     )
     # beside the gate's figure: what the same pairing reads if a capped game scores a half
     print(f"capped games at a half: {mean_h * 100:+.2f}pp ± {se_h * 100:.2f}")

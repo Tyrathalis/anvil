@@ -75,6 +75,7 @@ from paired_arms import (  # noqa: E402
     _paired,
     _scores,
     clustered_se,
+    exact_t,
     matchups_of,
     validated_pairs,
 )
@@ -214,7 +215,8 @@ def validated_read(spec: dict, a_dirs: list[Path], b_dirs: list[Path]) -> dict:
         "seed_bases": got["bases"], "paired_se_matchup": _r4(se_m), "t_matchup": _r2(delta / se_m) if se_m else None,
         **({"by_base": by_base} if by_base else {}),
         **({"skipped": got["skipped"]} if got["skipped"] else {}),
-        "_delta": delta, "_t": delta / se,
+        # the t a rule's band is tested on: exact at the lines' bounds, as the chain's lines read it
+        "_delta": delta, "_t": exact_t(diffs, delta / se),
     }
 
 
@@ -277,7 +279,8 @@ def paired_read(spec: dict) -> dict | None:
         **({"by_base": by_base} if by_base else {}),
         # a read with no skipped game carries no key
         **({"skipped": skipped} if skipped else {}),
-        "_delta": delta, "_t": delta / se,
+        # the t a rule's band is tested on: exact at the lines' bounds, as the chain's lines read it
+        "_delta": delta, "_t": exact_t(diffs, delta / se),
     }
 
 
