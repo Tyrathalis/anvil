@@ -50,11 +50,11 @@ seeds:
   # value, `search_flags` below name it, and the copy's record carries it: `lookahead_reads.py restore-alloc
   # --fitted <weights_of> --alloc-from <alloc_fit_of> --tau 0.0128 --evidence <the pre-check's report> --out
   # <path>` writes the copy, every tensor the pilot's, with the evidence in the record's provenance
-  # (docs/design/quickstart-custom-pool.md, 8c). The sha256 below is the placeholder (64 zeros) until that
-  # file is written and its printed sha256 is filled in here; no command reads the round before then.
+  # (docs/design/quickstart-custom-pool.md, 8c). The sha256 below is that file's, written 12-14
+  # 22:18 by the supervising session (state dict acc5b8ab..., the pilot's file's; evidence df4663c0...).
   # `first_step.sha256` stays the pilot's file: the pilot's arms served it. The round checks that the two
   # files hold the same weights (`first-step-check`, and `binding` under the pooled read in lines.json).
-  teacher: {tag: T05, path: data/training/la-round2-teacher/last.pt, sha256: "0000000000000000000000000000000000000000000000000000000000000000", serving: "greedy, no carry, --abilities data/embeddings/abil-cf2ca6ba-m13-qwen3", weights_of: data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt, alloc_fit_of: data/training/big-run/iter-405/train/last.pt, alloc_tau: 0.0128}
+  teacher: {tag: T05, path: data/training/la-round2-teacher/last.pt, sha256: 39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501, serving: "greedy, no carry, --abilities data/embeddings/abil-cf2ca6ba-m13-qwen3", weights_of: data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt, alloc_fit_of: data/training/big-run/iter-405/train/last.pt, alloc_tau: 0.0128}
   reference: {tag: "405", path: data/training/big-run/iter-405/train/last.pt, sha256: e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88}
   first_step: {arm: v2-lookahead-pilot, read: la-T05-plain, dose: T05, sha256: 3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d}
   abilities:
