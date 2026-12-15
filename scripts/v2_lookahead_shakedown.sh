@@ -32,26 +32,51 @@
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/lash*' --stall-min 120 --resume-on-gone \
 #     -- bash scripts/v2_lookahead_shakedown.sh
 #   env: FIT (the fit grid's directory, data/runs/lookahead-pilot/fit), GEN_DIR, T2_DIR, WORKERS, PORT, JAR.
+# Another round of the recipe is its arm file's to say: with LOOKAHEAD_ARM=<arm> in the environment, every
+# default below (the round's directory, the reads' name, the seed base and counts, the jar, the teacher and its
+# tag, the ability table, the census cap) is read from that arm's `seeds` block (scripts/lookahead_reads.py
+# round-env), and the doses, the manifests and the completion are that arm's. Unset, this is the pilot's
+# shakedown as it ran. The second round's is played by its chain, scripts/v2_lookahead_round2.sh.
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
-FIT=${FIT:-$REPO/data/runs/lookahead-pilot/fit}
-GEN_DIR=${GEN_DIR:-$REPO/data/runs/lookahead-pilot/gen}; T2_DIR=${T2_DIR:-$REPO/data/runs/lookahead-pilot/t2}
-D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/shakedown}; mkdir -p "$D"
-SEED=${SEED:-20270510}; GAMES=${GAMES:-250}; GPP=${GPP:-1}; WORKERS=${WORKERS:-24}; PORT=${PORT:-50334}; SERVERS=0
-PAIRS=${PAIRS:-data/runs/d5arm-d0-s0-20260714-143546/pairs.txt}
-JAR=${JAR:-$REPO/data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar}
-JAR_SHA=${JAR_SHA:-cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277}
-TEACHER=${TEACHER:-data/training/big-run/iter-405/train/last.pt}
-ABIL=${ABIL:-data/embeddings/abil-cf2ca6ba-m13-qwen3}
-SERVER_ARGS="--abilities $ABIL --no-carry"
-# the first-ask pass rate reads every priority ask of a game from the census: raise its byte cap as the generation does
-RAWCAP=${RAWCAP:-268435456}
-export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Danvil.census.rawcap=$RAWCAP"
-QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
 PY=${PY:-"uv run python"}
-PRODUCTION=1
+DEF_DIR=data/runs/lookahead-pilot; DEF_SEED=20270510; DEF_GAMES=250; DEF_GPP=1
+DEF_PAIRS=data/runs/d5arm-d0-s0-20260714-143546/pairs.txt
+DEF_JAR=data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar
+DEF_JAR_SHA=cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277
+DEF_TEACHER=data/training/big-run/iter-405/train/last.pt
+DEF_ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3; DEF_RAWCAP=268435456
+TTAG=405        # the teacher's tag: its arm is <dir>/$TTAG, its read ${SHAKE_NAME}$TTAG
+SHAKE_NAME=lash
+if [[ -n ${LOOKAHEAD_ARM:-} ]]; then
+  # the selected arm's round, in place of the pilot's values above
+  export LOOKAHEAD_ARM
+  ROUND_ENV=$($PY scripts/lookahead_reads.py round-env) \
+    || { echo "the round of LOOKAHEAD_ARM=$LOOKAHEAD_ARM does not read"; exit 1; }
+  eval "$ROUND_ENV"
+  DEF_DIR=$LA_DIR; DEF_SEED=$LA_SHAKE_SEED; DEF_GAMES=$LA_SHAKE_GAMES; DEF_GPP=$LA_SHAKE_GPP
+  DEF_PAIRS=$LA_SCHEDULE; DEF_JAR=$LA_JAR; DEF_JAR_SHA=$LA_JAR_SHA; DEF_TEACHER=$LA_TEACHER; DEF_ABIL=$LA_ABIL
+  DEF_RAWCAP=$LA_RAWCAP; TTAG=$LA_TEACHER_TAG; SHAKE_NAME=$LA_SHAKE_NAME
+fi
+FIT=${FIT:-$REPO/$DEF_DIR/fit}
+GEN_DIR=${GEN_DIR:-$REPO/$DEF_DIR/gen}; T2_DIR=${T2_DIR:-$REPO/$DEF_DIR/t2}
+D=${OUT_DIR:-$REPO/$DEF_DIR/shakedown}
 # shellcheck source=scripts/v2_lookahead_lib.sh
 source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}" -- "$SHAKE_NAME"   # before the directory is made: another round's is never written
+mkdir -p "$D"
+SEED=${SEED:-$DEF_SEED}; GAMES=${GAMES:-$DEF_GAMES}; GPP=${GPP:-$DEF_GPP}; WORKERS=${WORKERS:-24}; PORT=${PORT:-50334}; SERVERS=0
+PAIRS=${PAIRS:-$DEF_PAIRS}
+JAR=${JAR:-$REPO/$DEF_JAR}
+JAR_SHA=${JAR_SHA:-$DEF_JAR_SHA}
+TEACHER=${TEACHER:-$DEF_TEACHER}
+ABIL=${ABIL:-$DEF_ABIL}
+SERVER_ARGS="--abilities $ABIL --no-carry"
+# the first-ask pass rate reads every priority ask of a game from the census: raise its byte cap as the generation does
+RAWCAP=${RAWCAP:-$DEF_RAWCAP}
+export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Danvil.census.rawcap=$RAWCAP"
+QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
+PRODUCTION=1
 preflight
 $PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
   || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }
@@ -63,26 +88,27 @@ DOSE_LINES=$($PY scripts/lookahead_reads.py doses --fit "$FIT" --teacher-ckpt "$
 # arm TAG CKPT: the network alone on the shakedown's seeds, under its own manifest, resumed at the game
 arm() {
   local tag=$1 ckpt=$2
-  local role=dose; [[ $tag == 405 ]] && role=teacher
+  local role=dose; [[ $tag == "$TTAG" ]] && role=teacher
   write_manifest "$D/$tag.manifest.json" shakedown "$role" "$PAIRS" "$SEED" "$GAMES" "$GPP" "$ckpt" "$ABIL" "" "$SERVER_ARGS"
-  run_read "$D/$tag" "lash$tag" "$SEED" "$ckpt" "$D/$tag.manifest.json" 0 --games "$GAMES" --games-per-pair "$GPP" \
+  run_read "$D/$tag" "$SHAKE_NAME$tag" "$SEED" "$ckpt" "$D/$tag.manifest.json" 0 --games "$GAMES" --games-per-pair "$GPP" \
     --workers "$WORKERS" --port "$PORT" --servers 0 --pairs-file "$PAIRS" "--server-args=$SERVER_ARGS"
 }
 
 log "shakedown: doses from $FIT: $(echo "$DOSE_LINES" | tr '\n' ';') teacher $TEACHER seed $SEED games $GAMES/seat gpp $GPP"
 # the teacher's arm is the reference of every dose played; with every dose dropped there is none to play
-if grep -q '^read ' <<< "$DOSE_LINES"; then arm 405 "$TEACHER"; else log "shakedown: every dose is dropped; nothing is played"; fi
+if grep -q '^read ' <<< "$DOSE_LINES"; then arm "$TTAG" "$TEACHER"; else log "shakedown: every dose is dropped; nothing is played"; fi
 bad=0; PLAYED=()
 while read -r kind tag ckpt <&3; do
   if [[ $kind == dropped ]]; then log "$tag: dropped at the fit's selection ($ckpt): not played"; continue; fi
   [[ $kind == read && -n $tag && -f $ckpt ]] || { log "the fit's doses do not read: $kind $tag $ckpt"; exit 1; }
+  [[ $tag != "$TTAG" ]] || { log "the dose $tag carries the teacher's tag: its arm would be the teacher's"; exit 1; }
   PLAYED+=("$tag")
   stop_check "the shakedown of $tag"
   arm "$tag" "$ckpt"
   rm -f "$D/$tag.verdict" "$D/$tag.json" "$D/DONE" || { log "the old verdict cannot be removed"; exit 1; }
   rc=0
   $PY scripts/lookahead_reads.py shakedown --tag "$tag" --ckpt "$ckpt" --teacher-ckpt "$TEACHER" \
-    --dose "$(cat "$D/$tag.done")" --teacher "$(cat "$D/405.done")" --verdict "$D/$tag.verdict" --out "$D/$tag.json" \
+    --dose "$(cat "$D/$tag.done")" --teacher "$(cat "$D/$TTAG.done")" --verdict "$D/$tag.verdict" --out "$D/$tag.json" \
     > "$D/$tag.txt" 2>&1 || rc=$?
   tee -a "$D/queue.log" < "$D/$tag.txt"
   if [[ $rc -ne 0 ]]; then log "$tag: the shakedown did not read (rc $rc): no verdict to go on"; bad=1; continue; fi

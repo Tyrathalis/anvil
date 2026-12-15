@@ -181,6 +181,9 @@ def test_the_weighted_recall_credits_the_head_alone(tmp_path):
     assert got["no_margin_by_verdict"] == {"nat_unvalued": 1}
     assert got["skip_rows"] == 1 and got["under_80"] and got["stats"] == {"weighted_recall": got["weighted_recall"]}
     assert got["identity"]["seed_bases"] == [7]
+    # beside the recall: seven rows searched of eight candidate windows, four of them the head's, and the
+    # positive weight (2 + 10 + 1) over the eight
+    assert got["windows"] == {"candidate_windows": 8, "searched_share": 7 / 8, "head_share": 4 / 8, "positive_rate": 13 / 8}
 
 
 def test_no_positive_is_no_recall(tmp_path):
@@ -188,6 +191,87 @@ def test_no_positive_is_no_recall(tmp_path):
     worker(run, "inv-000", 7, {0: "W"}, labels=[_row(0, 7, "head", 0.01)])
     got = lr.recall_report([run])
     assert got["weighted_recall"] is None and got["stats"] == {} and not got["under_80"] and "not read" in got["say"]
+
+
+def test_the_windows_searched_and_the_positive_rate_read_from_a_reports_counts(tmp_path):
+    """The pilot's own recall report, by its counts: it was written before these figures were printed."""
+    pilot = {"rows": {"head": 97098, "floor": 12826}, "positives": {"floor": 78, "head": 7702}, "skip_rows": 113579,
+             "floor": 0.1, "stats": {"weighted_recall": 0.90804}, "se_by_game": 0.0098}
+    w = lr.window_figures(pilot)
+    assert w["candidate_windows"] == 223503
+    assert w["searched_share"] == pytest.approx(0.49182, abs=1e-5) and w["head_share"] == pytest.approx(0.43444, abs=1e-5)
+    assert w["positive_rate"] == pytest.approx((7702 + 78 / 0.1) / 223503)
+    lr.write_json(tmp_path / "recall.json", pilot)
+    fig = lr.recall_figure(tmp_path)
+    assert fig["weighted_recall"] == 0.90804 and fig["windows"] == w and "windows" not in pilot
+    line = lr.recall_line("T05", {"round": fig, "first_step": fig, "tau": 0.0128, "first_step_tau": 0.01855})
+    assert line.count("searched 0.492 of 223503 candidate windows (the head 0.434), 0.0380 weighted positives a window") == 2
+    assert "reads 0.908 ± 0.010 at tau 0.0128 (searched" in line
+    # a report with no counts says nothing of its windows, and one with no candidate window has no share
+    assert lr.window_figures({"stats": {"weighted_recall": 0.9}}) == {}
+    assert lr.window_figures({"rows": {}, "positives": {}, "skip_rows": 0, "floor": 0.1}) == {}
+
+
+# ---- the by-game t at the lines' bounds ----
+
+def _diff_rows(up: int, down: int, n: int, half: int = 0) -> list[dict]:
+    d = [1.0] * up + [-1.0] * down + [0.5] * half + [0.0] * (n - up - down - half)
+    return [{"d": x, "matchup": i % 200, "base": 1, "i": i} for i, x in enumerate(d)]
+
+
+@pytest.mark.parametrize("up,down,n,k,floated", [
+    (435, 406, 5000, 1.0, 0.9999999999999999),  # the reviewers' case: the float quotient falls under the bound
+    (595, 561, 10000, 1.0, 0.9999999999999999),
+    (6, 3, 1000, 1.0, 1.0000000000000002),      # and over it
+    (200, 162, 1083, 2.0, 1.9999999999999996),
+    (338, 288, 1875, 2.0, 2.0000000000000004),
+])
+def test_an_exact_t_at_a_lines_bound_reads_as_the_bound(up, down, n, k, floated):
+    import paired_arms
+
+    rows = _diff_rows(up, down, n)
+    d = [r["d"] for r in rows]
+    mean, se = paired_arms._paired(d)
+    assert mean / se == floated  # what the quotient alone gives
+    got = lr.summarize(rows)
+    assert got["t"] == k and got["delta_pp"] == 100 * mean and got["se_pp"] == 100 * se
+    if k == 1.0:
+        assert lr.lift_line(got["t"], tranche2=False)[0] == "confirmed" and lr.second_step_line(got["t"])[1] == 6
+    else:
+        assert lr.second_step_line(got["t"])[:2] == ("adds", 4) and lr.lift_line(got["t"])[0] == "confirmed"
+
+
+def test_every_other_t_is_the_quotient_bit_for_bit():
+    import paired_arms
+
+    for up, down, n, half in ((434, 406, 5000, 0), (436, 406, 5000, 0), (860, 774, 9997, 0), (30, 20, 480, 7), (5, 5, 100, 0),
+                              (406, 435, 5000, 0)):  # the last: a negative sum, t = -1, is left as the quotient gives it
+        rows = _diff_rows(up, down, n, half)
+        d = [r["d"] for r in rows]
+        mean, se = paired_arms._paired(d)
+        assert lr.summarize(rows)["t"] == mean / se and paired_arms.exact_t(d, mean / se) == mean / se
+    # differences that are not halves, and a t that is not finite, are returned as given
+    assert paired_arms.exact_t([0.3, -0.1, 0.2], 1.0) == 1.0
+    assert paired_arms.exact_t([1.0, 1.0], float("inf")) == float("inf")
+    # a float on the wrong side of a bound is moved to its own side, and no further
+    just_under = [1.0] * 435 + [-1.0] * 407 + [0.0] * 4158
+    assert paired_arms.exact_t(just_under, 1.0) < 1.0 and paired_arms.exact_t(just_under, 1.0) == pytest.approx(1.0, abs=1e-15)
+
+
+def test_the_close_and_the_lines_read_one_t(monkeypatch):
+    """The rule bands of scripts/arm_close_report.py are tested on the same exact t the chain's lines read."""
+    import arm_close_report as acr
+
+    for up, down, n, k, rule, hit in ((435, 406, 5000, 1.0, {"min": 1.0}, True), (435, 406, 5000, 1.0, {"max": 1.0}, False),
+                                      (200, 162, 1083, 2.0, {"min": 2.0}, True), (200, 162, 1083, 2.0, {"min": 1.0, "max": 2.0}, False)):
+        rows = _diff_rows(up, down, n)
+        monkeypatch.setattr(acr, "validated_pairs", lambda a, b, bases, rows=rows: {
+            "rows": rows, "bases": [1], "fork_commit": ["abc"], "a_scores": [0.5] * len(rows), "skipped": {},
+            "kinds": {"a": {acr.CAP: 0, acr.VOID: 0}}})
+        read = acr.validated_read({"id": "x", "seed_bases": [1], "a": []}, [], [])
+        assert read["_t"] == k == lr.summarize(rows)["t"]
+        got = acr.rule_outcome({"id": "r", "read": "x", "stat": "t", **rule}, read, {}, exact=(read["_delta"], read["_t"]))
+        assert (got[0] == "TRIGGERED") is hit, (rule, got)
 
 
 # ---- the shakedown ----
@@ -836,7 +920,7 @@ def test_the_shakedown_plays_the_fits_doses_and_names_a_dropped_one(tmp_path):
     (tmp_path / "b").mkdir()
     rc, log, calls = _driver(tmp_path / "b", "v2_lookahead_shakedown.sh",
                              {"FAKE_DOSE_LINES": "dropped T05 x\ndropped T025 y"})
-    assert rc == 0 and "every dose is dropped" in log and "lash" not in calls
+    assert rc == 0 and "every dose is dropped" in log and "final_read.py" not in calls
 
 
 def test_a_scan_mismatch_where_the_natural_choice_was_played_is_counted_and_bounded(tmp_path):

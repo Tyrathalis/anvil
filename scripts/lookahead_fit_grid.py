@@ -42,7 +42,8 @@ The steps, each skipped when its outputs are there and valid, so the job resumes
    directory, a lock included, until the paths are accepted: they share nothing with the sources,
    the output holds nothing the grid cannot explain, and the cache is empty, absent or this
    grid's. Then the locks (`grid.lock`: one launch at a time; `cache.lock` in a cache outside the
-   output) and the run state (`manifest.json`, whose launches are appended), with any earlier
+   output; each fit and evaluation the grid starts holds them with it, so a relaunch is refused
+   while one of them outlives a killed grid) and the run state (`manifest.json`, whose launches are appended), with any earlier
    selection and completion withdrawn until this launch publishes its own.
 2. The development cache (`devcache/` by default, its `OWNER.json` naming this grid; a `--cache`
    elsewhere must be empty or carry this grid's marker), built only when an evaluation is to be
@@ -145,6 +146,11 @@ schedule = fit_schedule
 
 
 _child: "subprocess.Popen | None" = None
+# The locks this launch holds (`grid.lock`, and `cache.lock` of a cache outside the output). A fit or an
+# evaluation the grid starts is handed their descriptors, so it holds them too: a flock lasts while any
+# descriptor of its open file does, and a trainer that outlives a killed grid keeps a relaunch refused until it
+# has ended. Nothing then writes beside it into a fit the relaunch would reset.
+_held: list = []
 
 
 def run(cmd: list[str], log: Path) -> None:
@@ -153,7 +159,8 @@ def run(cmd: list[str], log: Path) -> None:
     with open(log, "a") as f:
         f.write(f"\n# {time.strftime('%Y-%m-%dT%H:%M:%S')} {' '.join(cmd)}\n")
         f.flush()
-        _child = subprocess.Popen(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
+        _child = subprocess.Popen(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT,
+                                  pass_fds=[lock.fileno() for lock in _held])
         try:
             rc = _child.wait()
         finally:
@@ -459,6 +466,16 @@ def drop_cache(a: argparse.Namespace, owner: str) -> bool:
 
 
 def main(argv: "list[str] | None" = None) -> None:
+    try:
+        _main(argv)
+    finally:
+        # the locks go with the launch, however it ends; a subprocess still alive keeps its own descriptors
+        for lock in _held:
+            lock.close()
+        _held.clear()
+
+
+def _main(argv: "list[str] | None" = None) -> None:
     a = parse_args(argv)
     device = resolve_device(a.device)
 
@@ -486,14 +503,13 @@ def main(argv: "list[str] | None" = None) -> None:
     accept()
     a.out.mkdir(parents=True, exist_ok=True)
     try:
-        lock = hold_dir_lock(a.out, "grid.lock")  # noqa: F841 (held for the process's life)
+        _held.append(hold_dir_lock(a.out, "grid.lock"))  # held for the launch's life, and by its subprocesses
     except DirLocked as e:
-        raise Refused(f"another launch holds this grid: {e}") from None
-    cache_lock = None
+        raise Refused(f"another launch holds this grid, or a fit or evaluation one started is still alive: {e}") from None
     if a.cache != a.out / "devcache":
         a.cache.mkdir(parents=True, exist_ok=True)
         try:
-            cache_lock = hold_dir_lock(a.cache, "cache.lock")  # noqa: F841
+            _held.append(hold_dir_lock(a.cache, "cache.lock"))
         except DirLocked as e:
             raise Refused(f"another process holds the cache: {e}") from None
     first = accept()  # again, under the locks

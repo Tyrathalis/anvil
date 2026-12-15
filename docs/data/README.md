@@ -32,4 +32,22 @@ A read's `kind` is `paired`, `h2h` or `report`. A `paired` read that declares `s
 
 An arm file may carry a `seeds:` block, the seed manifest: every seed base, pairs file, jar, checkpoint and ability table the arm uses, each a mapping with its `sha256` (64 hex digits, or for a table a mapping of file name to digest). The close script checks its shape and each frozen pairs file's hash; the lookahead pilot's manifest step (`scripts/lookahead_reads.py manifest --frozen`) refuses a stage whose jar, ability table, teacher, pairs file or seed base departs from it.
 
+The lookahead recipe's drivers read a round from its arm file's `seeds:` block. The environment variable `LOOKAHEAD_ARM` names the arm; unset, it is `v2-lookahead-pilot`, whose round is the constants in `scripts/lookahead_reads.py` (its file names none of the keys below). Any other arm's `seeds:` names every value a stage reads, and `scripts/lookahead_reads.py`'s `round_of` refuses a block that leaves one out:
+
+| Key | Holds |
+|---|---|
+| `dir` | The round's directory, `data/runs/<name>`. Its stages write `gen`, `fit`, `shakedown` and `reads` under it. It is not the pilot's. |
+| `names` | The reads' name prefixes: `generation`, `shakedown`, `strength`, `tranche2` when the round has a second tranche, and optionally `smoke`, the name of a smoke generation's reads (`TRANCHE=smoke`; a round that names none has no default smoke name). No prefix begins another or one of the pilot's (`lagen`, `lat2`, `lash`, `lard`, `la-h2h`, `lasmoke`), so no glob of one round matches the other's runs. A command or driver of one round refuses a destination in another registered round's `dir` and a run name under another round's prefix, before it writes or withdraws anything (`lookahead_reads.py fence`). |
+| `teacher` | `path`, `sha256` and `tag`. The tag names the teacher's arms (`<dir>/shakedown/<tag>`, the read `<shakedown prefix><tag>`). A digest is 64 lower-case hex digits. 64 zeros is the placeholder for a checkpoint that is not written yet, and no command reads a round with it. A second step's teacher is a copy of the first step's served file with an allocation fit written into its config (`lookahead_reads.py restore-alloc`), so its digest is not `first_step.sha256`; the round checks that the two files hold the same weights. `alloc_tau`, optional, is the threshold the copy's allocation fit carries: `round_of` refuses a block whose `search_flags` name another tau at `-searchalloc`, and `alloc-check` and `verify` hold the checkpoint's record to it. |
+| `reference` | Optional: `tag`, `path` and `sha256` of the first step's own teacher, which a second step plays again in its strength read (the manifest's role `reference`). |
+| `first_step` | Optional, with `reference`: `arm`, `read`, `dose` and `sha256`. It names the first step's paired read whose arms the pooled read takes, and the checkpoint those arms served, by content. |
+| `fit` | `doses` (a mapping of tag to temperature, in the order that breaks a tie), `lrs`, `steps`, `save_every`, `warmup` and `batch`. A rate is written `1.0e-5`: YAML reads `1e-5` as a string, and the block is then refused. |
+| `generation` | `seed_base`, `pairs`, `sha256`, `games_per_pair`, `games_per_seat`, `workers` and `servers`. |
+| `tranche2` | Optional, with the keys of `generation`. A round without it has no near miss on line 1: the fit runs at t = 1 or more. |
+| `shakedown` | `seed_base`, `pairs` (`schedule`), `games_per_pair` and `games_per_seat`. |
+| `strength` | `seed_bases`, `pairs`, `games_per_pair` and `games_per_seat`. |
+| `jar`, `abilities`, `schedule`, `search_flags`, `census_rawcap` | As in the pilot's block. |
+
+The tags of the teacher, the doses and the reference are distinct, and a round's shakedown and strength seed bases are none of the pilot's. `scripts/lookahead_reads.py round-env` prints the selected round as shell assignments, which the drivers evaluate. The second round's block is in [arms/v2-lookahead-round2.yaml](arms/v2-lookahead-round2.yaml).
+
 Records start with M13's second control. Earlier reads are not backfilled. The project map as it was written by hand to 2026-12-10 is frozen at [project-map-archive-2026-12-10.html](../project-map-archive-2026-12-10.html); its watch list, earlier run ledger and milestone blocks have no data source and are not regenerated.

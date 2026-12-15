@@ -44,36 +44,76 @@
 #   The --watch glob lets `anvil.runs pause` write STOP into the live arms, so a pause drains at the game.
 #   env: TRANCHE (gen | t2 | smoke), STAGES ("search plain reads"), and for a smoke PAIRS, SEED, OUT_DIR, NAME,
 #   GAMES (a seat), GPP, WORKERS, SERVERS, PORT, QUIET=1, ALLOW_FORK_HEAD; JAR, CKPT, ABIL, RAWCAP.
+# A launch writes in its own round alone: an OUT_DIR (or CHAIN_DIR) in another round's directory and a NAME under
+# another round's prefix are refused (exit 2) before the directory is made (lib: fence_round). A smoke's reads
+# are named by the round's own smoke prefix (the pilot's lasmoke; another arm's `seeds.names.smoke`).
+# Another round of the recipe is its arm file's to say: with LOOKAHEAD_ARM=<arm> in the environment, every
+# default below (the directory, the reads' name, the pairs file and seed base, the counts, the jar, the
+# teacher, the ability table, the search flags, the census cap) is read from that arm's `seeds` block
+# (scripts/lookahead_reads.py round-env), and the manifest is checked against that arm file. Unset, this is
+# the pilot's generation as it ran. The second round (docs/design/v2-lookahead-round2.md) is played by its
+# chain, scripts/v2_lookahead_round2.sh; it has no second tranche, so TRANCHE=t2 is refused there.
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"
 TRANCHE=${TRANCHE:-gen}
+PY=${PY:-"uv run python"}
+DEF_DIR=data/runs/lookahead-pilot; DEF_GEN_NAME=lagen; DEF_T2_NAME=lat2; DEF_GEN_SEED=20270501
+DEF_SMOKE_NAME=lasmoke
+DEF_GEN_PAIRS=data/pool/lookahead-pilot/pairs-gen-20270501.txt
+DEF_T2_PAIRS=data/pool/lookahead-pilot/pairs-t2-20270502.txt; DEF_T2_SEED=20270502
+DEF_GAMES=2500; DEF_GPP=5; DEF_WORKERS=24; DEF_SERVERS=0
+DEF_JAR=data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar
+DEF_JAR_SHA=cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277
+DEF_CKPT=data/training/big-run/iter-405/train/last.pt
+DEF_ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
+SEARCH="-search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.01855 -searchfloor 0.1"
+DEF_RAWCAP=268435456
+if [[ -n ${LOOKAHEAD_ARM:-} ]]; then
+  # the selected arm's round, in place of the pilot's values above
+  export LOOKAHEAD_ARM
+  ROUND_ENV=$($PY scripts/lookahead_reads.py round-env) \
+    || { echo "the round of LOOKAHEAD_ARM=$LOOKAHEAD_ARM does not read"; exit 1; }
+  eval "$ROUND_ENV"
+  DEF_DIR=$LA_DIR; DEF_GEN_NAME=$LA_GEN_NAME; DEF_T2_NAME=$LA_T2_NAME; DEF_GEN_SEED=$LA_GEN_SEED
+  DEF_SMOKE_NAME=${LA_SMOKE_NAME:-}   # the round's own (seeds.names.smoke): no two rounds' smokes share a queue
+  DEF_GEN_PAIRS=$LA_GEN_PAIRS; DEF_T2_PAIRS=$LA_T2_PAIRS; DEF_T2_SEED=$LA_T2_SEED
+  DEF_GAMES=$LA_GEN_GAMES; DEF_GPP=$LA_GEN_GPP
+  DEF_WORKERS=${LA_GEN_WORKERS:-$DEF_WORKERS}; DEF_SERVERS=${LA_GEN_SERVERS:-$DEF_SERVERS}
+  DEF_JAR=$LA_JAR; DEF_JAR_SHA=$LA_JAR_SHA; DEF_CKPT=$LA_TEACHER; DEF_ABIL=$LA_ABIL; SEARCH=$LA_SEARCH
+  DEF_RAWCAP=$LA_RAWCAP
+fi
+ARM_FILE=docs/data/arms/${LOOKAHEAD_ARM:-v2-lookahead-pilot}.yaml
 case "$TRANCHE" in
-  gen) DEF_PAIRS=data/pool/lookahead-pilot/pairs-gen-20270501.txt; DEF_SEED=20270501 ;;
-  t2) DEF_PAIRS=data/pool/lookahead-pilot/pairs-t2-20270502.txt; DEF_SEED=20270502 ;;
-  smoke) DEF_PAIRS=""; DEF_SEED="" ;;
+  gen) DEF_PAIRS=$DEF_GEN_PAIRS; DEF_SEED=$DEF_GEN_SEED; DEF_NAME=$DEF_GEN_NAME ;;
+  t2) DEF_PAIRS=$DEF_T2_PAIRS; DEF_SEED=$DEF_T2_SEED; DEF_NAME=$DEF_T2_NAME
+      [[ -n $DEF_T2_SEED ]] || { echo "TRANCHE=t2: the round of $ARM_FILE has no second tranche"; exit 2; } ;;
+  smoke) DEF_PAIRS=""; DEF_SEED=""; DEF_NAME=$DEF_SMOKE_NAME
+         [[ -n ${NAME:-$DEF_NAME} ]] || { echo "TRANCHE=smoke: the round of $ARM_FILE names no smoke prefix (seeds.names.smoke): set NAME"; exit 2; } ;;
   *) echo "TRANCHE=$TRANCHE is not gen, t2 or smoke"; exit 2 ;;
 esac
 PRODUCTION=1; [[ $TRANCHE == smoke ]] && PRODUCTION=
 PAIRS=${PAIRS:-$DEF_PAIRS}; SEED=${SEED:-$DEF_SEED}
 [[ -n $PAIRS && -n $SEED ]] || { echo "TRANCHE=$TRANCHE names no pairs file and seed: set PAIRS and SEED"; exit 2; }
-D=${OUT_DIR:-$REPO/data/runs/lookahead-pilot/$TRANCHE}; mkdir -p "$D"
-NAME=${NAME:-la$TRANCHE}   # the two reads are ${NAME}s (searched) and ${NAME}p (plain)
-GAMES=${GAMES:-2500}; GPP=${GPP:-5}; WORKERS=${WORKERS:-24}; SERVERS=${SERVERS:-0}; PORT=${PORT:-50330}
-JAR=${JAR:-$REPO/data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar}
-JAR_SHA=${JAR_SHA:-cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277}
-CKPT=${CKPT:-data/training/big-run/iter-405/train/last.pt}
-ABIL=${ABIL:-data/embeddings/abil-cf2ca6ba-m13-qwen3}
-SEARCH="-search -searchrate 1 -searchrolls 2 -searchact 0.10 -searchtemp 0.025 -searchalloc 0.01855 -searchfloor 0.1"
-SERVER_ARGS="--abilities $ABIL --no-carry"
-RAWCAP=${RAWCAP:-268435456}
-export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Danvil.census.rawcap=$RAWCAP"
-STAGES=${STAGES:-"search plain reads"}
-GEN_DIR=${GEN_DIR:-$REPO/data/runs/lookahead-pilot/gen}  # the generation's, pooled with on the second tranche
-GEN_NAME=${GEN_NAME:-lagen}
-QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
-PY=${PY:-"uv run python"}
+D=${OUT_DIR:-$REPO/$DEF_DIR/$TRANCHE}
+NAME=${NAME:-$DEF_NAME}   # the two reads are ${NAME}s (searched) and ${NAME}p (plain)
 # shellcheck source=scripts/v2_lookahead_lib.sh
 source "$REPO/scripts/v2_lookahead_lib.sh"
+fence_round "$D" "${CHAIN_DIR:-}" -- "$NAME"   # before the directory is made: another round's is never written
+mkdir -p "$D"
+GAMES=${GAMES:-$DEF_GAMES}; GPP=${GPP:-$DEF_GPP}; WORKERS=${WORKERS:-$DEF_WORKERS}; SERVERS=${SERVERS:-$DEF_SERVERS}
+PORT=${PORT:-50330}
+JAR=${JAR:-$REPO/$DEF_JAR}
+JAR_SHA=${JAR_SHA:-$DEF_JAR_SHA}
+CKPT=${CKPT:-$DEF_CKPT}
+ABIL=${ABIL:-$DEF_ABIL}
+SERVER_ARGS="--abilities $ABIL --no-carry"
+RAWCAP=${RAWCAP:-$DEF_RAWCAP}
+export ANVIL_EXTRA_JVM_OPTS="-Danvil.crash.trace=true -Danvil.census.rawcap=$RAWCAP"
+STAGES=${STAGES:-"search plain reads"}
+GEN_DIR=${GEN_DIR:-$REPO/$DEF_DIR/gen}  # the generation's, pooled with on the second tranche
+GEN_NAME=${GEN_NAME:-$DEF_GEN_NAME}
+GEN_SEED=$DEF_GEN_SEED
+QUIET_FLAG=(); [[ -n ${QUIET:-} ]] && QUIET_FLAG=(--quiet)
 
 # ---- preflight: the jar, the fork checkout, the pairs, the decks, the manifest ----
 preflight
@@ -84,6 +124,12 @@ esac
 $PY scripts/lookahead_reads.py decks --pairs "$PAIRS" >> "$D/queue.log" 2>&1 \
   || { log "the decks are not installed as the pool built them (see $D/queue.log)"; exit 1; }
 write_manifest "$D/manifest.json" "$TRANCHE" teacher "$PAIRS" "$SEED" "$GAMES" "$GPP" "$CKPT" "$ABIL" "$SEARCH" "$SERVER_ARGS"
+# the searched arm asks the server's allocation head: a checkpoint without the allocation's fit is declined
+# there, and the arm would fail its check only after its games were played
+if [[ " $STAGES " == *" search "* && ! -f "$D/search.done" ]]; then
+  $PY scripts/lookahead_reads.py alloc-check --ckpt "$CKPT" "--search-flags=$SEARCH" >> "$D/queue.log" 2>&1 \
+    || { log "the checkpoint $CKPT cannot serve the allocation the search flags name (see $D/queue.log): nothing is played"; exit 1; }
+fi
 
 # the second tranche runs on the generation's near miss alone, read on the generation's verified arms
 gen_arms_done() {
@@ -91,7 +137,7 @@ gen_arms_done() {
     && done_for "$GEN_DIR/plain" "$CKPT" "${GEN_NAME}p" plain "$GEN_DIR/manifest.json"
 }
 if [[ $TRANCHE == t2 ]]; then
-  [[ $($PY -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["tranche"], m["seed_base"])' "$GEN_DIR/manifest.json" 2>/dev/null) == "gen 20270501" ]] \
+  [[ $($PY -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["tranche"], m["seed_base"])' "$GEN_DIR/manifest.json" 2>/dev/null) == "gen $GEN_SEED" ]] \
     || { log "t2: $GEN_DIR is not the generation's (its manifest)"; exit 1; }
   gen_arms_done || { log "t2: the generation's arms are not both done"; exit 1; }
   $PY scripts/lookahead_reads.py done-digests --dir "$GEN_DIR" >> "$D/queue.log" 2>&1 || { log "t2: the generation's reads are not done (or its DONE does not match its digests)"; exit 1; }
@@ -125,7 +171,7 @@ for s in $STAGES; do
           --title "the lift, the second tranche alone (no line)" --out "$D/lift.json" > "$D/lift.txt" 2>&1 || bad=1
         if gen_arms_done; then
           $PY scripts/lookahead_reads.py paired --a "$(cat "$GEN_DIR/search.done"),$S" --b "$(cat "$GEN_DIR/plain.done"),$P" \
-            --bases "20270501,$SEED" --line lift --pooled --title "the lift, the generation and the second tranche pooled" \
+            --bases "$GEN_SEED,$SEED" --line lift --pooled --title "the lift, the generation and the second tranche pooled" \
             --out "$D/lift-pooled.json" >> "$D/lift.txt" 2>&1 || bad=1
         else
           log "reads: no generation arms under $GEN_DIR to pool with"; bad=1

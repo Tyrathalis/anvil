@@ -1,8 +1,17 @@
 """The lookahead pilot's reads (docs/design/v2-lookahead-pilot.md, "The games", "The fit", "The reads" and
-"The lines"; arm docs/data/arms/v2-lookahead-pilot.yaml). Each subcommand reads run directories already on
-disk, prints its table and its line's verdict, and writes a JSON file with `--out`, atomically and with no NaN
-(a figure that cannot be computed is null). It plays nothing. Missing or non-finite evidence fails closed: it
-gives no verdict, never a clear one.
+"The lines"; arm docs/data/arms/v2-lookahead-pilot.yaml), and its second round's
+(docs/design/v2-lookahead-round2.md; arm docs/data/arms/v2-lookahead-round2.yaml). Each subcommand reads run
+directories already on disk, prints its table and its line's verdict, and writes a JSON file with `--out`,
+atomically and with no NaN (a figure that cannot be computed is null). It plays nothing. Missing or non-finite
+evidence fails closed: it gives no verdict, never a clear one.
+
+The round is the arm file's to say. The environment variable LOOKAHEAD_ARM names the arm
+(docs/data/arms/<arm>.yaml); unset, it is the pilot, whose values are this module's constants. Another arm's
+`seeds` block names its directory, its reads' name prefixes, its teacher and the teacher's tag, its fit grid
+and doses, and its seed bases (`round_of`; docs/data/README.md). The generation's lift, the fit's handoff and
+the shakedown read every one of them from the selected arm, so one arm's command refuses the other's evidence:
+its teacher by content, its seed bases, its grid, its runs' names. `decide`, `double-mark`, `h2h` and `precon`
+are the pilot's alone and refuse another arm; `round2-lines` is a second step's and refuses the pilot.
 
   paired     A minus B, paired by game through paired_arms.validated_pairs (one run per seed base and seat on
              each side, both seats, the declared bases, complete ranges, the seeds and ordered decks of every
@@ -11,8 +20,8 @@ gives no verdict, never a clear one.
              1's verdict on the generation and the second tranche pooled, `--line lift` on the generation alone
              (the second tranche's own lift is printed with no line: only the pooled read decides), `--line dose`
              lines 2 to 4 for one dose, `--line doubled` the doubled read.
-  doses      the production fit's outcome for each of the plan's two doses, once line 1 is confirmed: the
-             grid's contract (scripts/lookahead_fit_grid.py's `contract.json`: the production grid, the frozen
+  doses      the production fit's outcome for each of the round's doses, once line 1 is confirmed: the
+             grid's contract (scripts/lookahead_fit_grid.py's `contract.json`: the round's grid, the frozen
              teacher by content, the confirmed lift's searched runs), its finished manifest's selections, each
              served dose's chosen evaluation at its grid position and its checkpoint by content, bound by the
              contract's digest; or the dose dropped with the selection's reason. Every later stage takes its
@@ -41,7 +50,9 @@ gives no verdict, never a clear one.
              the loop's tau derivation). An unserved window is a positive the head did not take, and is counted
              apart. It reads each row's own margin and allocation record and matches no option, so it does not
              depend on option identity on the Python side; the margin is the fork's, and on the pin `a56adb3c27`
-             the fork values the natural pick by its identity (O-085).
+             the fork values the natural pick by its identity (O-085). Beside the recall, with no line: the
+             share of the candidate windows that was searched, the head's share, and the weighted positive
+             rate (`window_figures`).
   shakedown  a dose's shakedown arms beside the teacher's on the same games: capped games, crashes (a skipped
              game counted with them), the first-attempt veto rate and the first-ask pass rate, and each stop
              rule's verdict, decided on exact counts. Each game read has one census, opened with its seed and
@@ -55,8 +66,53 @@ gives no verdict, never a clear one.
              or with `--source-dir` as the copies there (the held-out precons).
   done-mark, done-check, done-digests  a stage's completion record, and a directory's DONE by digest, naming
              exactly its stage's files (stage_files).
+  round-env  the selected arm's values as shell assignments (LA_DIR, LA_TEACHER, LA_GEN_SEED, ...), which the
+             drivers evaluate, so a driver names nothing of a round itself.
+  fence      refuse (exit 1) a destination `--dest` in the directory of a registered round other than the
+             selected one, and a run name `--name` under such a round's prefix. The drivers call it before
+             they make a directory or open a log, and every command here makes the same check on its own
+             destinations before it writes or withdraws (`fence`, DESTINATIONS).
+  alloc-check  a searched arm's checkpoint carries the allocation fit its search flags name (`alloc_fit` in its
+             config, the tau of `-searchalloc`): a server declines the allocation ask without one, and the
+             arm would then fail its check after its games were played. With no arguments it checks the
+             selected round's frozen teacher against the round's own flags. `verify` makes the same check
+             after the play, on a searched arm of a round that names its teacher's threshold
+             (`seeds.teacher.alloc_tau`, which `round_of` holds to the flags' tau).
+  restore-alloc  write a copy of a fitted checkpoint that carries an allocation fit, so a server serves its
+             allocation head: the threshold `--tau`, the definitions of the record of `--alloc-from` (whose
+             head it is), and as provenance the `alloc-precheck` report `--evidence`, which must be of these
+             two checkpoints by sha256 and report the fitted one at `--tau`. Every tensor is proved the
+             fitted file's before the copy is linked into place, an existing `--out` is refused, and the
+             copy's sha256 and the state dict's digest (one for the fitted file and the copy) are printed. CPU.
+  alloc-precheck  two checkpoints' allocation scores on the searched windows of one of them (`--served`), as
+             the fit joins and serves them: each network's weighted recall at `--tau` by the recall read's
+             positives and weights, the share of windows each would search, how often they decide alike, the
+             threshold that gives each the recall `--pin`, how closely the served network's offline scores
+             are the ones recorded at play time, and each network's recall and share at every threshold of
+             `--taus`. The report names each checkpoint by sha256. One forward pass on the GPU; `--scores`
+             keeps the per-row scores under a first line that says what they are of, and is read in place of
+             scoring when it is there and is of these checkpoints and runs.
+  first-step-check  the first step's strength arms the pooled read takes stand and read (first_step_runs), and
+             the round's teacher holds the weights those arms served (first_step_weights: one file, or two
+             whose state dicts have one digest and whose configs are equal apart from the allocation fit).
+  lift-state  line 1 from the generation's completion: confirmed, unconfirmed or awaiting the second tranche,
+             and the searched runs the fit trains on. For a second step it prints, beside and deciding
+             nothing, the first step's lift with its error and the allocation's recall with the first step's,
+             each with its windows searched and its positive rate; a first step that does not read is said
+             so and line 1 stands.
+  fit-report  line 2 as a report: the step and rate the checkpoint rule served for the round's one dose (step
+             zero when it dropped the dose), its G, and the first step's G beside it.
+  round2-lines  the second round's lines 4 to 6 (docs/design/v2-lookahead-round2.md), recomputed from every
+             stage's evidence: the new network minus the teacher on the round's strength bases, judged on its
+             by-game t (adds at 2 or more, does not add under 1, unclear between); beside it, deciding nothing,
+             the new network minus the reference, the teacher minus the reference, and that last read pooled
+             with the first step's arms of the arm the seeds name. The line needs its own two arms alone: a
+             read beside it that does not read (the first step's G included) is named in `not_read`, and
+             the lines are written. `sentence` in the file is the verdict as the chain logs it. `--check`
+             compares the stored file.
 
-Exit codes: 0 read (whatever the verdict), 1 a check failed, 4 the read has no verdict on its evidence.
+Exit codes: 0 read (whatever the verdict), 1 a check failed, 4 the read has no verdict on its evidence (for
+`round2-lines`, also when a read beside the lines did not read: the lines are written and say which).
 
     uv run python scripts/lookahead_reads.py paired --a S0,S1 --b P0,P1 --bases 20270501 --line lift --out lift.json
     uv run python scripts/lookahead_reads.py recall --runs S0,S1 --out recall.json
@@ -64,19 +120,22 @@ Exit codes: 0 read (whatever the verdict), 1 a check failed, 4 the read has no v
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import hashlib
 import json
 import math
 import os
 import re
+import shlex
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paired_arms import clustered_se, run_games, seat_runs, validated_pairs  # noqa: E402
+from paired_arms import clustered_se, exact_t, run_games, seat_runs, validated_pairs  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from anvil.evals.game_score import CAP, VOID, game_kind  # noqa: E402
@@ -98,6 +157,8 @@ LIFT_UNCONFIRMED, LIFT_CONFIRMED = 1.0, 2.0  # t: under 1 unconfirmed; 1 to unde
 PASS_PP, FAIL_PP = 1.0, 0.3  # a dose's paired difference: +1.0pp or more passes; under +0.3pp fails
 H2H_GATE_PP = 0.3  # the head to head runs when the better dose reads +0.3pp or more
 H2H_LOSS_T = -2.0  # a loss at t under -2 suspends a pass
+# the second round's lines 4 to 6 (agreed 12-14), on the by-game t of the new network minus the teacher
+STEP_ADDS_T, STEP_NOT_T = 2.0, 1.0  # t = 2 or more adds; under 1 does not add at this size; unclear between
 STOP_CAPPED = 10  # the shakedown's stops: ten or more capped games,
 STOP_VETO = Fraction(35, 1000)  # a first-attempt veto rate of 3.5% or more,
 STOP_PASS_GAP = Fraction(2, 100)  # a first-ask pass rate more than 2 points from the teacher's
@@ -145,7 +206,8 @@ def _manifest(d: Path) -> dict:
 
 def summarize(rows: list[dict]) -> dict:
     """The paired mean with its by-game, matchup-clustered and seed-index-clustered errors (both seats of a seed
-    index play the same seed). Fewer than two pairs, or no variance, is no read."""
+    index play the same seed). Fewer than two pairs, or no variance, is no read. The by-game t is the one every
+    line is read on, exact at the lines' bounds (paired_arms.exact_t)."""
     d = [r["d"] for r in rows]
     n = len(d)
     if n < 2:
@@ -155,7 +217,7 @@ def summarize(rows: list[dict]) -> dict:
     se_m = clustered_se(d, [r["matchup"] for r in rows])
     se_i = clustered_se(d, [(r["base"], r["i"]) for r in rows])
     return {
-        "n": n, "delta_pp": 100 * mean, "se_pp": 100 * se, "t": mean / se if se else float("nan"),
+        "n": n, "delta_pp": 100 * mean, "se_pp": 100 * se, "t": exact_t(d, mean / se) if se else float("nan"),
         "se_matchup_pp": 100 * se_m, "t_matchup": mean / se_m if se_m else float("nan"),
         "se_index_pp": 100 * se_i,
         "matchups": len({r["matchup"] for r in rows}), "up": sum(x > 0 for x in d), "down": sum(x < 0 for x in d),
@@ -181,10 +243,19 @@ def fmt(s: dict) -> str:
             f"{s['matchups']} matchups, {s['up']} up / {s['down']} down")
 
 
-def lift_line(t, pooled: bool = False) -> tuple[str, str]:
-    """Line 1 on the lift's by-game t: the generation alone, or the generation and the second tranche pooled."""
+def lift_line(t, pooled: bool = False, tranche2: bool = True) -> tuple[str, str]:
+    """Line 1 on the lift's by-game t: the generation alone, or the generation and the second tranche pooled.
+    A round with no second tranche (`tranche2` false) has no near miss: the fit runs at t = 1 or more."""
     if not finite(t):
         return "no-read", "the lift has no finite t (too few pairs, or no variance): no verdict"
+    if not tranche2:
+        if pooled:
+            raise SystemExit("lift: the round has no second tranche, so no pooled lift")
+        if t < LIFT_UNCONFIRMED:
+            return "unconfirmed", ("the lift is under t = 1: unconfirmed at this size; nothing is fitted and the "
+                                   "round stops there")
+        return "confirmed", ("the lift is at t = 1 or over: the fit runs on the generation's searched games (there "
+                             "is no second tranche)")
     if pooled:
         if t >= LIFT_CONFIRMED:
             return "confirmed", "the pooled lift is at t = 2 or over: the fit runs on both tranches' searched games"
@@ -196,6 +267,20 @@ def lift_line(t, pooled: bool = False) -> tuple[str, str]:
         return "near-miss", ("the lift is at t = 1 to under 2: generate the second tranche (seed base 20270502, "
                              "500 further matchups), pool the two and judge the pooled lift at t = 2")
     return "confirmed", "the lift is at t = 2 or over: the fit runs on the generation's searched games"
+
+
+def second_step_line(t) -> tuple[str, int | None, str]:
+    """The second round's lines 4 to 6 on the by-game t of the new network minus the teacher
+    (docs/design/v2-lookahead-round2.md): (verdict, the line's number, its sentence). The bounds are
+    min-inclusive and max-strict: t = 2 adds, t = 1 is unclear."""
+    if not finite(t):
+        return "no-read", None, "the read has no finite t (too few pairs, or no variance): no verdict"
+    if t >= STEP_ADDS_T:
+        return "adds", 4, "line 4: the second step adds (t = 2 or more)"
+    if t < STEP_NOT_T:
+        return "does-not-add", 5, "line 5: the second step does not add at this size (t under 1)"
+    return "unclear", 6, ("line 6: unclear (t = 1 to under 2); it is reported with its interval, and there is no "
+                          "doubling unless the user asks for one")
 
 
 def dose_line(delta_pp) -> str:
@@ -427,10 +512,38 @@ def weighted_recall(rows, bar: float = ACT_BAR, floor: float = FLOOR) -> dict:
     return out
 
 
+def window_figures(report: dict) -> dict:
+    """What a recall report's counts say beside its recall, with no line: of the candidate windows (the rows
+    searched, by the head, the floor or unserved, and the windows the allocation skipped), the share that was
+    searched and the share the head took; and the weighted positive rate, the positive weight (a floor row
+    standing for 1 / floor windows, as in the recall) over the candidate windows. They tell two readings of a
+    lift that does not confirm apart: a positive rate that fell is a lookahead with less to find, and a
+    searched share or a recall that fell is an allocation that no longer finds it. Empty when the counts are
+    not there."""
+    rows, pos, skips, floor = report.get("rows"), report.get("positives"), report.get("skip_rows"), report.get("floor")
+    if not (isinstance(rows, dict) and isinstance(pos, dict) and isinstance(skips, int) and finite(floor) and floor > 0):
+        return {}
+    searched = sum(rows.values())
+    windows = searched + skips
+    if windows <= 0:
+        return {}
+    weight = sum(n / floor if by == "floor" else n for by, n in pos.items())
+    return {"candidate_windows": windows, "searched_share": searched / windows,
+            "head_share": rows.get("head", 0) / windows, "positive_rate": weight / windows}
+
+
+def _windows_text(w: dict) -> str:
+    if not w:
+        return "the windows searched are not read"
+    return (f"searched {w['searched_share']:.3f} of {w['candidate_windows']} candidate windows (the head "
+            f"{w['head_share']:.3f}), {w['positive_rate']:.4f} weighted positives a window")
+
+
 def recall_report(run_dirs: list[Path], bar: float = ACT_BAR, floor: float = FLOOR) -> dict:
     out = weighted_recall(search_rows(run_dirs), bar, floor)
     skips = skip_rows(run_dirs)
     out["skip_rows"] = skips
+    out["windows"] = window_figures(out)
     # alloc_smoke_read.py's estimate from the acts: the floor's act rate stands for every window the head did not
     # take (the skipped ones and the floor's own), so the head's acts are over the head's and that estimate
     head, fl, fl_acts = out["acts"].get("head", 0), out["rows"].get("floor", 0), out["acts"].get("floor", 0)
@@ -970,8 +1083,10 @@ def build_manifest(a) -> dict:
     ab = table_hashes(a.abilities)
     if not ab:
         raise SystemExit(f"manifest: no ability table files at {a.abilities}*")
+    arm = selected_arm()
+    plan = "docs/design/v2-lookahead-pilot.md" if arm == PILOT_ARM else f"docs/data/arms/{arm}.yaml"
     return {
-        "doc": "docs/design/v2-lookahead-pilot.md; written by scripts/lookahead_reads.py manifest",
+        "doc": f"{plan}; written by scripts/lookahead_reads.py manifest",
         "tranche": a.tranche, "role": a.role, "pairs_file": a.pairs, "pairs_sha256": sha256(Path(a.pairs)),
         "seed_base": a.seed_base, "games_per_seat": a.games, "games_per_pair": a.games_per_pair, "jar": a.jar,
         "jar_sha256": sha256(Path(a.jar)), "ckpt": a.ckpt, "ckpt_sha256": sha256(Path(a.ckpt)),
@@ -998,7 +1113,8 @@ def expected_recipe(seeds: dict, stage: str, role: str) -> dict:
     """The complete recipe the arm file's seed manifest names for a production stage and arm role: its own
     pairs file and hash, seed bases, counts, ability table, search flags, serving, JVM options (the census
     cap on the generation and the shakedown), the GPU yield off, the jar and its commit, and for the teacher's
-    role the teacher's content. A dose's checkpoint is the fit's selection, bound by its own manifest."""
+    role the teacher's content (for the reference's, in a round that names one, the reference's). A dose's
+    checkpoint is the fit's selection, bound by its own manifest."""
     st = seeds[PRODUCTION[stage]]
     if st["pairs"] == "schedule":
         pairs, pairs_sha = seeds["schedule"]["pairs"], seeds["schedule"]["sha256"]
@@ -1018,8 +1134,8 @@ def expected_recipe(seeds: dict, stage: str, role: str) -> dict:
     for k in ("workers", "servers"):
         if k in st:
             want[k] = st[k]
-    if role == "teacher":
-        want["ckpt_sha256"] = seeds["teacher"]["sha256"]
+    if role in ("teacher", "reference"):
+        want["ckpt_sha256"] = seeds[role]["sha256"]
     return want
 
 
@@ -1030,9 +1146,13 @@ def recipe_problems(man: dict, arm_file: Path, seeds: dict | None = None) -> lis
 
     seeds = seeds if seeds is not None else yaml.safe_load(arm_file.read_text())["seeds"]
     assert seeds is not None
-    if man["tranche"] not in PRODUCTION:
+    if man["tranche"] not in PRODUCTION or PRODUCTION[man["tranche"]] not in seeds:
         return [f"stage {man['tranche']} is not one the arm file freezes"]
-    if man["role"] not in ("teacher", "dose"):
+    if man["role"] == "reference":
+        # the first step's own teacher, played again beside the second step's (a round whose seeds name it)
+        if "reference" not in seeds or man["tranche"] != "strength":
+            return ["the reference's role is a strength arm's, in a round whose seeds name a reference"]
+    elif man["role"] not in ("teacher", "dose"):
         return [f"role {man['role']} is neither the teacher's nor a dose's"]
     if man["tranche"] in GENERATION and man["role"] != "teacher":
         return ["the generation plays the teacher alone"]
@@ -1153,11 +1273,19 @@ def done_check(key: Path, manifest: Path, ckpt: Path, name: str, role: str) -> b
     return True
 
 
-# ---- the evidence of the pilot's decisions, each stage bound to the one before it ----
+# ---- the evidence of a round's decisions, each stage bound to the one before it ----
 
-ARM_FILE = Path(__file__).resolve().parents[1] / "docs/data/arms/v2-lookahead-pilot.yaml"
+PILOT_ARM = "v2-lookahead-pilot"
+ARM_ENV = "LOOKAHEAD_ARM"  # the arm a command reads its round from; unset, the pilot
+ARMS_DIR = Path(__file__).resolve().parents[1] / "docs/data/arms"
+ARM_FILE = ARMS_DIR / f"{PILOT_ARM}.yaml"
 PILOT = Path("data/runs/lookahead-pilot")
 GEN_NAME, T2_NAME = "lagen", "lat2"  # scripts/v2_lookahead_gen.sh's reads: <name>s searched, <name>p plain
+SHAKE_NAME, READ_NAME = "lash", "lard"  # the shakedown's reads <name><tag>, the strength reads <name><tag>-<base>
+SMOKE_NAME = "lasmoke"  # a smoke generation's reads (TRANCHE=smoke)
+# every prefix a run of the pilot is named under (its head to head's too): no other round's name begins with one
+PILOT_NAMES = (GEN_NAME, T2_NAME, SHAKE_NAME, READ_NAME, "la-h2h", SMOKE_NAME)
+TEACHER_TAG = "405"  # the pilot teacher's tag in its arms' names and keys
 SHAKE_BASE = 20270510
 # the production fit (scripts/lookahead_fit_grid.py's contract, "grid"): a finished exploratory grid is not it
 FIT_CONTRACT_VERSION = "lookahead-fit-grid-v2"
@@ -1171,6 +1299,225 @@ def pilot_seeds(arm_file: Path = ARM_FILE) -> dict:
     import yaml
 
     return yaml.safe_load(arm_file.read_text())["seeds"]
+
+
+def selected_arm() -> str:
+    """The arm this process reads its round from: LOOKAHEAD_ARM, or the pilot when it is unset or empty."""
+    arm = os.environ.get(ARM_ENV) or PILOT_ARM
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", arm):
+        raise SystemExit(f"round: {ARM_ENV}={arm!r} is not an arm's name")
+    return arm
+
+
+def arm_doc(arm: str) -> dict:
+    """An arm's file (docs/data/arms/<arm>.yaml), refused unless it is there and names that arm."""
+    import yaml
+
+    path = ARMS_DIR / f"{arm}.yaml"
+    if not path.is_file():
+        raise SystemExit(f"round: no arm file {path}")
+    doc = yaml.safe_load(path.read_text())
+    if not isinstance(doc, dict) or doc.get("arm") != arm:
+        raise SystemExit(f"round: {path} does not name the arm {arm}")
+    return doc
+
+
+@dataclasses.dataclass(frozen=True)
+class Round:
+    """One round of the recipe as its arm file names it: where its stages write, what its reads are called,
+    whose checkpoint is the teacher, what the fit's grid and doses are, and its seed bases."""
+    arm: str
+    seeds: dict
+    dir: Path                         # the stages' directory: <dir>/gen, t2, fit, shakedown, reads
+    names: dict                       # the reads' name prefixes: generation, tranche2, shakedown, strength, smoke
+    teacher_tag: str                  # the teacher's tag in its arms' names and keys
+    doses: dict                       # {tag: the fit's temperature}, in the order that breaks a tie
+    fit_grid: dict                    # the production fit's grid (scripts/lookahead_fit_grid.py's contract)
+    gen_base: int
+    t2_base: int | None               # None: the round has no second tranche
+    shake_base: int
+    strength_bases: tuple
+    reference: dict | None = None     # {tag, path, sha256}: the first step's teacher, played beside (round 2)
+    first_step: dict | None = None    # {arm, read, dose, sha256}: the first step's arms the pooled read takes
+
+    @property
+    def arm_file(self) -> Path:
+        return ARMS_DIR / f"{self.arm}.yaml"
+
+    @property
+    def teacher(self) -> Path:
+        return Path(self.seeds["teacher"]["path"])
+
+    @property
+    def fit_checkpoints(self) -> list[int]:
+        g = self.fit_grid
+        return sorted({0, *range(g["save_every"], g["steps"] + 1, g["save_every"]), g["steps"]})
+
+
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+HEX64 = re.compile(r"[0-9a-f]{64}")
+UNFILLED_SHA = "0" * 64  # an arm file's placeholder for a checkpoint that is not written yet: no round reads with it
+
+
+def round_of(arm: str, seeds: dict | None) -> Round:
+    """An arm's round from its `seeds` block (docs/data/README.md). Every value a stage reads is named there,
+    with no default taken from the pilot: `dir`, `names` (generation, shakedown, strength; tranche2 with a
+    second tranche; `smoke` when the round's generation may be smoked), `teacher` (path, sha256, tag), `fit` (doses as {tag: temperature}, lrs, steps, save_every,
+    warmup, batch), the stages' seed bases, and for a second step `reference` (tag, path, sha256) and
+    `first_step` (arm, read, dose, sha256). Refused when a value is missing or mistyped, when a tag is used
+    twice, or when the round's directory, names or schedule seed bases are the pilot's or contain them: no
+    glob of one round matches the other's runs."""
+    def bad(why: str) -> SystemExit:
+        return SystemExit(f"round: the seeds of {arm} do not name a round: {why}")
+
+    if not isinstance(seeds, dict):
+        raise bad("seeds is not a mapping")
+    for k in ("dir", "names", "teacher", "fit", "generation", "shakedown", "strength"):
+        if k not in seeds:
+            raise bad(f"no `{k}`")
+    d = Path(str(seeds["dir"]))
+    if d.is_absolute() or d.parts[:2] != ("data", "runs") or len(d.parts) != 3 or d == PILOT:
+        raise bad(f"dir {seeds['dir']!r} is not a directory of its own under data/runs")
+    names = seeds["names"]
+    want = ["generation", "shakedown", "strength"] + (["tranche2"] if "tranche2" in seeds else [])
+    if not isinstance(names, dict) or sorted(k for k in names if k != "smoke") != sorted(want):
+        raise bad(f"names is {names!r}, not a prefix for each of {want} (and `smoke`, if the round has one)")
+    theirs = PILOT_NAMES
+    for k, v in names.items():
+        if not isinstance(v, str) or not re.fullmatch(r"[a-z][a-z0-9]*", v):
+            raise bad(f"names.{k} {v!r} is not a lower-case prefix")
+        if clash := [o for o in (*theirs, *(x for j, x in names.items() if j != k)) if o.startswith(v) or v.startswith(o)]:
+            raise bad(f"names.{k} {v!r} is a prefix of, or begins with, {clash}")
+    t = seeds["teacher"]
+    tag_ok = re.compile(r"[A-Za-z0-9]+")
+    if not (isinstance(t, dict) and isinstance(t.get("path"), str) and isinstance(t.get("sha256"), str)
+            and isinstance(t.get("tag"), str) and tag_ok.fullmatch(t["tag"])):
+        raise bad("teacher names no path, sha256 and tag")
+    if t["sha256"] == UNFILLED_SHA:
+        raise bad(f"teacher.sha256 is the placeholder: {t['path']} is not written yet (lookahead_reads.py "
+                  "restore-alloc writes it and prints the sha256 to fill in)")
+    if "alloc_tau" in t:
+        # the teacher's allocation threshold, where a round names it: the tau its searched arm plays at
+        ft = flag_tau(str(seeds.get("search_flags") or ""))
+        if not _number(t["alloc_tau"]) or ft is None or not math.isclose(float(t["alloc_tau"]), ft, rel_tol=1e-9, abs_tol=1e-12):
+            raise bad(f"teacher.alloc_tau {t['alloc_tau']!r} is not the tau of -searchalloc in search_flags ({ft})")
+    fit = seeds["fit"]
+    ints = ("steps", "save_every", "warmup", "batch")
+    if not (isinstance(fit, dict) and isinstance(fit.get("doses"), dict) and fit["doses"]
+            and isinstance(fit.get("lrs"), list) and fit["lrs"]
+            and all(isinstance(fit.get(k), int) and not isinstance(fit.get(k), bool) and fit[k] >= 0 for k in ints)
+            and fit["steps"] > 0 and fit["save_every"] > 0):
+        raise bad(f"fit names no doses, lrs and {', '.join(ints)}")
+    if not all(isinstance(k, str) and tag_ok.fullmatch(k) and _number(v) and v > 0 for k, v in fit["doses"].items()):
+        raise bad(f"fit.doses {fit['doses']!r} is not {{tag: temperature}} (a number: write 5.0e-2, not 5e-2)")
+    if not all(_number(v) and v > 0 for v in fit["lrs"]) or len(set(fit["lrs"])) != len(fit["lrs"]):
+        raise bad(f"fit.lrs {fit['lrs']!r} is not distinct rates (numbers: write 1.0e-5, not 1e-5)")
+    doses = {k: float(v) for k, v in fit["doses"].items()}
+    if len(set(doses.values())) != len(doses):
+        raise bad("two doses share a temperature (the fit names a selection by its temperature)")
+    ref, first = seeds.get("reference"), seeds.get("first_step")
+    if ref is not None and not (isinstance(ref, dict) and isinstance(ref.get("path"), str)
+                                and isinstance(ref.get("sha256"), str) and isinstance(ref.get("tag"), str)
+                                and tag_ok.fullmatch(ref["tag"])):
+        raise bad("reference names no path, sha256 and tag")
+    for what, named in (("teacher", t), ("reference", ref), ("first_step", first)):
+        if isinstance(named, dict) and not (isinstance(named.get("sha256"), str) and HEX64.fullmatch(named["sha256"])
+                                            and named["sha256"] != UNFILLED_SHA):
+            raise bad(f"{what}.sha256 {named.get('sha256')!r} is not a file's sha256 (64 lower-case hex digits)")
+    tags = [t["tag"], *doses, *([ref["tag"]] if ref else [])]
+    if len(set(tags)) != len(tags):
+        raise bad(f"the tags {tags} are not distinct (the teacher's, each dose's, the reference's)")
+    if first is not None and not (isinstance(first, dict) and ref is not None
+                                  and all(isinstance(first.get(k), str) for k in ("arm", "read", "dose", "sha256"))):
+        raise bad("first_step names no arm, read, dose and sha256, or the round names no reference")
+    try:
+        gen_base, shake_base = int(seeds["generation"]["seed_base"]), int(seeds["shakedown"]["seed_base"])
+        t2_base = int(seeds["tranche2"]["seed_base"]) if "tranche2" in seeds else None
+        strength = tuple(int(b) for b in seeds["strength"]["seed_bases"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise bad(f"a stage's seed base does not read ({e!r})") from None
+    bases = [gen_base, shake_base, *strength, *([t2_base] if t2_base is not None else [])]
+    if not strength or len(set(bases)) != len(bases):
+        raise bad(f"the seed bases {bases} are not distinct")
+    # the pilot's schedule bases (its shakedown, strength reads, head to head, doubling and precons): a second
+    # read on one of them would be the same games
+    if taken := sorted({shake_base, *strength} & {SHAKE_BASE, *STRENGTH_BASES, H2H_BASE, *DOUBLING_BASES, 20270516}):
+        raise bad(f"the seed bases {taken} are the pilot's")
+    grid = {"doses": list(doses.values()), "lrs": sorted(float(v) for v in fit["lrs"]), "fit_type": "dose",
+            **{k: fit[k] for k in ints}}
+    return Round(arm=arm, seeds=seeds, dir=d, names=dict(names), teacher_tag=t["tag"], doses=doses, fit_grid=grid,
+                 gen_base=gen_base, t2_base=t2_base, shake_base=shake_base, strength_bases=strength,
+                 reference=dict(ref) if ref else None, first_step=dict(first) if first else None)
+
+
+def round_for(arm: str) -> Round:
+    """An arm's round. The pilot's is this module's constants with its arm file's seeds (its file names no
+    directory, names, grid or tag: they were the code's when it ran); any other arm's is `round_of` its seeds."""
+    if arm == PILOT_ARM:
+        return Round(arm=arm, seeds=pilot_seeds(), dir=PILOT,
+                     names={"generation": GEN_NAME, "tranche2": T2_NAME, "shakedown": SHAKE_NAME, "strength": READ_NAME,
+                            "smoke": SMOKE_NAME},
+                     teacher_tag=TEACHER_TAG, doses=dict(PILOT_DOSES), fit_grid=dict(FIT_GRID), gen_base=GEN_BASE,
+                     t2_base=T2_BASE, shake_base=SHAKE_BASE, strength_bases=tuple(STRENGTH_BASES))
+    return round_of(arm, arm_doc(arm).get("seeds"))
+
+
+def the_round() -> Round:
+    """The round of the selected arm (LOOKAHEAD_ARM; the pilot by default)."""
+    return round_for(selected_arm())
+
+
+def _pilot_only(what: str) -> None:
+    if (arm := selected_arm()) != PILOT_ARM:
+        raise SystemExit(f"{what}: this is the pilot's ({PILOT_ARM}); {ARM_ENV} selects {arm}")
+
+
+def registered_rounds() -> dict[str, tuple[Path, tuple[str, ...]]]:
+    """Every round an arm file registers: {arm: (its directory, its runs' name prefixes)}. The pilot's are this
+    module's; another arm's are its seeds' `dir` and `names`, taken as written with nothing else of the file
+    read, so a round whose file is not yet whole (a placeholder digest) is fenced like any other."""
+    import yaml
+
+    out: dict[str, tuple[Path, tuple[str, ...]]] = {PILOT_ARM: (PILOT, PILOT_NAMES)}
+    for path in sorted(ARMS_DIR.glob("*.yaml")):
+        text = path.read_text()
+        if path.stem == PILOT_ARM or not re.search(r"^seeds:", text, re.M) or not re.search(r"^\s+dir:", text, re.M):
+            continue
+        try:
+            seeds = (yaml.safe_load(text) or {}).get("seeds")
+        except yaml.YAMLError:
+            continue
+        if isinstance(seeds, dict) and isinstance(seeds.get("dir"), str) and isinstance(seeds.get("names"), dict):
+            out[path.stem] = (Path(seeds["dir"]), tuple(v for v in seeds["names"].values() if isinstance(v, str) and v))
+    return out
+
+
+def fence(what: str, dests: Sequence = (), names: Sequence = ()) -> None:
+    """One round's command writes and withdraws in that round alone. Refused: a destination (a file or a
+    directory a command writes to or removes from) that resolves into the directory of a registered round other
+    than the selected one, and a run name under such a round's prefix. Checked before anything is written or
+    withdrawn. A path in no round's directory (a test's, a scratch file) and a name under no round's prefix
+    are free; reading another round's evidence is not a destination and is not fenced."""
+    mine = selected_arm()
+    repo = Path(__file__).resolve().parents[1]
+    for arm, (d, prefixes) in registered_rounds().items():
+        if arm == mine:
+            continue
+        roots = {(Path.cwd() / d).resolve(), (repo / d).resolve()}
+        for dest in dests:
+            if dest is None or str(dest) == "":
+                continue
+            got = Path(dest).resolve()
+            if any(got == r or r in got.parents for r in roots):
+                raise SystemExit(f"{what}: {dest} is in the directory of {arm} ({d}) and {ARM_ENV} selects {mine}: "
+                                 "nothing is written or withdrawn there")
+        for name in names:
+            if name and (hit := [x for x in prefixes if str(name).startswith(x)]):
+                raise SystemExit(f"{what}: the run name {name} is under {arm}'s prefix {hit[0]} and {ARM_ENV} selects "
+                                 f"{mine}: its runs are not this round's")
 
 
 def canonical_digest(obj) -> str:
@@ -1246,12 +1593,14 @@ def done_digests(d: Path, done: str = "DONE", files: "set[str] | None" = None) -
 
 
 def arm_runs(key: Path, ckpt: Path, name: str, role: str, stage: str, m_role: str, base: int,
-             manifest: Path | None = None) -> list[str]:
+             manifest: Path | None = None, rnd: Round | None = None) -> list[str]:
     """A read's two run directories through its completion record (`done_check` on `<key>.done.json`): the
     record still binds to the manifest (`<key>.manifest.json` unless named), the checkpoint, the read's name
-    and the arm's role (searched or plain); the manifest is of the stage, the manifest's role (teacher or
-    dose) and the seed base, and is the recipe the arm file registers for them; and each run's manifest as it
-    is now is the stage manifest's, one run a bridged seat."""
+    and the arm's role (searched or plain); the manifest is of the stage, the manifest's role (teacher, dose
+    or reference) and the seed base, and is the recipe the round's arm file registers for them (`rnd`, the
+    selected arm's unless given); and each run's manifest as it is now is the stage manifest's, one run a
+    bridged seat."""
+    rnd = rnd or the_round()
     manifest = manifest or key.with_name(key.name + ".manifest.json")
     if not done_check(key, manifest, ckpt, name, role):
         raise SystemExit(f"bound: {key.name} ({name}) is not done")
@@ -1259,8 +1608,8 @@ def arm_runs(key: Path, ckpt: Path, name: str, role: str, stage: str, m_role: st
     if (m.get("tranche"), m.get("role"), m.get("seed_base")) != (stage, m_role, base):
         raise SystemExit(f"bound: {manifest} is the {m.get('role')} arm of {m.get('tranche')} at "
                          f"{m.get('seed_base')}, not the {m_role} arm of {stage} at {base}")
-    if bad := recipe_problems(m, ARM_FILE, pilot_seeds()):
-        raise SystemExit(f"bound: {manifest} is not the registered recipe of {stage}: " + "; ".join(bad))
+    if bad := recipe_problems(m, rnd.arm_file, rnd.seeds):
+        raise SystemExit(f"bound: {manifest} is not the registered recipe of {stage} ({rnd.arm}): " + "; ".join(bad))
     rec = _load(key.with_name(key.name + ".done.json"), "bound")
     runs = list(rec["runs"])
     seats, bad = [], []
@@ -1275,46 +1624,52 @@ def arm_runs(key: Path, ckpt: Path, name: str, role: str, stage: str, m_role: st
     return runs
 
 
-def tranche_arms(d: Path, name: str, stage: str, base: int, teacher: Path) -> tuple[list[str], list[str]]:
+def tranche_arms(d: Path, name: str, stage: str, base: int, teacher: Path,
+                 rnd: Round | None = None) -> tuple[list[str], list[str]]:
     """A tranche's searched and plain arms of the teacher, each through its completion record under the
     tranche's one manifest (scripts/v2_lookahead_gen.sh: `<d>/search`, `<d>/plain`, the reads <name>s and
     <name>p)."""
     man = d / "manifest.json"
-    return (arm_runs(d / "search", teacher, f"{name}s", "searched", stage, "teacher", base, man),
-            arm_runs(d / "plain", teacher, f"{name}p", "plain", stage, "teacher", base, man))
+    return (arm_runs(d / "search", teacher, f"{name}s", "searched", stage, "teacher", base, man, rnd),
+            arm_runs(d / "plain", teacher, f"{name}p", "plain", stage, "teacher", base, man, rnd))
 
 
-def _lift_read(path: Path, a: list[str], b: list[str], bases: list[int], pooled: bool) -> dict:
+def _lift_read(path: Path, a: list[str], b: list[str], bases: list[int], pooled: bool, tranche2: bool = True) -> dict:
     """A stored lift (`lift.json`, `lift-pooled.json`) against its arms: the same runs on each side, and the
-    line as it recomputes from the paired population."""
+    line as it recomputes from the paired population (the round's line 1: `tranche2`, as lift_line takes it)."""
     stored = _load(path, "lift")
     if not (_same_runs(stored.get("a") or [], a) and _same_runs(stored.get("b") or [], b)):
         raise SystemExit(f"lift: {path} is not of the tranche's searched and plain arms")
     t = paired_table([Path(r) for r in a], [Path(r) for r in b], bases)
-    line = lift_line(t["pooled"].get("t"), pooled)[0]
+    line = lift_line(t["pooled"].get("t"), pooled, tranche2)[0]
     if stored.get("line") != line:
         raise SystemExit(f"lift: {path} reads {stored.get('line')!r}; its arms recompute {line!r}")
     return {"line": line, "t": t["pooled"].get("t"), "delta_pp": t["pooled"].get("delta_pp"), "n": t["pooled"].get("n")}
 
 
-def lift_state(gen: Path = PILOT / "gen", t2: Path = PILOT / "t2", teacher: Path | None = None) -> dict:
-    """Line 1 from the generation's evidence: its DONE holding its stage's files, both arms through their
+def lift_state(gen: Path | None = None, t2: Path | None = None, teacher: Path | None = None,
+               rnd: Round | None = None) -> dict:
+    """Line 1 from the generation's evidence, for the round (`rnd`, the selected arm's unless given; its
+    directory's `gen` and `t2` unless named): its DONE holding its stage's files, both arms through their
     completion records, and the line recomputed from the paired population (after a near miss, the second
-    tranche's likewise and the pooled line). Returns the state (confirmed, unconfirmed, awaiting-t2) and the
-    searched runs the fit is to train on (the generation's, with the second tranche's when the pooled lift
-    confirms)."""
-    teacher = teacher or Path(pilot_seeds()["teacher"]["path"])
+    tranche's likewise and the pooled line; a round with no second tranche has no near miss). Returns the
+    state (confirmed, unconfirmed, awaiting-t2) and the searched runs the fit is to train on (the
+    generation's, with the second tranche's when the pooled lift confirms)."""
+    rnd = rnd or the_round()
+    gen, t2 = gen or rnd.dir / "gen", t2 or rnd.dir / "t2"
+    teacher = teacher or rnd.teacher
     done_digests(gen, files=set(GEN_FILES))
-    gs, gp = tranche_arms(gen, GEN_NAME, "gen", GEN_BASE, teacher)
-    lift = _lift_read(gen / "lift.json", gs, gp, [GEN_BASE], False)
+    gs, gp = tranche_arms(gen, rnd.names["generation"], "gen", rnd.gen_base, teacher, rnd)
+    lift = _lift_read(gen / "lift.json", gs, gp, [rnd.gen_base], False, rnd.t2_base is not None)
     out: dict = {"gen_done_sha256": sha256(gen / "DONE"), "line": lift["line"], "lift": lift, "pooled": None,
                  "searched": [], "gen": {"search": gs, "plain": gp}}
     if out["line"] == "near-miss":
+        assert rnd.t2_base is not None  # lift_line reads no near miss without a second tranche
         if not (t2 / "DONE").exists():
             return {**out, "state": "awaiting-t2"}
         done_digests(t2, files=set(T2_FILES))
-        ts, tp = tranche_arms(t2, T2_NAME, "t2", T2_BASE, teacher)
-        pooled = _lift_read(t2 / "lift-pooled.json", gs + ts, gp + tp, [GEN_BASE, T2_BASE], True)
+        ts, tp = tranche_arms(t2, rnd.names["tranche2"], "t2", rnd.t2_base, teacher, rnd)
+        pooled = _lift_read(t2 / "lift-pooled.json", gs + ts, gp + tp, [rnd.gen_base, rnd.t2_base], True)
         out.update(pooled=pooled["line"], pooled_lift=pooled, t2_done_sha256=sha256(t2 / "DONE"),
                    t2={"search": ts, "plain": tp})
         out["state"] = "confirmed" if out["pooled"] == "confirmed" else "unconfirmed"
@@ -1349,19 +1704,21 @@ def plan_anchor_stores() -> list[tuple[str, int | None]]:
     return [(_real(spec), seat) for spec, seat in default_anchor_stores(root)] if root.is_dir() else []
 
 
-def fit_contract(fit: Path, teacher_sha: str | None, searched: list[str] | None) -> tuple[str, dict]:
+def fit_contract(fit: Path, teacher_sha: str | None, searched: list[str] | None,
+                 rnd: Round | None = None) -> tuple[str, dict]:
     """The fit grid's contract (`<fit>/contract.json`, its digest the grid's name), refused unless it is the
-    production fit: its version, the plan's grid (both doses, the three rates, the schedule, the warm-up and the
-    batch), the plan's rule, this directory as its output, the frozen teacher by content, and the searched runs
-    the lift's line names as its training runs."""
+    round's production fit: its version, the round's grid (its doses, its rates, the schedule, the warm-up and
+    the batch), the plan's rule, this directory as its output, the frozen teacher by content, the searched runs
+    the lift's line names as its training runs, the plan's anchor stores and the frozen ability table."""
+    rnd = rnd or the_round()
     contract = _load(fit / "contract.json", "fit")
     cdigest = canonical_digest(contract)
     bad = []
     if contract.get("version") != FIT_CONTRACT_VERSION:
         bad.append(f"version {contract.get('version')!r}")
     grid = contract.get("grid") or {}
-    bad += [f"grid.{k} {grid.get(k)!r}, not {v!r}" for k, v in FIT_GRID.items() if grid.get(k) != v]
-    if grid.get("checkpoints") != FIT_CHECKPOINTS:
+    bad += [f"grid.{k} {grid.get(k)!r}, not {v!r}" for k, v in rnd.fit_grid.items() if grid.get(k) != v]
+    if grid.get("checkpoints") != rnd.fit_checkpoints:
         bad.append(f"grid.checkpoints {grid.get('checkpoints')}")
     if (contract.get("rule") or {}).get("name") != "plan":
         bad.append(f"rule {(contract.get('rule') or {}).get('name')!r}")
@@ -1376,45 +1733,48 @@ def fit_contract(fit: Path, teacher_sha: str | None, searched: list[str] | None)
     plan = plan_anchor_stores()
     if not plan or anchors != plan:
         bad.append(f"its anchor stores ({len(anchors)}) are not the plan's {len(plan)} (the scorer pilot's iter-405 stores)")
-    abil = pilot_seeds()["abilities"]
+    abil = rnd.seeds["abilities"]
     stem = _real(abil["path"])
     got_ab = inputs.get("abilities") or {}
     want_ab = {suf: abil["sha256"].get(Path(stem).name + suf) for suf in (".json", ".safetensors")}
     if got_ab.get("stem") != stem or any(got_ab.get(suf) != h or h is None for suf, h in want_ab.items()):
         bad.append(f"its ability table is not the frozen {abil['path']}")
     if bad:
-        raise SystemExit(f"fit: {fit / 'contract.json'} is not the production fit's contract: " + "; ".join(bad))
+        raise SystemExit(f"fit: {fit / 'contract.json'} is not the production fit's contract ({rnd.arm}): " + "; ".join(bad))
     return cdigest, contract
 
 
-def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | None = None) -> dict:
-    """Each of the plan's doses as the production fit left it (scripts/lookahead_fit_grid.py, its `--out` =
-    `fit`). The contract is the production fit's (`fit_contract`); the run state is finished under it, with one
+def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | None = None,
+              rnd: Round | None = None) -> dict:
+    """Each of the round's doses as the production fit left it (scripts/lookahead_fit_grid.py, its `--out` =
+    `fit`). The contract is the round's production fit's (`fit_contract`); the run state is finished under it, with one
     published selection a dose, each unchanged since (its sha256) and of the contract, the dose, the plan's rule
     and the grid's expected schedule. A dropped selection gives its reason. A served one names its chosen
     evaluation, which must be the grid's file at the chosen position (dose, rate, step) under the contract, of
     the chosen step, rate and G, inside the limits; its checkpoint is the fit's own file at that step, whose
     sha256 is the evaluation's and the fit's completion record's. Any other state refuses."""
-    cdigest, _ = fit_contract(fit, teacher_sha, searched)
+    rnd = rnd or the_round()
+    grid, checkpoints = rnd.fit_grid, rnd.fit_checkpoints
+    cdigest, _ = fit_contract(fit, teacher_sha, searched, rnd)
     man = _load(fit / "manifest.json", "doses")
     if man.get("state") != "finished" or not isinstance(man.get("selections"), dict):
         raise SystemExit(f"doses: the grid at {fit} is not finished (state {man.get('state')!r}): no selection stands")
     if man.get("contract_digest") != cdigest:
         raise SystemExit(f"doses: {fit / 'manifest.json'} is the run state of another contract")
-    want = {f"{t:g}": tag for tag, t in PILOT_DOSES.items()}
+    want = {f"{t:g}": tag for tag, t in rnd.doses.items()}
     if sorted(man["selections"]) != sorted(want):
         raise SystemExit(f"doses: the grid published selections for {sorted(man['selections'])}, the plan's doses "
                          f"are {sorted(want)}")
     out: dict = {"fit": _real(fit), "contract_digest": cdigest, "contract_sha256": sha256(fit / "contract.json"),
-                 "order": list(PILOT_DOSES), "doses": {}}
+                 "order": list(rnd.doses), "doses": {}}
     for t_key, tag in want.items():
-        t = PILOT_DOSES[tag]
+        t = rnd.doses[tag]
         pub = man["selections"][t_key]
         sel_path = fit / f"selection-T{t_key}.json"
         if not sel_path.exists() or _real(pub.get("path", "")) != _real(sel_path) or sha256(sel_path) != pub.get("sha256"):
             raise SystemExit(f"doses: {sel_path} is gone or is not the selection the grid published")
         sel = _load(sel_path, "doses")
-        expect = {"temperature": t, "fit_type": "dose", "lrs": FIT_GRID["lrs"], "steps": FIT_CHECKPOINTS,
+        expect = {"temperature": t, "fit_type": "dose", "lrs": grid["lrs"], "steps": checkpoints,
                   "contract_digest": cdigest}
         if (sel.get("contract_digest") != cdigest or sel.get("label") != f"T{t_key}" or sel.get("rule") != "plan"
                 or not str(sel.get("mode") or "").startswith("grid") or sel.get("expect") != expect):
@@ -1434,7 +1794,7 @@ def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | N
             out["doses"][tag] = {**rec, "dropped": sel["dropped_why"]}
             continue
         step, lr = ch.get("step"), ch.get("lr")
-        if not isinstance(step, int) or step <= 0 or step not in FIT_CHECKPOINTS or lr not in FIT_GRID["lrs"]:
+        if not isinstance(step, int) or step <= 0 or step not in checkpoints or lr not in grid["lrs"]:
             raise SystemExit(f"doses: {sel_path} serves step {step} at rate {lr}, not a trained checkpoint of the grid")
         if ch.get("temperature") != t or ch.get("placebo_seed") is not None or ch.get("inside_limits") is not True:
             raise SystemExit(f"doses: {sel_path}'s choice is not a dose of T {t:g} inside the limits")
@@ -1464,7 +1824,7 @@ def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | N
                 raise SystemExit(f"doses: {ck} is not the checkpoint the {where} published ({SELECTION_CKPT_KEY})")
         done = _load(fdir / "done.json", "doses")
         if (done.get("contract_digest") != cdigest or done.get("grid_position") != _position(t, lr, None)
-                or done.get("step") != FIT_GRID["steps"]
+                or done.get("step") != grid["steps"]
                 or (done.get("checkpoints") or {}).get(str(step)) != ev["ckpt_sha256"]):
             raise SystemExit(f"doses: {fdir / 'done.json'} does not bind {ck} as this contract's completed fit")
         out["doses"][tag] = {**rec, "ckpt": _real(ck), "ckpt_sha256": ev["ckpt_sha256"], "step": step, "lr": lr,
@@ -1473,31 +1833,35 @@ def fit_doses(fit: Path, teacher_sha: str | None = None, searched: list[str] | N
     return out
 
 
-def shakedown_outcomes(shake: Path, doses: dict, teacher: Path) -> dict:
+def shakedown_outcomes(shake: Path, doses: dict, teacher: Path, rnd: Round | None = None) -> dict:
     """Each dose's shakedown as its driver left it: its DONE still holds (the doses it read and every verdict's
     report, by digest), it read these very doses, the teacher's arms and each played dose's arms are done for
-    their checkpoints, and each report is of those arms and checkpoints with its verdict the verdict file's.
+    their checkpoints (the round's reads, at its shakedown's seed base), and each report is of those arms and
+    checkpoints with its verdict the verdict file's.
     Returns {tag: {"outcome": go | stopped | dropped, "reason"}} with the evidence's digests."""
+    rnd = rnd or the_round()
+    name, ttag, base = rnd.names["shakedown"], rnd.teacher_tag, rnd.shake_base
     played = [t for t in doses["order"] if "dropped" not in doses["doses"][t]]
     digests = done_digests(shake, files={"doses.json", *(f"{t}.json" for t in played)})
     if _load(shake / "doses.json", "shakedown").get("doses") != doses["doses"]:
         raise SystemExit(f"shakedown: the fit's doses are not the ones the shakedown in {shake} read")
     tsha = sha256(teacher)
-    t_runs = arm_runs(shake / "405", teacher, "lash405", "plain", "shakedown", "teacher", SHAKE_BASE) if played else []
+    t_runs = (arm_runs(shake / ttag, teacher, f"{name}{ttag}", "plain", "shakedown", "teacher", base, rnd=rnd)
+              if played else [])
     out: dict = {"done_sha256": sha256(shake / "DONE"), "teacher_sha256": tsha, "teacher_runs": t_runs, "doses": {}}
     for tag in doses["order"]:
         d = doses["doses"][tag]
         if "dropped" in d:
             out["doses"][tag] = {"outcome": "dropped", "reason": d["dropped"]}
             continue
-        runs = arm_runs(shake / tag, Path(d["ckpt"]), f"lash{tag}", "plain", "shakedown", "dose", SHAKE_BASE)
+        runs = arm_runs(shake / tag, Path(d["ckpt"]), f"{name}{tag}", "plain", "shakedown", "dose", base, rnd=rnd)
         if f"{tag}.json" not in digests:
             raise SystemExit(f"shakedown: {shake / 'DONE'} does not cover {tag}.json")
         rep = _load(shake / f"{tag}.json", "shakedown")
         ident = rep.get("identity") or {}
         if (ident.get("tag") != tag or ident.get("ckpt_sha256") != d["ckpt_sha256"] or ident.get("teacher_sha256") != tsha
                 or not _same_runs(ident.get("dose") or [], runs) or not _same_runs(ident.get("teacher") or [], t_runs)
-                or ident.get("seed_bases") != [SHAKE_BASE]):
+                or ident.get("seed_bases") != [base]):
             raise SystemExit(f"shakedown: {shake / f'{tag}.json'} is not the read of {tag}'s and the teacher's arms")
         vf = shake / f"{tag}.verdict"
         if not vf.is_file() or vf.read_text().strip() != rep.get("verdict"):
@@ -1512,14 +1876,19 @@ def shakedown_outcomes(shake: Path, doses: dict, teacher: Path) -> dict:
     return out
 
 
-def strength_runs(reads: Path, tag: str, ckpt: Path, bases) -> list[str]:
+def strength_runs(reads: Path, tag: str, ckpt: Path, bases, rnd: Round | None = None) -> list[str]:
     """A side's strength arms at `bases`, each through its completion record: `<reads>/<tag>-<base>`, the read
-    `lard<tag>-<last two digits>`, the stage strength or doubling by base, the teacher's role for tag 405."""
+    `<the round's strength prefix><tag>-<last two digits>` (the pilot's `lard`), the stage strength or doubling
+    by base, and the role by tag: the teacher's for the round's teacher tag (the pilot's 405), the reference's
+    for a round's reference, a dose's otherwise."""
+    rnd = rnd or the_round()
+    role = ("teacher" if tag == rnd.teacher_tag else
+            "reference" if rnd.reference is not None and tag == rnd.reference["tag"] else "dose")
     runs: list[str] = []
     for b in bases:
         stage = "doubling" if b in DOUBLING_BASES else "strength"
-        runs += arm_runs(reads / f"{tag}-{b}", ckpt, f"lard{tag}-{str(b)[-2:]}", "plain", stage,
-                         "teacher" if tag == "405" else "dose", b)
+        runs += arm_runs(reads / f"{tag}-{b}", ckpt, f"{rnd.names['strength']}{tag}-{str(b)[-2:]}", "plain", stage,
+                         role, b, rnd=rnd)
     return runs
 
 
@@ -1627,7 +1996,8 @@ def decide_lines(reads: Path, shake: Path, fit: Path, teacher: Path, gen: Path =
     """Lines 2 to 4 from verified evidence: the lift's line (recomputed from its arms) and the fit's training
     runs, the production fit's doses, each dose's shakedown, and the strength arms of each dose that went on
     (through their completion records) paired anew with the teacher's. No dose read is an outcome: the
-    teacher's strength arms are not needed then."""
+    teacher's strength arms are not needed then. The pilot's alone: another arm selected is refused."""
+    _pilot_only("decide")
     seeds = seeds or pilot_seeds()
     tsha = sha256(teacher)
     if tsha != seeds["teacher"]["sha256"]:
@@ -1759,6 +2129,7 @@ def pilot_applicability(reads: Path = PILOT / "reads", shake: Path = PILOT / "sh
     and checkpoints; a report's identity), `digests` (the report file the decision verified, by sha256) and
     `outcomes` (a shakedown's verified outcome). Read from the stages' completions (lift_state, decide), never
     from the arm file."""
+    _pilot_only("close")
     seeds = pilot_seeds()
     teacher = teacher or Path(seeds["teacher"]["path"])
     tsha = sha256(teacher)
@@ -1831,6 +2202,600 @@ def pilot_applicability(reads: Path = PILOT / "reads", shake: Path = PILOT / "sh
     return {"required": req, "expect": expect, "digests": digests, "outcomes": outcomes}
 
 
+# ---- the second round: line 2's report and lines 4 to 6 (docs/design/v2-lookahead-round2.md) ----
+
+def second_step_round(what: str) -> Round:
+    """The selected arm's round, refused unless it is a second step: one dose, and a reference named beside
+    the teacher (the first step's own teacher)."""
+    rnd = the_round()
+    if rnd.reference is None or len(rnd.doses) != 1:
+        raise SystemExit(f"{what}: {rnd.arm} is not a second step (its seeds name one dose and a reference); "
+                         f"{ARM_ENV} selects it")
+    return rnd
+
+
+def fit_g(doses: dict, tag: str) -> dict:
+    """A served dose's G as its chosen evaluation reads it: the mean and its error, the step and the rate."""
+    d = doses["doses"][tag]
+    g = (_load(Path(d["evaluation"]), "fit").get("tilted") or {}).get("G") or {}
+    return {"G": g.get("mean"), "G_se": g.get("se"), "step": d["step"], "lr": d["lr"]}
+
+
+def first_step_g(rnd: Round) -> dict:
+    """The first step's G, beside this round's: the dose `first_step` names, from the production fit of the arm
+    it names. It decides nothing, so a fit that does not read gives the reason in place of the figure."""
+    fs = rnd.first_step
+    if fs is None:
+        return {"not_read": "the seeds name no first step"}
+    try:
+        first = round_for(fs["arm"])
+        doses = fit_doses(first.dir / "fit", rnd=first)
+        if "dropped" in doses["doses"].get(fs["dose"], {"dropped": 1}):
+            raise SystemExit(f"{fs['arm']}'s fit serves no dose {fs['dose']}")
+        if doses["doses"][fs["dose"]]["ckpt_sha256"] != fs["sha256"]:
+            raise SystemExit(f"{fs['arm']}'s dose {fs['dose']} is not the checkpoint `first_step` names")
+        return {"arm": fs["arm"], "dose": fs["dose"], **fit_g(doses, fs["dose"])}
+    except (SystemExit, OSError, KeyError, ValueError) as e:
+        return {"not_read": str(e)}
+
+
+def fit_report(fit: Path | None = None, gen: Path | None = None) -> dict:
+    """Line 2 of the second round as a report: the round's one dose as the production fit left it (`fit_doses`,
+    on the confirmed lift's searched runs). `stats.served_step` is the step the checkpoint rule served, zero
+    when it dropped the dose (it picked step zero, or no checkpoint was inside the limits): the arm file's
+    rule tests it. A served dose's G is printed beside the first step's."""
+    rnd = second_step_round("fit-report")
+    fit = fit or rnd.dir / "fit"
+    tsha = sha256(rnd.teacher)
+    if tsha != rnd.seeds["teacher"]["sha256"]:
+        raise SystemExit(f"fit-report: {rnd.teacher} is not {rnd.arm}'s frozen teacher")
+    lift = lift_state(gen, None, rnd.teacher, rnd)
+    if lift["state"] != "confirmed":
+        raise SystemExit(f"fit-report: the lift reads {lift['state']}: nothing is fitted")
+    doses = fit_doses(fit, tsha, lift["searched"], rnd)
+    tag = doses["order"][0]
+    d = doses["doses"][tag]
+    out: dict = {"tag": tag, "doses": doses,
+                 "identity": {"tag": tag, "dose": tag, "arm": rnd.arm, "seed_bases": [rnd.gen_base],
+                              "runs": lift["searched"], "teacher_sha256": tsha,
+                              "contract_digest": doses["contract_digest"],
+                              "selection_sha256": d["selection_sha256"], "ckpt_sha256": d.get("ckpt_sha256")}}
+    if "dropped" in d:
+        out.update(verdict="dropped", stats={"served_step": 0},
+                   say=f"line 2: the checkpoint rule picked step zero for {tag} ({d['dropped']}): no checkpoint "
+                       "inside the limits learned the ranking, and the round stops")
+    else:
+        g = fit_g(doses, tag)
+        if not (finite(g["G"]) and finite(g["G_se"])):
+            raise SystemExit(f"fit-report: {d['evaluation']} carries no finite G")
+        out.update(verdict="served", stats={"served_step": d["step"], "G": g["G"], "G_se": g["G_se"], "lr": d["lr"]},
+                   say=f"line 2: the fit serves {tag} at step {d['step']}, rate {d['lr']:g} (G {g['G']:+.5f} ± "
+                       f"{g['G_se']:.5f})")
+    out["first_step"] = first_step_g(rnd)
+    return _clean(out)
+
+
+def first_step_runs(rnd: Round) -> tuple[list[str], list[str], list[int], dict]:
+    """The first step's strength arms the pooled read takes, read only: the dose `first_step` names and that
+    arm's teacher, each through its own completion record under its own round's recipe, each record's
+    checkpoint by content (the dose's `first_step.sha256`, the teacher's this round's reference); and they are
+    the runs the first step's closed arm file lists under the read `first_step.read`, on its seed bases.
+    Returns (the dose's runs, the teacher's, the bases, the records' digests)."""
+    fs = rnd.first_step
+    if fs is None or rnd.reference is None:
+        raise SystemExit("pooled: the seeds name no first step")
+    first = round_for(fs["arm"])
+    if first.arm == rnd.arm:
+        raise SystemExit("pooled: the first step is this round itself")
+    spec = next((r for r in arm_doc(fs["arm"]).get("reads") or [] if r.get("id") == fs["read"]), None)
+    if spec is None or spec.get("kind") != "paired":
+        raise SystemExit(f"pooled: {fs['arm']} registers no paired read {fs['read']}")
+    bases = sorted(int(b) for b in spec.get("seed_bases") or [])
+    if bases != sorted(first.strength_bases):
+        raise SystemExit(f"pooled: {fs['read']} is on seed bases {bases}, not {fs['arm']}'s strength bases")
+    exp = spec.get("expect") or {}
+    if exp.get("a_ckpt_sha256") != fs["sha256"] or exp.get("b_ckpt_sha256") != rnd.reference["sha256"]:
+        raise SystemExit(f"pooled: {fs['read']} is not of the first step's checkpoint over this round's reference")
+    reads = first.dir / "reads"
+    sides, digests = [], {}
+    for tag, want in ((fs["dose"], fs["sha256"]), (first.teacher_tag, rnd.reference["sha256"])):
+        runs: list[str] = []
+        for b in bases:
+            key = reads / f"{tag}-{b}"
+            m = _load(key.with_name(key.name + ".manifest.json"), "pooled")
+            ck = Path(str(m.get("ckpt") or ""))
+            if m.get("ckpt_sha256") != want or not ck.is_file() or sha256(ck) != want:
+                raise SystemExit(f"pooled: {key.name} of {fs['arm']} did not serve the checkpoint {want[:12]}, or the "
+                                 "file is gone or changed")
+            runs += strength_runs(reads, tag, ck, [b], first)
+            digests[f"{fs['arm']}:{key.name}.done.json"] = sha256(key.with_name(key.name + ".done.json"))
+        sides.append(runs)
+    if not (_same_runs(spec.get("a") or [], sides[0]) and _same_runs(spec.get("b") or [], sides[1])):
+        raise SystemExit(f"pooled: the completion records of {fs['arm']} name other runs than its read {fs['read']}")
+    return sides[0], sides[1], bases, digests
+
+
+def _pairing(a: list[str], b: list[str], bases: list[int], what: str) -> dict:
+    t = paired_table([Path(r) for r in a], [Path(r) for r in b], bases)
+    return {"what": what, "a": a, "b": b, "seed_bases": t["seed_bases"], "pooled": t["pooled"], "by_base": t["by_base"],
+            "jar_sha256": t["jar_sha256"], "kinds": t["kinds"], "skipped": t["skipped"]}
+
+
+def round2_lines(reads: Path | None = None, shake: Path | None = None, fit: Path | None = None,
+                 gen: Path | None = None) -> dict:
+    """The second round's lines 4 to 6, from verified evidence and from nothing a stage wrote about them: line 1
+    confirmed (the lift recomputed from the generation's arms), the production fit's one dose served (line 2),
+    its shakedown a go (line 3), and the strength arms of the new network, the teacher and the reference, each
+    through its completion record under the round's registered recipe, paired anew. The verdict is on the
+    by-game t of the new network minus the teacher (`second_step_line`). Beside it, deciding nothing: the new
+    network minus the reference, the teacher minus the reference on the round's bases, that read pooled with
+    the first step's own arms (`first_step_runs`), and the fit's G beside the first step's. The line needs
+    its own two arms and nothing else: a read beside it that does not read (the reference's arms or its file,
+    the first step's arms, the first step's G) is named with its reason and listed in `not_read`, and the
+    lines stand without it. `sentence` is the verdict as one sentence, which the chain logs."""
+    rnd = second_step_round("lines")
+    assert rnd.reference is not None
+    d = rnd.dir
+    reads, shake, fit = reads or d / "reads", shake or d / "shakedown", fit or d / "fit"
+    teacher, ref = rnd.teacher, Path(rnd.reference["path"])
+    tsha = sha256(teacher)
+    if tsha != rnd.seeds["teacher"]["sha256"]:
+        raise SystemExit(f"lines: {teacher} is not {rnd.arm}'s frozen teacher")
+    lift = lift_state(gen, None, teacher, rnd)
+    if lift["state"] != "confirmed":
+        raise SystemExit(f"lines: the lift reads {lift['state']}: line 1 ended the round, and nothing was fitted")
+    doses = fit_doses(fit, tsha, lift["searched"], rnd)
+    tag = doses["order"][0]
+    sk = shakedown_outcomes(shake, doses, teacher, rnd)
+    o = sk["doses"][tag]
+    if o["outcome"] != "go":
+        raise SystemExit(f"lines: {tag} is {o['outcome']} ({o['reason']}): line {2 if o['outcome'] == 'dropped' else 3} "
+                         "ended the round, and no strength read stands")
+    bases = list(rnd.strength_bases)
+    rtag = rnd.reference["tag"]
+    ttag = rnd.teacher_tag
+    arms = {tag: strength_runs(reads, tag, Path(doses["doses"][tag]["ckpt"]), bases, rnd),
+            ttag: strength_runs(reads, ttag, teacher, bases, rnd)}
+    step = _pairing(arms[tag], arms[ttag], bases, f"{tag} minus {ttag} (the line)")
+    paired: dict = {"step": step}
+    digests = {f"{t}-{b}.done.json": sha256(reads / f"{t}-{b}.done.json") for t in arms for b in bases}
+    unread = (SystemExit, OSError, KeyError, ValueError)
+    # the reference's arms, which every read beside the line is against: its file by content, then its records
+    rsha, ref_why = None, ""
+    try:
+        rsha = sha256(ref)
+        if rsha != rnd.reference["sha256"]:
+            raise SystemExit(f"lines: {ref} is not {rnd.arm}'s frozen reference")
+        arms[rtag] = strength_runs(reads, rtag, ref, bases, rnd)
+        digests.update({f"{rtag}-{b}.done.json": sha256(reads / f"{rtag}-{b}.done.json") for b in bases})
+    except unread as e:
+        ref_why = f"the reference's arms do not read: {e}"
+
+    def beside(key: str, what: str, read) -> None:
+        try:
+            if rtag not in arms:
+                raise SystemExit(ref_why)
+            paired[key] = read()
+        except unread as e:
+            paired[key] = {"what": what, "not_read": str(e)}
+
+    def pooled_with_first() -> dict:
+        pa, pb, pbases, pdig = first_step_runs(rnd)
+        got = _pairing(pa + arms[ttag], pb + arms[rtag], sorted([*pbases, *bases]),
+                       f"{ttag} minus {rtag}, the first step's bases and the round's pooled")
+        # the first step's arms are bound by `first_step.sha256`, the round's by the teacher's: one network when
+        # the two files' weights are the same, which is checked here and refused otherwise
+        got["binding"] = first_step_weights(rnd)
+        digests.update(pdig)
+        return got
+
+    beside("both_steps", f"{tag} minus {rtag} (both steps together)",
+           lambda: _pairing(arms[tag], arms[rtag], bases, f"{tag} minus {rtag} (both steps together)"))
+    beside("first_step", f"{ttag} minus {rtag} on the round's bases",
+           lambda: _pairing(arms[ttag], arms[rtag], bases, f"{ttag} minus {rtag} on the round's bases"))
+    beside("first_step_pooled", "the first step's bases and the round's pooled", pooled_with_first)
+    p = step["pooled"]
+    verdict, line, say = second_step_line(p.get("t"))
+    out: dict = {"arm": rnd.arm, "verdict": verdict, "line": line, "say": say, "dose": tag,
+                 "teacher": rnd.teacher_tag, "reference": rtag, "seed_bases": bases}
+    if verdict != "no-read":
+        lo, hi = p["delta_pp"] - 1.96 * p["se_pp"], p["delta_pp"] + 1.96 * p["se_pp"]
+        out.update(t=p["t"], delta_pp=p["delta_pp"], se_pp=p["se_pp"], n=p["n"], t_matchup=p.get("t_matchup"),
+                   se_matchup_pp=p.get("se_matchup_pp"), interval95_pp=[lo, hi],
+                   sentence=f"{verdict}: {say}; {tag} minus {ttag} reads {p['delta_pp']:+.2f}pp ± {p['se_pp']:.2f} by "
+                            f"game (t {p['t']:+.2f}; 95% interval {lo:+.2f} to {hi:+.2f}pp) on {p['n']} pairs")
+    g1 = first_step_g(rnd)
+    beside_bad = [k for k, v in paired.items() if k != "step" and ("not_read" in v or not finite(v["pooled"].get("t")))]
+    beside_bad += ["first_step_G"] if "not_read" in g1 else []
+    out.update(paired=paired, not_read=beside_bad, lift=lift, doses=doses, shakedown=sk,
+               fit_G={"round": fit_g(doses, tag), "first_step": g1},
+               teacher_sha256=tsha, reference_sha256=rsha,
+               digests={"seeds": canonical_digest(rnd.seeds), "gen_DONE": lift["gen_done_sha256"],
+                        "fit_contract": doses["contract_sha256"], "fit_selection": doses["doses"][tag]["selection_sha256"],
+                        "dose_ckpt": doses["doses"][tag]["ckpt_sha256"], "shakedown_DONE": sk["done_sha256"],
+                        "shakedown_report": o["report_sha256"], **digests})
+    return _clean(out)
+
+
+# ---- a fitted checkpoint with its teacher's allocation fit restored, and two files' weights compared ----
+
+def _tensor_bytes(t) -> bytes:
+    import torch
+
+    t = t.detach().cpu().contiguous().reshape(-1)
+    return t.view(torch.uint8).numpy().tobytes() if t.numel() else b""
+
+
+def state_dict_digest(state: dict) -> str:
+    """The sha256 of a state dict: every tensor's name, dtype, shape and bytes, in name order. Two state dicts
+    have one digest when they are the same tensor for tensor."""
+    h = hashlib.sha256()
+    for name in sorted(state):
+        t = state[name]
+        if not hasattr(t, "dtype") or not hasattr(t, "shape"):
+            raise SystemExit(f"state dict: {name} is not a tensor")
+        head = json.dumps([name, str(t.dtype), list(t.shape)]).encode()
+        body = _tensor_bytes(t)
+        h.update(len(head).to_bytes(8, "big") + head + len(body).to_bytes(8, "big") + body)
+    return h.hexdigest()
+
+
+def _checkpoint(path: Path, what: str) -> dict:
+    import torch
+
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    if not isinstance(ck, dict) or not isinstance(ck.get("model"), dict) or not isinstance(ck.get("config"), dict):
+        raise SystemExit(f"{what}: {path} is not a checkpoint with a state dict (`model`) and a `config`")
+    return ck
+
+
+def state_digest(path: Path) -> str:
+    """`state_dict_digest` of a checkpoint file's weights."""
+    return state_dict_digest(_checkpoint(Path(path), "state dict")["model"])
+
+
+def serving_config(path: Path) -> dict:
+    """A checkpoint file's config without its allocation fit: every key a server reads to serve a policy (the
+    embedding table, the pool manifest, the vocabulary, the surfaces, the architecture, the pay fit, the
+    player-target convention). `alloc_fit` answers the allocation ask alone, which a plain read never makes."""
+    return {k: v for k, v in _checkpoint(Path(path), "config")["config"].items() if k != "alloc_fit"}
+
+
+def state_differences(a: dict, b: dict) -> list[str]:
+    """Where two state dicts differ, tensor for tensor: a name one of them lacks, a dtype, a shape, the bytes."""
+    out = [f"{k} is in one of them only" for k in sorted(set(a) ^ set(b))]
+    for k in sorted(set(a) & set(b)):
+        x, y = a[k], b[k]
+        if x.dtype != y.dtype or tuple(x.shape) != tuple(y.shape):
+            out.append(f"{k} is {x.dtype} {tuple(x.shape)} and {y.dtype} {tuple(y.shape)}")
+        elif _tensor_bytes(x) != _tensor_bytes(y):
+            out.append(f"{k} differs in its bytes")
+    return out
+
+
+ALLOC_HEAD = "alloc_head."  # the allocation head's tensors, which the lookahead fit freezes
+
+
+def restore_alloc(fitted: Path, source: Path, out: Path, tau: float, evidence: Path) -> dict:
+    """Writes at `out` a copy of the fitted checkpoint whose config carries an allocation fit (`alloc_fit`), so a
+    server serves its allocation head (the lookahead fit writes its checkpoints without one:
+    `lookahead_distill.checkpoint_config`). The head is the source's, which the fit freezes, on another trunk,
+    so the threshold is refitted: the record carries `tau` as given, the source record's `bar`, `floor`,
+    `floor_weight` and `recall_pin`, `prev_tau` (the source's tau), and the figures of the evidence at `tau`
+    (`n`, `n_pos`, `recall`, `windows_share`). The evidence is an `alloc-precheck` report of exactly these two
+    checkpoints, by sha256, on the searched windows of the source, whole (no smoke), with the record's bar and
+    floor, that reports the fitted network at `tau` and at the source's tau. `provenance` in the record holds
+    both files' sha256, the weights' digest, the evidence's sha256 and its figures at both thresholds with
+    their errors, the rows and positives, the source's own record, and the statement of what the positives
+    are. Nothing else of the checkpoint changes. Refused when `out` exists, when the fitted checkpoint already
+    carries a record, when the source carries none, when the two files' allocation heads are not the same
+    tensors, or when the evidence is not that report. The copy is written beside `out`, read back and compared
+    with the fitted file (every tensor by name, dtype, shape and bytes; every other entry and every config key
+    but the record), and only then linked into place, which fails on an existing file. CPU only."""
+    import copy
+
+    import torch
+
+    fitted, source, out, evidence = Path(fitted), Path(source), Path(out), Path(evidence)
+    if out.exists() or out.is_symlink():
+        raise SystemExit(f"restore-alloc: {out} exists")
+    if not (finite(tau) and 0.0 < tau < 1.0):
+        raise SystemExit(f"restore-alloc: tau {tau!r} is not a threshold on a probability")
+    ck, src = _checkpoint(fitted, "restore-alloc"), _checkpoint(source, "restore-alloc")
+    plain = (int, float, str, bool, type(None))
+    if odd := sorted(k for k, v in ck.items() if k not in ("model", "config") and not isinstance(v, plain)):
+        raise SystemExit(f"restore-alloc: {fitted} holds {odd} beside its weights and config, which this copy does "
+                         "not compare")
+    if ck["config"].get("alloc_fit"):
+        raise SystemExit(f"restore-alloc: {fitted} already carries an alloc_fit record")
+    rec = src["config"].get("alloc_fit")
+    if not isinstance(rec, dict) or not finite(rec.get("tau")):
+        raise SystemExit(f"restore-alloc: {source} carries no alloc_fit record with a tau")
+    heads = [{k: v for k, v in c["model"].items() if k.startswith(ALLOC_HEAD)} for c in (ck, src)]
+    if bad := state_differences(*heads) if heads[0] else ["the fitted checkpoint has no allocation head"]:
+        raise SystemExit(f"restore-alloc: the allocation heads of {fitted} and {source} are not the same tensors "
+                         f"({'; '.join(bad[:3])}): the record is not this head's")
+    digest = state_dict_digest(ck["model"])
+    fsha, ssha = sha256(fitted), sha256(source)
+    # the evidence: these two files, the source's the one that played, every game, the record's positives
+    ev = _load(evidence, "restore-alloc")
+    tags = {c.get("sha256"): t for t, c in (ev.get("checkpoints") or {}).items() if isinstance(c, dict)}
+    ftag, stag = tags.get(fsha), tags.get(ssha)
+    if ftag is None or stag is None or ftag == stag or ev.get("served") != stag:
+        raise SystemExit(f"restore-alloc: {evidence} is not a pre-check of {fitted} on the searched windows of {source}: "
+                         "it names its checkpoints by sha256, and the one that played is the source")
+    if ev.get("max_games") is not None:
+        raise SystemExit(f"restore-alloc: {evidence} is a smoke of {ev['max_games']} games, not the whole read")
+    if "bar" not in rec or "floor" not in rec or (ev.get("bar"), ev.get("floor")) != (rec["bar"], rec["floor"]):
+        raise SystemExit(f"restore-alloc: {evidence} reads positives at bar {ev.get('bar')} and floor {ev.get('floor')}, "
+                         f"the record of {source} at {rec.get('bar')} and {rec.get('floor')}")
+
+    def at(t: float) -> dict:
+        e = next((e for e in ev.get("at_taus") or [] if math.isclose(float(e["tau"]), t, rel_tol=1e-9, abs_tol=1e-12)), None)
+        n = ((e or {}).get("networks") or {}).get(ftag) or {}
+        if not all(finite((n.get(k) or {}).get("value")) for k in ("recall", "windows_share")):
+            raise SystemExit(f"restore-alloc: {evidence} does not report {ftag} at tau {t:g} (alloc-precheck --taus)")
+        return {"tau": t, "recall": n["recall"], "windows_share": n["windows_share"]}
+
+    now, prev = at(float(tau)), at(float(rec["tau"]))
+    provenance = {
+        "by": "scripts/lookahead_reads.py restore-alloc", "fitted": str(fitted), "fitted_sha256": fsha,
+        "alloc_fit_from": str(source), "alloc_fit_from_sha256": ssha, "state_dict_sha256": digest,
+        "evidence": str(evidence), "evidence_sha256": sha256(evidence), "scores_sha256": ev.get("scores_sha256"),
+        "runs": ev.get("runs"), "rows": ev.get("rows"), "positives": ev.get("positives"), "games": ev.get("games"),
+        "at_tau": now, "at_prev_tau": prev, "tau_at_pin": ((ev.get("networks") or {}).get(ftag) or {}).get("tau_at_pin"),
+        "alloc_fit_from_record": copy.deepcopy(rec),
+        "statement": "tau is refitted for this network's trunk on the searched windows of the checkpoint "
+                     "alloc_fit_from names: the positives are that network's search margins on that network's "
+                     "games, not this one's. The allocation head's tensors are the same in both files, and every "
+                     "tensor of this file is the fitted checkpoint's."}
+    record = {"source": "restore-alloc", "tau": float(tau),
+              **{k: rec[k] for k in ("bar", "floor", "floor_weight", "recall_pin") if k in rec},
+              "prev_tau": rec["tau"], "n": ev.get("rows"), "n_pos": ev.get("positives"),
+              "recall": round(now["recall"]["value"], 4), "windows_share": round(now["windows_share"]["value"], 4),
+              "provenance": provenance}
+    new = {**ck, "config": {**ck["config"], "alloc_fit": record}}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f"{out.name}.tmp.{os.getpid()}")
+    try:
+        with open(tmp, "wb") as fh:
+            torch.save(new, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        back = _checkpoint(tmp, "restore-alloc")
+        if bad := state_differences(ck["model"], back["model"]):
+            raise SystemExit(f"restore-alloc: the copy's weights are not the fitted checkpoint's ({'; '.join(bad[:3])})")
+        cfg = {k: v for k, v in back["config"].items() if k != "alloc_fit"}
+        if (state_dict_digest(back["model"]) != digest or set(back) != set(ck) or cfg != ck["config"]
+                or any(back[k] != ck[k] for k in ck if k not in ("model", "config"))
+                or back["config"]["alloc_fit"] != record):
+            raise SystemExit("restore-alloc: the copy read back is not the fitted checkpoint with the record added")
+        try:
+            os.link(tmp, out)
+        except FileExistsError:
+            raise SystemExit(f"restore-alloc: {out} exists") from None
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"out": str(out), "sha256": sha256(out), "state_dict_sha256": digest, "fitted_sha256": fsha,
+            "alloc_fit_from_sha256": ssha, "evidence_sha256": provenance["evidence_sha256"], "tau": float(tau),
+            "prev_tau": rec["tau"], "at_tau": now, "at_prev_tau": prev, "rows": ev.get("rows"),
+            "positives": ev.get("positives")}
+
+
+def first_step_weights(rnd: Round) -> dict:
+    """The round's teacher against the first step's served checkpoint, by weights. The first step's strength
+    arms served the file `first_step.sha256` names; the round's arms serve `seeds.teacher`, which is that file
+    or a copy of it with the allocation fit restored (`restore_alloc`). The pooled read stands only when the
+    two are one network served one way: the same file, or two files whose state dicts have one digest
+    (`state_dict_digest`) and whose configs are equal apart from the allocation fit (`serving_config`: a
+    server takes its serving from the config, so equal weights under another config are another policy).
+    Refused otherwise. Returns the binding the lines record."""
+    fs = rnd.first_step
+    if fs is None:
+        raise SystemExit("weights: the seeds name no first step")
+    first = round_for(fs["arm"])
+    key = first.dir / "reads" / f"{fs['dose']}-{first.strength_bases[0]}"
+    ck = Path(str(_load(key.with_name(key.name + ".manifest.json"), "weights").get("ckpt") or ""))
+    if not ck.is_file() or sha256(ck) != fs["sha256"]:
+        raise SystemExit(f"weights: {ck} is not the checkpoint `first_step` names, or it is gone")
+    tsha = sha256(rnd.teacher)
+    if tsha != rnd.seeds["teacher"]["sha256"]:
+        raise SystemExit(f"weights: {rnd.teacher} is not the frozen teacher of {rnd.arm}")
+    out = {"first_step_arms": f"bound by first_step.sha256 {fs['sha256']} ({ck})",
+           "round_arms": f"bound by seeds.teacher.sha256 {tsha} ({rnd.teacher})", "same_file": tsha == fs["sha256"]}
+    if not out["same_file"]:
+        a, b = state_digest(rnd.teacher), state_digest(ck)
+        if a != b:
+            raise SystemExit(f"weights: {rnd.teacher} does not hold the weights of the first step's checkpoint {ck} "
+                             f"(state dicts {a[:12]} and {b[:12]}): the two reads are not of one network")
+        ca, cb = serving_config(rnd.teacher), serving_config(ck)
+        if ca != cb:
+            keys = sorted(k for k in set(ca) | set(cb) if k not in ca or k not in cb or ca[k] != cb[k])
+            raise SystemExit(f"weights: the configs of {rnd.teacher} and {ck} differ beside the allocation fit "
+                             f"({', '.join(keys[:6])}): a server would not serve the two files alike")
+        out.update(state_dict_sha256=a, config_equal_but_alloc_fit=True)
+    out["say"] = ("the two files are one file" if out["same_file"] else
+                  "the two files differ in the allocation fit of the teacher's config alone, and their state dicts "
+                  "have one digest: the same weights were served, the same way")
+    return out
+
+
+# ---- the allocation pre-check: a second network's allocation scores on a first network's searched windows ----
+
+def alloc_scores(run_dirs: list[Path], ckpts: dict[str, Path], abilities: str, device: str = "cuda",
+                 batch: int = 256, max_games: int | None = None, precision: str = "bf16"):
+    """One record for every search row the fit's join keeps, on the games the recall read reads (`read_games`):
+    the row's game, allocation (`by`, and the score the server gave at play time, `p_served`) and margin, and
+    under `p` the allocation head's score of the row's window for each checkpoint. The window is the fit's
+    own (`lookahead_join.join_game`, `lookahead_data.searched_game_windows`), the forward is the fit's
+    (`load_nets` with the ability table, `collate_lookahead`, `to_device`, which leaves the carry out) under
+    the server's bf16 autocast (`precision`; "fp32" for a look at what the autocast moves) and in evaluation
+    mode, and the score is the sigmoid of the head's logit, as the server answers the allocation ask. Games are
+    read one at a time; no file is held whole."""
+    import torch
+
+    from anvil.training import lookahead_data as ld
+    from anvil.training import lookahead_distill as dist
+
+    nets, cfgs = {}, []
+    for tag, path in ckpts.items():
+        nets[tag], _, cfg, _ = dist.load_nets(str(path), device, abilities)
+        nets[tag].eval()
+        cfgs.append((cfg["embed"], cfg.get("surface_tasks") or ""))
+    if len(set(cfgs)) != 1:
+        raise SystemExit("alloc-precheck: the checkpoints do not share an embedding and their served tasks")
+    pw = ld.make_featurizer(cfgs[0][0], abilities, cfgs[0][1], lookup_only=True)
+
+    def scored(pending: list) -> list[dict]:
+        b = dist.to_device(ld.collate_lookahead([ex for _, ex in pending]), device)
+        with torch.no_grad(), dist.autocast(device, precision):
+            ps = {tag: torch.sigmoid(net(dict(b))["alloc"].float()).cpu().tolist() for tag, net in nets.items()}
+        return [{**rec, "p": {tag: ps[tag][i] for tag in nets}} for i, (rec, _) in enumerate(pending)]
+
+    pending: list = []
+    games = 0
+    for rd in run_dirs:
+        keep = {wd.name: seeds for _, wd, seeds in read_games([rd])}
+        outcomes = ld.run_outcomes(rd)
+        by_dir: dict[str, list[int]] = defaultdict(list)
+        for wd, seed in ld.run_games(rd)[0]:
+            if seed in keep.get(Path(wd).name, ()):
+                by_dir[wd].append(seed)
+        for wd, seeds in by_dir.items():
+            with ld.WorkerReader(wd, outcomes) as reader:
+                for seed in seeds:
+                    if max_games is not None and games >= max_games:
+                        break
+                    games += 1
+                    try:
+                        game = reader.game(seed)
+                    except (ld.BadFrame, ld.OversizeFrame):
+                        continue
+                    gj = ld.join_game(game)
+                    kept = gj.kept()
+                    rows = {int(game.decisions[i]["s"]): j.row for i, j in kept.items()}
+                    if len(rows) != len(kept):
+                        raise SystemExit(f"alloc-precheck: two kept rows of seed {seed} share a decision")
+                    for ex in ld.searched_game_windows(pw, game, gj, "searched"):
+                        r = rows[int(ex["meta_s"])]
+                        if (r.get("seat"), r.get("t")) != (ex["meta_p"], ex["meta_t"]):
+                            raise SystemExit(f"alloc-precheck: a window of seed {seed} is not its row's")
+                        al = r.get("alloc") or {}
+                        pending.append(({"run": str(rd), "seed": seed, "seat": r.get("seat"), "sw": r.get("sw"),
+                                         "by": al.get("by") or "unserved", "p_served": al.get("p"),
+                                         "margin": r.get("margin")}, ex))
+                        if len(pending) >= batch:
+                            yield from scored(pending)
+                            pending = []
+    if pending:
+        yield from scored(pending)
+
+
+def precheck_stats(recs: list[dict], tau: float, served: str, bar: float = ACT_BAR, floor: float = FLOOR,
+                   pin: float = 0.9, taus: Sequence[float] = ()) -> dict:
+    """What `alloc_scores`' records say at a threshold. The rows are the searched windows of the network that
+    played (`served`): every window its head took and one in `1 / floor` of the rest, so a floor row weighs
+    `1 / floor` and the weighted rows stand for every candidate window of those games. A positive is the
+    recall read's (the search's margin at or over the acting bar). For each network, with a ratio's error
+    clustered by game: `recall`, the positive weight it would allocate (score at or over tau) over the
+    positive weight, which for the served network is `weighted_recall`'s figure when the offline scores are
+    the served ones; `windows_share`, the weighted share of windows it would allocate; and `tau_at_pin`, the
+    highest threshold whose recall is `pin` or more, with the share of windows that threshold allocates.
+    `served_match` compares the served network's offline score with the score recorded at play time (written
+    to four places) and its decision with the recorded one; `recorded` is the recall read's own arithmetic on
+    these rows; `agreement` is the weighted share of windows on which two networks decide alike. `at_taus`
+    gives each network's recall and windows share at `tau` and at every threshold of `taus`."""
+    w = [1.0 / floor if r["by"] == "floor" else 1.0 for r in recs]
+    pos = [r["margin"] is not None and float(r["margin"]) >= bar for r in recs]
+    game = [(r["run"], r["seed"]) for r in recs]
+
+    def ratio(num, den) -> dict:
+        g: dict = defaultdict(lambda: [0.0, 0.0])
+        for k, n, d in zip(game, num, den, strict=True):
+            g[k][0] += n
+            g[k][1] += d
+        x = sum(v[1] for v in g.values())
+        if x <= 0:
+            return {"value": None, "se_by_game": None}
+        val = sum(v[0] for v in g.values()) / x
+        z = [v[0] - val * v[1] for v in g.values()]
+        return {"value": val, "se_by_game": math.sqrt(len(z) / (len(z) - 1) * sum(v * v for v in z)) / x if len(z) > 1 else None}
+
+    wp = [wi * pi for wi, pi in zip(w, pos, strict=True)]
+    out: dict = {"tau": tau, "bar": bar, "floor": floor, "pin": pin, "served": served, "rows": len(recs),
+                 "rows_by": dict(Counter(r["by"] for r in recs)), "positives": sum(pos), "games": len(set(game)),
+                 "recorded": {"recall": ratio([x * (r["by"] == "head") for x, r in zip(wp, recs, strict=True)], wp),
+                              "windows_share": ratio([x * (r["by"] == "head") for x, r in zip(w, recs, strict=True)], w)},
+                 "networks": {}, "agreement": {}}
+    take = {tag: [r["p"][tag] >= tau for r in recs] for tag in recs[0]["p"]} if recs else {}
+    for tag, tk in take.items():
+        ranked = sorted(((r["p"][tag], x) for r, x in zip(recs, wp, strict=True) if x > 0), reverse=True)
+        need, run, at = pin * sum(x for _, x in ranked), 0.0, None
+        for p, x in ranked:
+            run += x
+            if run >= need:
+                at = p
+                break
+        out["networks"][tag] = {
+            "recall": ratio([x * t for x, t in zip(wp, tk, strict=True)], wp),
+            "windows_share": ratio([x * t for x, t in zip(w, tk, strict=True)], w),
+            "searched_rows_at_or_over_tau": sum(tk) / len(tk), "tau_at_pin": at,
+            "windows_share_at_pin": None if at is None else ratio([x * (r["p"][tag] >= at) for x, r in zip(w, recs, strict=True)], w)}
+    for a in take:
+        for b in take:
+            if a < b:
+                same = [x == y for x, y in zip(take[a], take[b], strict=True)]
+                out["agreement"][f"{a}:{b}"] = {
+                    "windows": ratio([x * s for x, s in zip(w, same, strict=True)], w),
+                    "positives": ratio([x * s for x, s in zip(wp, same, strict=True)], wp),
+                    "searched_rows": sum(same) / len(same),
+                    "rows_only": {a: sum(x and not y for x, y in zip(take[a], take[b], strict=True)),
+                                  b: sum(y and not x for x, y in zip(take[a], take[b], strict=True))}}
+    if served in take:
+        both = [(r["p"][served], float(r["p_served"]), r["by"]) for r in recs if r["p_served"] is not None]
+        diff = sorted(abs(p - q) for p, q, _ in both)
+        out["served_match"] = {
+            "rows": len(both), "within_0.0001": sum(d <= 1e-4 for d in diff) / max(len(diff), 1),
+            "within_0.001": sum(d <= 1e-3 for d in diff) / max(len(diff), 1),
+            "median_abs": diff[len(diff) // 2] if diff else None, "max_abs": diff[-1] if diff else None,
+            "decision_is_the_recorded": sum((p >= tau) == (by == "head") for p, _, by in both) / max(len(both), 1),
+            "head_rows_under_tau": sum(p < tau and by == "head" for p, _, by in both),
+            "floor_rows_at_or_over_tau": sum(p >= tau and by == "floor" for p, _, by in both)}
+    out["at_taus"] = [{"tau": t, "networks": {tag: {
+        "recall": ratio([x * (r["p"][tag] >= t) for x, r in zip(wp, recs, strict=True)], wp),
+        "windows_share": ratio([x * (r["p"][tag] >= t) for x, r in zip(w, recs, strict=True)], w)} for tag in take}}
+        for t in dict.fromkeys([float(tau), *(float(t) for t in taus)])]
+    return _clean(out)
+
+
+def scores_header(runs: list[Path], ckpts: dict[str, Path], abilities: str, precision: str,
+                  max_games: int | None) -> dict:
+    """What a file of `alloc_scores`' records is of, written as its first line: the runs, each checkpoint with
+    its sha256, the ability table, the precision, and the games' cap when it was a smoke."""
+    return {"runs": [str(r) for r in runs], "abilities": str(abilities), "precision": precision, "max_games": max_games,
+            "checkpoints": {t: {"path": str(c), "sha256": sha256(Path(c))} for t, c in ckpts.items()}}
+
+
+def read_scores(path: Path, header: dict) -> list[dict]:
+    """The records of a scores file, refused unless its first line says it is of these checkpoints (by tag and
+    sha256), these runs and this table (by name), this precision and this cap: a file of other checkpoints
+    would bind a threshold to scores they did not give."""
+    def identity(h: dict) -> tuple:
+        return ({t: c.get("sha256") for t, c in (h.get("checkpoints") or {}).items()},
+                [Path(r).name for r in h.get("runs") or []], Path(str(h.get("abilities"))).name,
+                h.get("precision"), h.get("max_games"))
+
+    with open(path) as fh:
+        try:
+            first = json.loads(fh.readline() or "{}").get("header")
+        except (ValueError, AttributeError):
+            first = None
+        if not isinstance(first, dict) or identity(first) != identity(header):
+            raise SystemExit(f"alloc-precheck: {path} is not the scores of these checkpoints on these runs (its first "
+                             "line names others, or none): remove it or name another file")
+        return [json.loads(line) for line in fh]
+
+
 # ---- the command line ----
 
 def _dirs(s: str) -> list[Path]:
@@ -1855,8 +2820,8 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doses")
     p.add_argument("--fit", required=True, type=Path, help="the fit grid's --out (scripts/lookahead_fit_grid.py)")
     p.add_argument("--teacher-ckpt", required=True, type=Path, help="the frozen teacher, the fit's by content")
-    p.add_argument("--gen", type=Path, default=PILOT / "gen", help="the generation's directory (line 1)")
-    p.add_argument("--t2", type=Path, default=PILOT / "t2", help="the second tranche's directory")
+    p.add_argument("--gen", type=Path, help="the generation's directory (line 1); the round's <dir>/gen unless given")
+    p.add_argument("--t2", type=Path, help="the second tranche's directory; the round's <dir>/t2 unless given")
     p.add_argument("--out")
     p = sub.add_parser("shakedown-check")
     p.add_argument("--shake", required=True, type=Path)
@@ -1933,7 +2898,9 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument(f"--{k}", required=True)
     for k in ("seed-base", "games", "games-per-pair", "workers", "servers"):
         p.add_argument(f"--{k}", type=int, required=True)
-    p.add_argument("--role", choices=("teacher", "dose"), required=True, help="whose checkpoint the stage serves")
+    p.add_argument("--role", choices=("teacher", "dose", "reference"), required=True,
+                   help="whose checkpoint the stage serves (reference: a second step's strength arm of the first "
+                        "step's teacher)")
     p.add_argument("--yield-gpu", choices=("on", "off"), required=True, help="the harness's GPU yield")
     for cmd in ("done-mark", "done-check"):
         p = sub.add_parser(cmd)
@@ -1945,6 +2912,49 @@ def _parser() -> argparse.ArgumentParser:
         if cmd == "done-mark":
             p.add_argument("--runs", required=True)
             p.add_argument("--verify", required=True, type=Path)
+    sub.add_parser("round-env")
+    p = sub.add_parser("fence")
+    p.add_argument("--dest", action="append", help="a file or directory the caller is to write in; repeat")
+    p.add_argument("--name", action="append", help="a run name (or its prefix) the caller is to play under; repeat")
+    p = sub.add_parser("alloc-check")
+    p.add_argument("--ckpt", type=Path, help="the searched arm's checkpoint; the selected round's teacher unless given")
+    p.add_argument("--search-flags", help="the arm's search flags, as one string; the selected round's unless given")
+    sub.add_parser("first-step-check")
+    p = sub.add_parser("restore-alloc")
+    p.add_argument("--fitted", required=True, type=Path, help="the fitted checkpoint (no alloc_fit in its config)")
+    p.add_argument("--alloc-from", required=True, type=Path, help="the checkpoint whose alloc_fit record to take")
+    p.add_argument("--tau", required=True, type=float, help="the threshold the copy's record carries")
+    p.add_argument("--evidence", required=True, type=Path,
+                   help="alloc-precheck's report of these two checkpoints, which reports the fitted one at --tau")
+    p.add_argument("--out", required=True, type=Path, help="the copy to write; refused when it exists")
+    p = sub.add_parser("alloc-precheck")
+    p.add_argument("--runs", required=True, help="the searched runs of the network that played, comma list")
+    p.add_argument("--ckpt", action="append", required=True, metavar="TAG=PATH", help="a checkpoint to score; repeat")
+    p.add_argument("--served", required=True, help="the tag of the checkpoint that played the runs")
+    p.add_argument("--tau", type=float, required=True, help="the allocation threshold the runs were played at")
+    p.add_argument("--abilities", required=True, help="the ability table's stem, as the arms were served")
+    p.add_argument("--scores", type=Path, required=True,
+                   help="the per-row scores, one JSON line a row; read in place of scoring when the file is there")
+    p.add_argument("--taus", help="thresholds to report each checkpoint at, comma list (beside --tau)")
+    p.add_argument("--pin", type=float, default=0.9)
+    p.add_argument("--device", default="cuda")
+    p.add_argument("--max-games", type=int, help="score the first N games only (a smoke)")
+    p.add_argument("--precision", default="bf16", choices=("bf16", "fp32"), help="bf16 is the server's autocast")
+    p.add_argument("--out")
+    p = sub.add_parser("lift-state")
+    p.add_argument("--gen", type=Path, help="the generation's directory; the round's <dir>/gen unless given")
+    p.add_argument("--t2", type=Path, help="the second tranche's directory; the round's <dir>/t2 unless given")
+    p.add_argument("--out")
+    p = sub.add_parser("fit-report")
+    p.add_argument("--fit", type=Path, help="the fit grid's --out; the round's <dir>/fit unless given")
+    p.add_argument("--gen", type=Path)
+    p.add_argument("--out")
+    p = sub.add_parser("round2-lines")
+    for k in ("reads", "shake", "fit", "gen"):
+        p.add_argument(f"--{k}", type=Path, help="the stage's directory; the round's own unless given")
+    p.add_argument("--out", type=Path, help="the lines' file; <reads>/lines.json unless given")
+    p.add_argument("--check", action="store_true",
+                   help="refuse (exit 1) unless the stored file is the lines as they recompute")
     p = sub.add_parser("decks")
     p.add_argument("--pairs", required=True)
     p.add_argument("--source-dir", type=Path,
@@ -1962,7 +2972,7 @@ def _cmd_paired(a) -> None:
     pt = t["pooled"].get("t")
     pd = t["pooled"].get("delta_pp") if finite(pt) else None
     if a.line == "lift":
-        t["line"], t["say"] = lift_line(pt, a.pooled)
+        t["line"], t["say"] = lift_line(pt, a.pooled, the_round().t2_base is not None)
     elif a.line == "dose":
         t["line"] = dose_line(pd)
         t["say"] = {"pass": "line 2: +1.0pp or more", "below-fail-line": "under +0.3pp (line 3 if every dose is)",
@@ -1979,6 +2989,7 @@ def _cmd_paired(a) -> None:
 
 
 def _cmd_h2h(a) -> None:
+    _pilot_only("h2h")
     out = h2h_evidence(a.report, a.dose, a.a, a.b, pilot_seeds())
     se_m = out["se_matchup"]
     print(f"line 5: {out['say']}" + (f"; ± {se_m:.4f} by matchup" if finite(se_m) else ""))
@@ -2002,6 +3013,7 @@ def _cmd_recall(a) -> None:
         print(f"weighted recall {rec:.4f}" + (f" ± {se:.4f} by game" if se is not None else "")
               + (f"; the acts' estimate {est:.4f}" if est is not None else "")
               + ("; UNDER 80%: talked over (the plan)" if out["under_80"] else ""))
+    print(f"windows: {_windows_text(out['windows'])}")
     write_json(a.out, out)
     if rec is None:
         raise SystemExit(4)
@@ -2041,6 +3053,12 @@ def _cmd_verify(a) -> None:
     if a.ckpt:
         want["ckpt"] = a.ckpt
     bad, rec = verify_arm(_dirs(a.runs), not a.plain, want, server_logs(a.server_log) if a.server_log else None)
+    if not a.plain and the_round().seeds["teacher"].get("alloc_tau") is not None:
+        # a round that names its teacher's threshold: the checkpoint the arm served carries it, and it is the
+        # tau the arm's flags name (which `verify_arm` found in the runs), after the play as before it
+        b = [f"the checkpoint {want['ckpt']}: {x}" for x in record_problems(Path(want["ckpt"]), want["search_flags"])]
+        bad += b
+        rec.update(alloc_record_is_the_flags=not b, ok=not bad, problems=bad)
     rec["arm"] = "plain" if a.plain else "searched"
     write_json(a.out, rec)
     for r, c in rec["runs"].items():
@@ -2105,17 +3123,315 @@ def _cmd_decks(a) -> None:
 
 
 def _cmd_doses(a) -> None:
+    rnd = the_round()
     tsha = sha256(a.teacher_ckpt)
-    if tsha != pilot_seeds()["teacher"]["sha256"]:
-        raise SystemExit(f"doses: {a.teacher_ckpt} is not the frozen teacher")
-    lift = lift_state(a.gen, a.t2, a.teacher_ckpt)
+    if tsha != rnd.seeds["teacher"]["sha256"]:
+        raise SystemExit(f"doses: {a.teacher_ckpt} is not the frozen teacher of {rnd.arm}")
+    lift = lift_state(a.gen, a.t2, a.teacher_ckpt, rnd)
     if lift["state"] != "confirmed":
         raise SystemExit(f"doses: the lift reads {lift['state']}: nothing is fitted")
-    out = fit_doses(a.fit, tsha, lift["searched"])
+    out = fit_doses(a.fit, tsha, lift["searched"], rnd)
     for tag in out["order"]:
         d = out["doses"][tag]
         print(f"dropped {tag} {d['dropped']}" if "dropped" in d else f"read {tag} {d['ckpt']}")
     write_json(a.out, out)
+
+
+def round_env(rnd: Round) -> dict[str, str]:
+    """The round's values as the drivers name them (`round-env`): every one from the arm's seeds, or for the
+    pilot from this module's constants. A stage the round does not have gives empty values."""
+    sd = rnd.seeds
+    gen, t2 = sd["generation"], sd.get("tranche2") if rnd.t2_base is not None else None
+    shake, strength = sd["shakedown"], sd["strength"]
+    ref = rnd.reference or {}
+    env = {
+        "LA_ARM": rnd.arm, "LA_ARM_FILE": f"docs/data/arms/{rnd.arm}.yaml", "LA_DIR": str(rnd.dir),
+        "LA_JAR": sd["jar"]["path"], "LA_JAR_SHA": sd["jar"]["sha256"],
+        "LA_TEACHER": sd["teacher"]["path"], "LA_TEACHER_TAG": rnd.teacher_tag,
+        "LA_TEACHER_SHA": sd["teacher"]["sha256"],
+        "LA_REFERENCE": ref.get("path", ""), "LA_REFERENCE_TAG": ref.get("tag", ""),
+        "LA_REFERENCE_SHA": ref.get("sha256", ""),
+        "LA_ABIL": sd["abilities"]["path"], "LA_SEARCH": sd["search_flags"], "LA_RAWCAP": sd["census_rawcap"],
+        "LA_SCHEDULE": sd["schedule"]["pairs"],
+        "LA_GEN_NAME": rnd.names["generation"], "LA_SMOKE_NAME": rnd.names.get("smoke", ""), "LA_GEN_PAIRS": gen["pairs"], "LA_GEN_SEED": rnd.gen_base,
+        "LA_GEN_GAMES": gen["games_per_seat"], "LA_GEN_GPP": gen["games_per_pair"],
+        "LA_GEN_WORKERS": gen.get("workers", ""), "LA_GEN_SERVERS": gen.get("servers", ""),
+        "LA_T2_NAME": rnd.names.get("tranche2", "") if t2 else "", "LA_T2_PAIRS": t2["pairs"] if t2 else "",
+        "LA_T2_SEED": rnd.t2_base if t2 else "",
+        "LA_SHAKE_NAME": rnd.names["shakedown"], "LA_SHAKE_SEED": rnd.shake_base,
+        "LA_SHAKE_GAMES": shake["games_per_seat"], "LA_SHAKE_GPP": shake["games_per_pair"],
+        "LA_READ_NAME": rnd.names["strength"], "LA_STRENGTH_BASES": " ".join(str(b) for b in rnd.strength_bases),
+        "LA_STRENGTH_GAMES": strength["games_per_seat"], "LA_STRENGTH_GPP": strength["games_per_pair"],
+        "LA_DOSE_TAGS": " ".join(rnd.doses),
+        "LA_FIT_DOSES": ",".join(f"{t:g}" for t in rnd.fit_grid["doses"]),
+        "LA_FIT_LRS": ",".join(f"{v:g}" for v in rnd.fit_grid["lrs"]),
+        **{f"LA_FIT_{k.upper()}": rnd.fit_grid[k] for k in ("steps", "save_every", "warmup", "batch")},
+    }
+    return {k: str(v) for k, v in env.items()}
+
+
+def _cmd_round_env(a) -> None:
+    for k, v in round_env(the_round()).items():
+        print(f"{k}={shlex.quote(v)}")
+
+
+def flag_tau(flags: "str | Sequence[str]") -> float | None:
+    """The tau of `-searchalloc` in search flags; None when they ask for no allocation or name no number."""
+    fl = flags.split() if isinstance(flags, str) else list(flags)
+    try:
+        return float(fl[fl.index("-searchalloc") + 1])
+    except (ValueError, IndexError):
+        return None
+
+
+def record_problems(ckpt: Path, flags: Sequence[str]) -> list[str]:
+    """`alloc_problems` of a checkpoint file's config."""
+    import torch
+
+    cfg = (torch.load(ckpt, map_location="cpu", weights_only=False) or {}).get("config") or {}
+    return alloc_problems(cfg, flags)
+
+
+def alloc_problems(config: dict, flags: Sequence[str]) -> list[str]:
+    """Why a checkpoint's config cannot serve the allocation its search flags ask for. `-searchalloc <tau>`
+    asks the server's allocation head at every candidate window; a server serves the head only from a
+    checkpoint whose config carries its fit (`alloc_fit`), and declines otherwise, so the worker searches at its
+    uniform rate, every window reads unserved, and the arm's check refuses it. The tau must be the fit's."""
+    if "-searchalloc" not in flags:
+        return []
+    try:
+        tau = float(flags[flags.index("-searchalloc") + 1])
+    except (IndexError, ValueError):
+        return ["-searchalloc names no tau"]
+    fit = config.get("alloc_fit")
+    if not isinstance(fit, dict) or not fit:
+        return ["its config carries no alloc_fit record: a server would decline the allocation ask (anvil.alloc), "
+                "the worker would search at its uniform rate, and the searched arm would fail its check"]
+    if not finite(fit.get("tau")) or not math.isclose(float(fit["tau"]), tau, rel_tol=1e-9, abs_tol=1e-12):
+        return [f"its allocation fit's tau is {fit.get('tau')}, the search flags name {tau:g}"]
+    return []
+
+
+def _cmd_alloc_check(a) -> None:
+    ckpt, flags = a.ckpt, a.search_flags
+    if ckpt is None or flags is None:
+        # the selected round's own: its frozen teacher, by content, against its own search flags
+        rnd = the_round()
+        if ckpt is None:
+            ckpt = rnd.teacher
+            if not ckpt.is_file() or sha256(ckpt) != rnd.seeds["teacher"]["sha256"]:
+                raise SystemExit(f"alloc: {ckpt} is not the frozen teacher of {rnd.arm}, or it is not there")
+        flags = flags if flags is not None else str(rnd.seeds["search_flags"])
+    if bad := record_problems(ckpt, flags.split()):
+        raise SystemExit(f"alloc: {ckpt} cannot play this searched arm: " + "; ".join(bad))
+    print(f"alloc: {ckpt} serves the allocation the search flags name" + (
+        "" if (t := flag_tau(flags)) is None else f" (tau {t:g})"))
+
+
+def _cmd_restore_alloc(a) -> None:
+    r = restore_alloc(a.fitted, a.alloc_from, a.out, a.tau, a.evidence)
+
+    def figures(e: dict) -> str:
+        rc, ws = e["recall"], e["windows_share"]
+        return (f"tau {e['tau']:g}: recall {rc['value']:.4f} ± {rc['se_by_game']:.4f}, windows allocated "
+                f"{ws['value']:.4f} ± {ws['se_by_game']:.4f}")
+
+    print(f"restored {r['out']}: the weights of {a.fitted} with an allocation fit at tau {r['tau']:g} (the tau of "
+          f"{a.alloc_from} was {r['prev_tau']:g})")
+    print(f"evidence {a.evidence}: {r['rows']} rows, {r['positives']} positives; at {figures(r['at_tau'])}; at "
+          f"{figures(r['at_prev_tau'])}")
+    print(f"sha256 {r['sha256']}")
+    print(f"evidence_sha256 {r['evidence_sha256']}")
+    print(f"state_dict {r['state_dict_sha256']} (the fitted checkpoint's and the copy's)")
+    print(f"fitted_sha256 {r['fitted_sha256']}")
+    print(f"alloc_fit_from_sha256 {r['alloc_fit_from_sha256']}")
+
+
+def _cmd_alloc_precheck(a) -> None:
+    runs = _dirs(a.runs)
+    ckpts = {t: Path(c) for t, c in (c.split("=", 1) for c in a.ckpt)}
+    if a.served not in ckpts:
+        raise SystemExit(f"alloc-precheck: --served {a.served} is not one of the checkpoints {sorted(ckpts)}")
+    header = scores_header(runs, ckpts, a.abilities, a.precision, a.max_games)
+    if not a.scores.is_file():
+        a.scores.parent.mkdir(parents=True, exist_ok=True)
+        tmp = a.scores.with_name(a.scores.name + ".tmp")
+        with open(tmp, "w") as fh:
+            fh.write(json.dumps({"header": header}) + "\n")
+            for rec in alloc_scores(runs, ckpts, a.abilities, a.device, max_games=a.max_games, precision=a.precision):
+                fh.write(json.dumps(rec) + "\n")
+        tmp.replace(a.scores)
+    recs = read_scores(a.scores, header)
+    taus = [float(t) for t in (a.taus or "").split(",") if t]
+    out = precheck_stats(recs, a.tau, a.served, pin=a.pin, taus=taus)
+    out.update(header, scores=str(a.scores), scores_sha256=sha256(a.scores))
+    read = weighted_recall(search_rows(runs))
+    out["recall_read"] = {"rows": sum(read["rows"].values()), "weighted_recall": read["weighted_recall"],
+                          "se_by_game": read.get("se_by_game"), "rows_not_scored": sum(read["rows"].values()) - len(recs)}
+
+    def pm(r: dict) -> str:
+        return "not read" if r["value"] is None else f"{r['value']:.4f} ± {r['se_by_game']:.4f}"
+
+    print(f"rows: {out['rows']} scored of the recall read's {out['recall_read']['rows']} ({out['positives']} positives, "
+          f"{out['games']} games); the recall read {read['weighted_recall']:.4f}, on the scored rows {pm(out['recorded']['recall'])}")
+    if m := out.get("served_match"):
+        print(f"{a.served} offline against its served scores: {m['within_0.0001']:.4f} of {m['rows']} rows within 0.0001, "
+              f"{m['within_0.001']:.4f} within 0.001 (median {m['median_abs']:.5f}, largest {m['max_abs']:.4f}); the decision is "
+              f"the recorded one on {m['decision_is_the_recorded']:.4f}")
+    for tag, n in out["networks"].items():
+        print(f"{tag} at tau {a.tau:g}: recall {pm(n['recall'])}, windows allocated {pm(n['windows_share'])}; recall "
+              f"{a.pin:g} at tau {n['tau_at_pin']:.5f}, which allocates {pm(n['windows_share_at_pin'])}")
+    for pair, g in out["agreement"].items():
+        print(f"{pair} decide alike on {pm(g['windows'])} of windows, {pm(g['positives'])} of positives")
+    for e in out["at_taus"]:
+        print(f"at tau {e['tau']:g}: " + "; ".join(f"{tag} recall {pm(n['recall'])}, windows {pm(n['windows_share'])}"
+                                                   for tag, n in e["networks"].items()))
+    write_json(a.out, out)
+
+
+def _cmd_first_step_check(a) -> None:
+    rnd = second_step_round("first-step-check")
+    fs = rnd.first_step or {}
+    a_runs, b_runs, bases, _ = first_step_runs(rnd)
+    w = first_step_weights(rnd)
+    print(f"first step: {fs.get('arm')}'s read {fs.get('read')} stands for the pooled read: {len(a_runs)} and "
+          f"{len(b_runs)} runs on seed bases {bases}; {w['say']}")
+
+
+def first_step_lift(rnd: Round) -> dict:
+    """The first step's lift, beside this round's: line 1 of the arm `first_step` names, from that arm's own
+    generation as `lift_state` verifies it, and the paired figures of the arms that line was read on (the
+    generation's, with the second tranche's when it was pooled) with their error. It decides nothing, so a
+    generation that does not read gives the reason."""
+    fs = rnd.first_step
+    if fs is None:
+        return {"not_read": "the seeds name no first step"}
+    try:
+        first = round_for(fs["arm"])
+        got = lift_state(rnd=first)
+        tranches = [got["gen"], *([got["t2"]] if "t2" in got else [])]
+        bases = [first.gen_base, *([first.t2_base] if "t2" in got else [])]
+        pooled = paired_table([Path(r) for t in tranches for r in t["search"]],
+                              [Path(r) for t in tranches for r in t["plain"]], bases)["pooled"]
+        if not finite(pooled.get("t")):
+            raise SystemExit(f"{fs['arm']}'s lift has no finite t")
+        return {"arm": fs["arm"], "state": got["state"], "line": got["pooled"] or got["line"],
+                **{k: pooled[k] for k in ("t", "delta_pp", "se_pp", "n")}}
+    except (SystemExit, OSError, KeyError, ValueError, TypeError) as e:
+        return {"not_read": str(e)}
+
+
+def recall_figure(gen: Path) -> dict:
+    """A generation's recall read (`recall`, <gen>/recall.json) as its figure and error, or why it has none,
+    with the windows searched and the positive rate its counts give (`window_figures`: computed here, so a
+    report written before they were printed reads the same)."""
+    try:
+        r = _load(gen / "recall.json", "recall")
+    except (SystemExit, OSError, ValueError) as e:
+        return {"not_read": str(e)}
+    rec = (r.get("stats") or {}).get("weighted_recall")
+    if not finite(rec):
+        return {"not_read": r.get("say") or "the report carries no recall", "windows": window_figures(r)}
+    return {"weighted_recall": rec, "se_by_game": r.get("se_by_game"), "windows": window_figures(r)}
+
+
+def _recall_text(r: dict) -> str:
+    if "not_read" in r:
+        return f"not read ({r['not_read']})"
+    return f"{r['weighted_recall']:.3f}" + (f" ± {r['se_by_game']:.3f}" if finite(r.get("se_by_game")) else "")
+
+
+def _beside_recall(r: dict) -> str:
+    return f" ({_windows_text(r['windows'])})" if r.get("windows") else ""
+
+
+def recall_line(tag: str, rc: dict) -> str:
+    """The sentence the chain logs: the round's recall at its tau beside the first step's at its own, each with
+    the share of its candidate windows that was searched and its weighted positive rate (`window_figures`)."""
+    at = ["" if t is None else f" at tau {t:g}" for t in (rc.get("tau"), rc.get("first_step_tau"))]
+    return (f"the allocation's weighted recall on {tag}'s searched games reads {_recall_text(rc['round'])}{at[0]}"
+            f"{_beside_recall(rc['round'])}; the first step's read {_recall_text(rc['first_step'])}{at[1]}"
+            f"{_beside_recall(rc['first_step'])}")
+
+
+def _cmd_lift_state(a) -> None:
+    rnd = the_round()
+    out = lift_state(a.gen, a.t2, None, rnd)
+    gen = a.gen or rnd.dir / "gen"
+    stored = _load(gen / "lift.json", "lift")["pooled"]
+    out["say"] = (f"line 1: lookahead's lift on {rnd.teacher_tag} reads {fmt(stored)}: {out['state']}"
+                  + ("" if out["state"] != "unconfirmed" else "; nothing is fitted"))
+    print(f"state {out['state']}")
+    print(f"say {out['say']}")
+    print(f"searched {','.join(out['searched'])}")
+    if rnd.first_step is not None:
+        # printed beside, deciding nothing: one read of each does not resolve whether the lift shrank
+        fl = out["first_step_lift"] = first_step_lift(rnd)
+        print("beside " + (f"the first step's lift is not read: {fl['not_read']}" if "not_read" in fl else
+                           f"the first step's ({fl['arm']}) lift {fl['delta_pp']:+.2f}pp ± {fl['se_pp']:.2f} by game "
+                           f"(t {fl['t']:+.2f}) on {fl['n']} pairs"))
+        # the allocation's recall, which has no line: the generation's own read (its DONE names it by digest,
+        # which `lift_state` checked) beside the first step's. A first step whose arm does not read is said
+        # so, and line 1 stands without it.
+        try:
+            first, why = round_for(rnd.first_step["arm"]), ""
+        except (SystemExit, OSError, KeyError, ValueError, TypeError) as e:
+            first, why = None, str(e)
+        rc = out["recall"] = {"round": recall_figure(gen),
+                              "first_step": recall_figure(first.dir / "gen") if first else {"not_read": why}}
+        # each at its own threshold: a round may name another tau than the first step played at
+        rc.update(tau=flag_tau(str(rnd.seeds.get("search_flags") or "")),
+                  first_step_tau=flag_tau(str(first.seeds.get("search_flags") or "")) if first else None)
+        print("recall " + recall_line(rnd.teacher_tag, rc))
+    write_json(a.out, out)
+
+
+def _cmd_fit_report(a) -> None:
+    out = fit_report(a.fit, a.gen)
+    d = out["doses"]["doses"][out["tag"]]
+    print(f"dropped {out['tag']} {d['dropped']}" if "dropped" in d else f"read {out['tag']} {d['ckpt']}")
+    print(f"say {out['say']}")
+    fs = out["first_step"]
+    print("beside " + (f"the first step's G is not read: {fs['not_read']}" if "not_read" in fs else
+                       f"the first step's ({fs['arm']}, {fs['dose']}) G {fs['G']:+.5f} ± {fs['G_se']:.5f} at step "
+                       f"{fs['step']}, rate {fs['lr']:g}"))
+    write_json(a.out, out)
+
+
+def _cmd_round2_lines(a) -> None:
+    rnd = second_step_round("lines")
+    path = a.out or (a.reads or rnd.dir / "reads") / "lines.json"
+    fence("lines", [path])  # before the withdrawal below: another round's lines are never removed
+    if a.check:
+        out = round2_lines(a.reads, a.shake, a.fit, a.gen)
+        if not path.is_file() or json.loads(path.read_text()) != out:
+            raise SystemExit(f"lines: {path} is not the lines as they recompute from their evidence")
+        print(f"lines: {path} stands: {out['verdict']}")
+        return
+    # withdrawn before it is recomputed, so a refusal leaves none standing
+    path.unlink(missing_ok=True)
+    out = round2_lines(a.reads, a.shake, a.fit, a.gen)
+    for v in out["paired"].values():
+        print(f"## {v['what']}")
+        if "not_read" in v:
+            print(f"not read: {v['not_read']}")
+            continue
+        for base, sm in v["by_base"].items():
+            print(f"seed base {base}: {fmt(sm)}")
+        print(f"pooled: {fmt(v['pooled'])}")
+    g, g1 = out["fit_G"]["round"], out["fit_G"]["first_step"]
+    print(f"the fit's G {g['G']:+.5f} ± {g['G_se']:.5f} (step {g['step']}, rate {g['lr']:g}); the first step's "
+          + (f"not read: {g1['not_read']}" if "not_read" in g1 else f"{g1['G']:+.5f} ± {g1['G_se']:.5f}"))
+    if out["verdict"] == "no-read":
+        print(f"lines: {out['say']}", flush=True)
+        raise SystemExit(4)
+    # the verdict's one sentence, which the file carries too (`sentence`): a reader of the output takes the line
+    # that begins `lines: `, and no other line does
+    print(f"lines: {out['sentence']}", flush=True)
+    write_json(path, out)
+    if out["not_read"]:
+        print(f"beside the lines, not read: {', '.join(out['not_read'])}", file=sys.stderr, flush=True)
+        raise SystemExit(4)
 
 
 def _cmd_shakedown_check(a) -> None:
@@ -2132,6 +3448,9 @@ DECISION_FILES = ("lines.json", "final.json", "precon.paired.json")
 
 
 def _cmd_decide(a) -> None:
+    # the selector and the destination, before anything is withdrawn: a refusal leaves another round's decision
+    _pilot_only("decide")
+    fence("decide", [a.reads])
     paths = {"lines": a.reads / "lines.json", "final": a.reads / "final.json"}
     if a.check:
         lines, final = decide(a.reads, a.shake, a.fit, a.teacher_ckpt, a.gen, a.t2)
@@ -2155,6 +3474,8 @@ def _cmd_decide(a) -> None:
 def _cmd_double_mark(a) -> None:
     """The one doubling's record, bound to the lines as they recompute: written once, before any doubling game,
     when the lines read unclear with this dose the better; on every later launch checked to still hold."""
+    _pilot_only("double-mark")
+    fence("double-mark", [a.reads])
     lines = decide_lines(a.reads, a.shake, a.fit, a.teacher_ckpt, a.gen, a.t2)
     path = a.reads / DOUBLING_RECORD
     if path.exists():
@@ -2211,6 +3532,7 @@ def _cmd_extension_check(a) -> None:
 
 def _cmd_precon(a) -> None:
     # the decision recomputed from its evidence, never read from a file a stage wrote
+    _pilot_only("precon")
     lines, final = decide(a.reads, a.shake, a.fit, a.teacher_ckpt, a.gen, a.t2)
     a_runs, b_runs = precon_runs(a.reads, final, lines["doses"], a.teacher_ckpt)
     t = paired_table([Path(r) for r in a_runs], [Path(r) for r in b_runs], [pilot_seeds()["precon"]["seed_base"]])
@@ -2229,13 +3551,29 @@ def _cmd_done_check(a) -> None:
         raise SystemExit(2)
 
 
+# The arguments a command writes to or withdraws from, where they are not `--out` alone, and the arguments that
+# name a run: `main` fences them (`fence`) before the command runs.
+DESTINATIONS = {"decide": ("reads",), "double-mark": ("reads",), "round2-lines": ("out", "reads"),
+                "extension-mark": ("out_dir",), "done-mark": ("key",), "shakedown": ("out", "verdict"),
+                "alloc-precheck": ("out", "scores"), "fence": ()}
+RUN_NAMES = {"done-mark": ("name",)}
+
+
+def _cmd_fence(a) -> None:
+    fence("fence", a.dest or [], a.name or [])
+
+
 def main() -> None:
     a = _parser().parse_args()
-    {"paired": _cmd_paired, "h2h": _cmd_h2h, "recall": _cmd_recall, "shakedown": _cmd_shakedown,
+    fence(a.cmd, [getattr(a, k, None) for k in DESTINATIONS.get(a.cmd, ("out",))],
+          [getattr(a, k, None) for k in RUN_NAMES.get(a.cmd, ())])
+    {"fence": _cmd_fence, "paired": _cmd_paired, "h2h": _cmd_h2h, "recall": _cmd_recall, "shakedown": _cmd_shakedown,
      "verify": _cmd_verify, "manifest": _cmd_manifest, "decks": _cmd_decks, "done-mark": _cmd_done_mark,
      "done-check": _cmd_done_check, "doses": _cmd_doses, "shakedown-check": _cmd_shakedown_check,
      "decide": _cmd_decide, "double-mark": _cmd_double_mark, "done-digests": _cmd_done_digests, "extension-mark": _cmd_extension_mark,
-     "extension-check": _cmd_extension_check, "precon": _cmd_precon}[a.cmd](a)
+     "extension-check": _cmd_extension_check, "precon": _cmd_precon, "round-env": _cmd_round_env,
+     "alloc-check": _cmd_alloc_check, "alloc-precheck": _cmd_alloc_precheck, "restore-alloc": _cmd_restore_alloc, "first-step-check": _cmd_first_step_check, "lift-state": _cmd_lift_state, "fit-report": _cmd_fit_report,
+     "round2-lines": _cmd_round2_lines}[a.cmd](a)
 
 
 if __name__ == "__main__":
