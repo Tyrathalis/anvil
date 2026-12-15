@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-089` The lookahead pilot's second round - does the same step, taken again from the network the first step made, add again? Planned 12-14 ([plan](docs/design/v2-lookahead-round2.md)), about 11.5 box hours in the background of the pre-charter work. The served T 0.05 network generates 5,000 searched and 5,000 plain games on the unplayed second-tranche matchups, one dose is fitted at one rate under the pilot's limits and rule, and `iter-405`, the first step's network and the second's play two new seed bases. It shapes whether the engine arm of O-011 is built as a loop. WAITS ON THE USER - the plan's lines (the lift at t 1 to go on; the second step adds at t 2 or more and does not add under t 1) and its shape (three networks on new bases, no arm of the pilot reused). Nothing is built or run before they are agreed. Source: the user, 12-14, on this session's recommendation after the two reviews of the pilot's close.
+Nothing waits on the user.
 
-The registry holds 61 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 62 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

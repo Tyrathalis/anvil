@@ -1,6 +1,6 @@
 # The lookahead pilot's second round: does a second step of the same recipe add again?
 
-**Doc status:** living · a follow-up to the [lookahead pilot](v2-lookahead-pilot.md) (registry `O-089`); **a first draft of 2026-12-14. The user agreed that day to run it in the background of the pre-charter work. Its lines are proposed below and are not yet agreed; nothing is built and nothing runs before they are.**
+**Doc status:** living · a follow-up to the [lookahead pilot](v2-lookahead-pilot.md) (registry `O-089`); **a first draft of 2026-12-14. The user agreed that day to run it in the background of the pre-charter work, and to its lines and its shape as written below. It is being built; nothing has run.**
 
 The pilot showed that one step of training `iter-405` toward lookahead's values makes the network alone stronger against the heuristic, by about +0.3 to +1.9pp. This read asks whether the same step, taken again from the network the first step made, adds again. It is run because the answer shapes how the engine source is built in the test of v2's three sources (`O-011`): a gain that adds makes the engine a loop to build, and a gain that does not makes it a single sharpening. `iter-405` is at its plateau now, and v2's own network will not reach one for weeks of box time, so the question cannot be asked sooner another way.
 
@@ -10,7 +10,7 @@ The pilot's recipe is repeated once with the pilot's served T 0.05 network in `i
 
 1. **The games.** `la-T05` plays 5,000 games with lookahead on priority options and the same 5,000 without, against the plain heuristic, on the 500 matchups the pilot drew for a second tranche and never played (`data/pool/lookahead-pilot/pairs-t2-20270502.txt`, seed base 20270502). They are off the evaluation schedule and share no matchup with the pilot's generation. The jar, the flags, the ability table and the serving are the pilot's. The lift and the allocation's recall are read as the pilot read them.
 2. **The fit.** One dose, T 0.05, at one rate, 1e-5, for 4,000 steps with a checkpoint every 500, on this round's searched games and the pilot's anchor stores. The teacher of the fit is `la-T05`: the targets tilt its distribution, and the pilot's limits are read against it unchanged. The served checkpoint is picked by the pilot's rule. The pilot's other rates are left out because 3e-6 was never picked and 3e-5 was outside the limits at every checkpoint.
-3. **The shakedown.** 500 games of `la-R2` beside `la-T05` on the same seeds, with the pilot's four stops.
+3. **The shakedown.** 500 games of `la-R2` beside `la-T05` on the same seeds, at seed base 20270519, with the pilot's four stops.
 4. **The strength read.** `iter-405`, `la-T05` and `la-R2` each play 10,000 games against the heuristic on the evaluation schedule at two new seed bases, 20270517 and 20270518. No arm of the pilot is reused.
 
 **Why the strength read plays all three networks again.** The pilot's `la-T05` arms are the arms it passed on, and it was the better of two doses, so they carry luck in its favour (the reviews put the selection alone at about +0.14pp). Pairing `la-R2` against those arms would take that luck off the second step's gain. New arms cost about 4 more box hours and also give the pilot's own gain a second, independent 10,000 pairs, which is the read both reviews asked for on its split between seed bases.
@@ -21,7 +21,7 @@ The pilot's recipe is repeated once with the pilot's served T 0.05 network in `i
 - **Whether a loop with a retrained value head compounds.** The fit trains toward lookahead's ranking and never sees an outcome, so the value head that scores round two's leaves is the one round one left. A second step that adds nothing here does not rule out a loop that refreshes its values between rounds.
 - **Anything about v2's own network,** the head to head, or held-out decks. Neither a head to head nor a precon read is played.
 
-## The lines (proposed; not agreed)
+## The lines (agreed by the user 12-14; written before anything is built or run)
 
 Each line is on a t, not on a point estimate, after the pilot's lesson that a line on a point is fragile at these sizes. Errors are by game, with the matchup-clustered error printed beside.
 
@@ -53,4 +53,4 @@ A stop at line 1 costs about 4.6.
 
 ## What has to be built
 
-The pilot's drivers name `iter-405`, the pilot's arm file, its two doses and its seed bases in their code. The build makes those the arm file's to say, so the same generation, fit handoff and shakedown run for this round under its own arm file (`docs/data/arms/v2-lookahead-round2.yaml`) and its own directory (`data/runs/lookahead-round2/`). The strength read is a new, shorter driver: three arms on two bases, paired by the pilot's pairing code, and closed by the ordinary close report. The pilot's own files and its closed arm are not changed by a rerun of anything. The build is reviewed before it lands, as the pilot's was.
+The pilot's drivers name `iter-405`, the pilot's arm file, its two doses and its seed bases in their code. The build makes those the arm file's to say, so the same generation, fit handoff and shakedown run for this round under its own arm file (`docs/data/arms/v2-lookahead-round2.yaml`) and its own directory (`data/runs/lookahead-round2/`). The strength read is a new, shorter driver: three arms on two bases, paired by the pilot's pairing code, and closed by the ordinary close report. One chain runs the four stages in order and stops at each line, so the round can play through a night unattended. The pilot's own files and its closed arm are not changed by a rerun of anything. The build is reviewed before it lands, as the pilot's was.
