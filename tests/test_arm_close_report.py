@@ -786,6 +786,29 @@ def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys
     # files of one network: the second round's first-step read)
     listed = {**fill["la-lift"]["expect"], "a_ckpt_sha256": ["a" * 64]}
     assert acr.verified_problems({"id": "la-lift", **fill["la-lift"], "expect": listed}) == []
+    # two files on one side pass only as one network: read from disk, one state dict and one serving config
+    import hashlib
+
+    import torch
+
+    def ckpt(name, w, alloc, arch="x"):
+        path = tmp_path / name
+        torch.save({"model": {"w": torch.tensor([w])}, "config": {"arch": arch, "alloc_fit": alloc}}, path)
+        return hashlib.sha256(path.read_bytes()).hexdigest(), str(path)
+
+    first, copy, other, served = ckpt("first.pt", 1.0, None), ckpt("copy.pt", 1.0, 0.0128), ckpt("other.pt", 2.0, None), \
+        ckpt("served.pt", 1.0, None, arch="y")
+    assert first[0] != copy[0]
+    assert acr.one_network_problems("r: side a", dict([first, copy])) == []
+    assert "not one network" in acr.one_network_problems("r: side a", dict([first, other]))[0]
+    assert "serving configs differ" in acr.one_network_problems("r: side a", dict([first, served]))[0]
+    assert "is gone, or is not" in acr.one_network_problems("r: side a", {"f" * 64: first[1]})[0]
+    assert "is gone, or is not" in acr.one_network_problems("r: side a", {first[0]: None})[0]
+    # the strict close reaches that check: a side whose records name two files that are not on disk is held
+    vb2 = _verified(tmp_path, a, "b" * 64, "search2", "searched")
+    two = {"id": "la-lift", **fill["la-lift"], "verified": {"a": [va, vb2], "b": [vb]},
+           "expect": {**fill["la-lift"]["expect"], "a_ckpt_sha256": ["a" * 64, "b" * 64]}}
+    assert any("is gone, or is not" in x for x in acr.verified_problems(two))
     # a verify report changed since its record, or a manifest: each holds it
     for f in ("search.verify.json", "plain.manifest.json"):
         old = (tmp_path / "data/runs" / f).read_text()

@@ -63,7 +63,7 @@ Each line is on a t, not on a point estimate, after the pilot's lesson that a li
 
 ## The result (12-15)
 
-**Line 5: the second step does not add at this size.** `la-R2` minus `la-T05` reads −0.27 ± 0.37pp on 9,995 pairs (t −0.73; ± 0.38 by matchup; 95% interval −0.99 to +0.45pp). The figures are the [packet](../generated/arms/v2-lookahead-round2.md)'s, and the strict close passes. The chain ran from the generation to the lines without a hand, and no doubling plays.
+**Line 5: the second step does not add at this size.** `la-R2` minus `la-T05` reads −0.27 ± 0.37pp on 9,995 pairs (t −0.73; ± 0.38 by matchup; 95% interval −0.99 to +0.45pp). The figures are the [packet](../generated/arms/v2-lookahead-round2.md)'s, and the strict close passes; the round is not one of the close report's evidence arms, so that close pins each read's identity and does not rebuild the stages' binding as the pilot's does. The chain ran from the generation to the lines without a hand, and no doubling plays.
 
 | Read | Figure | Line |
 |---|---|---|
@@ -79,11 +79,17 @@ Each line is on a t, not on a point estimate, after the pilot's lesson that a li
 **What the figures bear.**
 
 - **A second gain the size of the pilot's first reading is outside the interval, and a smaller one is not.** The interval's top is +0.45pp. The pilot read the first step at +1.13pp, and the new bases read it at +0.42pp. Line 5 is not equivalence, as the limits above say.
-- **The first step's gain is smaller on its replication.** The new bases alone read +0.42 ± 0.38pp, which is not at t = 2 by itself. The four bases read +0.18, +2.08, +0.90 and −0.06pp. The pooled figure keeps the pilot's choice of the better of two doses, so the first step's size is put at about +0.4 to +0.8pp.
-- **Lookahead is not used up on the first step's network.** Its lift on `la-T05` reads +1.62 ± 0.53pp, beside +1.72 ± 0.53pp on `iter-405`. The two are not told apart, and their difference is not a measure of shrinkage. The second fit still moved the ranking (G is 8 errors from zero) and that movement did not win games.
-- **Two of `la-R2`'s 10,000 games were skipped** (each killed its worker twice), and none of the other two networks' on these bases. Two pairs move the deciding read by 0.02pp at most. Each generation arm skipped one game.
+- **The first step's gain is smaller on its replication.** The new bases alone read +0.42 ± 0.38pp (95% interval −0.32 to +1.16pp), which is not at t = 2 by itself. The four bases read +0.18, +2.08, +0.90 and −0.06pp and pool to +0.78 ± 0.27pp (95% interval +0.25 to +1.30pp), and that figure keeps the pilot's choice of the better of two doses. These are two point estimates with different selection, not a range; +0.4 to +0.8pp is a planning figure with real uncertainty outside it, on one generated dataset, one fit seed and one opponent.
+- **Lookahead still lifts the first step's network.** Its lift on `la-T05` reads +1.62 ± 0.53pp, beside +1.72 ± 0.53pp on `iter-405`. Their difference is −0.10 ± 0.75pp across different matchups and thresholds, so whether the lift is unchanged or half gone is not resolved. The second fit still moved the ranking (G is 8 errors from zero), and no net strength gain was detected at this size.
+- **Games left out.** Two of `la-R2`'s 10,000 strength games were skipped (each killed its worker twice), and none of the other two networks' on these bases. `la-T05` won both of those games, so restoring them could move the deciding read only down, to about −0.29pp. Eight strength games were recorded as crashes, each a `StackOverflowError` (3 of `iter-405`'s, 3 of `la-T05`'s, 2 of `la-R2`'s), and one server of each network logged one model error with a fallback (`assignCombatDamage: nothing to decide`). Each generation arm skipped one game. Both reviewers trace all eight skips of the pilot and this round to one deck, `dc-863109`, dying of heap exhaustion (`O-090`). Bounds on every excluded pair keep the deciding read inside −0.31 to −0.24pp.
 
 **What follows.** The agreed meaning of this line is that the engine arm of `O-011` is designed with a value refresh between rounds, or as a single step after another source, and that the choice is talked over before `O-011` is written. The registry carries it on `O-011`.
+
+**Two reviews of the close (12-15)** reproduce every figure from the workers' files and say the close stands and nothing more should run on `iter-405` ([Astra](../ops/gpt-la-round2-close-review-2026-12-15.md), [Neon](../ops/neon-la-round2-close-review-2026-12-15.md)). Their corrections are in the bullets above. Three findings bear on what comes next.
+
+- **A second step under an unchanged value is a sharper first step, not a second round.** With the value head near unmoved (correlation 0.999), tilting twice toward the same values is the first tilt at half the temperature. Both reviewers measured it: `la-R2` improves the ranking statistic on the pilot's own development fold as much as on the round's. So this round does not speak to a loop that refreshes its value.
+- **Most of what lookahead does at play is not absorbed.** The fitted networks reproduce about a fifth of the target's changes of top option where the search fired.
+- **M13's control was not a lookahead-distillation loop.** It trained on outcomes with a 5% share of acted-pick distillation, and its soft-target arm never ran ([ADR-0139](../decisions/ADR-0139-m13-closeout.md), decision 4). Its search-off comparison is a cost warning (2.7 times the box time an iteration) and weak evidence about a refreshed loop. Both reviewers say the evidence does not pick the single step over the loop, and both keep the engine in the first-source comparison of `O-011`.
 
 ## Cost
 

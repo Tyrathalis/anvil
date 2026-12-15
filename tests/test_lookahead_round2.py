@@ -252,6 +252,35 @@ def test_the_arm_files_rules_trigger_one_a_line_at_the_boundaries(monkeypatch):
     assert stops(first_veto_pct=3.5) == {"R2-shakedown-veto"} and stops(pass_gap_pp=-2.01) == {"R2-shakedown-pass"}
 
 
+# the round's arm file as it stood at its launch (commit c1c7dcf), every read unfilled: the close (12-15) filled
+# the real file
+PRERUN = REPO / "tests/fixtures/v2-lookahead-round2.prerun.yaml"
+CLOSED = REPO / "docs/data/arms/v2-lookahead-round2.yaml"
+
+
+def test_the_second_rounds_fixture_is_the_closed_arm_file_before_its_fill():
+    import yaml
+
+    pre, closed = yaml.safe_load(PRERUN.read_text()), yaml.safe_load(CLOSED.read_text())
+    assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"]
+    assert [r["id"] for r in pre["reads"]] == [r["id"] for r in closed["reads"]]
+    assert all(r["kind"] == c["kind"] and r.get("seed_bases") == c.get("seed_bases")
+               for r, c in zip(pre["reads"], closed["reads"], strict=True))
+
+
+def test_the_second_rounds_arm_file_reads_nothing_before_its_runs(tmp_path, monkeypatch, capsys):
+    (tmp_path / "docs/data/arms").mkdir(parents=True)
+    (tmp_path / "docs/data/arms" / CLOSED.name).write_text(PRERUN.read_text())
+    monkeypatch.setattr(acr, "REPO", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", ARM, "--dry-run"])
+    acr.main()
+    out = capsys.readouterr().out
+    arm = acr.load_arm(ARM)
+    rows = [line for line in out.splitlines() if line.startswith("| `") and " on `" in line]
+    assert len(rows) == len(arm["rules"]) == 14 and all("**NOT READ**" in line for line in rows)
+    assert all(r.get("a") == [] and r.get("b") == [] for r in arm["reads"] if r["kind"] == "paired")
+
+
 def test_the_second_rounds_arm_file_as_closed():
     """The round closed 12-15, so the arm file names its runs. The file is read alone here: the runs it names are
     under data/, which a checkout does not carry."""
@@ -263,9 +292,11 @@ def test_the_second_rounds_arm_file_as_closed():
     pooled = next(r for r in paired if r["id"] == "la2-T05-over-405-pooled")
     assert sorted(pooled["expect"]["a_ckpt_sha256"]) == sorted(
         [arm["seeds"]["first_step"]["sha256"], arm["seeds"]["teacher"]["sha256"]])
-    # a resolution names a rule of the file, once
-    resolved = [r["rule"] for r in arm["resolutions"]]
-    assert len(resolved) == len(set(resolved)) and set(resolved) <= {r["id"] for r in arm["rules"]}
+    # the five rules the round triggered are resolved, each once
+    assert sorted(r["rule"] for r in arm["resolutions"]) == sorted(
+        ["lift-confirmed", "step-does-not-add", "both-steps-reported", "first-step-reported",
+         "first-step-pooled-reported"])
+    assert all(r["action"] == "acted" and r["note"] for r in arm["resolutions"])
     # one rule or more a line of the plan
     lines = {r["source"].split("line ")[1][0] for r in arm["rules"] if "line " in r["source"]}
     assert lines == {"1", "2", "3", "4", "5", "6", "7"}

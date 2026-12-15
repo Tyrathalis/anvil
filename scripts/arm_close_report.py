@@ -320,7 +320,7 @@ def verified_problems(spec: dict) -> list[str]:
 
     out = []
     for side in ("a", "b"):
-        runs, shas, roles = set(), set(), set()
+        runs, shas, roles, files = set(), set(), set(), {}
         for rec_path in v[side]:
             path = REPO / rec_path
             if not path.exists():
@@ -341,6 +341,8 @@ def verified_problems(spec: dict) -> list[str]:
                 out.append(f"{spec['id']}: {rec_path}'s manifest changed or is gone")
             runs |= {_runpath(r) for r in rec.get("runs") or []}
             shas.add(rec.get("ckpt_sha256"))
+            if man.is_file():
+                files.setdefault(rec.get("ckpt_sha256"), json.loads(man.read_text()).get("ckpt"))
             roles.add(rec.get("role"))
         if runs != {_runpath(r) for r in spec[side]}:
             out.append(f"{spec['id']}: side {side}'s completion records name other runs than the read's")
@@ -349,14 +351,46 @@ def verified_problems(spec: dict) -> list[str]:
         if want is None:
             out.append(f"{spec['id']}: its expect does not name side {side}'s checkpoint ({side}_ckpt_sha256)")
         elif shas != (set(want) if isinstance(want, list) else {want}):
-            # a list names the files of one network a pooled side played under (the pilot's first-step file and
-            # the second round's teacher copy, one state dict by `lookahead_reads.py first-step-check`)
             out.append(f"{spec['id']}: side {side}'s arms serve {sorted(map(str, shas))}, not {want}")
+        elif len(shas) > 1:
+            # a list names the files of one network a pooled side played under (the pilot's first-step file and
+            # the second round's teacher copy): the files themselves are read here and must be one network
+            out += one_network_problems(f"{spec['id']}: side {side}", files)
         role = exp.get(f"{side}_role")
         if role is None:
             out.append(f"{spec['id']}: its expect does not name side {side}'s role ({side}_role)")
         elif roles != {role}:
             out.append(f"{spec['id']}: side {side}'s arms are {sorted(map(str, roles))}, not {role}")
+    return out
+
+
+def one_network_problems(what: str, files: dict) -> list[str]:
+    """Two or more checkpoint files one side of a paired read played under, by sha256 (each from its arms'
+    manifests): each is on disk with that sha256, their state dicts have one digest and their serving configs
+    are equal (`lookahead_reads.state_digest`, `serving_config`). Anything else is two networks pooled as one."""
+    import hashlib
+
+    import lookahead_reads
+
+    out, paths = [], {}
+    for want, ck in sorted(files.items(), key=lambda kv: str(kv[0])):
+        path = Path(str(ck or ""))
+        path = path if path.is_absolute() else REPO / path
+        if not ck or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != want:
+            out.append(f"{what}: the checkpoint {ck} its arms' manifest names is gone, or is not {want}")
+        else:
+            paths[want] = path
+    if out:
+        return out
+    try:
+        digests = {lookahead_reads.state_digest(p) for p in paths.values()}
+        configs = [lookahead_reads.serving_config(p) for p in paths.values()]
+    except SystemExit as e:
+        return [f"{what}: {e}"]
+    if len(digests) != 1 or any(c != configs[0] for c in configs[1:]):
+        out.append(f"{what}: its arms serve {len(paths)} files that are not one network (state dicts "
+                   f"{sorted(d[:12] for d in digests)}; serving configs "
+                   f"{'equal' if all(c == configs[0] for c in configs[1:]) else 'differ'})")
     return out
 
 
