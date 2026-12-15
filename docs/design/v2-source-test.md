@@ -1,6 +1,6 @@
 # The test that picks v2's first training source
 
-**Doc status:** living · registry `O-011` · **a first draft of 2026-12-15. Nothing in it has run and nothing can until v2's network and its first rung exist. Three things are agreed with the user: the test starts with the engine (12-14), the end recipe is planned as the canonical loop and exploration is not held to it early (12-15), and each source is fitted from two seeds (12-15). The lines, the starting checkpoint and the budget below are proposals, not agreed.**
+**Doc status:** living · registry `O-011` · **a draft of 2026-12-15, with the user's answers to its four questions and out for review by Astra and Neon. Nothing in it has run and nothing can until v2's network and its first rung exist. Agreed with the user: the test starts with the engine (12-14); the end recipe is planned as the canonical loop and exploration is not held to it early (12-15); each source is fitted from two seeds (12-15); the start is the end of the first rung, the thresholds are the draft's, and the critic stays ineligible until one clears the sketch's conditions (12-15). The lines are frozen after the two reviews are read, and the budget after v2's calibration.**
 
 v2 trains its policy on one signal at a time, from three sources built to be swapped ([sketch](v2-value-architecture-sketch.md), decided 12-10). This test picks the first. It asks one question: from the same starting weights and for the same box hours, which source leaves the network alone stronger? A second, conditional part asks the loop's question: does a second engine round add once the value has been refreshed?
 
@@ -32,7 +32,7 @@ The [lookahead pilot](v2-lookahead-pilot.md) and its [second round](v2-lookahead
 
 **The reads.** The starting checkpoint and the four endpoints each play 10,000 games against the plain heuristic on two fresh seed bases, paired on shared seeds. The two sources' first-seed endpoints play a head to head, and the chosen source's endpoint plays held-out precons; both are reported beside and decide nothing.
 
-## The lines (proposed; to be agreed before anything is built)
+## The lines (the user's version of 12-15; frozen after the two reviews)
 
 Each line is on a t with errors by game, the matchup-clustered error printed beside, as in the second round.
 
@@ -64,9 +64,11 @@ Each line is on a t with errors by game, the matchup-clustered error printed bes
 - How the sources rank against opponents other than the heuristic, beyond the two reads reported beside.
 - The spread of a recipe across many fits. Two seeds support a development decision and no more.
 
-## Open for the user
+## Settled with the user (12-15)
 
-1. **The starting checkpoint.** The draft takes the end of the first rung, because that is where the choice is made. Neon proposes an earlier, weaker checkpoint so that a climb is certain. An early checkpoint is weak from too little imitation, which is not the state the real run chooses in.
-2. **The lines' thresholds,** and the band that calls the second block (above t = −1).
-3. **Whether the critic's eligibility is tested before this runs,** or it is left ineligible until a critic clears the sketch's two conditions.
-4. **A review of this draft by Astra and Neon** before the lines are agreed, as the pilot's and the round's were.
+The draft asked four questions and the user took its recommendation on each.
+
+1. **The starting checkpoint is the end of the first rung.** That is where the real run chooses a source. Neon proposed an earlier, weaker checkpoint so that a climb is certain; an early checkpoint is weak from too little imitation, which is not the state the choice is made in. Line 5 reads whether the start still climbs.
+2. **The thresholds stand as drafted:** a source is preferred at t = 2 or more pooled over both seeds with both seeds of one sign, and the second block is called when engine minus outcome is above t = −1.
+3. **The critic is left ineligible** until one clears the sketch's two conditions. Its eligibility is not tested before this test, which then runs on two sources.
+4. **Astra and Neon review this version** before the lines are frozen, as they did the pilot and the round.
