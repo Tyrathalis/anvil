@@ -8,12 +8,26 @@ The pilot showed that one step of training `iter-405` toward lookahead's values 
 
 The pilot's recipe is repeated once with the pilot's served T 0.05 network in `iter-405`'s place. That network is `data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt` (sha256 `39697191…`), called `la-T05` here; the network this round makes is called `la-R2`.
 
-1. **The games.** `la-T05` plays 5,000 games with lookahead on priority options and the same 5,000 without, against the plain heuristic, on the 500 matchups the pilot drew for a second tranche and never played (`data/pool/lookahead-pilot/pairs-t2-20270502.txt`, seed base 20270502). They are off the evaluation schedule and share no matchup with the pilot's generation. The jar, the flags, the ability table and the serving are the pilot's. The lift and the allocation's recall are read as the pilot read them.
+1. **The games.** `la-T05` plays 5,000 games with lookahead on priority options and the same 5,000 without, against the plain heuristic, on the 500 matchups the pilot drew for a second tranche and never played (`data/pool/lookahead-pilot/pairs-t2-20270502.txt`, seed base 20270502). They are off the evaluation schedule and share no matchup with the pilot's generation. The jar, the ability table and the serving are the pilot's, and so are the flags but for the allocation threshold (below). The lift and the allocation's recall are read as the pilot read them.
 2. **The fit.** One dose, T 0.05, at one rate, 1e-5, for 4,000 steps with a checkpoint every 500, on this round's searched games and the pilot's anchor stores. The teacher of the fit is `la-T05`: the targets tilt its distribution, and the pilot's limits are read against it unchanged. The served checkpoint is picked by the pilot's rule. The pilot's other rates are left out because 3e-6 was never picked and 3e-5 was outside the limits at every checkpoint.
 3. **The shakedown.** 500 games of `la-R2` beside `la-T05` on the same seeds, at seed base 20270519, with the pilot's four stops.
 4. **The strength read.** `iter-405`, `la-T05` and `la-R2` each play 10,000 games against the heuristic on the evaluation schedule at two new seed bases, 20270517 and 20270518. No arm of the pilot is reused.
 
 **Why the strength read plays all three networks again.** The pilot's `la-T05` arms are the arms it passed on, and it was the better of two doses, so they carry luck in its favour (the reviews put the selection alone at about +0.14pp). Pairing `la-R2` against those arms would take that luck off the second step's gain. New arms cost about 4 more box hours and also give the pilot's own gain a second, independent 10,000 pairs, which is the read both reviews asked for on its split between seed bases.
+
+### The allocation threshold is refitted for the first step's network (decided 12-14, in the build)
+
+The search decides which windows to spend lookahead on with an allocation head and a threshold, tau. A fitted checkpoint carries no threshold, on purpose: the fit moves the trunk under a frozen allocation head. So `la-T05` as the pilot wrote it cannot play the searched arm, and the round's teacher is a copy of it with a threshold record added and its weights proved identical tensor for tensor.
+
+**The threshold is 0.0128, not `iter-405`'s 0.01855.** An offline read scored all 109,736 joined search rows of the pilot's generation under both networks:
+
+| Network, tau | Weighted recall | Windows allocated |
+|---|---|---|
+| `iter-405`, 0.01855 (offline) | 0.909 ± 0.010 (0.908 as played) | 0.431 |
+| `la-T05`, 0.01855 | 0.847 ± 0.010 | 0.339 |
+| `la-T05`, 0.0128 | 0.901 | 0.421 |
+
+`la-T05`'s allocation scores sit below `iter-405`'s on 99.8% of rows, so the old threshold would search a fifth fewer windows and change the recipe. M13's loop refitted tau to a recall of 0.9 at every iteration, so a refit at that pin is the recipe as it ran. The value is fixed at 0.0128 so that it does not move on a rerun. The fit's positives are `iter-405`'s search margins on `iter-405`'s games; the round's own recall, on `la-T05`'s games, is read and printed beside the pilot's 0.908 and has no line.
 
 ## What it does not ask
 
