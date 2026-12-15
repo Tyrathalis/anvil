@@ -1,0 +1,21 @@
+{
+ "id": "la2-fit",
+ "arm": "v2-lookahead-round2",
+ "kind": "report",
+ "ckpt": "la-R2, the fit of la-T05 toward lookahead's values at T 0.05, rate 1e-5",
+ "ref": "la-T05, the fit's teacher (step zero)",
+ "opponent": null,
+ "note": "line 2; the step the checkpoint rule served (scripts/lookahead_reads.py fit-report), zero when it dropped the dose; the fit's G beside the pilot's",
+ "stats": {
+  "served_step": 2500,
+  "G": 0.0025000361230172858,
+  "G_se": 0.00030033137974915284,
+  "lr": 1e-05
+ },
+ "source": [
+  "data/runs/lookahead-round2/fit-report.json"
+ ],
+ "verdict": "served",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-15"
+}

@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-011` The test that picks v2's first training source. Not written. The lookahead pilot's reviews (12-14) set four limits beside it - the engine's gain on `iter-405` is about +0.3 to +1.9pp and not shown to be a point; refit and regeneration variance are unmeasured; strength is shown only against the plain heuristic on the pool's decks; and the test compares sources at equal box hours, off the plateau and on v2's own network, with common starting weights, repeated fits and its criteria written first. **Waits on a talk with the user (12-15).** The second round (O-089) read line 5, a second step of the lookahead recipe does not add at this size, and the agreed meaning is that the engine arm here is designed with a value refresh between rounds or as a single step after another source, the choice talked over before this is written. The same round puts the first step's gain on `iter-405` at about +0.4 to +0.8pp (+0.42 +/- 0.38pp on two new bases, +0.78 +/- 0.27pp on four), under the pilot's +1.13pp, and reads lookahead's lift on the first step's network at +1.62 +/- 0.53pp, not told apart from its lift on `iter-405`. Source: ADR-0139, pre-charter table; the user, 12-10.
 
-The registry holds 62 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 60 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

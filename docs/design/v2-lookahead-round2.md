@@ -1,6 +1,6 @@
 # The lookahead pilot's second round: does a second step of the same recipe add again?
 
-**Doc status:** living · a follow-up to the [lookahead pilot](v2-lookahead-pilot.md) (registry `O-089`); **a first draft of 2026-12-14. The user agreed that day to run it in the background of the pre-charter work, and to its lines and its shape as written below. It is being built; nothing has run.**
+**Doc status:** living · a follow-up to the [lookahead pilot](v2-lookahead-pilot.md) (registry `O-089`); **it ran 12-14 22:23 to 12-15 09:23 and closed on line 5: the second step does not add at this size ([the result](#the-result-12-15)). The user agreed 12-14 to its lines and its shape as written below.**
 
 The pilot showed that one step of training `iter-405` toward lookahead's values makes the network alone stronger against the heuristic, by about +0.3 to +1.9pp. This read asks whether the same step, taken again from the network the first step made, adds again. It is run because the answer shapes how the engine source is built in the test of v2's three sources (`O-011`): a gain that adds makes the engine a loop to build, and a gain that does not makes it a single sharpening. `iter-405` is at its plateau now, and v2's own network will not reach one for weeks of box time, so the question cannot be asked sooner another way.
 
@@ -60,6 +60,30 @@ Each line is on a t, not on a point estimate, after the pilot's lesson that a li
 - **Line 5 is not equivalence.** A read just under t = 1 on 10,000 pairs has a 95% interval that reaches about +1.0pp at the pilot's errors (0.35pp), so a gain the size of the first step's is not excluded by it.
 - **The pooled first-step read keeps some of the pilot's optimism.** Its pilot half is the dose chosen as the better of two. The new bases alone are the clean read.
 - **The two lifts do not isolate the threshold.** The refit threshold searches 0.421 of windows where the pilot searched 0.431, and its positives are `iter-405`'s. A difference between the lifts is not a measure of shrinkage.
+
+## The result (12-15)
+
+**Line 5: the second step does not add at this size.** `la-R2` minus `la-T05` reads −0.27 ± 0.37pp on 9,995 pairs (t −0.73; ± 0.38 by matchup; 95% interval −0.99 to +0.45pp). The figures are the [packet](../generated/arms/v2-lookahead-round2.md)'s, and the strict close passes. The chain ran from the generation to the lines without a hand, and no doubling plays.
+
+| Read | Figure | Line |
+|---|---|---|
+| Lookahead's lift on `la-T05` (line 1) | +1.62 ± 0.53pp on 4,998 pairs (t +3.08) | confirmed; the pilot's on `iter-405` read +1.72 ± 0.53pp |
+| The allocation's recall at tau 0.0128 | 0.909 ± 0.010, with 0.487 of 225,128 candidate windows searched | no line; the pilot's read 0.908 ± 0.010 at 0.01855 on 0.492 of its windows |
+| The fit (line 2) | step 2,500 at rate 1e-5, G +0.00250 ± 0.00030 | a dose is served (`la-R2`); the pilot's G read +0.00340 ± 0.00035 at step 2,000 |
+| The shakedown (line 3) | 4 capped and 0 crashed of 500, first-attempt veto 1.68%, pass rate +0.22 points from the teacher's | go |
+| `la-R2` minus `la-T05` (lines 4 to 6) | −0.27 ± 0.37pp on 9,995 pairs (t −0.73) | line 5 |
+| `la-R2` minus `iter-405` | +0.15 ± 0.43pp on 9,995 pairs (t +0.35) | beside; decides nothing |
+| `la-T05` minus `iter-405`, the new bases | +0.42 ± 0.38pp on 9,996 pairs (t +1.11; ± 0.33 by matchup) | beside; decides nothing |
+| `la-T05` minus `iter-405`, four bases | +0.78 ± 0.27pp on 19,993 pairs (t +2.90; ± 0.24 by matchup) | beside; decides nothing |
+
+**What the figures bear.**
+
+- **A second gain the size of the pilot's first reading is outside the interval, and a smaller one is not.** The interval's top is +0.45pp. The pilot read the first step at +1.13pp, and the new bases read it at +0.42pp. Line 5 is not equivalence, as the limits above say.
+- **The first step's gain is smaller on its replication.** The new bases alone read +0.42 ± 0.38pp, which is not at t = 2 by itself. The four bases read +0.18, +2.08, +0.90 and −0.06pp. The pooled figure keeps the pilot's choice of the better of two doses, so the first step's size is put at about +0.4 to +0.8pp.
+- **Lookahead is not used up on the first step's network.** Its lift on `la-T05` reads +1.62 ± 0.53pp, beside +1.72 ± 0.53pp on `iter-405`. The two are not told apart, and their difference is not a measure of shrinkage. The second fit still moved the ranking (G is 8 errors from zero) and that movement did not win games.
+- **Two of `la-R2`'s 10,000 games were skipped** (each killed its worker twice), and none of the other two networks' on these bases. Two pairs move the deciding read by 0.02pp at most. Each generation arm skipped one game.
+
+**What follows.** The agreed meaning of this line is that the engine arm of `O-011` is designed with a value refresh between rounds, or as a single step after another source, and that the choice is talked over before `O-011` is written. The registry carries it on `O-011`.
 
 ## Cost
 

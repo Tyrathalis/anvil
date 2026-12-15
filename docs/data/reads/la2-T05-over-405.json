@@ -1,0 +1,53 @@
+{
+ "id": "la2-T05-over-405",
+ "arm": "v2-lookahead-round2",
+ "kind": "paired",
+ "ckpt": "la-T05",
+ "ref": "big-run/iter-405 without the carry",
+ "opponent": "plain heuristic",
+ "note": "line 7; the first step on the new bases alone; decides nothing",
+ "n_scored": 9997,
+ "score": 0.6067,
+ "se": 0.0049,
+ "paired_n": 9996,
+ "paired_delta": 0.0042,
+ "paired_se": 0.0038,
+ "t": 1.11,
+ "caps": 80,
+ "voids": 3,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/l2rdT05-17arm-s0-20261215-053533",
+  "data/runs/l2rdT05-17arm-s1-20261215-053533",
+  "data/runs/l2rdT05-18arm-s0-20261215-063211",
+  "data/runs/l2rdT05-18arm-s1-20261215-063211"
+ ],
+ "seed_base": null,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270517,
+  20270518
+ ],
+ "paired_se_matchup": 0.0033,
+ "t_matchup": 1.28,
+ "by_base": {
+  "20270517": {
+   "paired_n": 4998,
+   "paired_delta": 0.009,
+   "paired_se": 0.0054,
+   "t": 1.67,
+   "paired_se_matchup": 0.005,
+   "t_matchup": 1.79
+  },
+  "20270518": {
+   "paired_n": 4998,
+   "paired_delta": -0.0006,
+   "paired_se": 0.0053,
+   "t": -0.11,
+   "paired_se_matchup": 0.0055,
+   "t_matchup": -0.11
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-15"
+}

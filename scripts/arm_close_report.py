@@ -348,7 +348,9 @@ def verified_problems(spec: dict) -> list[str]:
         want = exp.get(f"{side}_ckpt_sha256")
         if want is None:
             out.append(f"{spec['id']}: its expect does not name side {side}'s checkpoint ({side}_ckpt_sha256)")
-        elif shas != {want}:
+        elif shas != (set(want) if isinstance(want, list) else {want}):
+            # a list names the files of one network a pooled side played under (the pilot's first-step file and
+            # the second round's teacher copy, one state dict by `lookahead_reads.py first-step-check`)
             out.append(f"{spec['id']}: side {side}'s arms serve {sorted(map(str, shas))}, not {want}")
         role = exp.get(f"{side}_role")
         if role is None:

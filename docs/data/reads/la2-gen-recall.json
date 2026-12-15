@@ -1,0 +1,17 @@
+{
+ "id": "la2-gen-recall",
+ "arm": "v2-lookahead-round2",
+ "kind": "report",
+ "ckpt": "la-T05 allocation head (tau 0.0128, floor 0.1)",
+ "ref": "the search's own margins on the generation's searched games",
+ "opponent": null,
+ "note": "the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.908 on the pilot's generation at iter-405's tau 0.01855, and 0.901 forecast for la-T05 at 0.0128 on the pilot generation's rows",
+ "stats": {
+  "weighted_recall": 0.9090468105748242
+ },
+ "source": [
+  "data/runs/lookahead-round2/gen/recall.json"
+ ],
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-15"
+}

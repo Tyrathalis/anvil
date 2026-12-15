@@ -1,0 +1,93 @@
+{
+ "id": "la2-T05-over-405-pooled",
+ "arm": "v2-lookahead-round2",
+ "kind": "paired",
+ "ckpt": "la-T05",
+ "ref": "big-run/iter-405 without the carry",
+ "opponent": "plain heuristic",
+ "note": "line 7; the first step on the new bases pooled with the pilot's 9,997 pairs (the runs of v2-lookahead-pilot's read la-T05-plain, which are read and never written); decides nothing",
+ "n_scored": 19994,
+ "score": 0.608,
+ "se": 0.0035,
+ "paired_n": 19993,
+ "paired_delta": 0.0078,
+ "paired_se": 0.0027,
+ "t": 2.9,
+ "caps": 140,
+ "voids": 4,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/lardT05-11arm-s0-20261214-104959",
+  "data/runs/lardT05-11arm-s1-20261214-104959",
+  "data/runs/lardT05-12arm-s0-20261214-114926",
+  "data/runs/lardT05-12arm-s1-20261214-114926",
+  "data/runs/l2rdT05-17arm-s0-20261215-053533",
+  "data/runs/l2rdT05-17arm-s1-20261215-053533",
+  "data/runs/l2rdT05-18arm-s0-20261215-063211",
+  "data/runs/l2rdT05-18arm-s1-20261215-063211"
+ ],
+ "seed_base": null,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270511,
+  20270512,
+  20270517,
+  20270518
+ ],
+ "paired_se_matchup": 0.0024,
+ "t_matchup": 3.18,
+ "by_base": {
+  "20270511": {
+   "paired_n": 4999,
+   "paired_delta": 0.0018,
+   "paired_se": 0.0053,
+   "t": 0.34,
+   "paired_se_matchup": 0.0059,
+   "t_matchup": 0.3
+  },
+  "20270512": {
+   "paired_n": 4998,
+   "paired_delta": 0.0208,
+   "paired_se": 0.0054,
+   "t": 3.88,
+   "paired_se_matchup": 0.0058,
+   "t_matchup": 3.59
+  },
+  "20270517": {
+   "paired_n": 4998,
+   "paired_delta": 0.009,
+   "paired_se": 0.0054,
+   "t": 1.67,
+   "paired_se_matchup": 0.005,
+   "t_matchup": 1.79
+  },
+  "20270518": {
+   "paired_n": 4998,
+   "paired_delta": -0.0006,
+   "paired_se": 0.0053,
+   "t": -0.11,
+   "paired_se_matchup": 0.0055,
+   "t_matchup": -0.11
+  }
+ },
+ "skipped": {
+  "a": {
+   "lardT05-11arm-s1-20261214-104959": [
+    633
+   ],
+   "lardT05-12arm-s0-20261214-114926": [
+    218
+   ]
+  },
+  "b": {
+   "lard405-11arm-s1-20261214-085116": [
+    633
+   ],
+   "lard405-12arm-s0-20261214-095136": [
+    218
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-15"
+}

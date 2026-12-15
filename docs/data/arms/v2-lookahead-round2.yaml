@@ -77,68 +77,78 @@ reads:
     kind: paired
     ckpt: la-T05 with lookahead on priority options, no carry
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/l2gensarm-s0-20261214-222320", "data/runs/l2gensarm-s1-20261214-222320"]
+    b: ["data/runs/l2genparm-s0-20261215-014219", "data/runs/l2genparm-s1-20261215-014219"]
     ref: la-T05 without lookahead, no carry
     seed_bases: [20270502]
     note: line 1; the generation's searched arms minus its plain arms (data/runs/lookahead-round2/gen/{search,plain}.done)
+    verified: {"a": ["data/runs/lookahead-round2/gen/search.done.json"], "b": ["data/runs/lookahead-round2/gen/plain.done.json"]}
+    expect: {"a_role": "searched", "b_role": "plain", "a_ckpt_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501", "b_ckpt_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501"}
   - id: la2-gen-recall
     kind: report
     ckpt: la-T05 allocation head (tau 0.0128, floor 0.1)
     ref: the search's own margins on the generation's searched games
     report: data/runs/lookahead-round2/gen/recall.json
-    expect: {seed_bases: [20270502]}
+    expect: {"runs": ["data/runs/l2gensarm-s0-20261214-222320", "data/runs/l2gensarm-s1-20261214-222320"], "seed_bases": [20270502], "purposes": ["l2gensarm-s0", "l2gensarm-s1"]}
     note: the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.908 on the pilot's generation at iter-405's tau 0.01855, and 0.901 forecast for la-T05 at 0.0128 on the pilot generation's rows
   - id: la2-fit
     kind: report
     ckpt: la-R2, the fit of la-T05 toward lookahead's values at T 0.05, rate 1e-5
     ref: la-T05, the fit's teacher (step zero)
     report: data/runs/lookahead-round2/fit-report.json
-    expect: {tag: R2, seed_bases: [20270502]}
+    expect: {"tag": "R2", "dose": "R2", "arm": "v2-lookahead-round2", "seed_bases": [20270502], "runs": ["data/runs/l2gensarm-s0-20261214-222320", "data/runs/l2gensarm-s1-20261214-222320"], "teacher_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501", "contract_digest": "af3da8fc7bcff12c2d2ccc64ce11174c78cd0dec914c9e4d8b07f12d197040cb", "selection_sha256": "9f0fd0867a625b869a5c5fe42a69120d68dc3849b83362f29bb48bbbbf15fe31", "ckpt_sha256": "d2f646f9378d590befae677f3ccc196cd7d9e890dc576023f64a919a907e9673"}
     note: line 2; the step the checkpoint rule served (scripts/lookahead_reads.py fit-report), zero when it dropped the dose; the fit's G beside the pilot's
   - id: la2-R2-shakedown
     kind: report
     ckpt: la-R2
     ref: la-T05 without the carry, on the same seeds
     report: data/runs/lookahead-round2/shakedown/R2.json
-    expect: {tag: R2, seed_bases: [20270519]}
+    expect: {"tag": "R2", "ckpt": "/home/tyrathalis/Everything/Projects/Anvil/data/runs/lookahead-round2/fit/fit-T0.05-lr1e-05/step-2500.pt", "dose": ["data/runs/l2shR2arm-s0-20261215-033108", "data/runs/l2shR2arm-s1-20261215-033108"], "ckpt_sha256": "d2f646f9378d590befae677f3ccc196cd7d9e890dc576023f64a919a907e9673", "teacher_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501", "teacher": ["data/runs/l2shT05arm-s0-20261215-032007", "data/runs/l2shT05arm-s1-20261215-032007"], "seed_bases": [20270519]}
     note: line 3; 500 games at seed base 20270519 on the schedule's matchups
   - id: la2-R2-over-T05
     kind: paired
     ckpt: la-R2
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/l2rdR2-17arm-s0-20261215-072909", "data/runs/l2rdR2-17arm-s1-20261215-072909", "data/runs/l2rdR2-18arm-s0-20261215-082611", "data/runs/l2rdR2-18arm-s1-20261215-082611"]
+    b: ["data/runs/l2rdT05-17arm-s0-20261215-053533", "data/runs/l2rdT05-17arm-s1-20261215-053533", "data/runs/l2rdT05-18arm-s0-20261215-063211", "data/runs/l2rdT05-18arm-s1-20261215-063211"]
     ref: la-T05 without the carry
     seed_bases: [20270517, 20270518]
     note: lines 4 to 6; 10,000 new pairs; the second step alone
+    verified: {"a": ["data/runs/lookahead-round2/reads/R2-20270517.done.json", "data/runs/lookahead-round2/reads/R2-20270518.done.json"], "b": ["data/runs/lookahead-round2/reads/T05-20270517.done.json", "data/runs/lookahead-round2/reads/T05-20270518.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "d2f646f9378d590befae677f3ccc196cd7d9e890dc576023f64a919a907e9673", "b_ckpt_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501"}
   - id: la2-R2-over-405
     kind: paired
     ckpt: la-R2
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/l2rdR2-17arm-s0-20261215-072909", "data/runs/l2rdR2-17arm-s1-20261215-072909", "data/runs/l2rdR2-18arm-s0-20261215-082611", "data/runs/l2rdR2-18arm-s1-20261215-082611"]
+    b: ["data/runs/l2rd405-17arm-s0-20261215-034217", "data/runs/l2rd405-17arm-s1-20261215-034218", "data/runs/l2rd405-18arm-s0-20261215-043855", "data/runs/l2rd405-18arm-s1-20261215-043855"]
     ref: big-run/iter-405 without the carry
     seed_bases: [20270517, 20270518]
     note: line 7; both steps together; decides nothing
+    verified: {"a": ["data/runs/lookahead-round2/reads/R2-20270517.done.json", "data/runs/lookahead-round2/reads/R2-20270518.done.json"], "b": ["data/runs/lookahead-round2/reads/405-20270517.done.json", "data/runs/lookahead-round2/reads/405-20270518.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "d2f646f9378d590befae677f3ccc196cd7d9e890dc576023f64a919a907e9673", "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
   - id: la2-T05-over-405
     kind: paired
     ckpt: la-T05
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/l2rdT05-17arm-s0-20261215-053533", "data/runs/l2rdT05-17arm-s1-20261215-053533", "data/runs/l2rdT05-18arm-s0-20261215-063211", "data/runs/l2rdT05-18arm-s1-20261215-063211"]
+    b: ["data/runs/l2rd405-17arm-s0-20261215-034217", "data/runs/l2rd405-17arm-s1-20261215-034218", "data/runs/l2rd405-18arm-s0-20261215-043855", "data/runs/l2rd405-18arm-s1-20261215-043855"]
     ref: big-run/iter-405 without the carry
     seed_bases: [20270517, 20270518]
     note: line 7; the first step on the new bases alone; decides nothing
+    verified: {"a": ["data/runs/lookahead-round2/reads/T05-20270517.done.json", "data/runs/lookahead-round2/reads/T05-20270518.done.json"], "b": ["data/runs/lookahead-round2/reads/405-20270517.done.json", "data/runs/lookahead-round2/reads/405-20270518.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501", "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
   - id: la2-T05-over-405-pooled
     kind: paired
     ckpt: la-T05
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/lardT05-11arm-s0-20261214-104959", "data/runs/lardT05-11arm-s1-20261214-104959", "data/runs/lardT05-12arm-s0-20261214-114926", "data/runs/lardT05-12arm-s1-20261214-114926", "data/runs/l2rdT05-17arm-s0-20261215-053533", "data/runs/l2rdT05-17arm-s1-20261215-053533", "data/runs/l2rdT05-18arm-s0-20261215-063211", "data/runs/l2rdT05-18arm-s1-20261215-063211"]
+    b: ["data/runs/lard405-11arm-s0-20261214-085116", "data/runs/lard405-11arm-s1-20261214-085116", "data/runs/lard405-12arm-s0-20261214-095136", "data/runs/lard405-12arm-s1-20261214-095136", "data/runs/l2rd405-17arm-s0-20261215-034217", "data/runs/l2rd405-17arm-s1-20261215-034218", "data/runs/l2rd405-18arm-s0-20261215-043855", "data/runs/l2rd405-18arm-s1-20261215-043855"]
     ref: big-run/iter-405 without the carry
     seed_bases: [20270511, 20270512, 20270517, 20270518]
     note: line 7; the first step on the new bases pooled with the pilot's 9,997 pairs (the runs of v2-lookahead-pilot's read la-T05-plain, which are read and never written); decides nothing
+    verified: {"a": ["data/runs/lookahead-pilot/reads/T05-20270511.done.json", "data/runs/lookahead-pilot/reads/T05-20270512.done.json", "data/runs/lookahead-round2/reads/T05-20270517.done.json", "data/runs/lookahead-round2/reads/T05-20270518.done.json"], "b": ["data/runs/lookahead-pilot/reads/405-20270511.done.json", "data/runs/lookahead-pilot/reads/405-20270512.done.json", "data/runs/lookahead-round2/reads/405-20270517.done.json", "data/runs/lookahead-round2/reads/405-20270518.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": ["3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d", "39fb58428cfbef394a0660724035093673cb29bf5d7b3a4219a0989189750501"], "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
 
 rules:
   # line 1, the lift on la-T05
@@ -234,3 +244,30 @@ rules:
     stat: delta_pp
     min: -.inf
     then: la-T05 minus iter-405 pooled with the pilot's 9,997 pairs is reported beside the lines and decides nothing (this rule triggers on every read, so the close names where it was reported)
+
+resolutions:
+  - rule: lift-confirmed
+    action: acted
+    by: the launching session
+    date: 2026-12-15
+    note: the lift on la-T05 read +1.62 +/- 0.53pp on 4,998 pairs (t +3.08; +/- 0.53 by matchup), so the fit ran on the generation's searched games. It is printed beside the pilot's +1.72 +/- 0.53pp in the plan's result section and the running record's 12-15 close entry; the two are not told apart, and the plan's limit stands that their difference is not a measure of shrinkage
+  - rule: step-does-not-add
+    action: acted
+    by: the launching session
+    date: 2026-12-15
+    note: la-R2 minus la-T05 read -0.27 +/- 0.37pp on 9,995 pairs (t -0.73; +/- 0.38 by matchup; 95% interval -0.99 to +0.45pp), line 5. The chain wrote the sentence to data/runs/lookahead-round2/OUTCOME and stopped; no doubling plays. The choice the line names for the engine arm of O-011 (a value refresh between rounds, or a single step after another source) is put to the user in the close and recorded in registry O-011, and O-011 is not written before that talk
+  - rule: both-steps-reported
+    action: acted
+    by: the launching session
+    date: 2026-12-15
+    note: la-R2 minus iter-405 read +0.15 +/- 0.43pp on 9,995 pairs (t +0.35); reported in the plan's result section, the running record's 12-15 close entry and registry O-089, and it decides nothing
+  - rule: first-step-reported
+    action: acted
+    by: the launching session
+    date: 2026-12-15
+    note: la-T05 minus iter-405 on the new bases read +0.42 +/- 0.38pp on 9,996 pairs (t +1.11; +/- 0.33 by matchup), with +0.90pp on base 20270517 and -0.06pp on base 20270518; reported in the plan's result section, the running record's 12-15 close entry and registry O-089, and it decides nothing
+  - rule: first-step-pooled-reported
+    action: acted
+    by: the launching session
+    date: 2026-12-15
+    note: la-T05 minus iter-405 on four bases read +0.78 +/- 0.27pp on 19,993 pairs (t +2.90; +/- 0.24 by matchup); reported in the plan's result section, the running record's 12-15 close entry and registry O-089 with the plan's limit that its pilot half is the dose chosen as the better of two, and it decides nothing

@@ -252,15 +252,20 @@ def test_the_arm_files_rules_trigger_one_a_line_at_the_boundaries(monkeypatch):
     assert stops(first_veto_pct=3.5) == {"R2-shakedown-veto"} and stops(pass_gap_pp=-2.01) == {"R2-shakedown-pass"}
 
 
-def test_the_second_rounds_arm_file_reads_nothing_before_its_runs(monkeypatch, capsys):
-    monkeypatch.setattr(acr, "REPO", REPO)
-    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", ARM, "--dry-run"])
-    acr.main()
-    out = capsys.readouterr().out
+def test_the_second_rounds_arm_file_as_closed():
+    """The round closed 12-15, so the arm file names its runs. The file is read alone here: the runs it names are
+    under data/, which a checkout does not carry."""
     arm = acr.load_arm(ARM)
-    rows = [line for line in out.splitlines() if line.startswith("| `") and " on `" in line]
-    assert len(rows) == len(arm["rules"]) == 14 and all("**NOT READ**" in line for line in rows)
-    assert all(r.get("a") == [] and r.get("b") == [] for r in arm["reads"] if r["kind"] == "paired")
+    assert len(arm["rules"]) == 14
+    paired = [r for r in arm["reads"] if r["kind"] == "paired"]
+    assert all(r["a"] and r["b"] and r["verified"]["a"] and r["verified"]["b"] for r in paired)
+    # the pooled first-step read's side a is one network in two files: the pilot's and the round's teacher copy
+    pooled = next(r for r in paired if r["id"] == "la2-T05-over-405-pooled")
+    assert sorted(pooled["expect"]["a_ckpt_sha256"]) == sorted(
+        [arm["seeds"]["first_step"]["sha256"], arm["seeds"]["teacher"]["sha256"]])
+    # a resolution names a rule of the file, once
+    resolved = [r["rule"] for r in arm["resolutions"]]
+    assert len(resolved) == len(set(resolved)) and set(resolved) <= {r["id"] for r in arm["rules"]}
     # one rule or more a line of the plan
     lines = {r["source"].split("line ")[1][0] for r in arm["rules"] if "line " in r["source"]}
     assert lines == {"1", "2", "3", "4", "5", "6", "7"}
@@ -1498,9 +1503,14 @@ def test_the_ordinary_close_reads_the_round_once_its_reads_are_filled_in(world, 
              **{rid: (lines["paired"][k]["a"], lines["paired"][k]["b"])
                 for rid, k in (("la2-R2-over-T05", "step"), ("la2-R2-over-405", "both_steps"),
                                ("la2-T05-over-405", "first_step"), ("la2-T05-over-405-pooled", "first_step_pooled"))}}
+    arm.pop("resolutions", None)  # the closed file's resolutions and identities are the real runs', not the world's
     for r in arm["reads"]:
+        r.pop("verified", None)
         if r["id"] in sides:
             r["a"], r["b"] = sides[r["id"]]
+            r.pop("expect", None)
+        else:
+            r["expect"] = {k: v for k, v in r["expect"].items() if k in ("tag", "seed_bases")}
     (world.root / "docs/data/arms").mkdir(parents=True)
     (world.root / "docs/data/arms/v2-lookahead-round2.yaml").write_text(yaml.safe_dump(arm, sort_keys=False))
     monkeypatch.setattr(acr, "REPO", world.root)

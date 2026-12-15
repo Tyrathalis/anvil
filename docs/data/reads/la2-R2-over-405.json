@@ -1,0 +1,63 @@
+{
+ "id": "la2-R2-over-405",
+ "arm": "v2-lookahead-round2",
+ "kind": "paired",
+ "ckpt": "la-R2",
+ "ref": "big-run/iter-405 without the carry",
+ "opponent": "plain heuristic",
+ "note": "line 7; both steps together; decides nothing",
+ "n_scored": 9996,
+ "score": 0.6039,
+ "se": 0.0049,
+ "paired_n": 9995,
+ "paired_delta": 0.0015,
+ "paired_se": 0.0043,
+ "t": 0.35,
+ "caps": 79,
+ "voids": 2,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/l2rdR2-17arm-s0-20261215-072909",
+  "data/runs/l2rdR2-17arm-s1-20261215-072909",
+  "data/runs/l2rdR2-18arm-s0-20261215-082611",
+  "data/runs/l2rdR2-18arm-s1-20261215-082611"
+ ],
+ "seed_base": null,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270517,
+  20270518
+ ],
+ "paired_se_matchup": 0.0043,
+ "t_matchup": 0.35,
+ "by_base": {
+  "20270517": {
+   "paired_n": 4998,
+   "paired_delta": 0.0054,
+   "paired_se": 0.0061,
+   "t": 0.89,
+   "paired_se_matchup": 0.0065,
+   "t_matchup": 0.83
+  },
+  "20270518": {
+   "paired_n": 4997,
+   "paired_delta": -0.0024,
+   "paired_se": 0.006,
+   "t": -0.4,
+   "paired_se_matchup": 0.0056,
+   "t_matchup": -0.43
+  }
+ },
+ "skipped": {
+  "a": {
+   "l2rdR2-17arm-s0-20261215-072909": [
+    1740
+   ],
+   "l2rdR2-18arm-s0-20261215-082611": [
+    1216
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-15"
+}

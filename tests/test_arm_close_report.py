@@ -774,11 +774,18 @@ def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys
     for change, match in (({"verified": {"a": [va], "b": [va]}}, "side b's completion records name other runs"),
                           ({"expect": {**fill["la-lift"]["expect"], "a_ckpt_sha256": "b" * 64}}, "side a's arms serve"),
                           ({"expect": {**fill["la-lift"]["expect"], "b_role": "searched"}}, "side b's arms are ['plain']"),
+                          # a list names every file a side played under: one too many holds it, the exact set passes
+                          ({"expect": {**fill["la-lift"]["expect"], "a_ckpt_sha256": ["a" * 64, "b" * 64]}},
+                           "side a's arms serve"),
                           ({}, None)):
         _pilot_close(tmp_path, keep, {**fill, "la-lift": {**fill["la-lift"], **change}})
         _close(monkeypatch, "--strict")
         held = _held(capsys)
         assert held == [] if match is None else any(match in x for x in held), (match, held)
+    # a list that is exactly the files a side played under passes the check of its arms (a pooled side over two
+    # files of one network: the second round's first-step read)
+    listed = {**fill["la-lift"]["expect"], "a_ckpt_sha256": ["a" * 64]}
+    assert acr.verified_problems({"id": "la-lift", **fill["la-lift"], "expect": listed}) == []
     # a verify report changed since its record, or a manifest: each holds it
     for f in ("search.verify.json", "plain.manifest.json"):
         old = (tmp_path / "data/runs" / f).read_text()
