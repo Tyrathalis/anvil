@@ -151,7 +151,7 @@ On disk already, the reviews find that main-phase priority choices carry nearly 
 - The three readings above were agreed after five of the six fits had logged their evaluations, and before any strength game.
 - The closing session filled the arm file's reads from the pilot's own evidence by hand.
 
-**What follows waits on the user:** whether the test of the three sources (`O-011`) starts with the engine, with these limits written beside it. The pass picks an order of testing and does not pick v2's source.
+**What follows (the user, 12-14):** the test of the three sources (`O-011`) starts with the engine, with these limits written beside it. The pass picks an order of testing and does not pick v2's source. The reviews' replication reads are not run; a [second round](v2-lookahead-round2.md) of the recipe asks whether the gain adds again (`O-089`).
 
 ## What has to be built
 
