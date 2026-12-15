@@ -1,102 +1,114 @@
-# The test that picks v2's first training source
+# The source test: the outcome first, the engine gated in mid-climb
 
-**Doc status:** living · registry `O-011` · **a first draft of 2026-12-15, reviewed the same day by Astra and Neon. Both say its lines are not to be frozen as written, and they differ on whether the test runs before the main run at all ([what they found](#what-the-two-reviews-found-12-15)). The lines below are the first draft's, kept for the reviews' references; a second draft waits on the user's choice of route. Nothing in it has run and nothing can until v2's network and its first rung exist. Agreed with the user: the test starts with the engine (12-14); the end recipe is planned as the canonical loop and exploration is not held to it early (12-15); each source is fitted from two seeds (12-15); the critic stays ineligible until one clears the sketch's conditions (12-15). The start at the end of the first rung, agreed 12-15, is reopened by Neon's review.**
+**Doc status:** living · registry `O-011` · **a second draft of 2026-12-15, on the route the user chose that day. Nothing in it has run, and nothing can until v2's network, its first rung and its main run exist. Agreed with the user: the end recipe is planned as the canonical loop and exploration is not held to it early; the main run starts on the outcome and the engine is tested from inside the climb (Neon's route), with the defects Astra found kept in mind; a read that can change the main run's source is fitted from two seeds a source; the critic stays ineligible until one clears the sketch's conditions. The lines below are proposals and are not agreed. The first draft and the two reviews that replaced it are in git at `e67c032` and under [what the reviews found](#what-the-reviews-of-the-first-draft-found-12-15).**
 
-v2 trains its policy on one signal at a time, from three sources built to be swapped ([sketch](v2-value-architecture-sketch.md), decided 12-10). This test picks the first. It asks one question: from the same starting weights and for the same box hours, which source leaves the network alone stronger? A second, conditional part asks the loop's question: does a second engine round add once the value has been refreshed?
+v2 trains its policy on one signal at a time, from three sources built to be swapped ([sketch](v2-value-architecture-sketch.md), decided 12-10). The first draft of this plan put a test between the first rung and the main run to pick the first source. Two reviews found that test most often returns its own default, the outcome. So the main run starts on the outcome with no test before it, and the engine is tested from a checkpoint of the climb in two stages: a cheap gate on one seed, and on a pass a comparison of refreshed engine rounds with outcome training on two seeds. That second stage asks the loop's question.
 
 ## What the evidence so far gives it
 
-The [lookahead pilot](v2-lookahead-pilot.md) and its [second round](v2-lookahead-round2.md) ran on `iter-405` at its plateau. Four reviews read them ([pilot close](../ops/gpt-la-close-review-2026-12-14.md), [Neon's](../ops/neon-la-close-review-2026-12-14.md); [round close](../ops/gpt-la-round2-close-review-2026-12-15.md), [Neon's](../ops/neon-la-round2-close-review-2026-12-15.md)).
+The [lookahead pilot](v2-lookahead-pilot.md) and its [second round](v2-lookahead-round2.md) ran on `iter-405` at its plateau.
 
-- **One engine step gains a little at the plateau.** `la-T05` minus `iter-405` reads +0.42 ± 0.38pp on two fresh bases and +0.78 ± 0.27pp on four, a figure that keeps the pilot's choice of dose. It is one generated dataset, one fit seed and one opponent.
+- **One engine step gains a little at the plateau.** `la-T05` minus `iter-405` reads +0.42 ± 0.38pp on two fresh bases and +0.78 ± 0.27pp on four. It is one generated dataset, one fit seed and one opponent.
 - **A second step under an unchanged value is not detected** (−0.27 ± 0.37pp, 95% interval −0.99 to +0.45pp). Two exact tilts on one set of options with the same values halve the temperature, and the value head was near unmoved, so the second fit mostly sharpened the first's preferences. It does not speak to a loop that refreshes its value.
 - **Lookahead still lifts the fitted network** (+1.62 ± 0.53pp). Where the search fired, the fitted steps changed the top option on about 21% and 17% of the windows the target changed it on; that is a count of windows, not a share of the winrate.
 - **No refreshed lookahead-distillation loop has been observed.** M13's control trained on outcomes with a 5% acted-pick share. Its search-off comparison is a cost warning: 1.20 box hours an iteration against 0.44.
-- **Nothing here is off the plateau or on v2's network.** That is what this test supplies.
+- **Nothing here is off the plateau or on v2's network.**
 
-## The design
+## The route
 
-**The starting point is v2's network at the end of its first rung.** That rung is supervised: match `iter-405` on today's surfaces and the heuristic on the new ones. Its end is where the real run chooses a source, so the test starts there and every arm starts from the same file. Whether that network is still improving is read by the test itself (line 5).
+1. **The main run starts on the outcome** from the end of v2's first rung. Its own in-loop reads say whether it climbs; no test is run for that.
+2. **The engine source is built on v2 while the main run trains.** The main run does not wait for it.
+3. **The gate** runs once the engine source is built, from the main run's checkpoint at that time. One seed. It decides only whether the second stage is worth its cost; it never changes the main run's source.
+4. **The loop comparison** runs when the gate passes. Two seeds a source. It can change the main run's source.
+5. **When the gate does not pass,** the main run stays on the outcome. The gate is run once more at the end of the next rung, and one engine round is tried as a finishing step when the main run plateaus, as the pilot was. Anything more is talked over first.
 
-**Each arm trains the policy from one source, for one block of equal box time.** The value head is trained on each arm's own games in every arm; it is not a policy source. The two recipes do not share regularisers today, and the first draft's sentence that they do was wrong. The outcome trainer has an entropy hinge and a value anchor and no policy anchor; the pilot's fit anchors every other factor to the teacher and has no entropy term. A second draft registers each recipe's own and calibrates both on v2 without the strength seeds.
+## What is compared
 
-| Arm | What one block is |
+Both stages compare two training recipes as they would run, at equal box time, from one starting file. A recipe includes its coverage, its update frequency and its data. The comparison does not isolate the information in the two sources' labels: the engine improves priority choices in one fit, and the outcome can move every decision over many updates.
+
+**Both recipes are registered before the gate.** Each names its opponents and decks, its sampling, replay and penalty, its learning rates and gradient routing, its regularisers, its checkpoint rule and its clock (what the wall time counts, and what happens to an overrun). The two recipes do not share regularisers: the outcome trainer has an entropy hinge and a value anchor and no policy anchor, and the pilot's fit anchors every other factor to its teacher and has no entropy term. Each keeps its own. The value and allocation heads take no gradient from the policy's loss in either arm.
+
+**Both get the same small calibration on v2,** on games that are not the strength seeds, for stability and for the shakedown's limits. Neither is tuned on strength.
+
+**Both generate against the main run's opponents** where lookahead can play them. The pilot's engine generated against the plain heuristic alone, which is the reads' opponent and could favour the engine; where that cannot be matched it is named at registration.
+
+| Recipe | What one block is |
 |---|---|
-| Outcome | The whole-decision policy gradient at λ of 0.97 or more, search off, generation and training together, for the block's wall time. That recipe is not built: the trainer runs clipped V-trace, and an explicit λ exists only as a gradient probe. Its opponents, replay, endpoint rule and clock are not named here, and both reviews ask that they be. |
-| Engine | One round. `start` with lookahead plays a searched generation and a plain one; the policy is fitted toward lookahead's values at the pilot's recipe (two rolls on priority options, T 0.05, rate 1e-5, the pilot's limits and checkpoint rule); the value head and the allocation threshold are then refitted on the generation's games. The round's games train no policy gradient. |
-| Critic | Eligible only when a critic shows no dip after a pass and ranks the pair-fork points better than the policy (the sketch's conditions). Otherwise it is recorded as ineligible and the test runs on two sources. |
+| Outcome | The main run's own recipe, continued from the starting file for the block's wall time, ending on the main run's registered checkpoint rule. |
+| Engine | Rounds. In a round the current network with lookahead plays a searched generation, and the policy is fitted toward lookahead's values (the pilot's recipe unless calibration changes it). Between rounds the fitted network plays fresh plain games, and the value head and the allocation threshold are refitted on those games and audited against rollout truth. No policy gradient is trained. |
 
-**The block is the engine round's measured wall time on v2,** fixed by a calibration before any arm runs. On `iter-405` a round cost about 5 box hours (3.3 for 5,000 searched games, 1.0 for 5,000 plain, 0.6 for the fit); the value refit is unmeasured. The plain generation is in the engine's budget, because without the lift a null engine result cannot be told from a value head too weak to search with.
+**The block is the engine's measured wall time,** fixed by the calibration. The plain twin of the searched generation, which reads lookahead's lift and trains nothing, is outside the block and is not charged to the engine.
 
-**Two seeds a source.** Each source runs its block twice from the starting weights, with independent generation and fit seeds. The pilot's +1.13pp replicated at +0.42pp, and M13 read adjacent checkpoints 2.06 ± 0.64pp apart, so one fit is not a read of a recipe.
+## The gate (one seed)
 
-**The reads.** The starting checkpoint and the four endpoints each play 10,000 games against the plain heuristic on two fresh seed bases, paired on shared seeds. The two sources' first-seed endpoints play a head to head, and the chosen source's endpoint plays held-out precons; both are reported beside and decide nothing.
+From the starting file G, one engine round makes E1 and one block of outcome training makes O1. G, E1 and O1 each play 10,000 games against the plain heuristic on two fresh seed bases, on shared seeds. The main run's trailing reads at G are recorded beside as climbing or flat.
 
-## The lines (the first draft's; both reviews say not to freeze them)
+Each line is on a t with errors by game, the matchup-clustered error printed beside.
 
-Each line is on a t with errors by game, the matchup-clustered error printed beside, as in the second round.
+1. **Validity.** A failed shakedown, an invalid fit or a missing endpoint suspends the gate, and the evidence is kept. An engine crash traced to the fork (`O-027`, `O-090`) does not stop a network. A missing statistic is never a pass.
+2. **The lift.** If lookahead's lift on G reads under t = 1, no fit is made and the gate does not pass.
+3. **The gate passes** when E1 minus G reads t = 1.5 or more and E1 minus O1 reads t = −0.5 or more. It does not pass otherwise.
 
-1. **Shakedown.** Every endpoint passes the pilot's four stops before it is read. A stop removes that seed's endpoint and is reported.
-2. **The engine's lift.** If lookahead's lift on the starting network is under t = 1 on both seeds' generations, the engine is read as not usable at this point of the climb. The outcome is taken provisionally and the engine is tried again as a single step at a later rung.
-3. **The engine is preferred** when engine minus outcome, pooled over both seeds, reads t = 2 or more, both seeds have the same sign, and the engine's endpoints are not below the start.
-4. **The outcome is preferred** on the converse. **Unresolved otherwise,** and the outcome is then taken provisionally as the cheaper arm, under the standing rule that no detectable difference selects the cheaper arm.
-5. **No source improved.** If both sources read under t = 1 against the start, the first rung's end is a plateau for this block size, and that is talked over before anything more runs.
-6. **The second block (the loop's question)** runs when the engine is preferred, or when engine minus outcome is above t = −1. Each arm takes one more block from its own endpoint; the engine's second round searches with its refitted value and threshold. The engine's second round **adds** at t = 2 or more over its first endpoint and **does not add** under t = 1. If it adds, the engine source is built as a loop and its cadence becomes a scoping question. If it does not, the engine is a single step.
+A pass buys the second stage and says nothing else. One fit does not read a recipe.
+
+## The loop comparison (two seeds a source)
+
+From the main run's checkpoint S at that time, each source runs its block twice with independent generation and fit seeds. The engine's block is two rounds with a refresh between them, which makes E1 and then E2. The outcome's block is the same wall time and makes O2. One of the two outcome fits is the main run's own continuation.
+
+S, both E1, both E2 and both O2 play 10,000 games on two seed bases that the gate did not use. A contrast averages a source's two fits within each shared game before its error is computed; the two fits are never stacked as twice the games. Write E, O and E1 for those averages.
+
+The rules are read in this order, and the first that applies decides.
+
+1. **Validity,** as the gate's line 1. No preference is declared from the fits that survive. Games left out are counted by arm, and a decision that would change under the worst scoring of them is held.
+2. **No improvement.** If neither E minus S nor O minus S reaches t = 1, no improvement is detected at this budget. The main run's source does not change, and the result is talked over before more is spent.
+3. **The engine is preferred** when E minus O reads t = 2 or more, each engine fit reads above each outcome fit, E minus S reads t = 2 or more and neither engine fit reads below S.
+   - **With a second round that adds** (E minus E1 at t = 2 or more), the main run moves to refreshed engine rounds, and their cadence becomes a scoping question.
+   - **Without it,** the result is recorded as the engine winning at two rounds with the second round's own gain not shown. What the main run trains on next is talked over; no rule decides it.
+4. **The outcome is preferred** on the same four conditions with the sources exchanged. The main run stays on the outcome.
+5. **Unresolved otherwise,** split fits and exact ties included. The main run stays on the outcome, which is what is running and is the cheaper recipe by forward calls per generated game. If the outcome's own gain over S is under t = 1, that is talked over.
+
+**Before a move to the engine,** the engine's better fit plays the outcome's better fit head to head and both play held-out precons. A read against the engine at t = −2 or beyond suspends the move.
 
 ## Size and cost
 
-- **Errors, corrected after the reviews.** A paired read of a fitted network against its own start on 10,000 pairs has a standard error of 0.37 to 0.43pp (the pilot's and the round's reads). Neon reads 0.49 to 0.53pp for two separately trained checkpoints, which agree on fewer games. Every network in this test plays the same 10,000 games, so two seeds do not pool to 20,000 pairs: averaged within a game, the pilot's two doses read 0.353pp against their start where stacking reads 0.277pp (both reviews). The first draft's 0.27pp and its "about 0.6pp" were therefore too small; a preference at t = 2 resolves about 0.8pp by sampling error. The spread between fits is unmeasured. Astra's stress figure, from four M13 retrains of one iteration, is a standard deviation of 0.77pp, under which two seeds a source read the difference to 0.83pp.
-- **First part, at `iter-405`'s prices.** Four blocks at about 5 box hours (20), five networks' reads at 1.9 (9.5), five shakedowns (0.95), a 10,000-game head to head (3.07) and a 2,000-pair precon read (0.91): about 34 box hours, beside the calibration and the starting network's allocation fit. The first draft's 32 left out the shakedowns and the precon read and underpriced the head to head.
-- **Second block,** if one is called: four more blocks, endpoints and shakedowns, about 28 box hours.
-- **All figures are `iter-405`'s.** v2's games answer more decisions and its costs are unmeasured. Neon's estimate is 1.3 to 1.6 times these. The calibration reprices the budget; it does not reopen the lines.
+- **Errors.** A fitted network against its own start reads to 0.37 to 0.43pp on 10,000 pairs (the pilot's and the round's reads). Two separately trained checkpoints agree on fewer games and read to 0.49 to 0.53pp (Neon). So the gate's first condition is about +0.6pp and its second about −0.25pp. For the comparison, two fits a source averaged within shared games read to 0.38 to 0.40pp by sampling (Neon), so a preference resolves about 0.8pp. The spread between fits is unmeasured. Astra's stress figure, from four M13 retrains of one iteration, is a standard deviation of 0.77pp, under which two fits a source read the difference to 0.83pp. Two fits support a development decision and no more.
+- **The gate, at `iter-405`'s prices.** A searched generation (3.3 box hours), its plain twin (1.0), a fit (0.6), an outcome block of the engine's 3.9 hours, three networks' reads (5.7) and shakedowns (0.6): about 15 box hours. The outcome block is the main run's own progress.
+- **The comparison.** An engine block is a round, a refresh (about 1.0 for the fresh games; the refit is unmeasured) and a second round, about 9 box hours. Four blocks are 36, seven networks' reads 13, and shakedowns 1.3: about 50 box hours, with the head to head and the precon read (4) on an engine preference. About 9 of those hours are the main run's own progress.
+- **All figures are `iter-405`'s.** v2's games answer more decisions and its costs are unmeasured; Neon's estimate is 1.3 to 1.6 times these. The calibration reprices the budget and does not reopen the lines.
 
 ## What must exist first
 
-The first draft listed four things and both reviews say the list is larger than it reads.
+**For the main run:** v2's network, its bridge contract and its first rung ([sketch](v2-value-architecture-sketch.md); registry `O-005` to `O-009`, `O-067`, `O-068`), on the fork after the upstream merge (`O-074`); the outcome trainer on v2's scorer, whose λ recipe is not built (the trainer runs clipped V-trace, and an explicit λ exists only as a gradient probe); and a rollout-truth holdout for v2's value head.
 
-- v2's network, its bridge contract and its first rung ([sketch](v2-value-architecture-sketch.md); registry `O-005` to `O-009`, `O-067`, `O-068`), on the fork after the upstream merge (`O-074`).
-- **Both trainers on v2's scorer.** The pilot's fit refuses a scorer architecture and a served payment today, and the outcome trainer's λ recipe is not built.
-- **The interface the sources share** (`O-079`): a target and a weight does not carry a negative advantage or a two-option comparison alike.
-- **A fitted allocation head and threshold on the starting network.** The scorer returns a zero allocation, and a head is served only with a fit record.
-- **A rollout-truth holdout for v2's value head,** which any refit is audited against.
+**For the gate, built beside the main run:**
+
+- The pilot's fit on v2's scorer. It refuses a scorer architecture and a served payment today.
+- The interface the sources share (`O-079`): a target and a weight does not carry a negative advantage or a two-option comparison alike.
+- A fitted allocation head and threshold. The scorer returns a zero allocation, and a head is served only with a fit record.
 - Lookahead on v2's bridge with the option identity of `O-085` in every reader (`O-086`).
-- **The read drivers for more than one fit a side.** `paired_arms.py` refuses two runs of one seed base on a side, its exact t does not take negative bounds, and the close's identity check names one network a side.
+
+**For the comparison:** the refresh routine with its audit, and read drivers for more than one fit a side. `paired_arms.py` refuses two runs of one seed base on a side, its exact t does not take negative bounds, and the close's identity check names one network a side.
 
 ## What it does not ask
 
-- How often a loop should search. Line 6 says only whether a refreshed second round adds.
-- Whether a stronger search (more rolls, more surfaces, more games) would change the answer. Both reviewers say not to tune the step before this test.
-- How the sources rank against opponents other than the heuristic, beyond the two reads reported beside.
-- The spread of a recipe across many fits. Two seeds support a development decision and no more.
+- Which source would have been the better first one. The main run starts on the outcome untested.
+- How often a loop should search. The comparison says only whether two refreshed rounds beat equal-time outcome training and whether the second round adds.
+- Whether a stronger search (more rolls, more surfaces, more games) would change the answer.
+- How the sources rank against opponents other than the heuristic, beyond the two reads that guard a move to the engine.
 
-## What the two reviews found (12-15)
+## What the reviews of the first draft found (12-15)
 
-[Astra](../ops/gpt-source-test-review-2026-12-15.md) and [Neon](../ops/neon-source-test-review-2026-12-15.md) read the draft at `e67c032`, each with the session's checks on top. Both say the lines are not to be frozen as written.
+[Astra](../ops/gpt-source-test-review-2026-12-15.md) and [Neon](../ops/neon-source-test-review-2026-12-15.md) read the first draft at `e67c032`. It compared the two sources from the end of the first rung, before the main run. Both said its lines were not to be frozen.
 
-**What both find, and the fix both give.**
-
-| Defect in the first draft | The fix |
+| Defect in the first draft | Where this draft answers it |
 |---|---|
-| Lines 5 and 6 can fire together, line 6 names no action for a second round between t = 1 and 2, and a source can be preferred without having gained on the start. | One ordered set of rules. No improvement is read first. A preference needs the preferred source's own gain over the start. Everything else is unresolved. |
-| "Both seeds have the same sign" is not defined for two independent fits a source. | Average the fits within each shared game before the error is computed. Astra fixes the pairing before launch; Neon asks that every fit of one source beat every fit of the other. |
-| The second block is called when the engine is above t = −1, which is most worlds, and the outcome's second block is paid for and read by no line. | No extension on a near miss (Astra withdraws its own earlier advice). A second engine round is compared with equal-time outcome training. |
-| The value "refresh" refits on games the fitted policy did not play. | Fresh games of the fitted policy, audited against rollout truth before the second round searches. |
-| The engine's block is charged an hour of plain generation that trains nothing. | The lift is read once outside the block. |
-| A shakedown stop removes a seed, and any crash is a stop. The engine's own crashes run at about 17 in 60,000 games. | A stop pauses the comparison; an engine crash traced to the fork does not remove a fit. |
-| "Unresolved goes to the outcome" is the likeliest result in most of the worlds either reviewer simulates (above half in ten of their thirteen). | Named as what the test most likely returns, with "cheaper" defined as forward calls per generated game. |
+| Two lines could fire together, one left a gap, and a source could be preferred without gaining on the start. | The comparison's rules are ordered, and a preference needs the source's own gain. |
+| "Both seeds of one sign" was undefined for independent fits. | Fits are averaged within shared games, and each fit of one source must beat each of the other. |
+| A near miss called a second block in most worlds, and the outcome's second block was read by no line. | No extension on a near miss. The second round sits inside a block that is compared with outcome training. |
+| The value "refresh" used games the fitted policy did not play. | The refresh is fresh games of the fitted network, audited against rollout truth. |
+| The engine was charged a plain generation that trains nothing. | The plain twin is outside the block. |
+| A shakedown stop removed a seed, and any crash was a stop. | A stop suspends; a crash traced to the fork does not stop a network. |
+| The test most often returned "unresolved, so the outcome" (above half in ten of the reviewers' thirteen simulated worlds). | The main run starts on the outcome without the test. |
+| Shared games were pooled as independent, the regularisers were called equal, and the cost left reads out. | Corrected under Size and cost and What is compared. |
 
-**Where they differ.**
-
-- **Astra keeps the comparison** at the end of the first rung with two fits a source, at about 28 box hours at `iter-405`'s prices, and prices a continuation test apart. Its argument is that starting on the outcome never answers which source is the better first one, and that building a long loop commits before its first round is measured.
-- **Neon says this is not the right test before the main run.** The end of the first rung is near `iter-405`'s plateau on the one surface lookahead changes, so a block of either source moves little and the test returns the default. Its route starts the main run on the outcome at once, reads one engine round against equal-time outcome training on one seed from a checkpoint that is shown to be climbing (13 to 16 box hours), and on a pass compares two or three refreshed engine rounds with the outcome on two seeds (35 to 45).
-
-The choice between the two routes is the user's, and a second draft of the lines follows it. Neon's route reopens the start agreed 12-15 and takes one seed at its gate.
-
-## Settled with the user (12-15), before the reviews
-
-The first draft asked four questions and the user took its recommendation on each.
-
-1. **The starting checkpoint is the end of the first rung.** That is where the real run chooses a source. Neon's review reopens this.
-2. **The thresholds stand as drafted:** a source is preferred at t = 2 or more pooled over both seeds with both seeds of one sign, and the second block is called when engine minus outcome is above t = −1. Both reviews find these rules defective as written.
-3. **The critic is left ineligible** until one clears the sketch's two conditions. Both reviews keep this.
-4. **Astra and Neon review this version** before the lines are frozen. Done 12-15.
+They differed on the route. Astra kept a corrected comparison before the main run, on the ground that starting on the outcome never answers which source is the better first one. Neon proposed this route. The user chose Neon's on 12-15, with Astra's defects kept in mind.
