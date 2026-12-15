@@ -1,0 +1,17 @@
+{
+ "id": "la-gen-recall",
+ "arm": "v2-lookahead-pilot",
+ "kind": "report",
+ "ckpt": "big-run/iter-405 allocation head (tau 0.01855, floor 0.1)",
+ "ref": "the search's own margins on the generation's searched games",
+ "opponent": null,
+ "note": "the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.906 on the 12-05 read",
+ "stats": {
+  "weighted_recall": 0.90804055647253
+ },
+ "source": [
+  "data/runs/lookahead-pilot/gen/recall.json"
+ ],
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}

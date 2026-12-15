@@ -1,0 +1,21 @@
+{
+ "id": "la-T025-shakedown",
+ "arm": "v2-lookahead-pilot",
+ "kind": "report",
+ "ckpt": "the T = 0.025 dose's served checkpoint",
+ "ref": "big-run/iter-405 without the carry, on the same seeds",
+ "opponent": null,
+ "note": "500 games at seed base 20270510 on the schedule's matchups",
+ "stats": {
+  "capped": 2,
+  "crashes": 0,
+  "first_veto_pct": 1.704435405771838,
+  "pass_gap_pp": 0.011450691935238639
+ },
+ "source": [
+  "data/runs/lookahead-pilot/shakedown/T025.json"
+ ],
+ "verdict": "go",
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}

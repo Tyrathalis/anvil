@@ -1,0 +1,71 @@
+{
+ "id": "la-T05-plain",
+ "arm": "v2-lookahead-pilot",
+ "kind": "paired",
+ "ckpt": "the T = 0.05 dose's served checkpoint",
+ "ref": "big-run/iter-405 without the carry",
+ "opponent": "plain heuristic",
+ "note": "lines 2 to 4; 10,000 pairs, iter-405's arms shared with the other dose",
+ "n_scored": 9997,
+ "score": 0.6093,
+ "se": 0.0049,
+ "paired_n": 9997,
+ "paired_delta": 0.0113,
+ "paired_se": 0.0038,
+ "t": 3.0,
+ "caps": 60,
+ "voids": 1,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/lardT05-11arm-s0-20261214-104959",
+  "data/runs/lardT05-11arm-s1-20261214-104959",
+  "data/runs/lardT05-12arm-s0-20261214-114926",
+  "data/runs/lardT05-12arm-s1-20261214-114926"
+ ],
+ "seed_base": null,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270511,
+  20270512
+ ],
+ "paired_se_matchup": 0.004,
+ "t_matchup": 2.81,
+ "by_base": {
+  "20270511": {
+   "paired_n": 4999,
+   "paired_delta": 0.0018,
+   "paired_se": 0.0053,
+   "t": 0.34,
+   "paired_se_matchup": 0.0059,
+   "t_matchup": 0.3
+  },
+  "20270512": {
+   "paired_n": 4998,
+   "paired_delta": 0.0208,
+   "paired_se": 0.0054,
+   "t": 3.88,
+   "paired_se_matchup": 0.0058,
+   "t_matchup": 3.59
+  }
+ },
+ "skipped": {
+  "a": {
+   "lardT05-11arm-s1-20261214-104959": [
+    633
+   ],
+   "lardT05-12arm-s0-20261214-114926": [
+    218
+   ]
+  },
+  "b": {
+   "lard405-11arm-s1-20261214-085116": [
+    633
+   ],
+   "lard405-12arm-s0-20261214-095136": [
+    218
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}

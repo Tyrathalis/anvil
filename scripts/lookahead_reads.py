@@ -106,8 +106,8 @@ H2H_BASE = 20270513
 # the plan's two doses, in the order that breaks a tie, and the fit's temperature of each
 PILOT_DOSES = {"T05": 0.05, "T025": 0.025}
 INTERPRETATION = ("a dose stopped at its shakedown or dropped at the fit's selection is not read and cannot pass; "
-                  "line 3 is read on the doses that were read (an interpretation of 'both doses' that awaits "
-                  "the user's confirmation before any strength read)")
+                  "line 3 is read on the doses that were read (an interpretation of 'both doses' the user "
+                  "agreed 12-14, before any strength read)")
 
 
 def finite(x) -> bool:

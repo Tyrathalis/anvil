@@ -60,7 +60,7 @@ def test_a_dose_not_read_is_named_and_is_not_a_measured_loss():
     stopped = {"T025": {"why": "stopped at its shakedown", "reason": "capped, first_veto"}}
     got = lr.strength_lines({"T05": 0.29}, stopped)
     assert got["verdict"] == "fail" and got["not_read"] == stopped
-    assert "awaits the user's confirmation" in got["interpretation"]
+    assert "the user agreed 12-14" in got["interpretation"]
     assert "not a measured loss" in got["say"] and "T025 stopped at its shakedown (capped, first_veto)" in got["say"]
     assert lr.strength_lines({"T05": 1.1}, stopped)["verdict"] == "pass"
     none = lr.strength_lines({}, {**stopped, "T05": {"why": "dropped at the fit's selection", "reason": "step 0"}})

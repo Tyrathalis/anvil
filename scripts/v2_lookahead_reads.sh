@@ -28,7 +28,7 @@
 # line 5 from the full head to head report. A dose the fit dropped is named dropped with the selection's reason; a
 # dose its shakedown stopped is named stopped with the stops it met; neither is a measured loss. No dose read is
 # an outcome (no reference is played). Line 3 is read on the doses that were read, an interpretation of "both
-# doses" that awaits the user's confirmation (the arm file). lines.json and final.json are what it wrote last; a
+# doses" the user agreed 12-14 (the plan, under its lines). lines.json and final.json are what it wrote last; a
 # stage removes the decision before it changes the evidence and writes it anew after, so a stale decision never
 # stands. The head to head runs only when the lines call for it, on the frozen recipe (5,000 games a seating, five
 # a pair, its seed base), bound to its queue (scripts/h2h_read.py --resume); a pass whose head to head is due

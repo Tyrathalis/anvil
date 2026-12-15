@@ -23,8 +23,8 @@
 # decision call for, each read's runs in their roles, and each report by the digest the decision verified.
 #
 # What the rules cannot carry, read by hand at the close:
-#   - Line 3 is "both doses read under +0.3pp": both `*-under-fail-line` rules triggered. AN INTERPRETATION THAT
-#     AWAITS THE USER'S CONFIRMATION BEFORE ANY STRENGTH READ: a dose dropped at the fit's selection (only step zero
+#   - Line 3 is "both doses read under +0.3pp": both `*-under-fail-line` rules triggered. An interpretation the user
+#     agreed 12-14, before any strength read (plan, under its lines): a dose dropped at the fit's selection (only step zero
 #     eligible) or stopped at its shakedown is not read and cannot pass, and line 3 is read on the doses that were
 #     read. A dose not read is not a measured loss: lines.json names each such dose, why (stopped or dropped) and
 #     the reason (the stops it met), and its strength reads get `omitted` with that reason here.
@@ -74,11 +74,13 @@ reads:
     kind: paired
     ckpt: big-run/iter-405 with lookahead on priority options, no carry
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/lagensarm-s0-20261214-002225", "data/runs/lagensarm-s1-20261214-002225"]
+    b: ["data/runs/lagenparm-s0-20261214-040023", "data/runs/lagenparm-s1-20261214-040023"]
     ref: big-run/iter-405 without lookahead, no carry
     seed_bases: [20270501]
     note: line 1; the generation's searched arms minus its plain arms (data/runs/lookahead-pilot/gen/{search,plain}.done)
+    verified: {"a": ["data/runs/lookahead-pilot/gen/search.done.json"], "b": ["data/runs/lookahead-pilot/gen/plain.done.json"]}
+    expect: {"a_role": "searched", "b_role": "plain", "a_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88", "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
   - id: la-lift-pooled
     kind: paired
     ckpt: big-run/iter-405 with lookahead on priority options, no carry
@@ -88,12 +90,13 @@ reads:
     ref: big-run/iter-405 without lookahead, no carry
     seed_bases: [20270501, 20270502]
     note: line 1 on a near miss; the generation and the second tranche pooled
+    omitted: "the lift read confirmed, not a near miss"
   - id: la-gen-recall
     kind: report
     ckpt: big-run/iter-405 allocation head (tau 0.01855, floor 0.1)
     ref: the search's own margins on the generation's searched games
     report: data/runs/lookahead-pilot/gen/recall.json
-    expect: {seed_bases: [20270501]}
+    expect: {"runs": ["data/runs/lagensarm-s0-20261214-002225", "data/runs/lagensarm-s1-20261214-002225"], "seed_bases": [20270501], "purposes": ["lagensarm-s0", "lagensarm-s1"]}
     note: the allocation's weighted recall (scripts/lookahead_reads.py recall); 0.906 on the 12-05 read
   - id: la-t2-recall
     kind: report
@@ -102,54 +105,61 @@ reads:
     report: data/runs/lookahead-pilot/t2/recall.json
     expect: {seed_bases: [20270502]}
     note: run only with the second tranche
+    omitted: "the lift read confirmed, not a near miss"
   - id: la-T05-shakedown
     kind: report
     ckpt: the T = 0.05 dose's served checkpoint
     ref: big-run/iter-405 without the carry, on the same seeds
     report: data/runs/lookahead-pilot/shakedown/T05.json
-    expect: {tag: T05, seed_bases: [20270510]}
+    expect: {"tag": "T05", "ckpt": "/home/tyrathalis/Everything/Projects/Anvil/data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt", "dose": ["data/runs/lashT05arm-s0-20261214-082546", "data/runs/lashT05arm-s1-20261214-082546"], "ckpt_sha256": "3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d", "teacher_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88", "teacher": ["data/runs/lash405arm-s0-20261214-081422", "data/runs/lash405arm-s1-20261214-081422"], "seed_bases": [20270510]}
     note: 500 games at seed base 20270510 on the schedule's matchups
   - id: la-T025-shakedown
     kind: report
     ckpt: the T = 0.025 dose's served checkpoint
     ref: big-run/iter-405 without the carry, on the same seeds
     report: data/runs/lookahead-pilot/shakedown/T025.json
-    expect: {tag: T025, seed_bases: [20270510]}
+    expect: {"tag": "T025", "ckpt": "/home/tyrathalis/Everything/Projects/Anvil/data/runs/lookahead-pilot/fit/fit-T0.025-lr1e-05/step-2000.pt", "dose": ["data/runs/lashT025arm-s0-20261214-083716", "data/runs/lashT025arm-s1-20261214-083716"], "ckpt_sha256": "19b8d5d6904b546eb7de8a5ae3c13df8d046fe58cca9608c815ebaaf6746cc45", "teacher_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88", "teacher": ["data/runs/lash405arm-s0-20261214-081422", "data/runs/lash405arm-s1-20261214-081422"], "seed_bases": [20270510]}
     note: 500 games at seed base 20270510 on the schedule's matchups
   - id: la-T05-plain
     kind: paired
     ckpt: the T = 0.05 dose's served checkpoint
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/lardT05-11arm-s0-20261214-104959", "data/runs/lardT05-11arm-s1-20261214-104959", "data/runs/lardT05-12arm-s0-20261214-114926", "data/runs/lardT05-12arm-s1-20261214-114926"]
+    b: ["data/runs/lard405-11arm-s0-20261214-085116", "data/runs/lard405-11arm-s1-20261214-085116", "data/runs/lard405-12arm-s0-20261214-095136", "data/runs/lard405-12arm-s1-20261214-095136"]
     ref: big-run/iter-405 without the carry
     seed_bases: [20270511, 20270512]
     note: lines 2 to 4; 10,000 pairs, iter-405's arms shared with the other dose
+    verified: {"a": ["data/runs/lookahead-pilot/reads/T05-20270511.done.json", "data/runs/lookahead-pilot/reads/T05-20270512.done.json"], "b": ["data/runs/lookahead-pilot/reads/405-20270511.done.json", "data/runs/lookahead-pilot/reads/405-20270512.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d", "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
   - id: la-T025-plain
     kind: paired
     ckpt: the T = 0.025 dose's served checkpoint
     opponent: plain heuristic
-    a: []
-    b: []
+    a: ["data/runs/lardT025-11arm-s0-20261214-124731", "data/runs/lardT025-11arm-s1-20261214-124732", "data/runs/lardT025-12arm-s0-20261214-134712", "data/runs/lardT025-12arm-s1-20261214-134712"]
+    b: ["data/runs/lard405-11arm-s0-20261214-085116", "data/runs/lard405-11arm-s1-20261214-085116", "data/runs/lard405-12arm-s0-20261214-095136", "data/runs/lard405-12arm-s1-20261214-095136"]
     ref: big-run/iter-405 without the carry
     seed_bases: [20270511, 20270512]
     note: lines 2 to 4; 10,000 pairs, iter-405's arms shared with the other dose
+    verified: {"a": ["data/runs/lookahead-pilot/reads/T025-20270511.done.json", "data/runs/lookahead-pilot/reads/T025-20270512.done.json"], "b": ["data/runs/lookahead-pilot/reads/405-20270511.done.json", "data/runs/lookahead-pilot/reads/405-20270512.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "19b8d5d6904b546eb7de8a5ae3c13df8d046fe58cca9608c815ebaaf6746cc45", "b_ckpt_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88"}
   - id: la-h2h
     kind: h2h
     ckpt: the better-reading dose's served checkpoint
     ref: big-run/iter-405 without the carry
     report: data/runs/lookahead-pilot/reads/h2h-report.json
-    expect: {seed_base: 20270513, b: data/training/big-run/iter-405/train/last.pt, games_per_seat: 5000}
+    expect: {"a": "/home/tyrathalis/Everything/Projects/Anvil/data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt", "b": "data/training/big-run/iter-405/train/last.pt", "a_sha256": "3969719138e66bb1c23cbc96298cec22ac287160cd5ec433ad42e3806f84de4d", "b_sha256": "e74c03b81c1524b4aadb6040e8f0e56d6ee2343e42ce88cef988fe963bcebe88", "seed_base": 20270513, "games_per_seat": 5000, "games_per_pair": 5, "pairs_file": "data/runs/d5arm-d0-s0-20260714-143546/pairs.txt", "pairs_sha256": "3b3f576f5e0980299835188b878f09207761afa0f0d66ee5c4e8ca8b5fe3781c", "jar_sha256": "cb9b6c55555a6a32988c6e31ed91ae6b850db5c4f434f7f3c81904f5b4693277", "server_args": "--abilities data/embeddings/abil-cf2ca6ba-m13-qwen3 --no-carry", "arm_dirs": {"0": "data/runs/la-h2h-39697191arm-s0-20261214-144433", "1": "data/runs/la-h2h-39697191arm-s1-20261214-144433"}, "complete": true, "name": "la-h2h-39697191", "queue": "la-h2h-39697191-q-20261214-144422", "segments": 1, "identity_sha256": "c2b4ea5066710f4ed878ec61acf8b178a91117f20dfd9f8d9b5ea8e03ad13dcf", "abilities_sha256": {"abil-cf2ca6ba-m13-qwen3-texts.json": "e3661b1f31edf677d07cfe7751d97ef453cd7c2d6f642fde4644d14e03604aa4", "abil-cf2ca6ba-m13-qwen3.json": "640a7dad74d78da9afd12346804db53a546cb71c00ab809189a38d5d15b79a7e", "abil-cf2ca6ba-m13-qwen3.safetensors": "dde88fa303d185844d1883204d4f85f3133240e840beed0eda1c1b843778ba61"}, "counts_sha256": {"0": {"la-h2h-39697191-s0-server.counts.json": "29b6436d4a28637ec6987d2d9386190e4a488cedfe86f7a44922974b01d4ad0a"}, "1": {"la-h2h-39697191-s1-server.counts.json": "111c1ff66e282b4c7c912cbca600f871b592665886c9d1b994c7a20678a749ec"}}, "routing": {"0": [{"seat_requests": {"0": 1465734, "1": 1465432}, "seat_unrouted": 0, "servers": 2, "fleet_parts": 2}], "1": [{"seat_requests": {"0": 1453866, "1": 1455226}, "seat_unrouted": 0, "servers": 2, "fleet_parts": 2}]}}
     note: line 5; the dose is A, 5,000 games a seating at seed base 20270513; run only if the dose reads +0.3pp or more
   - id: la-precon
     kind: paired
     ckpt: the passing dose's served checkpoint, card table extended
     opponent: plain heuristic on held-out precons
-    a: []
-    b: []
+    a: ["data/runs/lardpcT05-16arm-s0-20261214-181615", "data/runs/lardpcT05-16arm-s1-20261214-181615"]
+    b: ["data/runs/lardpc405-16arm-s0-20261214-174825", "data/runs/lardpc405-16arm-s1-20261214-174826"]
     ref: big-run/iter-405 without the carry, card table extended
     seed_bases: [20270516]
     note: line 6; 2,000 pairs; run only on a pass
+    verified: {"a": ["data/runs/lookahead-pilot/reads/pcT05-20270516.done.json"], "b": ["data/runs/lookahead-pilot/reads/pc405-20270516.done.json"]}
+    expect: {"a_role": "plain", "b_role": "plain", "a_ckpt_sha256": "d5506af1468066611048197958e1bdb292c078852fa94e2950ac812af4aa6388", "b_ckpt_sha256": "ca500986b9bbecd904f79f9cc71ac756b2c870f9cf85d4ecfad5feb90b9157c9"}
   - id: la-T05-doubled
     kind: paired
     ckpt: the T = 0.05 dose's served checkpoint
@@ -159,6 +169,7 @@ reads:
     ref: big-run/iter-405 without the carry
     seed_bases: [20270511, 20270512, 20270514, 20270515]
     note: line 4's doubling to 20,000 pairs, run only if the user chooses it and this is the better dose
+    omitted: "no doubling of it was chosen"
   - id: la-T025-doubled
     kind: paired
     ckpt: the T = 0.025 dose's served checkpoint
@@ -168,6 +179,7 @@ reads:
     ref: big-run/iter-405 without the carry
     seed_bases: [20270511, 20270512, 20270514, 20270515]
     note: line 4's doubling to 20,000 pairs, run only if the user chooses it and this is the better dose
+    omitted: "no doubling of it was chosen"
 
 rules:
   # line 1, the lift
@@ -280,7 +292,7 @@ rules:
     read: la-T05-plain
     stat: delta_pp
     max: 0.3
-    then: fail if the other dose is under +0.3pp too, or was not read (that reading awaits the user's confirmation); the recipe is put aside, a decision and not a proof
+    then: fail if the other dose is under +0.3pp too, or was not read (that reading was agreed by the user 12-14); the recipe is put aside, a decision and not a proof
   - id: T05-unclear
     source: the plan, line 4 (the user, 12-13)
     read: la-T05-plain
@@ -299,7 +311,7 @@ rules:
     read: la-T025-plain
     stat: delta_pp
     max: 0.3
-    then: fail if the other dose is under +0.3pp too, or was not read (that reading awaits the user's confirmation); the recipe is put aside, a decision and not a proof
+    then: fail if the other dose is under +0.3pp too, or was not read (that reading was agreed by the user 12-14); the recipe is put aside, a decision and not a proof
   - id: T025-unclear
     source: the plan, line 4 (the user, 12-13)
     read: la-T025-plain
@@ -367,3 +379,25 @@ rules:
     stat: delta_pp
     min: -.inf
     then: the precon read is reported beside the pass and decides nothing by itself (this rule triggers on every read, so the close names where it was reported)
+
+resolutions:
+  - rule: lift-confirmed
+    action: acted
+    by: the launching session
+    date: 2026-12-14
+    note: the lift read +1.72 +/- 0.53pp on 4,998 pairs (t +3.22), so no second tranche played and the fit grid ran on the generation's searched games (contract b244d131f300); it serves step 2,000 at rate 1e-5 for both doses
+  - rule: T05-pass
+    action: acted
+    by: the launching session
+    date: 2026-12-14
+    note: T 0.05 read +1.13 +/- 0.38pp over iter-405 on 9,997 pairs (t +3.00; +/- 0.40 by matchup), a pass by 0.13pp on the line, with +0.18pp on base 20270511 and +2.08pp on base 20270512. The gain beside the lift is +1.13 against +1.72 +/- 0.53pp. The head to head ran (0.5042 +/- 0.0031, t +1.35, no suspension) and the precon read ran on this dose. What the pass means for the charter's first source is the user's to say
+  - rule: T025-unclear
+    action: acted
+    by: the launching session
+    date: 2026-12-14
+    note: T 0.025 read +0.98 +/- 0.41pp on 9,998 pairs (t +2.41), unclear on its own line; the other dose passes, so line 4 does not apply and no doubling is offered. The two doses differ by 0.15pp and are not told apart
+  - rule: precon-reported
+    action: acted
+    by: the launching session
+    date: 2026-12-14
+    note: T 0.05 minus iter-405 on held-out precons read +0.30 +/- 0.76pp on 1,999 pairs (t +0.40); reported beside the pass in the running record's 12-14 close entry and in registry O-010, and it decides nothing

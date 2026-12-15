@@ -1,0 +1,32 @@
+{
+ "id": "la-precon",
+ "arm": "v2-lookahead-pilot",
+ "kind": "paired",
+ "ckpt": "the passing dose's served checkpoint, card table extended",
+ "ref": "big-run/iter-405 without the carry, card table extended",
+ "opponent": "plain heuristic on held-out precons",
+ "note": "line 6; 2,000 pairs; run only on a pass",
+ "n_scored": 2000,
+ "score": 0.3972,
+ "se": 0.0109,
+ "paired_n": 1999,
+ "paired_delta": 0.003,
+ "paired_se": 0.0076,
+ "t": 0.4,
+ "caps": 12,
+ "voids": 0,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/lardpcT05-16arm-s0-20261214-181615",
+  "data/runs/lardpcT05-16arm-s1-20261214-181615"
+ ],
+ "seed_base": 20270516,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270516
+ ],
+ "paired_se_matchup": 0.0077,
+ "t_matchup": 0.39,
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}

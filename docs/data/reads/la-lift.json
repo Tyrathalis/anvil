@@ -1,0 +1,39 @@
+{
+ "id": "la-lift",
+ "arm": "v2-lookahead-pilot",
+ "kind": "paired",
+ "ckpt": "big-run/iter-405 with lookahead on priority options, no carry",
+ "ref": "big-run/iter-405 without lookahead, no carry",
+ "opponent": "plain heuristic",
+ "note": "line 1; the generation's searched arms minus its plain arms (data/runs/lookahead-pilot/gen/{search,plain}.done)",
+ "n_scored": 5000,
+ "score": 0.625,
+ "se": 0.0068,
+ "paired_n": 4998,
+ "paired_delta": 0.0172,
+ "paired_se": 0.0053,
+ "t": 3.22,
+ "caps": 40,
+ "voids": 0,
+ "scoring_rule": "win 1, rules draw 0.5, cap 0, void out",
+ "source": [
+  "data/runs/lagensarm-s0-20261214-002225",
+  "data/runs/lagensarm-s1-20261214-002225"
+ ],
+ "seed_base": 20270501,
+ "fork_commit": "a56adb3c27",
+ "seed_bases": [
+  20270501
+ ],
+ "paired_se_matchup": 0.0053,
+ "t_matchup": 3.22,
+ "skipped": {
+  "b": {
+   "lagenparm-s1-20261214-040023": [
+    506
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}

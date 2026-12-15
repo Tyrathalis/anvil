@@ -540,12 +540,24 @@ def test_a_paired_reads_rule_names_t_or_the_difference(tmp_path, monkeypatch):
         acr.load_arm("x")
 
 
-PILOT = REPO / "docs/data/arms/v2-lookahead-pilot.yaml"
+# the pilot's arm file as it stood before its close, every read unfilled: the close (12-14) filled the real file
+PILOT = REPO / "tests/fixtures/v2-lookahead-pilot.prerun.yaml"
+PILOT_CLOSED = REPO / "docs/data/arms/v2-lookahead-pilot.yaml"
+
+
+def test_the_pilots_fixture_is_the_closed_arm_file_before_its_fill():
+    import yaml
+
+    pre, closed = yaml.safe_load(PILOT.read_text()), yaml.safe_load(PILOT_CLOSED.read_text())
+    assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"]
+    assert [r["id"] for r in pre["reads"]] == [r["id"] for r in closed["reads"]]
+    assert all(r["kind"] == c["kind"] and r.get("seed_bases") == c.get("seed_bases")
+               for r, c in zip(pre["reads"], closed["reads"], strict=True))
 
 
 def test_the_pilots_arm_file_reads_nothing_before_its_runs(tmp_path, monkeypatch, capsys):
     (tmp_path / "docs/data/arms").mkdir(parents=True)
-    (tmp_path / "docs/data/arms" / PILOT.name).write_text(PILOT.read_text())
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(PILOT.read_text())
     monkeypatch.setattr(acr, "REPO", tmp_path)
     monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "v2-lookahead-pilot", "--dry-run"])
     acr.main()
@@ -667,7 +679,7 @@ def _pilot_close(tmp_path: Path, keep: set[str], fill=None) -> dict:
         if fill and r["id"] in fill:
             r.update(fill[r["id"]])
     (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
     return arm
 
 
@@ -864,7 +876,7 @@ def test_the_strict_close_on_the_pilots_own_evidence(tmp_path, monkeypatch, caps
             r["omitted"] = ev["required"][r["id"]][1]
     import yaml
 
-    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
     _close(monkeypatch, "--strict")
     out, err = capsys.readouterr()
     assert [x for x in err.splitlines() if x.startswith("HELD")] == [], err
@@ -902,14 +914,14 @@ def _evidence_close(w, ev: dict, tmp_path: Path) -> dict:
                 w.gen / "recall.json" if rid == "la-gen-recall" else w.shake / f"{rid.split('-')[1]}.json")
             r.update(report=rel(path), expect=json.loads(path.read_text())["identity"])
     (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
     return arm
 
 
 def _write_arm(tmp_path: Path, arm: dict) -> None:
     import yaml
 
-    (tmp_path / "docs/data/arms" / PILOT.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
 
 
 def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeypatch, capsys):

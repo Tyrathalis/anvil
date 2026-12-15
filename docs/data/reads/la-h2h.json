@@ -1,0 +1,36 @@
+{
+ "id": "la-h2h",
+ "arm": "v2-lookahead-pilot",
+ "kind": "h2h",
+ "ckpt": "the better-reading dose's served checkpoint",
+ "ref": "big-run/iter-405 without the carry",
+ "opponent": null,
+ "note": "line 5; the dose is A, 5,000 games a seating at seed base 20270513; run only if the dose reads +0.3pp or more",
+ "n_scored": 9998,
+ "score": 0.5042,
+ "se": 0.0031,
+ "paired_delta": 0.0042,
+ "paired_se": 0.0031,
+ "t": 1.35,
+ "caps": 87,
+ "voids": 0,
+ "scoring_rule": "win 1, draw or cap 0.5, void out",
+ "seed_base": 20270513,
+ "source": [
+  "data/runs/lookahead-pilot/reads/h2h-report.json"
+ ],
+ "skipped": {
+  "s0": {
+   "la-h2h-39697191arm-s0-20261214-144433": [
+    2218
+   ]
+  },
+  "s1": {
+   "la-h2h-39697191arm-s1-20261214-144433": [
+    2218
+   ]
+  }
+ },
+ "generated_by": "scripts/arm_close_report.py",
+ "date": "2026-12-14"
+}
