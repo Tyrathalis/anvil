@@ -2,7 +2,7 @@
 
 **Doc status:** living · M14 plan (opened 2026-12-16, [ADR-0143](../decisions/ADR-0143-m14-charter.md), accepted by the user the same day with one change: the main run is spent in blocks of rising length). What the user agreed is marked with its date. The main run's block lengths are this session's figures and wait on the user's word. The record is [m14-running-record.md](m14-running-record.md).
 
-*Status: OPEN, and held for amendments. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)) but for the undo's first measurement, which is running. Nothing of Builds 1 to 5 is built.*
+*Status: OPEN, and held for amendments. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Nothing of Builds 1 to 5 is built.*
 
 **Reviewed 12-16 by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md), at the user's request, before any build.** Both say the direction is sound and the plan is not ready to build against. The errors of fact they found are corrected below. What they found missing or unsound is in [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), a proposal that waits on the user (`O-112`): the build order, the first rung's close, the main run's lengths and reads, the fit with the source test, and the closing clauses. This plan is rewritten to it when it is accepted, and no build starts before then.
 
@@ -38,7 +38,7 @@ The deployable asset is still the network alone. The benchmark it builds toward 
 - **The outcome's gradient had no detectable mean on the trunk at `iter-405`** and has one along a sharpening direction (+0.064 ± 0.022, `O-076`). The big run was warm-started from `shakedown-alloc/iter-019` and gained +9.46 ± 0.77pp over its era reference. How fast a fresh v2 network gains is not measured.
 - **Skipping pass-only asks and fixed stops save an estimated 46.7% of a model seat's forward calls** for 0.70% of its actions (contracts, 2.10; counted on stored games, not replayed).
 - **Search off cost 0.44 box hours an iteration against 1.20** on the old loop ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)), with a 10% Monte Carlo share in both. Both reviews recompute 0.47 against 1.30 by the loop's whole wall time. v2's own costs are unmeasured.
-- **The fork has a whole-game save and restore** (`GameMemento`), which leaves out the random stream, the controllers and the static id counters.
+- **The fork has a whole-game save and restore** (`GameMemento`), which leaves out the random stream, the controllers and the static id counters. It also treats Guava-built multimaps and what a memoizing supplier holds as values, and play changes them; a mark costs a median of 16.6 ms and a restore 7.7 ms.
 
 ## Build order
 
@@ -46,9 +46,9 @@ The fork has one writer at a time. Python pieces are written in parallel in work
 
 ### Build 0 — the upstream merge and the references (closed)
 
-Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the references are re-read ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)). `O-090`'s eight saved games were replayed on the merged jar 12-16 and all finish, and the combat-damage error's cause is found (contracts, 2.3.3). One read remains before any fork commit, already agreed:
+Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the references are re-read ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)). `O-090`'s eight saved games were replayed on the merged jar 12-16 and all finish, and the combat-damage error's cause is found (contracts, 2.3.3). The one read that came before any fork commit ran 12-16 ([findings](../ops/undo-measurement-2026-12-16.md)):
 
-1. **The undo's first measurement:** a mark and a restore at every priority ask of the standing 500 seeds, with the fields that differ after a restore listed (`O-095`). The same pass compares a copy's fields with its mainline's for `O-100`.
+1. **The undo's first measurement** (`O-095`, `O-100`). The memento restores everything it walks, at every one of 187,174 priority asks. A played step that is rolled back leaves state it does not walk at 54.58% of 37,507 steps, and 2.42% of steps played again reach another state, nearly all from combat. No field at the copy separates the 38 divergent games. A copy's play reaches its mainline through shared hidden-keyword lists (`O-113`).
 
 ### Build 1 — the fork: v2's controller, the undo, the end records and the event record
 

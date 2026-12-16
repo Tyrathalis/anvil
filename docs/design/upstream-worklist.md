@@ -478,6 +478,15 @@ new line count and base; it still names #9038 as related, not closed.
 - **Two sibling sites go in the same PR** (the merge's reviews, 12-15; fork `e63e874d8f`). `CountersPutEffect.resolve` reads the first entry of an empty placer list the same way, and the hidden-zone `ChangeZoneEffect` calls `isInGame` on a null targeted player. Mikey & Mona, Mutant Sitters has both modes; Obscura Confluence and Donnie & April have the second. No run has hit either; `ModeWithoutItsTargetTest` throws on both without the guards. The hidden-zone site was there before #13263.
 - **Two more candidates from the same reviews, not filed and not fixed in the fork.** Flat Monte Carlo's attack mode drops the attack of a confirmed win: the early return in `FlatMonteCarloPicker` builds its result without the candidate's attacker map, and `AiController` changes the attack only when the map is set (the ordinary return sets it). It is on stock master and on the pin, and the mode is off in every profile (`FLAT_MC_ATTACK=false`). `GameAction.reveal` now calls `cards.getFirst()`, which throws on the empty singleton `CardCollection.EMPTY` where `Iterables.getFirst(cards, null)` did not; no caller that passes the singleton was found.
 
+### 12-16 — Tier 0.15 queued: a `GameCopier` copy shares its cards' hidden-keyword lists with the original
+
+**Verdict: queued, not filed, and not yet reproduced on stock; it goes behind Tier 0.14.**
+
+- **The bug.** `Card.copyFrom` puts each of the original card's hidden-keyword lists into the copy's table as the same list object (`Card.java:8238`). `Card.removeHiddenExtrinsicKeyword` removes from a list in place, and `Untap` calls it for "This card doesn't untap during your next untap step." on every card of the active player. A simulated game that reaches its untap step therefore takes the keyword off the real game's card, which then untaps a turn early. Both lines are the same on upstream master `d39bff03e9`.
+- **The evidence.** In the fork's forkcheck, playing a step in a copy at every fifth priority ask changed the mainline's later play in 11 of 500 games, and giving the copy lists of its own returned all 11 to the baseline's hashes ([findings](../ops/undo-measurement-2026-12-16.md), section 5). The keyword is in 127 card scripts.
+- **Where it is.** The fork does not carry the fix yet (`O-113`); the measurement's branch unshares the lists behind a diagnostic switch. The fix is one line, a new list for each cell.
+- **Not read.** Whether stock's simulation AI plays a copy as far as an untap step, and so whether a stock game shows it. A test needs a card with the keyword, a copy, and an untap step in the copy.
+
 ### 11-20 — crash candidates from the M13 reads, none filed
 
 - **`SacrificeEffect.resolve`, `ArrayIndexOutOfBoundsException`.** A `SacEachValid` script without `SacMessage` builds one description and indexes it once per type. Every one of the four cards that use it (To the Slaughter, Structural Collapse, Perilous Predicament, Catch // Release) throws on its second type. The commonest crash of the merged era (about 0.2% of games). Fixed in the fork (`87d9411e7b`); a clear small PR.
