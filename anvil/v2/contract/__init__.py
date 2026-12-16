@@ -24,7 +24,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
 
-INTERFACE_VERSION = 1
+INTERFACE_VERSION = 2
 STORE_SCHEMA = 4
 HERE = Path(__file__).resolve().parent
 
@@ -89,13 +89,22 @@ def identity_key(ident: dict[str, Any]) -> tuple:
     return (kind, ident[field])
 
 
-def option_index(dec: dict[str, Any], ident: dict[str, Any]) -> int:
-    """The place of an identity in an ask's options. A row that gives a label
-    and no identity is refused here, by every v2 reader."""
-    key = identity_key(ident)
-    hits = [i for i, o in enumerate(dec["opts"]) if identity_key(o["id"]) == key]
+def option_key(opt: dict[str, Any]) -> tuple:
+    """What one option of an ask is: its identity and, where two options share
+    one, what the engine holds that tells them apart (`occ`). The engine's
+    object id (`eng`) and the label never take part."""
+    occ = opt.get("occ") or {}
+    return (identity_key(opt["id"]), json.dumps(occ, sort_keys=True, separators=(",", ":")))
+
+
+def option_index(dec: dict[str, Any], ident: dict[str, Any],
+                 occ: dict[str, Any] | None = None) -> int:
+    """The place of an option in an ask, by identity and occurrence. A row
+    that gives a label and no identity is refused here, by every v2 reader."""
+    key = option_key({"id": ident, "occ": occ})
+    hits = [i for i, o in enumerate(dec["opts"]) if option_key(o) == key]
     if len(hits) != 1:
-        raise KeyError(f"identity {key!r} is in {len(hits)} options of ask {dec.get('s')}")
+        raise KeyError(f"option {key!r} is in {len(hits)} options of ask {dec.get('s')}")
     return hits[0]
 
 
@@ -130,6 +139,8 @@ def answers(dec: dict[str, Any]) -> int:
     if form == "number":
         return min(2, dec["hi"] - dec["lo"] + 1)
     n = len(dec["opts"])
+    if (dec.get("cond") or {}).get("budget"):
+        return _count_sets(dec, [], 0)
     if form in ("one", "yes_no"):
         return min(2, n)
     if form == "order":
@@ -146,6 +157,20 @@ def answers(dec: dict[str, Any]) -> int:
     return 1 if (hi == dec["min"] and dec["min"] in (0, n)) else 2
 
 
+def _count_sets(dec: dict[str, Any], picks: list[int], found: int) -> int:
+    """Whole answers of a set ask under its conditions, counted up to 2, each
+    set once (picks in rising order)."""
+    still, may_end = open_picks(dec, picks)
+    if may_end:
+        found += 1
+    for i in still:
+        if found >= 2:
+            break
+        if not picks or i > picks[-1] or (dec.get("rep") and i == picks[-1]):
+            found = _count_sets(dec, picks + [i], found)
+    return min(found, 2)
+
+
 def check_ask(dec: dict[str, Any]) -> list[str]:
     """What is wrong with an ask; an empty list when it is well formed."""
     bad: list[str] = []
@@ -160,10 +185,12 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
             bad.append("an empty range")
     else:
         opts = dec["opts"]
-        keys = [identity_key(o["id"]) for o in opts]
+        keys = [option_key(o) for o in opts]
         if len(set(keys)) != len(keys):
-            bad.append("two options with one identity")
-        kinds = {k[0] for k in keys}
+            bad.append("two options the frame cannot tell apart")
+        if form != "order" and any("n" in (o.get("occ") or {}) for o in opts):
+            bad.append("an ordinal outside an order: options alike in everything are one option")
+        kinds = {k[0][0] for k in keys}
         if row["d"] == "ask" and not kinds <= set(row["ids"]):
             bad.append(f"identity kinds {sorted(kinds)} outside {row['ids']}")
         if form == "yes_no" and [o["id"] for o in opts] != YES_NO:
@@ -174,6 +201,9 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
             bad.append("an order that does not take every option")
         if form == "set" and dec["min"] > dec["max"]:
             bad.append("min above max")
+        budget = (dec.get("cond") or {}).get("budget")
+        if budget and (form != "set" or len(budget["w"]) != len(opts)):
+            bad.append("a budget that is not one weight for each option of a set")
     n = answers(dec)
     if n == 0:
         bad.append("no legal answer")
@@ -198,7 +228,25 @@ def open_picks(dec: dict[str, Any], picks: list[int]) -> tuple[list[int], bool]:
     if len(picks) >= hi:
         return [], True
     taken = set() if (form == "set" and dec.get("rep")) else set(picks)
-    return [i for i in range(n) if i not in taken], len(picks) >= lo
+    still = [i for i in range(n) if i not in taken]
+    budget = (dec.get("cond") or {}).get("budget")
+    if budget:
+        left = budget["total"] - sum(budget["w"][i] for i in picks)
+        still = [i for i in still if budget["w"][i] <= left]
+    return still, len(picks) >= lo
+
+
+def decoder_steps(dec: dict[str, Any], picks: list[int]) -> int:
+    """The steps a decoder takes to give `picks`: one for each pick, and one
+    for the stop where the answer could have gone on. A generating network
+    writes one log probability a step (contracts 4.4.1); a step with one way
+    forward is still a step, at log probability 0."""
+    steps, done = 0, []
+    for p in picks:
+        steps += 1
+        done.append(p)
+    still, may_end = open_picks(dec, done)
+    return steps + (1 if still and may_end else 0)
 
 
 def check_answer(dec: dict[str, Any], ans: dict[str, Any]) -> list[str]:
@@ -271,8 +319,9 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"answer {r['s']}: the model answered a seat that is not its own")
             if r["by"] == "stock" and seat != "stock":
                 bad.append(f"answer {r['s']}: the heuristic answered the model's seat with no handover")
-            if r["by"] == "model" and not r.get("mdl", {}).get("logp") and "picks" in r["ans"]:
-                bad.append(f"answer {r['s']}: a model answer with no log probabilities")
+            if r["by"] == "model" and "picks" in r["ans"] and len(
+                    r.get("mdl", {}).get("logp", [])) != decoder_steps(dec, r["ans"]["picks"]):
+                bad.append(f"answer {r['s']}: not one log probability for each step of the decoder")
             if r["by"] == "handover" and dec["cb"] not in game["handover"]:
                 bad.append(f"answer {r['s']}: a handover that the game record does not list")
             if r["by"] == "coverage" and row.get("d") != "unenumerated":
@@ -364,3 +413,191 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
             continue
         out.append({k: _strip(v, seat) for k, v in r.items() if k != "see"})
     return out
+
+
+# --- the whole of what one seat's policy is given ----------------------------
+
+CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "cnt", "dmg", "att", "atk", "blk")
+CARD_KNOWN = ("n", "cho", "pt")
+CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv"))
+PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg"))
+GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day"))
+STACK_FIELDS = frozenset(("e", "c", "ak", "lbl", "si", "occ", "tgt"))
+ASK_KEPT = ("s", "t", "ph", "p", "cb", "step", "form", "min", "max", "rep", "lo", "hi",
+            "forced", "skip", "act", "ai", "att", "q")
+ASK_COND = ("budget", "whole")
+ASK_FIELDS = frozenset(ASK_KEPT + ("k", "host", "ak", "subj", "opts", "abil", "obs", "cond"))
+OPTION_FIELDS = frozenset(("id", "occ", "eng", "lbl", "f"))
+
+
+class SeatView:
+    """Everything one seat's policy is given, made from a frame's records in
+    order (docs/design/v2-interface.md, the projection). Serving feeds it the
+    records an ask carries; training feeds it the same records from the store.
+
+    Every field has a rule and a field with none raises. An engine id never
+    leaves: a card is named by an alias counted in the order the seat first
+    sees it, since the engine gives ids out in the sorted order of a deck. An
+    ask's options come in the order of their keys and not the engine's, and
+    `frame_pick` turns the view's place back into the frame's."""
+
+    def __init__(self, game: dict[str, Any], seat: int):
+        self.seat = seat
+        self._alias: dict[int, int] = {}
+        self._order: dict[int, list[int]] = {}
+        self._events: list[dict[str, Any]] = []
+        kinds = events()
+        self._fields = {k: set(v["fields"]) for part in ("bus", "added")
+                        for k, v in kinds[part].items()}
+        self.header = {
+            "fmt": game["fmt"], "seats": len(game["players"]),
+            "knows_list": game["players"][seat]["knows_list"],
+            "cmd": [p.get("cmd", []) for p in game["players"]],
+            "caps": game["caps"], "stops": game.get("stops"),
+        }
+
+    # references
+
+    def _a(self, e: int) -> int:
+        return self._alias.setdefault(e, len(self._alias))
+
+    def _ref(self, v: Any) -> Any:
+        """A value with every entity id in it turned into the seat's alias."""
+        if isinstance(v, list):
+            return [self._ref(x) for x in v]
+        if isinstance(v, dict):
+            return {k: (self._a(x) if k == "e" and isinstance(x, int) else self._ref(x))
+                    for k, x in v.items() if k not in ("see", "eng", "si")}
+        return v
+
+    # records
+
+    def obs(self, obs: dict[str, Any]) -> dict[str, Any]:
+        _closed(obs["glob"], GLOB_FIELDS, "glob")
+        ents = []
+        for ent in obs["ents"]:
+            _closed(ent, CARD_FIELDS, "card")
+            known = sees(ent, self.seat)
+            out: dict[str, Any] = {k: ent[k] for k in CARD_PUBLIC if k in ent}
+            if known:
+                out.update({k: ent[k] for k in CARD_KNOWN if k in ent})
+            else:
+                out["hid"] = 1
+            if known or ent["z"] not in HIDDEN_ZONES:
+                out["e"] = self._a(ent["e"])
+            if "top" in ent and self.seat in ent.get("ordv", ent.get("vis", [])):
+                out["top"] = ent["top"]
+            for k in ("att", "blk"):
+                if k in out:
+                    out[k] = self._a(out[k]) if isinstance(out[k], int) else [self._a(x) for x in out[k]]
+            if "atk" in out:
+                out["atk"] = self._ref(out["atk"])
+            ents.append(out)
+        ents.sort(key=lambda c: (c["z"], c["c"], "e" not in c, c.get("e", 0), c.get("top", -1)))
+        players = []
+        for p in obs["players"]:
+            _closed(p, PLAYER_FIELDS, "player")
+            players.append(self._ref(p))
+        stack = []
+        for st in obs.get("stack", []):
+            _closed(st, STACK_FIELDS, "stack entry")
+            stack.append(self._ref({k: v for k, v in st.items() if k != "lbl"}))
+        out_obs: dict[str, Any] = {"glob": dict(obs["glob"]), "players": players,
+                                   "ents": ents, "stack": stack}
+        if "rest" in obs:
+            out_obs["rest"] = [{k: v for k, v in x.items() if k != "s"}
+                               for x in obs["rest"] if x["s"] == self.seat]
+        return out_obs
+
+    def ask(self, dec: dict[str, Any]) -> dict[str, Any] | None:
+        """The seat's own ask as its policy receives it; None for another
+        seat's ask, of which a seat knows what the events tell it."""
+        if dec["p"] != self.seat:
+            return None
+        _closed(dec, ASK_FIELDS, "ask")
+        out: dict[str, Any] = {k: dec[k] for k in ASK_KEPT if k in dec}
+        if "host" in dec:
+            out["host"] = self._a(dec["host"])
+        if "ak" in dec:
+            out["ak"] = dec["ak"]
+        if "subj" in dec:
+            out["subj"] = self._ref(dec["subj"])
+        if dec.get("obs"):
+            out["obs"] = self.obs(dec["obs"])
+        if "opts" in dec:
+            shown = []
+            for i, o in enumerate(dec["opts"]):
+                _closed(o, OPTION_FIELDS, "option")
+                v = {"id": self._ref(o["id"])}
+                if o.get("occ"):
+                    v["occ"] = self._ref(o["occ"])
+                if "f" in o:
+                    v["f"] = self._ref(o["f"])
+                shown.append((json.dumps(v, sort_keys=True), i, v))
+            if dec["form"] != "yes_no":
+                shown.sort(key=lambda t: t[0])
+            self._order[dec["s"]] = [i for _, i, _ in shown]
+            out["opts"] = [v for _, _, v in shown]
+        if "cond" in dec:
+            _closed(dec["cond"], frozenset(ASK_COND), "condition")
+            cond = dict(dec["cond"])
+            if "budget" in cond:
+                w = cond["budget"]["w"]
+                cond["budget"] = {"total": cond["budget"]["total"],
+                                  "w": [w[i] for i in self._order[dec["s"]]]}
+            out["cond"] = cond
+        return out
+
+    def frame_pick(self, s: int, pick: int) -> int:
+        """The frame's option index for the view's `pick` of ask `s`."""
+        return self._order[s][pick]
+
+    def view_pick(self, s: int, pick: int) -> int:
+        return self._order[s].index(pick)
+
+    def answer(self, dec: dict[str, Any], ret: dict[str, Any]) -> dict[str, Any] | None:
+        """The answer to the seat's own ask, in the view's option places."""
+        if dec["p"] != self.seat:
+            return None
+        ans = ret["ans"]
+        if "picks" in ans:
+            ans = {"picks": [self.view_pick(dec["s"], p) for p in ans["picks"]]}
+        return {"s": ret["s"], "by": ret["by"], "ans": ans}
+
+    def event(self, r: dict[str, Any]) -> dict[str, Any] | None:
+        if "see" in r and self.seat not in r["see"]:
+            return None
+        allowed = self._fields.get(r["kind"])
+        if allowed is None:
+            raise ValueError(f"event kind {r['kind']!r} has no rule")
+        extra = set(r["f"]) - allowed
+        if extra:
+            raise ValueError(f"event {r['kind']}: fields {sorted(extra)} have no rule")
+        out = {k: r[k] for k in ("t", "ph", "kind", "act") if k in r}
+        out["f"] = self._ref(_strip(r["f"], self.seat))
+        return out
+
+    def feed(self, r: dict[str, Any]) -> None:
+        """Take one record of the frame, in order. An action that is undone
+        leaves the acting seat one `Refused` record and any seat only what it
+        was shown while the action ran (contracts 3.2.6)."""
+        if r["k"] == "ev":
+            e = self.event(r)
+            if e is not None:
+                self._events.append(e)
+        elif r["k"] == "mark" and r["m"] == "undo":
+            self._events = [e for e in self._events
+                            if e.get("act") != r["act"] or e["kind"] in SHOWN_KINDS]
+            if r["p"] == self.seat:
+                self._events.append({"t": r["t"], "kind": "Refused", "act": r["act"],
+                                     "f": {"why": r.get("why")}})
+
+    def history(self) -> list[dict[str, Any]]:
+        return list(self._events)
+
+
+def _closed(row: dict[str, Any], allowed: frozenset[str], what: str) -> None:
+    extra = set(row) - allowed
+    if extra:
+        raise ValueError(f"{what}: fields {sorted(extra)} have no rule for a seat's view")
+

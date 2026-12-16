@@ -65,11 +65,17 @@ message GameOpen {
 // last of them is this ask's `dec` record, whose `s` is `seq`. A record that
 // failed to write is the fault `record`, raised by the worker, and no ask is
 // sent (contracts 2.1.4).
+//
+// Every game has a cursor: the count of its frame's records the worker has
+// sent. `first` is the place of this message's first record. A server that
+// holds a different count answers the fault RECORD, and the game is void: a
+// gap or a repeat is never patched.
 message Ask {
   string game_id = 1;
   uint64 seq = 2;
   bytes records = 3;
-  uint32 deadline_ms = 4;
+  uint32 deadline_ms = 4;        // counted by the worker from its send; 0 is the session's default
+  uint64 first = 5;
 }
 
 // The reason a server gives when it does not answer. The worker then applies
@@ -92,7 +98,7 @@ message Picks {
 // What the outcome source needs of the generating network (contracts 4.4).
 // The worker writes it into the `ret` record's `mdl`.
 message Sampling {
-  repeated double logp = 1;      // the log probability of each pick, in order
+  repeated double logp = 1;      // one for each step of the decoder: every pick, and the stop where an answer may end early
   double temperature = 2;
   bool greedy = 3;
 }
@@ -106,6 +112,7 @@ message Answer {
     FaultReason fault = 5;
   }
   Sampling sampling = 6;
+  uint64 held = 7;               // the count of the game's records the server holds after this ask
 }
 
 // A value or an allocation at a position, for a search (contracts 4.1.7).
@@ -127,10 +134,14 @@ message EvalReply {
   double allocation = 5;         // the probability that a search here changes the answer
 }
 
-// A game closes with its `end` record.
+// A game closes with every record since the worker's last message for it,
+// the last of them its `end` record. The records after a game's last ask (its
+// answer, the asks no server saw, the events) reach the server here and
+// nowhere else. A game no server was asked about sends GameOpen and GameClose.
 message GameClose {
   string game_id = 1;
-  bytes end_record = 2;          // one JSON line
+  bytes records = 2;             // JSON lines, as Ask.records
+  uint64 first = 3;
 }
 
 message Ping {

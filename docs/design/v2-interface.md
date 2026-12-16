@@ -1,17 +1,17 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is a first draft by one session. Astra reviewed it 12-16 and holds that the sessions cannot split on it yet ([review](../ops/gpt-v2-interface-review-2026-12-16.md)); the section "What the review found" lists what a second draft settles.** The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Where a file settles something the contracts left open, this document says so and marks it as the session's. Nothing in the fork is built against it yet. Its facts about the fork's code are from two read-only subagent readings of the pin on 12-16 and the session's own dump of the jar's class lists; they are not rechecked line by line.
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **This is the second draft, interface version 2, and it is not reviewed.** Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)); the section "The second draft" says what changed, what was measured on real frames, and what is still owed. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Nothing in the fork is built against it but a prototype that only reads.
 
 ## What is frozen
 
 | File | What it fixes | Held by |
 |---|---|---|
 | `wire.proto` | The bridge's wire schema: an envelope around store records | It compiles; the fork's copy is kept identical |
-| `store.schema.json` | The six records of a game frame, schema version 4 | The fixture validates; a reader refuses another version |
+| `store.schema.json` | The six records of a game frame, schema version 4, with a closed list of an observation's fields | The fixture validates; a reader refuses another version |
 | `callbacks.yaml` | Every engine callback and cost part: what v2 does with it, its pick form, its options' identity kinds, its task | A test against the engine's list at the pin |
 | `events.yaml` | The event kinds: the engine bus's 60 and the 16 the fork adds | A test against the engine's list at the pin |
 | `engine_callbacks.txt`, `engine_cost_parts.txt`, `engine_events.txt` | The engine's own lists at `08a27b571b`: 136 overridable controller methods, 40 cost parts, 60 event records | Written by `scripts/v2_engine_callbacks.py` from a jar |
-| `__init__.py` | The reference reading: an option's identity, a well-formed ask and answer, and what a seat may see | 22 tests |
+| `__init__.py` | The reference reading: an option's identity and occurrence, a well-formed ask and answer, and the whole of a seat's input | 32 tests |
 | `fixtures/frame.jsonl` | One hand-written frame of 45 records with every pick form, every answerer but a handover, an undone action and a shown card | The same tests |
 
 A change to any of them is a change to the interface. It bumps `INTERFACE_VERSION`, which the frame's header and the wire's hello both carry, and a worker and a server that disagree end the session.
@@ -20,11 +20,11 @@ A change to any of them is a change to the interface. It bumps `INTERFACE_VERSIO
 
 Each of these is the session's choice of 12-16.
 
-1. **The wire carries the store's records, byte for byte.** An ask sends every record written to the game's frame since the worker's last message, and its last record is the ask's own `dec`. The server therefore reads at serving time what a trainer reads from the store. This also meets contracts 2.1.4: an ask carries its own record.
-2. **One Python function decides what a seat may see** (`view_obs`, `view_events`). The fork writes the whole state with who knows what, as it does today for the observation, and nothing is hidden in Java. Serving and training cannot disagree about the information set, because they share the function.
-3. **An option's identity is one of six forms:** an entity, a player, an ability (its key and its host), a number, a symbol in a vocabulary the engine publishes (a colour, a type, a card name), or a literal (pass, none, yes, no). No two options of an ask share an identity. The label is for people, and `option_index` refuses a row that has a label and no identity.
+1. **The wire carries the store's records, byte for byte, and every one of them.** An ask sends every record written to the game's frame since the worker's last message, and its last record is the ask's own `dec`. A game's close sends the rest, ending in its `end`. Each message carries the place of its first record, the server answers with the count it holds, and a gap or a repeat makes the game void. The server therefore reads at serving time what a trainer reads from the store. This also meets contracts 2.1.4: an ask carries its own record.
+2. **One Python class makes the whole of what a seat's policy is given** (`SeatView`): the ask with its options and conditions, the observation, the answers the seat gave, and the history. The fork writes the whole state with who knows what, and nothing is hidden in Java. Every field has a rule and a field with none raises. An engine id never leaves the class: a card is named by an alias counted in the order the seat first sees it, because the engine gives card ids out in the sorted order of a deck (`Match.preparePlayerZone`) and an id therefore carries a card's rank in a hidden list. An ask's options are given in the order of their keys and not in the engine's. A label is never given.
+3. **An option is its identity and, where two options share one, its occurrence.** The identity is one of six forms: an entity, a player, an ability (its key and its host), a number, a symbol in a vocabulary the engine publishes (a colour, a type, a card name), or a literal (pass, none, yes, no). The occurrence (`occ`) is what the engine holds that tells two such options apart: the card whose permission allows a play, the alternative and optional costs, the whole cost, the face, and a trigger's cause. It holds no engine object id; that is `eng`, for the fork and for diagnosis, and no seat's view carries it. In an order, options alike in everything stay apart by their place in the engine's order. Anywhere else they are one option and the fork merges them. The label is for people.
 4. **The wire and the store name an ask by its callback and a step.** The task, which is the unit of a fit record and of the first rung's bars, is read from the catalogue. Tasks can be regrouped without touching the fork. The catalogue has 36 tasks today.
-5. **There are five pick forms, and every answer is decoded one pick at a time by one function** (`open_picks`). A yes-or-no ask lists the two literals. A number ask gives a range and no options.
+5. **There are five pick forms, and every answer is decoded one pick at a time by one function** (`open_picks`). A yes-or-no ask lists the two literals. A number ask gives a range and no options. Where the engine states a condition on a legal answer up front, the ask carries it (`cond`): a budget across the options is the one written so far. Where the engine judges an answer only whole, as it does an attack or a block, the ask is marked `whole`, a refused answer is undone and counted, and no pick is refused on its own. A generating network writes one log probability for each step of the decoder, the stop included (`decoder_steps`).
 6. **A callback that is several choices is a sequence of asks, each with a step.** An attack is the set of attackers and then a defender for each attacker that has more than one. A block is one ask for each creature that can block, whose answer is the attackers it blocks. Combat damage and a divided target are number asks, one for each recipient but the last. A scry is the set kept on top and then an order. The declaration is validated whole and a refused one is undone.
 7. **Each attempt of a play is an action with an id of its own.** A refused attempt ends in an `undo` mark and the next attempt is a new action whose asks carry the attempt's count.
 8. **A row's answerer is one of six:** the model, a handover, a fault, coverage (a callback the catalogue does not enumerate), forced, or stock for a seat the heuristic plays. A forced ask and a skipped priority ask both read `forced`; the `dec` says which.
@@ -56,9 +56,11 @@ A seat identifies a card in four ways.
 
 A card stops being placed, and goes to the seat's `rest` for its owner, in three ways.
 
-- Its library is shuffled or reordered unseen. A card the seat knew on top is still known to be in the deck.
+- Its library is shuffled, or the cards at its place are reordered unseen. A reorder of the top cards leaves a known bottom card placed. A card the seat knew on top is still known to be in the deck.
 - A card leaves its hand by a move the seat does not see by name. Every card the seat had placed in that hand goes, since any of them may be the one that left.
 - A card is taken from its library at a place the seat does not know.
+
+**`rest` lists a name as often as the seat can prove.** For the seat's own deck with the setting on that is every copy. For another owner it is the most copies of the name the seat has identified at one time: two sightings of one name across a shuffle may be one card. The tracker therefore counts by what the seat saw, and never by the engine's ids.
 
 **Nothing here is a guess.** "In the hand or on top" is not carried as such: the card is in `rest`, which says only that it is hidden. Sharper beliefs belong to the hidden-card head (`O-018`). The game's end counts how often a card stopped being placed in the second and third ways, so that head can be sized from the stores.
 
@@ -99,18 +101,24 @@ Seven cards of the pool name a card, all by the engine's test over the whole dat
 - **The value and allocation messages,** which Build 5 owns.
 - **The caps' values and the stops' list,** which the calibration and the first rung set. The schema fixes only where they are written.
 
-## What the review found
+## The second draft
 
-Astra's review of 12-16 holds that the sessions cannot split on this draft, and the session's checks agree ([review](../ops/gpt-v2-interface-review-2026-12-16.md), with the check table). A second draft settles these six before any session builds on the files.
+Astra's review of the first draft named six areas ([review](../ops/gpt-v2-interface-review-2026-12-16.md), with the session's check table). The user's direction of 12-16 was to write the second draft against a running fork, to take the six with two limits, and to settle identical options by what the engine holds. The fork side is a prototype that only reads: the worktree `../forge-v2`, branch `v2-freeze-proto`, behind the flags `-Danvil.v2.occ=1` and `-Danvil.v2.ev=1`. The figures below are from its runs of 12-16, 240 games with both seats the heuristic, unless a line says otherwise.
 
-1. **Identity of an occurrence.** Two options of one ask share an entity and an ability key in about 5% of priority asks and a fifth of trigger-order asks in the stores of 12-16. Two triggers of one permanent for two causes are the plain case. An option needs a reference to the occurrence the engine holds, beside the ability's key. A card's id is given out in the sorted order of its deck, so the network takes an id as an alias in the seat's view and never as a number.
-2. **The whole of what the model is given.** The draft's view covers the observation and the events. The ask itself is not projected: its labels, its subject, its bounds and the order of its options can each carry hidden state. One projection gives the whole input, by a list of fields allowed and not by a list removed.
-3. **Which answers are legal.** The five forms give a count and not the engine's conditions: a budget across modes, an early stop, a decline, a null. Each pick needs the options open after it from the engine, or another ask.
-4. **The records.** A decision's context, the answer as tried and as applied, a probability for each step of the decoder with the stop, and an end record that the outcome accounting can read without the harness's own file.
-5. **The wire's tail.** The records after a game's last ask never reach the server. A game needs a cursor over its records, and a close that carries the rest.
-6. **Knowledge of hidden cards.** A search can be limited. A reorder of the top cards leaves the bottom known. Two sightings of one name across a shuffle are not two copies, so `rest` has to carry what is guaranteed and no more.
+| Area | What the second draft does | Measured | Still owed |
+|---|---|---|---|
+| 1. Identity of an occurrence | An option is its identity and its occurrence (point 3 above) | A trigger's cause separates all 103 trigger-order asks, of 766, that held two options with one entity and key. Of 6,641 such priority asks, of 91,063, the occurrence separates 16; the other 6,625 are one cast listed twice by a double expansion of cast permissions, and are merged | The fork's merge, and a count on model seats |
+| 2. The whole input | `SeatView` (point 2 above), with a test that moves every hidden card, every engine id and every label and finds the seat's input unchanged | The observation's fields in real frames are the ones the class lists: 17 of a card, 8 of a player, 6 global, 5 of a stack entry | Face-down cards' public values; the rules for zones beside hand and library; the sideboard |
+| 3. Legal answers | A budget across options, and `whole` for an answer the engine judges whole (point 5 above) | None | The engine's other up-front conditions, found when the controller is written; an early stop on a discard; a combat-damage answer that defers an attacker is not offered |
+| 4. The records | One log probability a decoder step; a decision must carry an observation; the heuristic may not answer the model's seat unwritten | None | The answer as tried beside the answer as applied; the `end` record's reading by `anvil.outcome`, the one module allowed to read it (ADR-0141); provenance fields on the game record |
+| 5. The wire's tail | A record cursor, and a close that carries the rest (point 1 above) | None | Restart, drain and a deadline's expiry in words; concurrent games on one session |
+| 6. Hidden cards | A search shows what the engine lets the searcher see. A reorder of the top cards ends the place of those cards only. `rest` lists a name as often as the seat can prove, which for an opponent's card is the most copies it has identified at one time | None | The tracker, its scenarios, and constrained dealing for a search copy |
 
-The review also corrects catalogue rows (an optional trigger's acceptance, optional costs on a cast from an effect, the order of costs, attack and block as more than sets, damage that can be deferred) and classifies the 17 unread cost parts; those were not all checked by the session.
+**The two limits the user set.** A legal-answer mask at every pick is not written for combat: the engine judges a declaration whole. A callback with no traffic keeps the heuristic's answer, counted as coverage: none of the 19 was called in 648 seat-games of `promo-e4-avg5arm-s0`.
+
+**The events on real frames.** The bus posts 5,386 records a game against 1,211 asks, and 47 of its 60 kinds fired. `Zone`, `CardStatsChanged` and `PlayerStatsChanged` are 2,354 of them and 64% of the event bytes; each says that something changed and not what. With every kind stored, events are 15.8% of a raw frame. Which kinds are stored and which are history is not changed in this draft and is decided on these figures with the fork's subscriber.
+
+**Catalogue rows the review corrects, not yet changed:** an optional trigger's acceptance (`playTrigger`), optional costs on a cast from an effect (`chooseOptionalCosts` is asked 23.8 times a seat-game), `playTriggerTargets`, a fork surface with traffic and no row, attack and block as more than sets, and the 17 unread cost parts, whose classification by Astra the session has not checked.
 
 ## At a fork bump
 

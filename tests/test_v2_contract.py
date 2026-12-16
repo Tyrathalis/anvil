@@ -149,7 +149,7 @@ def test_a_broken_frame_is_caught(name):
     elif name == "stock_on_model":    # the heuristic answered with no written handover
         by_s(f, 4, "ret").update(by="stock")
     elif name == "no_logp":
-        by_s(f, 4, "ret")["mdl"]["logp"] = []
+        by_s(f, 4, "ret")["mdl"]["logp"] = [-0.1, -0.1]
     elif name == "stray_literal":     # a literal on an ask whose row has none
         d = next(r for r in f if r["k"] == "dec" and "literal" not in (K.ask_row(r) or {}).get("ids", ["literal"])
                  and r["form"] == "one" and not r.get("forced"))
@@ -179,9 +179,9 @@ def test_an_option_is_known_by_identity_and_never_by_label():
 
 def test_picks_are_decoded_one_at_a_time():
     order = by_s(FRAME, 10)
-    assert K.open_picks(order, []) == ([0, 1], False)
-    assert K.open_picks(order, [1]) == ([0], False)
-    assert K.open_picks(order, [1, 0]) == ([], True)
+    assert K.open_picks(order, []) == ([0, 1, 2], False)
+    assert K.open_picks(order, [1]) == ([0, 2], False)
+    assert K.open_picks(order, [1, 0, 2]) == ([], True)
     a_set = {"form": "set", "min": 1, "max": 2, "opts": [{"id": {"e": i}} for i in range(3)]}
     assert K.open_picks(a_set, []) == ([0, 1, 2], False)
     assert K.open_picks(a_set, [2]) == ([0, 1], True)
@@ -190,6 +190,17 @@ def test_picks_are_decoded_one_at_a_time():
     assert K.check_answer(by_s(FRAME, 9), {"num": 6}) == ["a number outside the range"]
     assert K.answers({"form": "set", "min": 0, "max": 0, "opts": a_set["opts"]}) == 1
     assert K.answers({"form": "number", "lo": 3, "hi": 3}) == 1
+    # A budget across the options: three modes of weight 3, 2 and 1 under a total of 5.
+    modes = {"form": "set", "min": 1, "max": 5, "rep": True,
+             "opts": [{"id": {"num": i}} for i in range(3)],
+             "cond": {"budget": {"total": 5, "w": [3, 2, 1]}}}
+    assert K.open_picks(modes, [0]) == ([1, 2], True)
+    assert K.check_answer(modes, {"picks": [0, 0]}) != []
+    assert K.check_answer(modes, {"picks": [0, 1]}) == []
+    assert K.answers(modes) == 2
+    # One log probability a step: two picks and the stop, or two picks that end the answer.
+    assert K.decoder_steps(a_set, [2]) == 2 and K.decoder_steps(a_set, [2, 0]) == 2
+    assert K.decoder_steps(modes, [0, 1]) == 2 and K.decoder_steps(modes, [1, 1]) == 3
 
 
 # --- what a seat may see ------------------------------------------------------------
@@ -285,3 +296,117 @@ def test_an_undone_action_leaves_each_seat_only_what_it_was_shown():
     assert "SpellAbilityCast" in [e["kind"] for e in K.view_events(FRAME[:cut], 0)]
     # A committed action's events stay.
     assert "LandPlayed" in [e["kind"] for e in K.view_events(FRAME, 1)]
+
+
+# --- the second draft: occurrences and the whole of a seat's input ------------
+
+
+def test_two_options_with_one_identity_are_told_apart_by_what_caused_them():
+    """Two triggers of one permanent for two causes share an entity and an
+    ability key (13% of trigger-order asks in the prototype frames of 12-16);
+    the cause tells them apart, and an engine id never does."""
+    order = by_s(FRAME, 10)
+    assert K.identity_key(order["opts"][0]["id"]) == K.identity_key(order["opts"][1]["id"])
+    assert K.check_ask(order) == []
+    assert K.option_index(order, order["opts"][1]["id"], order["opts"][1]["occ"]) == 1
+    same = copy.deepcopy(order)
+    same["opts"][1]["occ"] = same["opts"][0]["occ"]
+    assert "two options the frame cannot tell apart" in K.check_ask(same)
+    # In an order, options alike in everything stay apart by their place.
+    same["opts"][0]["occ"]["n"], same["opts"][1]["occ"] = 0, {**same["opts"][0]["occ"], "n": 1}
+    assert K.check_ask(same) == []
+    # Anywhere else they are one option, and the fork merges them.
+    cast = copy.deepcopy(by_s(FRAME, 4))
+    cast["opts"][0]["occ"] = {"n": 0}
+    assert any("ordinal" in b for b in K.check_ask(cast))
+
+
+def seat_input(records, seat):
+    """What a policy on `seat` is given over a whole frame: each of its asks
+    as projected, each answer, and the history at each ask."""
+    view = K.SeatView(records[0], seat)
+    asks = {}
+    out: list = [view.header]
+    for r in records[1:]:
+        if r["k"] == "dec":
+            asks[r["s"]] = r
+            ask = view.ask(r)
+            if ask is not None:
+                out.append((ask, view.history()))
+        elif r["k"] == "ret":
+            answer = view.answer(asks[r["s"]], r)
+            if answer is not None:
+                out.append(answer)
+        else:
+            view.feed(r)
+    return out + [view.history()]
+
+
+def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
+    """The swap test of contracts 3.4 on the whole input: two frames that
+    differ in the cards hidden from seat 0, in every engine id, and in the
+    labels give seat 0 the same asks, answers and history."""
+    a, b = frame(), frame()
+    # Plains is not swapped here: seat 0 is shown it before the game ends.
+    swap = {"Swords to Plowshares": "Wrath of God",
+            "Hidden Agenda Card": "Another Card", "Tundra": "Scrubland"}
+
+    def remake(v, key=None):
+        if isinstance(v, list):
+            return sorted(str(remake(x, "n")) for x in v) if key == "n" else [remake(x, key) for x in v]
+        if isinstance(v, dict):
+            hidden_list = isinstance(v.get("n"), list) and v.get("s") == 0
+            return {k: (x if hidden_list and k == "n" else remake(x, k)) for k, x in v.items()}
+        if key in ("e", "host", "att") and isinstance(v, int):
+            return 5000 - v          # every engine id moves, and so does their order
+        if key in ("eng", "si"):
+            return v + 77
+        if key == "lbl":
+            return "another label"
+        if key == "n" and isinstance(v, str):
+            return swap.get(v, v)
+        return v
+
+    for i, r in enumerate(b):
+        if r["k"] == "dec":
+            if r.get("obs"):
+                r["obs"] = remake(r["obs"])
+            for k in ("opts", "host", "subj"):
+                if k in r:
+                    r[k] = remake(r[k], k)
+        elif r["k"] == "ev":
+            r["f"] = remake(r["f"])
+    assert a != b
+    for r in b:
+        K.validate(r)
+    assert seat_input(a, 0) == seat_input(b, 0)
+    assert seat_input(a, 1) != seat_input(b, 1)
+
+
+def test_a_seats_input_holds_no_engine_id_label_or_other_seats_ask():
+    view = K.SeatView(FRAME[0], 0)
+    order = view.ask(by_s(FRAME, 10))
+    flat = json.dumps(order)
+    assert "lbl" not in flat and "eng" not in flat and "enters tapped" not in flat
+    # Options come in the order of their keys; the frame's place is recovered.
+    assert [json.dumps(o, sort_keys=True) for o in order["opts"]] == sorted(
+        json.dumps(o, sort_keys=True) for o in order["opts"])
+    for i in range(3):
+        assert view.view_pick(10, view.frame_pick(10, i)) == i
+    theirs = next(r for r in FRAME if r["k"] == "dec" and r["p"] == 1)
+    assert view.ask(theirs) is None
+
+
+def test_a_field_with_no_rule_is_refused_and_not_passed_through():
+    view = K.SeatView(FRAME[0], 0)
+    obs = copy.deepcopy(by_s(FRAME, 4)["obs"])
+    obs["ents"][0]["secret"] = 1
+    with pytest.raises(ValueError, match="no rule"):
+        view.obs(obs)
+    ev = copy.deepcopy(next(r for r in FRAME if r["k"] == "ev"))
+    ev["f"]["text"] = "a description"
+    with pytest.raises(ValueError, match="no rule"):
+        view.event(ev)
+    with pytest.raises(jsonschema.ValidationError):
+        K.validate({**by_s(FRAME, 4), "obs": obs})
+

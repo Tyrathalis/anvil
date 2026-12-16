@@ -132,6 +132,73 @@
     "id": {
      "$ref": "#/$defs/identity"
     },
+    "occ": {
+     "type": "object",
+     "properties": {
+      "perm": {
+       "type": "object",
+       "properties": {
+        "e": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "e"
+       ],
+       "additionalProperties": false,
+       "description": "The card whose permission allows the play, when it is not played from the hand."
+      },
+      "alt": {
+       "type": "string",
+       "description": "The alternative cost taken."
+      },
+      "opt": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The optional costs taken, in name order."
+      },
+      "cost": {
+       "type": "string",
+       "description": "The whole cost, every part named, when two variants differ in nothing else."
+      },
+      "face": {
+       "type": "string",
+       "description": "The face or state played."
+      },
+      "cause": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "k": {
+          "type": "string"
+         },
+         "r": {}
+        },
+        "required": [
+         "k",
+         "r"
+        ],
+        "additionalProperties": false
+       },
+       "description": "A trigger's cause: what the engine holds as its triggering objects, by role, in role order."
+      },
+      "n": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "In an order ask only: the place, in the engine's order, among options that agree in everything else."
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "What tells this option from another with the same identity (docs/design/v2-interface.md, identity). It holds no engine object id."
+    },
+    "eng": {
+     "type": "integer",
+     "description": "The engine's own id of the object behind the option, for the fork and for diagnosis. No seat's view carries it."
+    },
     "lbl": {
      "type": "string",
      "description": "The printed label. For people; no v2 reader joins or matches on it."
@@ -199,6 +266,82 @@
      "type": "integer",
      "minimum": 0
     },
+    "tap": {
+     "const": 1
+    },
+    "sick": {
+     "const": 1
+    },
+    "tok": {
+     "const": 1
+    },
+    "fd": {
+     "const": 1
+    },
+    "pt": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "cnt": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "dmg": {
+     "type": "integer"
+    },
+    "att": {
+     "type": "integer",
+     "description": "The entity this one is attached to."
+    },
+    "atk": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "e": {
+         "type": "integer"
+        },
+        "stk": {
+         "const": 1
+        }
+       },
+       "required": [
+        "e"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "pi": {
+         "type": "integer",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "pi"
+       ],
+       "additionalProperties": false
+      }
+     ],
+     "description": "What it attacks."
+    },
+    "blk": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "description": "The entities it blocks."
+    },
+    "cho": {
+     "description": "What was chosen for it, as the engine holds it."
+    },
     "vis": {
      "type": "array",
      "items": {
@@ -229,18 +372,111 @@
     "z",
     "c"
    ],
-   "additionalProperties": true
+   "additionalProperties": false
   },
   "obs": {
    "type": "object",
    "properties": {
     "glob": {
-     "type": "object"
+     "type": "object",
+     "properties": {
+      "turn": {
+       "type": "integer"
+      },
+      "ph": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "ap": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "mono": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "init": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "day": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "turn",
+      "ph",
+      "ap"
+     ],
+     "additionalProperties": false
     },
     "players": {
      "type": "array",
      "items": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+       "life": {
+        "type": "integer"
+       },
+       "hand": {
+        "type": "integer"
+       },
+       "lib": {
+        "type": "integer"
+       },
+       "cmdcast": {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        }
+       },
+       "lands": {
+        "type": "integer"
+       },
+       "cnt": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "mana": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "lost": {
+        "const": 1
+       },
+       "cdmg": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "e": {
+           "type": "integer"
+          },
+          "n": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "e",
+          "n"
+         ],
+         "additionalProperties": false
+        },
+        "description": "Combat damage taken from each commander."
+       }
+      },
+      "required": [
+       "life",
+       "hand",
+       "lib"
+      ],
+      "additionalProperties": false
      }
     },
     "ents": {
@@ -252,7 +488,129 @@
     "stack": {
      "type": "array",
      "items": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+       "e": {
+        "type": "integer"
+       },
+       "c": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "ak": {
+        "type": "string"
+       },
+       "lbl": {
+        "type": "string"
+       },
+       "si": {
+        "type": "integer",
+        "description": "The engine's id of the stack entry; no seat's view carries it."
+       },
+       "occ": {
+        "type": "object",
+        "properties": {
+         "perm": {
+          "type": "object",
+          "properties": {
+           "e": {
+            "type": "integer"
+           }
+          },
+          "required": [
+           "e"
+          ],
+          "additionalProperties": false,
+          "description": "The card whose permission allows the play, when it is not played from the hand."
+         },
+         "alt": {
+          "type": "string",
+          "description": "The alternative cost taken."
+         },
+         "opt": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "The optional costs taken, in name order."
+         },
+         "cost": {
+          "type": "string",
+          "description": "The whole cost, every part named, when two variants differ in nothing else."
+         },
+         "face": {
+          "type": "string",
+          "description": "The face or state played."
+         },
+         "cause": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "k": {
+             "type": "string"
+            },
+            "r": {}
+           },
+           "required": [
+            "k",
+            "r"
+           ],
+           "additionalProperties": false
+          },
+          "description": "A trigger's cause: what the engine holds as its triggering objects, by role, in role order."
+         },
+         "n": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "In an order ask only: the place, in the engine's order, among options that agree in everything else."
+         }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "What tells this option from another with the same identity (docs/design/v2-interface.md, identity). It holds no engine object id."
+       },
+       "tgt": {
+        "type": "array",
+        "items": {
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "e": {
+             "type": "integer"
+            },
+            "stk": {
+             "const": 1
+            }
+           },
+           "required": [
+            "e"
+           ],
+           "additionalProperties": false
+          },
+          {
+           "type": "object",
+           "properties": {
+            "pi": {
+             "type": "integer",
+             "minimum": 0
+            }
+           },
+           "required": [
+            "pi"
+           ],
+           "additionalProperties": false
+          }
+         ]
+        }
+       }
+      },
+      "required": [
+       "e",
+       "c"
+      ],
+      "additionalProperties": false
      }
     },
     "rest": {
@@ -345,7 +703,7 @@
      "const": 4
     },
     "iv": {
-     "const": 1,
+     "const": 2,
      "description": "The interface version of anvil/v2/contract."
     },
     "g": {
@@ -552,6 +910,39 @@
      "type": "integer",
      "minimum": 0,
      "description": "The attempt of the action, counted from 0."
+    },
+    "cond": {
+     "type": "object",
+     "properties": {
+      "budget": {
+       "type": "object",
+       "properties": {
+        "total": {
+         "type": "integer"
+        },
+        "w": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         }
+        }
+       },
+       "required": [
+        "total",
+        "w"
+       ],
+       "additionalProperties": false,
+       "description": "A set whose picks' weights may not pass the total; w has one weight for each option."
+      },
+      "whole": {
+       "const": true,
+       "description": "The engine judges the answer only whole: a refused answer is undone and counted, and no pick is refused on its own."
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "What the engine states of a legal answer beyond the form (docs/design/v2-interface.md, legal answers)."
     },
     "opts": {
      "type": "array",
