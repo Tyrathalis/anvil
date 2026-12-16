@@ -1,7 +1,7 @@
-# ADR-0144: Amendments to the M14 charter after two reviews — an interface freeze first, a bar for each task at the first rung, a shorter main run with a registered read, and a close that reports three results apart
+# ADR-0144: Amendments to the M14 charter after two reviews — an interface freeze first, a bar for each task at the first rung, a shorter main run counted in games with a registered read, and a close that reports three results apart
 
 - **Date:** 2026-12-16
-- **Status:** proposed
+- **Status:** accepted (the user, 2026-12-16, with one change: the main run's checkpoints are counted in games)
 - **Amends:** ADR-0143 (the six builds, the verdict's three forms, and charter questions 4 and 6); it also asks for changes to the scheduling and accounting of [v2-source-test.md](../design/v2-source-test.md), whose thresholds stay
 - **Design-doc anchor:** §13 (sequencing)
 
@@ -21,7 +21,9 @@ The errors of fact they found are already corrected in the [plan](../design/m14-
 
 ## Decision
 
-**Proposed.** Each numbered point replaces or adds to the plan's text when accepted.
+**Accepted by the user 12-16 with one change.** Each numbered point replaces or adds to the plan's text, and the [plan](../design/m14-plan.md) and the [source test](../design/v2-source-test.md) are rewritten to them.
+
+**The user's change, 12-16.** The proposal kept loop hours as the unit of the main run's checkpoints. The user asked for a count of games. Point 14 is rewritten to that, and points 16, 21, 30 and 36 follow it. The proposal's reason for hours was that the source test compares at equal box time. That holds for the source test's own blocks, which stay a wall time, and it does not reach the main run, which is one run and is compared with no arm. The proposal's hours were also read off `d6-run1`, whose loop generated about 590 games an hour by Astra's unchecked timings, where M13's search-off loop generated about 1,090, so they did not put the looks where the proposal said. A count of games means the same block on a loaded box, after a resume, and at whatever rate v2 turns out to generate.
 
 ### The build order
 
@@ -48,9 +50,11 @@ The errors of fact they found are already corrected in the [plan](../design/m14-
 
 ### The main run
 
-14. **Its checkpoints are at 8, 24 and 48 loop hours** (Astra), in place of 12, 36 and 84. *Recommended.* The one run on file from an imitation start, `d6-run1`, read nothing at 3.4 hours, +3.76 ± 2.08pp at 8 hours, and +6.75 ± 2.31pp at about 21 hours with `d6-run3` (the first two are Astra's recomputation and are not checked; the last is [ADR-0019](ADR-0019-d6-donewhen4-resolution.md)'s). That puts a first look where a gain first showed and a second where the old gain was. 84 hours was the old arm's length carried over, and a block past 48 is a new decision. Neon would register games (12, 36 and 72 thousand) with a cap in hours. Hours stay the unit because the source test compares at equal box time; the calibration gives each checkpoint's forecast in games, and the user sees it before the launch.
+14. **Its checkpoints are at 9,600, 28,800 and 57,600 games generated** (the unit is the user's; the counts are the session's), in place of 12, 36 and 84 loop hours. A block ends at the first iteration that completes its count. Games that end void or faulted are counted in it and reported apart. The counts are 8, 24 and 48 loop hours, the spend Astra proposed, at the old search-off loop's 480 games in 0.44 hours. The runs on file from an imitation start, `d6-run1` and then `d6-run3`, gained +6.75 ± 2.31pp over their start in 12,000 games ([ADR-0019](ADR-0019-d6-donewhen4-resolution.md); 25 iterations of 480). So the first look comes a little before the old gain was whole, where a gain a quarter as fast would read at about t of 2 on 5,000 pairs. Neon proposed 12, 36 and 72 thousand. A block past the third is a new decision.
+    - **Hours are the cost and not the length.** The calibration forecasts each block's loop hours from v2's measured games an hour. The user sees the forecast before the launch and sets a cap in loop hours for each block then. A block that reaches its cap ends there, is read, and is reported as short.
+    - **The standing rule that arms are compared at equal box time is untouched.** The blocks are checkpoints on one run. The source test compares two recipes that cost very different amounts a game, and it keeps its clock (point 23).
 15. **What continues and what is read are registered apart** (both). The run continues, and is cloned, from the last accepted iteration inside the budget. *Recommended:* the block's read is of the average of the last five iterations' weights, and the last iteration is read beside it on the plain pool, about one more box hour a block. If the two differ at t of 2 the block is reported as unstable, and neither is chosen after the fact. Neon reads the average alone; Astra keeps it as a second read. Reading both is the cheap way to learn whether an average is safe on a network whose weights still move fast. `avg_ckpts.py`'s fix comes first (`O-023`).
-16. **Each block's end asks one question** (Astra). At 8 hours: has the network gained on its own rung, on 5,000 paired plain games. At 24: is it still gaining, paired with the rung and with hour 8. At 48: has the gain held and does it carry over, with both references, precons and the head to head. Precons are not read at every block, so that the guard does not become the data the length is chosen on.
+16. **Each block's end asks one question** (Astra). At the first checkpoint: has the network gained on its own rung, on 5,000 paired plain games. At the second: is it still gaining, paired with the rung and with the first checkpoint. At the third: has the gain held and does it carry over, with both references, precons and the head to head. Precons are not read at every block, so that the guard does not become the data the length is chosen on.
 17. **Seed bases are reserved before first use** (Astra): one each for the calibration, the block-end reads, the source test and the closing confirmation.
 18. **The references are read again at the calibrated caps and scored through `anvil.outcome`** (both), with read records (`O-064`). Five of the 20,000 games read on 12-16 ended on the clock and are void under ADR-0141; the figures move by 0.02pp at most.
 19. **The guard on a bad iteration is reworded** (both): the loop watches for unstable updates and confirms a loss of strength against a registered baseline. The cause of M13's loss at iteration 64 is not known, and a 400-game read cannot see 2pp.
@@ -62,7 +66,7 @@ The errors of fact they found are already corrected in the [plan](../design/m14-
 These change the source test's scheduling and accounting. Its thresholds and lines stay as agreed 12-15.
 
 20. **A whole state is saved at each block's end, and the gate runs from the first one saved after the engine source is ready.** If the main run has closed by then, the gate and the comparison run from the saved state and can no longer change the run. That is said before the result is seen.
-21. **A source block does not cross a block's end.** The outcome's block is the main run's own continuation when enough of the block is left, and a clone when it is not. Which fit the main run continues as is named before any strength read.
+21. **A source block does not cross a block's end.** A source block is a wall time and the main run's block is a count of games. The outcome's block is the main run's own continuation when the games the block has left, at the rate the block has measured, outlast it, and a clone when they do not. Which fit the main run continues as is named before any strength read.
 22. **The plateau is defined on block-end reads:** two block-to-block gains in a row whose upper bound is under a margin registered at the calibration. Too little precision to tell is reported as that, and is not a plateau.
 23. **The clocks are two:** a training clock that the equal-time rule uses, and a ledger of all box time. The allocation fit on the starting file is inside the engine's clock, and the source test's cost table is corrected to count it.
 24. **An engine win registers the trainer it resumes with** (optimizer, replay window, guards, the next refresh), and the outcome-only ladder is kept beside it.
@@ -74,7 +78,7 @@ These change the source test's scheduling and accounting. Its thresholds and lin
 27. **The verdict is one named read** (both): paired plain against `iter-405` on the reserved closing base. It is above at t of 2 or more, below at −2 or under, and otherwise **unresolved at this budget**. "Level" is dropped, since no equivalence margin was ever set. Precons, the head to head and the second reference are reported beside it. The verdict is restated with every void and faulted game counted against it, and a verdict that flips is reported as invalid.
 28. **The main run is one run, and the verdict says so.** The source test's two fits measure the spread of one block, not of a whole run.
 29. **The mid-block hold** is two in-loop reads in a row, each paired with the rung's day-zero read on the same seeds, both at t of −2 or under; or a block-end read below the rung at −2 or under (Neon's wording).
-30. **The throughput hold's fraction is set now, at one half** of the old search-off loop's games an hour, and applies to outcome blocks with the search off. *This figure is the session's.* The reviewers ask only that it be set before the calibration measures it.
+30. **The throughput hold's fraction is set now, at one half** of the old search-off loop's games an hour, and applies to outcome blocks with the search off. With the blocks counted in games it is what stops a slow block before its cap in hours does. *This figure is the session's.* The reviewers ask only that it be set before the calibration measures it.
 31. **The undo's hold counts voids per attempted undo and per game,** and it applies to live play in Builds 3 to 5, beside the fault ceilings and the clock's void limit.
 32. **Holds have an order:** validity and safety first, then the source test's disposition, then the user's choice at a block's end.
 
@@ -88,13 +92,13 @@ These change the source test's scheduling and accounting. Its thresholds and lin
 
 ### Cost
 
-36. **The milestone is priced by build before Build 3 generates anything.** The plan gave no total. Astra's estimate is about 140 box hours from here with a 48-hour main run and a full source test. Neon's is 200 to 300 with a 36-hour run and the comparison, and it counts the first rung at 46 to 104. Neither is checked.
+36. **The milestone is priced by build before Build 3 generates anything.** The plan gave no total. Astra's estimate is about 140 box hours from here with a 48-hour main run and a full source test. Neon's is 200 to 300 with a 36-hour run and the comparison, and it counts the first rung at 46 to 104. Neither is checked. The main run's share is a forecast until the calibration measures v2's games an hour.
 
 ## Consequences
 
-- **Nothing is built until this is settled.** The undo's first measurement, which is running, is the exception the user already agreed.
+- **Nothing was built before this was settled** but the undo's first measurement, which the user had agreed and which closed 12-16 ([findings](../ops/undo-measurement-2026-12-16.md)).
 - **Build 1 grows a first step and Build 3 grows reads.** The first strength read of v2 comes later than the charter implied and rests on more.
 - **The source test's document is edited again** a day after it was agreed. Its lines do not move.
-- **The main run's default spend falls from 84 loop hours to 48.**
+- **The main run's default spend falls from 84 loop hours to 57,600 games,** about 53 loop hours at the old search-off loop's rate. v2's rate is unmeasured, and at the throughput hold's floor the same games cost about 106.
 - **ADR-0143's routing list left out `O-034` to `O-038`,** which the registry routes to Build 2. `O-036` is dropped, since v2 has no schedule head.
 - **No rule is born here.**

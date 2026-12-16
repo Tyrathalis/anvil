@@ -1,10 +1,8 @@
-# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143)
+# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143; amended by ADR-0144)
 
-**Doc status:** living · M14 plan (opened 2026-12-16, [ADR-0143](../decisions/ADR-0143-m14-charter.md), accepted by the user the same day with one change: the main run is spent in blocks of rising length). What the user agreed is marked with its date. The main run's block lengths are this session's figures and wait on the user's word. The record is [m14-running-record.md](m14-running-record.md).
+**Doc status:** living · M14 plan. Opened 2026-12-16 by [ADR-0143](../decisions/ADR-0143-m14-charter.md) and amended the same day by [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), after reviews by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md). The user accepted both, each with one change: the main run is spent in blocks of rising length, and the blocks are counted in games. Figures that are this session's are marked. The record is [m14-running-record.md](m14-running-record.md).
 
-*Status: OPEN, and held for amendments. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Nothing of Builds 1 to 5 is built.*
-
-**Reviewed 12-16 by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md), at the user's request, before any build.** Both say the direction is sound and the plan is not ready to build against. The errors of fact they found are corrected below. What they found missing or unsound is in [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), a proposal that waits on the user (`O-112`): the build order, the first rung's close, the main run's lengths and reads, the fit with the source test, and the closing clauses. This plan is rewritten to it when it is accepted, and no build starts before then.
+*Status: OPEN. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Build 1 starts with the interface freeze. Nothing of Builds 1 to 5 is built.*
 
 ## Charter
 
@@ -28,6 +26,8 @@ The deployable asset is still the network alone. The benchmark it builds toward 
 | Fixed stops from the start; learned stops deferred | contracts, 2.10 | the user, 12-15 |
 | The build order, the done-when and hold clauses and the nine charter decisions below | [ADR-0143](../decisions/ADR-0143-m14-charter.md) | the user, 12-16 |
 | The main run is spent in shorter blocks of rising length, and nothing waits on v2 reaching the old architecture's level | Build 4 below | the user, 12-16 |
+| The amendments after the two reviews: the build order, a bar for each task, the main run's read, the fit with the source test, and the close | [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md) | the user, 12-16 |
+| The main run's checkpoints are counts of games; hours are its cost and the source test's clock | Build 4 below | the user, 12-16 |
 
 ## The facts it starts from
 
@@ -37,12 +37,13 @@ The deployable asset is still the network alone. The benchmark it builds toward 
 - **One engine step gains a little at the plateau and a second under an unchanged value is not detected** (+0.78 ± 0.27pp on four bases; −0.27 ± 0.37pp). Nothing is measured off the plateau or on v2's network.
 - **The outcome's gradient had no detectable mean on the trunk at `iter-405`** and has one along a sharpening direction (+0.064 ± 0.022, `O-076`). The big run was warm-started from `shakedown-alloc/iter-019` and gained +9.46 ± 0.77pp over its era reference. How fast a fresh v2 network gains is not measured.
 - **Skipping pass-only asks and fixed stops save an estimated 46.7% of a model seat's forward calls** for 0.70% of its actions (contracts, 2.10; counted on stored games, not replayed).
-- **Search off cost 0.44 box hours an iteration against 1.20** on the old loop ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)), with a 10% Monte Carlo share in both. Both reviews recompute 0.47 against 1.30 by the loop's whole wall time. v2's own costs are unmeasured.
+- **From an imitation start the old architecture gained +6.75 ± 2.31pp in 12,000 games** with the search off (`d6-run1` and then `d6-run3`, 25 iterations of 480; [ADR-0019](../decisions/ADR-0019-d6-donewhen4-resolution.md)). It is the one curve on file from such a start, on another network, pin and loader.
+- **Search off cost 0.44 box hours an iteration of 480 games against 1.20** on the old loop ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)), with a 10% Monte Carlo share in both. That is about 1,090 games an hour. Both reviews recompute 0.47 against 1.30 by the loop's whole wall time. v2's own costs are unmeasured.
 - **The fork has a whole-game save and restore** (`GameMemento`), which leaves out the random stream, the controllers and the static id counters. It also treats Guava-built multimaps and what a memoizing supplier holds as values, and play changes them; a mark costs a median of 16.6 ms and a restore 7.7 ms.
 
 ## Build order
 
-The fork has one writer at a time. Python pieces are written in parallel in worktrees while no run is live, and the box's runs go one after another. Sizes are given only where one is on file.
+The fork has one writer at a time. Python pieces are written in parallel in worktrees while no run is live, and the box's runs go one after another. Sizes are given only where one is on file. The milestone is priced by build before Build 3 generates anything; Astra's estimate is about 140 box hours from here and Neon's is 200 to 300, and neither is checked.
 
 ### Build 0 — the upstream merge and the references (closed)
 
@@ -50,88 +51,111 @@ Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the 
 
 1. **The undo's first measurement** (`O-095`, `O-100`). The memento restores everything it walks, at every one of 187,174 priority asks. A played step that is rolled back leaves state it does not walk at 54.58% of 37,507 steps, and 2.42% of steps played again reach another state, nearly all from combat. No field at the copy separates the 38 divergent games. A copy's play reaches its mainline through shared hidden-keyword lists (`O-113`).
 
-### Build 1 — the fork: v2's controller, the undo, the end records and the event record
+### Build 1 — the interface freeze, then the fork
 
-Every commit proves the old bridge's path unchanged by trace hashes (ADR-0025), so `iter-405` stays playable and the references stand. A commit that fails the proof is a boundary, and the references are read again on it.
+**The interface freeze comes first, before the sessions split.** One session writes what the others build against, as files a test can read: the wire schema, the store's record schema, the catalogue of callbacks with each one's pick form, the identity rules, the known-cards part of the observation (`O-111`), card naming's candidate set and blind fallback (`O-110`), and shared fixtures. The [contracts](v2-contracts.md) stay the prose, and these are their executable form.
 
-1. **The undo** (`O-095`), with its proof that an undone action leaves the whole state as it was and a void where it does not.
-2. **v2's controller** (`O-096`): the seat casts through the engine's own cast procedure, the heuristic's entries of the contracts' table 2.8 are removed or hooked, and the tripwire counts any that remain. With it go the payability check (`O-072`), the reveal before any served answer (`O-102`), the two upstream heuristics that plan across callbacks (`O-104`) and the wrapper's generator (`O-099`).
-3. **The engine's side of the outcome contract** (`O-092`).
-4. **The event record and the store's fields** (`O-097`, `O-066`), with the ability key cleaned of card ids, doubled cost notes and empty hosts (`O-105`).
-5. **The harness names the jar's commit and refuses a jar that is not the checkout's** (`O-101`).
-6. **One game can seat v2's controller against the old bridge's,** which the head-to-head read of the close needs. How it is done is not designed.
+**Every fork commit is proved twice.** Trace hashes prove the heuristic seats unchanged (ADR-0025). A second proof plays `iter-405` through the old bridge on fixed seeds, one worker on an idle server, and compares observations and answers, since the hashes do not see a served seat. A commit that fails either is a boundary, and the references are read again on it.
 
-Done when the contracts' proofs pass: 2.9's seven on a registered corpus with the tripwire at zero, and 3.4's three.
+The fork's first three commits, in order:
+
+1. **The jar names its commit, and the harness refuses a jar that is not the checkout's** (`O-101`). The trace hashes' dependence on the JVM's directory is found here or worked around.
+2. **The event subscriber** (contracts 3.2.10), followed at once by a 100-game smoke that reports the stream's bytes, its longest sequence, memory, games an hour and the undo's cost.
+3. **A copy gets hidden-keyword lists of its own** (`O-113`), before any copy is used for a label, a payability check, a rollout or a search.
+
+Then:
+
+4. **The undo** (`O-095`), on the memento with its walk extended to the three kinds of state the measurement found it leaves. Its proof is that an undone action leaves the whole state as it was, with a void where it does not.
+5. **v2's controller** (`O-096`): the seat casts through the engine's own cast procedure, the heuristic's entries of the contracts' table 2.8 are removed or hooked, and the tripwire counts any that remain. With it go the payability check and its corpus read (`O-072`, 2.4.4), the reveal before any served answer (`O-102`), the two upstream heuristics that plan across callbacks (`O-104`), the wrapper's generator (`O-099`), the fixed stops' hooks (2.10) and the fault counters (2.2.8).
+6. **The teacher's labels.** The stock AI answers some announcements with nothing and pays without a callback, so its labels in v2's decision space are reconstructed. A corpus shows the heuristic's modes, targets, costs and mana choices recovered as v2's picks.
+7. **The engine's side of the outcome contract** (`O-092`).
+8. **The event record and the store's fields** (`O-097`, `O-066`), with the ability key cleaned of card ids, doubled cost notes and empty hosts, and new ability tables for the cleaned keys (`O-105`).
+9. **Seating v2's controller against the old bridge's in one game is shown feasible,** and no more. The build is beside the main run (Build 4).
+
+Done when the contracts' proofs pass (2.9's seven on a registered corpus with the tripwire at zero, and 3.4's three) and the teacher's corpus recovers its labels.
 
 ### Build 2 — Python: the network, the decision record, the loop and the reads
 
-1. **The network** of contracts 4.1: ability text at every candidate, no fixed widths, numbers as candidates, payment as asks, event tokens as history, three outputs, working stop-gradient switches.
-2. **The decision record and the sources' adapters** (4.4), each with its gradient test, the outcome's with the sharpening projection as its positive control (`O-076`).
-3. **The new driver and trainer** (`O-098`), with the run that can be cloned whole (`O-044` goes with its proof) and the rollout-truth holdout as a routine.
-4. **The reads keep score through `anvil.outcome`** (`O-093`), print the matchup-clustered error beside the per-game one (`O-078`), and take the close report's fixes (`O-082`).
-5. **A served game is the same game twice** (`O-015`), since the clone's proof needs it.
+1. **The network** of contracts 4.1: ability text at every candidate, no fixed widths, numbers as candidates, payment as asks, event tokens as history, known cards in the observation (`O-111`), three outputs, working stop-gradient switches, and the allocation head's architecture. The head's fit is Build 5's.
+2. **v2's server, the store's reader and the encoder** for event tokens and known cards, with the `memory` and `unfit` faults and the gradient-norm rows (4.6).
+3. **The decision record and the sources' adapters** (4.4), each with its gradient test, the outcome's with the sharpening projection as its positive control (`O-076`).
+4. **The new driver and trainer** (`O-098`), with the run that can be cloned whole (`O-044` goes with its proof) and the rollout-truth holdout as a routine. A whole state is saved from the first iteration, since that is cheap to design in and costly to add to a run that is training.
+5. **The reads keep score through `anvil.outcome`** (`O-093`), print the matchup-clustered error beside the per-game one (`O-078`), and take the close report's fixes and the two launcher tests that collide across sessions (`O-082`). `avg_ckpts.py`'s fix is here (`O-023`).
+6. **A served game is the same game twice** (`O-015`), since the clone's proof needs it.
 
 Done when each adapter passes its test against the loss it replaces, the stop-gradient test passes, and a clone with the same salt continues identically.
 
-### Build 3 — the first rung and the calibration
+### Build 3 — the first rung and the outcome's calibration
 
 1. **Run supervision is hardened before a long run** (`O-029` to `O-033`).
-2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. Its size is read from a learning curve at three budgets, starting from 11,520 games. That is the count of the scorer pilot's new games; the pilot trained on 15,360, and on a stronger teacher's soft targets where this rung has the heuristic's single picks.
-3. **The fit** gives every task a fit record. The fixed stops are fitted on these games.
-4. **The calibration,** on games that are not strength seeds: the caps from v2's own games (`O-013`), the learning rate under the recipe's constant, games an hour, and the source test's budget and margins.
-5. **The read.** The seed set and the state bank rotate here (`O-024`), and the two references are read once more on the new bases, about 4 box hours, so that every later v2 read pairs with them.
-6. **Package pins start here** and hold through the main run and the source test, with an update only at a pause and a forkcheck after it.
+2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. It is three nested budgets of 11,520, 23,040 and 46,080 games, fitted at matched optimizer steps. M1's curve on the heuristic's picks rose to 50 thousand games and was flat to 100 thousand ([ADR-0006](../decisions/ADR-0006-500k-default-on-stopping-rule.md)).
+3. **A task is served when it has passed its own bar.** The bar is a count of training examples with a real choice, a held-out agreement above the task's prior, agreement on whole answers for sequences, and a nonzero gradient into each new input. A task with too little traffic gets targeted data first. The fixed stops are fitted on these games.
+4. **Card naming is imitated only if a test that swaps the hidden cards shows the heuristic's label does not lean on them.** Where it does, naming is served by the blind fallback, as a handover in writing (`O-110`).
+5. **The calibration of the outcome's side,** on games that are not strength seeds. It sets the caps from v2's own games, with the tails measured first and straggler carry-over built only if a cap is raised (`O-013`); the wall-clock guard with its void limit (ADR-0141, decision 7); the three fault ceilings (contracts 2.2.9); the learning rate under the recipe's constant; games an hour; the plateau's margin; and the forecast of each main-run block in loop hours. The outcome adapter's gradient test reports the trunk's mean at λ of 0.97 and of 1. The rollout-truth bank is generated here.
+6. **Seed bases are reserved before first use:** one each for the calibration, the block-end reads, the source test and the closing confirmation. The seed set and the state bank rotate here (`O-024`).
+7. **The references are read again** on the new bases at the calibrated caps, scored through `anvil.outcome`, with read records (`O-064`), about 4 box hours.
+8. **The rung's reads:** 5,000 games against the plain heuristic with no handover; 5,000 on held-out precons; the value head's ranking and calibration on the rollout-truth bank before any outcome update; a day-zero read on the main run's in-loop seeds; the served network against its offline scores; and fixed stops on against off on a small paired set.
+9. **Package pins start here** and hold through the main run and the source test, with an update only at a pause and a forkcheck after it.
 
-*The close of the rung.* The rung is a coverage test first and a strength test second. It closes when every task has a fit record, a whole-game read against the plain heuristic runs with no handover and every fault class under its registered limit, and held-out agreement with the heuristic is reported by task. Its strength line is a floor and not a gate on parity: the main run starts when the read is at or above 0.40 on 5,000 games. Below the floor a second imitation round on the student's own games runs first, and how the heuristic labels a position without acting on it is not designed.
+*The close of the rung is two findings, reported apart.* **Coverage** is certified when every served task has passed its bar, the whole-game read runs with no handover and every fault class under its ceiling, and held-out agreement is reported by task. **The permission to start outcome training** is the floor: the plain read is at or above 0.40 on 5,000 games, with a second read on fresh seeds when the first is within two standard errors of it. The floor catches a broken rung, and the bars catch a broken task. A read under the floor is diagnosed before more data is prescribed, and a second round then compares a refit on the student's games with a refit on as many more of the teacher's.
 
-### Build 4 — the main run, on the outcome, in blocks
+### Build 4 — the main run, on the outcome, in blocks counted in games
 
-The main run starts from the end of the first rung with the search off. Its recipe is registered whole before launch.
+The main run starts from the end of the first rung with the search off. It is one run, and its recipe is registered whole before launch.
 
-- λ is 0.97, the sketch's floor.
+- λ is 0.97, the sketch's floor. It is a setting a later block can change.
 - The network's sizes are the pilot's (width 512, 10 layers, 8 heads), since that size held `iter-405`'s play.
 - Half of generation is against the plain heuristic and half is self-play. The recipe of record played 40% plain heuristic, 10% the Monte Carlo opponent and 50% self-play; the Monte Carlo opponent waits on a reference on the pin (`O-014`).
-- **The run is spent in blocks of rising length, and each block ends on a full read and a talk with the user** (the user, 12-16). How fast v2 gains is not known, so no block is sized on the old architecture's 84-hour arm. No block and no later build waits on v2 reaching `iter-405`'s level.
-- *The lengths are this session's figures and wait on the user's word:* 12, 24 and 48 loop hours, which is 12, 36 and 84 in all. They are restated in games at the calibration, since v2's games an hour are unmeasured.
-- **A block continues the one before it as the same run.** The three reads are then one learning curve at the cost of the longest run, where three separate runs of 12, 36 and 84 hours would cost 132. What separate runs would add is the spread from one run to the next, and the source test's two fits a source measure that where a decision rests on it.
-- **The read at a block's end** is 5,000 games plain and 5,000 on held-out precons, paired with both references, about 2 box hours at `iter-405`'s prices. The talk after it picks the next block as registered, a block of another length, or the main run's close at that checkpoint. A block past the third is registered anew.
-- The plateau's figure is registered at the calibration, as the source test asks. The source test's gate runs from the main run's checkpoint when the engine source is built, whichever block that falls in.
-- The rollout audit of the value head runs every iteration, and a guard watches for an iteration that loses about 2pp to its batch order (`O-056`).
+- **The run is spent in blocks of rising length, each ended by a full read and a talk with the user** (the user, 12-16). No block and no later build waits on v2 reaching `iter-405`'s level.
+- **The checkpoints are at 9,600, 28,800 and 57,600 games generated** (the unit is the user's, 12-16; *the counts are this session's*). A block ends at the first iteration that completes its count, and void and faulted games are counted in it and reported apart. The counts are 8, 24 and 48 loop hours at the old search-off loop's rate. A block past the third is registered anew.
+- **Hours are the cost and not the length.** The calibration forecasts each block's loop hours, and the user sees the forecast and sets a cap in loop hours for each block before the launch. A block that reaches its cap ends there, is read, and is reported as short.
+- **A block continues the one before it as the same run,** from the last accepted iteration inside the count. A whole state is saved at each block's end.
+- **The block's read is of the average of the last five iterations' weights,** with the last iteration read beside it on the plain pool. If the two differ at t of 2 the block is reported as unstable, and neither is chosen after the fact.
+- **Each block's end asks one question.** At the first checkpoint: has the network gained on its own rung, on 5,000 paired plain games. At the second: is it still gaining, paired with the rung and with the first checkpoint. At the third: has the gain held and does it carry over, with both references, held-out precons and the head to head. Precons are not read at every block, so that the guard does not become the data the length is chosen on.
+- **The talk after a read** picks the next block as registered, a block of another count, or the main run's close at that checkpoint. A close after one block is allowed.
+- **The plateau** is two block-to-block gains in a row whose upper bound is under the margin registered at the calibration. Too little precision to tell is reported as that.
+- The rollout audit of the value head runs every iteration. The loop watches for unstable updates and confirms a loss of strength against a registered baseline (`O-056`); a 400-game in-loop read cannot see 2pp.
+- **Built beside the run:** the game that seats v2's controller against the old bridge's, with the two-server harness it needs in Python. The close's head to head needs it and the first reads do not.
 
 ### Build 5 — the engine source and the source test
 
-The engine source is built on v2 beside the main run and never holds it up: the scorer's allocation head and its fit, lookahead on v2's bridge with option identity in every reader (`O-086`, `O-087`), the refresh routine, and the read drivers for two fits a side. The gate and, on a pass, the loop comparison run as the [source test](v2-source-test.md) says. On file the gate is about 15 box hours and the comparison about 50, at `iter-405`'s prices.
+The engine source is built on v2 beside the main run and never holds it up. Build 5 owns the allocation head's fit and its first data, lookahead on v2's bridge with option identity in every reader (`O-086`, `O-087`), the refresh routine, the read drivers for two fits a side, and the calibration of the engine's side, which cannot be priced before the engine runs on v2. The gate and, on a pass, the loop comparison run as the [source test](v2-source-test.md) says, from the first whole state saved after the engine source is ready. Its blocks are wall times and do not cross a main-run block's end. On file the gate is about 15 box hours and the comparison about 50, at `iter-405`'s prices.
 
 ## Done when
 
 1. Builds 1 and 2 pass their proofs.
 2. The first rung closes as above.
-3. The main run has closed at a block's end on the user's word, and its checkpoint of record is read on 5,000 games against each reference: plain, on held-out precons, and head to head against `iter-405`, which plays through the old bridge.
-4. The source test's gate has run once, and whatever it bought has closed by the plan's own rules.
-5. A closeout ADR states the verdict in one of three registered forms: v2 is above `iter-405` (paired t of 2 or more), level with it, or below it (t of −2 or under), at the budget spent. A verdict below `iter-405` closes the milestone like the other two.
+3. The main run has closed at a block's end on the user's word.
+4. The source test's gate has run once, and whatever it bought has closed by its own rules; or it is reported as not run.
+5. A closeout ADR reports three results apart, and a result that was not measured is reported as not measured:
+   - **Completeness:** every ask answered, with faults under their ceilings.
+   - **Learning:** the gain from the rung's end to the close, with its curve and its cost. After one block the ladder is reported as not delivered.
+   - **The source:** preferred, unresolved, screened out by the gate, or not run.
+6. **The verdict is one named read:** the closing checkpoint paired against `iter-405` on 5,000 plain games of the reserved closing base. It is above at t of 2 or more, below at −2 or under, and otherwise unresolved at this budget. Held-out precons, the head to head against `iter-405` through the old bridge, and the checkpoint of record are reported beside it. The verdict is restated with every void and faulted game counted against it, and a verdict that flips is reported as invalid. Any of the three closes the milestone, and the verdict says the main run was one run.
 
 ## Hold conditions
 
-Each stops the work for a talk with the user. None is a verdict.
+Each stops the work for a talk with the user. None is a verdict. They are taken in this order: validity and safety, then the source test's disposition, then the user's choice at a block's end.
 
-- The undo's proof voids more games than a limit registered with its first measurement.
-- The first rung is under its floor after a second round.
-- A block's in-loop reads fall below the rung's end at t = −2 before the block ends. A block that ends level is not a hold, since every block ends in a talk.
-- v2 generates fewer games an hour than a fraction of the old search-off loop registered at the calibration.
+- **The undo voids more than its limit,** counted per attempted undo and per game, in live play in Builds 3 to 5. The limit is registered when an undo of a real action is first measured in the mainline; the first measurement played its steps in copies and set none.
+- **A fault class passes its ceiling, or the clock's voids pass their limit.**
+- **The first rung is under its floor** after its diagnosis and second round.
+- **A block is losing:** two in-loop reads in a row, each paired with the rung's day-zero read on the same seeds, both at t of −2 or under; or a block-end read below the rung at −2 or under.
+- **v2 generates fewer than half the old search-off loop's games an hour** in an outcome block with the search off (*the fraction is this session's*). With the blocks counted in games, this is what stops a slow block before its cap in hours does.
 
 ## Charter decisions (the user, 12-16)
 
-The user agreed all nine as recommended, with one change to the sixth.
+The user agreed all nine, with a change to the sixth, and then the amendments to the second, third, fourth, sixth and ninth.
 
 1. **The pool stays `cf2ca6ba` for the whole milestone,** so that v2 is read against the references. Pool growth by precon era (`O-012`) is the milestone after. The precon read stays a guard on unseen cards.
-2. **Revealed cards are carried as known cards in the observation.** It is the simpler form, the event record already has to say what a seat was shown, and the hidden-card head is not in this milestone.
-3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Both reviews of 12-12 advise against a joint form, and contracts 4.1.6 requires of the scorer the memory of pick order it needs, which is not built.
-4. **Card naming is imitated at the first rung like any other ask.** The heuristic reads the opponent's library, so the student learns the average of a teacher that peeks and its agreement will be low. Without it the task has no fit record and is not served.
+2. **Revealed cards are carried as known cards in the observation.** The design is owed at the interface freeze (`O-111`).
+3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Two tests are owed: two answers that differ only in order, and agreement on whole answers. Contracts 4.1.6 requires of the scorer the memory of pick order it needs, which is not built, and payments were not in the pilot.
+4. **Card naming is imitated only where the heuristic's label does not lean on hidden cards,** and is served blind where it does (Build 3, `O-110`).
 5. **No Duel Commander track in M14,** although upstream now implements the format. The ruleset is ADR-0018's and the benchmark is precons.
-6. **The first rung's floor is 0.40, λ is 0.97 and the network's sizes are the pilot's.** The main run's length is changed: it is spent in blocks of rising length (Build 4), and the lengths wait on the user's word.
+6. **The first rung's floor is 0.40 with a bar for each task, λ is 0.97 and the network's sizes are the pilot's.** The main run is spent in blocks counted in games (Build 4).
 7. **Package pins hold from the calibration on.**
 8. **The seed set rotates at the first rung's read,** and the references are read again on the new bases.
-9. **One supervising session and at most three working at once:** one writer in the fork, one on the network and trainer in a worktree, one on the store and the reads. The contracts are the interface between them.
+9. **One supervising session and at most three working at once,** after the interface freeze: one writer in the fork, one on the network and trainer in a worktree, one on the store and the reads. The frozen files are the interface between them.
 
 ## Not in M14 (each routed in the registry)
 
