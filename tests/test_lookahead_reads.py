@@ -232,7 +232,12 @@ def test_an_exact_t_at_a_lines_bound_reads_as_the_bound(up, down, n, k, floated)
     rows = _diff_rows(up, down, n)
     d = [r["d"] for r in rows]
     mean, se = paired_arms._paired(d)
-    assert mean / se == floated  # what the quotient alone gives
+    # What the quotient alone gives: a float beside the bound, on either side. `floated` is its value where
+    # sum() over floats is compensated (Python 3.12 on); a plain sum lands a few hundred units in the last
+    # place away, so the bit pattern is checked only there and the nearness everywhere.
+    assert mean / se != k and abs(mean / se - k) < 1e-9
+    if sys.version_info >= (3, 12):
+        assert mean / se == floated
     got = lr.summarize(rows)
     assert got["t"] == k and got["delta_pp"] == 100 * mean and got["se_pp"] == 100 * se
     if k == 1.0:
