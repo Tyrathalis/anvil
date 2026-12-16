@@ -104,7 +104,7 @@ items:
     source: ADR-0139, v2-scoping table; m13-plan, pin 3
     destination: v2-scoping
     state: open
-    note: Under [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md) (proposed 12-15) the caps are the compute budget, counting answered asks, and are raised at v2's calibration from v2's own games. On 29,998 read games of 12-15, 0.74% ended at a count and windows' 99th percentile was 1,193 of 1,650.
+    note: Under [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md) (proposed 12-15) the caps are the compute budget, still counted in priority grants, and are raised at v2's calibration from v2's own games. On 29,998 read games of 12-15, 0.74% ended at a count and windows' 99th percentile was 1,193 of 1,650.
   - id: O-014
     item: The opponent mix; more learning per game; a Monte Carlo opponent whose rollouts play a network in the model's seat.
     source: ADR-0139, v2-scoping table; m13-plan routed table (three rows)
