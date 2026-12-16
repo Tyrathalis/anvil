@@ -1,0 +1,1064 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "anvil/v2/contract/store.schema.json",
+ "title": "A record of a v2 game frame, schema version 4",
+ "description": "A game is one zstd frame of JSON lines, as in version 3: a game record, then dec, ret, ev and mark records in the order written, then an end record (contracts 3.1). Readers refuse a version they do not know. The wire carries these records as written (wire.proto).",
+ "oneOf": [
+  {
+   "$ref": "#/$defs/game"
+  },
+  {
+   "$ref": "#/$defs/dec"
+  },
+  {
+   "$ref": "#/$defs/ret"
+  },
+  {
+   "$ref": "#/$defs/ev"
+  },
+  {
+   "$ref": "#/$defs/mark"
+  },
+  {
+   "$ref": "#/$defs/end"
+  }
+ ],
+ "$defs": {
+  "identity": {
+   "description": "An option's identity (contracts 1). It never depends on how the option prints.",
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "e": {
+       "type": "integer"
+      },
+      "ns": {
+       "enum": [
+        "stack"
+       ]
+      }
+     },
+     "required": [
+      "e"
+     ],
+     "additionalProperties": false,
+     "description": "entity: a card or permanent by its engine id; ns stack for a stack entry keyed by its host"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "pi": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "required": [
+      "pi"
+     ],
+     "additionalProperties": false,
+     "description": "player: a seat"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ak": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{16}$"
+      },
+      "e": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "ak"
+     ],
+     "additionalProperties": false,
+     "description": "ability: an ability key, with its host's id unless the ability has no host"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "num": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "num"
+     ],
+     "additionalProperties": false,
+     "description": "number"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "sy": {
+       "type": "string"
+      },
+      "sp": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "sy",
+      "sp"
+     ],
+     "additionalProperties": false,
+     "description": "symbol: a value in a vocabulary the engine publishes (a colour, a type, a card name)"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "lit": {
+       "enum": [
+        "pass",
+        "none",
+        "yes",
+        "no"
+       ]
+      }
+     },
+     "required": [
+      "lit"
+     ],
+     "additionalProperties": false,
+     "description": "literal"
+    }
+   ]
+  },
+  "option": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/identity"
+    },
+    "lbl": {
+     "type": "string",
+     "description": "The printed label. For people; no v2 reader joins or matches on it."
+    },
+    "f": {
+     "type": "object",
+     "description": "Features of the option the observation does not hold."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "answer": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "picks": {
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     },
+     "required": [
+      "picks"
+     ],
+     "additionalProperties": false,
+     "description": "option indices in pick order"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "num": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "num"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "card": {
+   "type": "object",
+   "properties": {
+    "e": {
+     "type": "integer"
+    },
+    "n": {
+     "type": "string"
+    },
+    "z": {
+     "type": "string"
+    },
+    "c": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "o": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "vis": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "uniqueItems": true,
+     "description": "The seats that know this card's identity, written when it differs from the zone's default (known.md)."
+    },
+    "top": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "A library card's place from the top, written when a seat knows it."
+    },
+    "ordv": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "uniqueItems": true,
+     "description": "The seats that know the place; all of vis when absent."
+    }
+   },
+   "required": [
+    "e",
+    "n",
+    "z",
+    "c"
+   ],
+   "additionalProperties": true
+  },
+  "obs": {
+   "type": "object",
+   "properties": {
+    "glob": {
+     "type": "object"
+    },
+    "players": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "ents": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/card"
+     }
+    },
+    "stack": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    }
+   },
+   "required": [
+    "glob",
+    "players",
+    "ents"
+   ],
+   "additionalProperties": false
+  },
+  "player": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "deck": {
+     "type": "string"
+    },
+    "cmd": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "profile": {
+     "type": "string"
+    },
+    "ans": {
+     "enum": [
+      "model",
+      "stock"
+     ],
+     "description": "Which answerer the seat has."
+    },
+    "ckpt": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "ans"
+   ],
+   "additionalProperties": false
+  },
+  "game": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "game"
+    },
+    "sv": {
+     "const": 4
+    },
+    "iv": {
+     "const": 1,
+     "description": "The interface version of anvil/v2/contract."
+    },
+    "g": {
+     "type": "integer"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "wid": {
+     "type": "string"
+    },
+    "fmt": {
+     "type": "string"
+    },
+    "pool": {
+     "type": "string"
+    },
+    "fork_commit": {
+     "type": "string"
+    },
+    "players": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/player"
+     },
+     "minItems": 2
+    },
+    "caps": {
+     "type": "object",
+     "properties": {
+      "turn": {
+       "type": "integer"
+      },
+      "windows": {
+       "type": "integer"
+      },
+      "loop": {
+       "type": "integer"
+      },
+      "stack": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "turn",
+      "windows",
+      "loop",
+      "stack"
+     ],
+     "additionalProperties": false,
+     "description": "The compute budget (ADR-0141, decision 6)."
+    },
+    "handover": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Callbacks the heuristic answers by a written switch; empty by default."
+    },
+    "stops": {
+     "type": "object",
+     "properties": {
+      "share": {
+       "type": "number"
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "own": {
+          "type": "boolean"
+         },
+         "ph": {
+          "type": "string"
+         },
+         "empty": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "own",
+         "ph",
+         "empty"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "share",
+      "steps"
+     ],
+     "additionalProperties": false,
+     "description": "Fixed stops (contracts 2.10)."
+    },
+    "events": {
+     "type": "boolean",
+     "description": "False on a fork frame, which holds no events (contracts 3.2.9)."
+    },
+    "fork": {
+     "type": "object"
+    },
+    "search": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "k",
+    "sv",
+    "iv",
+    "g",
+    "seed",
+    "fmt",
+    "pool",
+    "fork_commit",
+    "players",
+    "caps",
+    "handover",
+    "events"
+   ],
+   "additionalProperties": false
+  },
+  "dec": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "dec"
+    },
+    "s": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "t": {
+     "type": "integer"
+    },
+    "ph": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "p": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cb": {
+     "type": "string",
+     "description": "The callback, as callbacks.yaml keys it."
+    },
+    "step": {
+     "type": "string"
+    },
+    "q": {
+     "type": "string",
+     "description": "A qualifier the engine publishes for the callback, such as its binary choice type."
+    },
+    "form": {
+     "enum": [
+      "one",
+      "yes_no",
+      "set",
+      "order",
+      "number"
+     ]
+    },
+    "min": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "max": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "rep": {
+     "type": "boolean"
+    },
+    "lo": {
+     "type": "integer"
+    },
+    "hi": {
+     "type": "integer"
+    },
+    "host": {
+     "type": "integer"
+    },
+    "ak": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{16}$"
+    },
+    "subj": {
+     "$ref": "#/$defs/identity"
+    },
+    "act": {
+     "type": "integer",
+     "description": "The action the ask belongs to."
+    },
+    "ai": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Its place in that action's sequence."
+    },
+    "att": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The attempt of the action, counted from 0."
+    },
+    "opts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/option"
+     }
+    },
+    "forced": {
+     "type": "boolean",
+     "description": "The whole legal answer is unique; the ask never reached the server (contracts 2.3.1)."
+    },
+    "skip": {
+     "enum": [
+      "pass_only",
+      "stop"
+     ],
+     "description": "A priority ask the bridge did not send (contracts 2.3.2, 2.10.3)."
+    },
+    "abil": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "h": {
+        "type": "string"
+       },
+       "host": {
+        "type": "string",
+        "minLength": 1
+       },
+       "kind": {
+        "type": "string"
+       },
+       "txt": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "h",
+       "host",
+       "kind",
+       "txt"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "obs": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/obs"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "k",
+    "s",
+    "t",
+    "ph",
+    "p",
+    "cb",
+    "form"
+   ],
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "form": {
+        "const": "number"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "lo",
+       "hi"
+      ]
+     },
+     "else": {
+      "required": [
+       "opts",
+       "min",
+       "max"
+      ]
+     }
+    },
+    {
+     "if": {
+      "not": {
+       "required": [
+        "forced"
+       ]
+      }
+     },
+     "then": {
+      "required": [
+       "obs"
+      ]
+     }
+    }
+   ]
+  },
+  "ret": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "ret"
+    },
+    "s": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "by": {
+     "enum": [
+      "model",
+      "handover",
+      "fault",
+      "coverage",
+      "forced",
+      "stock"
+     ]
+    },
+    "why": {
+     "type": "string"
+    },
+    "ans": {
+     "$ref": "#/$defs/answer"
+    },
+    "try": {
+     "$ref": "#/$defs/answer",
+     "description": "The model's reply, when it was not what was applied."
+    },
+    "mdl": {
+     "type": "object",
+     "properties": {
+      "logp": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "temp": {
+       "type": "number"
+      },
+      "greedy": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "logp",
+      "temp"
+     ],
+     "additionalProperties": false,
+     "description": "What the outcome source needs of the generating network (contracts 4.4)."
+    }
+   },
+   "required": [
+    "k",
+    "s",
+    "by",
+    "ans"
+   ],
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "by": {
+        "const": "fault"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "why"
+      ],
+      "properties": {
+       "why": {
+        "enum": [
+         "server_decline",
+         "model_error",
+         "invalid_reply",
+         "unfit",
+         "trivial_ask",
+         "record",
+         "memory",
+         "reask_exhausted"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "by": {
+        "const": "coverage"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "why"
+      ],
+      "properties": {
+       "why": {
+        "const": "unenumerated"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "by": {
+        "const": "model"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "mdl"
+      ]
+     },
+     "else": {
+      "not": {
+       "required": [
+        "mdl"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ev": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "ev"
+    },
+    "c": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "s": {
+     "type": "integer",
+     "minimum": -1,
+     "description": "The last ask written before it, or -1."
+    },
+    "t": {
+     "type": "integer"
+    },
+    "ph": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "act": {
+     "type": "integer"
+    },
+    "see": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "uniqueItems": true,
+     "description": "The seats that may know the event happened; all when absent."
+    },
+    "f": {
+     "type": "object",
+     "description": "The event's fields. A field that names a card is {e, n, see}; see lists the seats that may know which card it is, all when absent."
+    }
+   },
+   "required": [
+    "k",
+    "c",
+    "s",
+    "t",
+    "kind",
+    "f"
+   ],
+   "additionalProperties": false
+  },
+  "mark": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "mark"
+    },
+    "m": {
+     "enum": [
+      "fork",
+      "commit",
+      "undo"
+     ]
+    },
+    "s": {
+     "type": "integer"
+    },
+    "t": {
+     "type": "integer"
+    },
+    "act": {
+     "type": "integer"
+    },
+    "att": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "p": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "why": {
+     "type": "string",
+     "description": "The engine's reason for refusing an undone action."
+    }
+   },
+   "required": [
+    "k",
+    "m",
+    "s",
+    "t"
+   ],
+   "additionalProperties": true,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "enum": [
+         "commit",
+         "undo"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "act",
+       "att",
+       "p"
+      ]
+     }
+    }
+   ]
+  },
+  "end": {
+   "type": "object",
+   "properties": {
+    "k": {
+     "const": "end"
+    },
+    "cause": {
+     "enum": [
+      "win",
+      "rules_draw",
+      "cap",
+      "stop",
+      "crash"
+     ]
+    },
+    "reason": {
+     "type": "string"
+    },
+    "marked": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "uniqueItems": true,
+     "description": "The seats the engine marked as winners."
+    },
+    "winner": {
+     "type": "integer",
+     "minimum": -1,
+     "description": "The seat the unique-winner rule gives, or -1."
+    },
+    "turns": {
+     "type": "integer"
+    },
+    "grants": {
+     "type": "integer",
+     "description": "Priority grants used, which the window cap counts."
+    },
+    "loop": {
+     "type": "object",
+     "properties": {
+      "cb": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "streak": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "cb",
+      "streak"
+     ],
+     "additionalProperties": false
+    },
+    "ms": {
+     "type": "integer"
+    },
+    "n": {
+     "type": "object",
+     "properties": {
+      "asks": {
+       "type": "integer"
+      },
+      "forced": {
+       "type": "integer"
+      },
+      "skipped": {
+       "type": "integer"
+      },
+      "events": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "asks",
+      "forced",
+      "skipped",
+      "events"
+     ],
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "faults": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "cb": {
+        "type": "string"
+       },
+       "why": {
+        "type": "string"
+       },
+       "n": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "cb",
+       "why",
+       "n"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "k",
+    "cause",
+    "marked",
+    "winner",
+    "turns",
+    "grants",
+    "loop",
+    "ms",
+    "n",
+    "faults"
+   ],
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "cause": {
+        "const": "cap"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "enum": [
+         "turn",
+         "windows",
+         "loop",
+         "stack"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "cause": {
+        "const": "stop"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "enum": [
+         "leaf",
+         "search_void",
+         "horizon",
+         "drill"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "cause": {
+        "const": "crash"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "reason"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

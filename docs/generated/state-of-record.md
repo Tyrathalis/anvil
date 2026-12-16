@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-115` Two points of card naming wait on the user - whether a seat may be taken to know its own decklist, as a player does and never a library's order; and whether the first rung imitates the blind fallback in place of a handover. Without its own decklist the blind fallback names an opponent's card for Demonic Consultation, which exiles the seat's library. ADR-0144, point 33, says a handover where the heuristic's label leans on hidden cards; imitating a teacher that does not peek would give the model a fit record for naming. Neither blocks the fork's first commits. Source: the interface freeze, 12-16 ([v2-interface.md](../design/v2-interface.md), card naming).
 
-The registry holds 55 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 56 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

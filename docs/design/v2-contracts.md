@@ -2,7 +2,7 @@
 
 **Doc status:** living · the third draft of 2026-12-15 for registry items `O-006` to `O-009`, `O-067`, `O-068` and `O-079`, with the outcome contract in [ADR-0141](../decisions/ADR-0141-outcome-contract.md) (`O-005`). [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first draft and [Astra's](../ops/gpt-v2-contracts2-review-2026-12-15.md) of the second are folded in. **Agreed by the user 12-15** as this draft; a rule marked proposed below was agreed with it, and the mark says only that this document introduced it. Nothing in the fork is built.
 
-v2 is built in pieces by several sessions ([sketch](v2-value-architecture-sketch.md), "How v2 would be built"). This document fixes what each piece gives the others. It does not reopen what is decided: the ten charter decisions and the masks are the sketch's ("the charter decisions", 12-10 and 12-11), and the source test's needs are its plan's ([v2-source-test.md](v2-source-test.md), "What must exist first"). A rule below is marked **decided** with its date, or **proposed** when this draft adds it.
+v2 is built in pieces by several sessions ([sketch](v2-value-architecture-sketch.md), "How v2 would be built"). This document fixes what each piece gives the others, and its executable form is the [interface freeze](v2-interface.md) in `anvil/v2/contract/`. It does not reopen what is decided: the ten charter decisions and the masks are the sketch's ("the charter decisions", 12-10 and 12-11), and the source test's needs are its plan's ([v2-source-test.md](v2-source-test.md), "What must exist first"). A rule below is marked **decided** with its date, or **proposed** when this draft adds it.
 
 Code facts are from four read-only readings of `main` at `92031ef` and the fork at `a56adb3c27` on 12-15, made by subagents, and from the two reviews. The session checked the facts each review's file lists in its table; the rest are marked as a reviewer's reading where they carry a rule.
 
@@ -252,8 +252,8 @@ The charter set the network's sizes to the pilot's, λ to 0.97 and the opponents
 | Item | What it waits on |
 |---|---|
 | `O-072`, the project's own payability check | Its sizing, from the refusals rule 2.4.4 counts; how the enumerator handles cost reductions, restricted mana, convoke and delve |
-| `O-073`, the card-name fallback that reads a library | A blind fallback, before that callback is opened |
-| `O-075`, where lasting knowledge is carried | A decision, with the hidden-card head (`O-018`) |
+| `O-110`, the card-name fallback that reads a library | The candidate set and a blind fallback are drafted in the [interface freeze](v2-interface.md); two points wait on the user |
+| `O-111`, known cards in the observation | Decided 12-16: carried as known cards. The schema and the rules are drafted in the [interface freeze](v2-interface.md) |
 | `O-066`, the store's missing fields | Building 3.1 at the boundary |
 | `O-074`, the upstream merge | It comes before any fork work here |
 | The undo of an action (2.2.10; `O-095`) | Its proof and its cost, measured first on the merged pin; it is built on upstream's `GameMemento`, which restores the game in place and leaves out the random stream and the controllers ([prior work](../ops/undo-prior-work-2026-12-15.md)) |

@@ -347,13 +347,13 @@ items:
     source: "[contracts](docs/design/v2-contracts.md), 2.7.1, 2.2.11 and 2.8; agreed by the user 12-15"
     destination: m14-build1
     state: open
-    note: "It carries the fork fix for `O-067` (a modal spell's targets), the cost picks as asks and the announced values. A free cast from an effect, a play with no stack, a trigger and a copy keep their own paths, each hooked. Fork work after `O-074`. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1. Non-mana X costs come here from `O-047`."
+    note: "It carries the fork fix for `O-067` (a modal spell's targets), the cost picks as asks and the announced values. A free cast from an effect, a play with no stack, a trigger and a copy keep their own paths, each hooked. Fork work after `O-074`. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1. Non-mana X costs come here from `O-047`. **12-16** - the callback catalogue of the [interface freeze](docs/design/v2-interface.md) has a row for each of the engine's 136 controller methods and 40 cost parts; 17 cost parts are unread and Build 1 leaves none."
   - id: O-097
     item: The event record's build - the subscriber, typed records at the sites the bus is silent on, what a seat is shown, the two checks, and a smoke of about 100 games that reports events a game by kind and the frame's size.
     source: "[contracts](docs/design/v2-contracts.md), section 3; agreed by the user 12-15"
     destination: m14-build1
     state: open
-    note: "The reviewers estimate 1,000 to 2,500 records a game; nothing on disk measures it. The silent sites are the reviewers' readings and are confirmed by the first check. Fork work after `O-074`; `O-066` and `O-075` go with it. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1."
+    note: "The reviewers estimate 1,000 to 2,500 records a game; nothing on disk measures it. The silent sites are the reviewers' readings and are confirmed by the first check. Fork work after `O-074`; `O-066` and `O-075` go with it. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1. **12-16** - the event kinds are listed in the [interface freeze](docs/design/v2-interface.md): the bus's 60, six of them marked not stored, and 16 added kinds that are the session's reading and are confirmed by the two checks."
   - id: O-098
     item: v2's loop and trainer - a new driver and trainer beside the frozen recipe of record, with the training sources as adapters on one loss, each with its gradient test, V-trace with an explicit lambda, the stop-gradient switches, a run cloned whole and the rollout-truth holdout as a routine.
     source: "[contracts](docs/design/v2-contracts.md), section 4; agreed by the user 12-15"
@@ -421,13 +421,13 @@ items:
     source: Astra's and Neon's reviews of the M14 plan, 12-16; was part of `O-073`, closed that day with this work still in it
     destination: m14-build1
     state: open
-    note: "The stock chooser reads the opponent's library (`PlayerControllerAi`, the card-name chooser). The charter imitates naming at the first rung; ADR-0144 proposes a test of how far the label depends on hidden cards, with the blind fallback served where it does. **Accepted 12-16** ([ADR-0144](docs/decisions/ADR-0144-m14-charter-amendments.md), accepted) - the swap test and the blind fallback are in the plan, Build 3, and the candidate set and the fallback are written at the interface freeze."
+    note: "The stock chooser reads the opponent's library (`PlayerControllerAi`, the card-name chooser). The charter imitates naming at the first rung; ADR-0144 proposes a test of how far the label depends on hidden cards, with the blind fallback served where it does. **Accepted 12-16** ([ADR-0144](docs/decisions/ADR-0144-m14-charter-amendments.md), accepted) - the swap test and the blind fallback are in the plan, Build 3, and the candidate set and the fallback are written at the interface freeze. **Drafted 12-16** ([interface freeze](docs/design/v2-interface.md)) - the model names from the faces of the game's pool that pass the engine's test, and the blind fallback reads the seat's view in a fixed order. Seven pool cards name a card, and by a subagent's reading the stock answer reads hidden cards for all seven, so the swap test is expected to fail. Two points wait on the user (`O-115`)."
   - id: O-111
     item: Known cards in the observation - the schema, when a known card stops being known (a shuffle, a hidden discard, a zone change), and a search copy's hands dealt consistently with what the seat knows.
     source: Astra's and Neon's reviews of the M14 plan, 12-16; was part of `O-075`, closed that day with this work still in it
     destination: m14-build1
     state: open
-    note: "Today neither `ObsSnapshot` nor the encoder tracks a past reveal, and `AnvilRun.determinize` resamples every other seat's hand with a revealed card treated as unknown. The fork's part is Build 1's, the encoder's is Build 2's and the copies' is Build 5's."
+    note: "Today neither `ObsSnapshot` nor the encoder tracks a past reveal, and `AnvilRun.determinize` resamples every other seat's hand with a revealed card treated as unknown. The fork's part is Build 1's, the encoder's is Build 2's and the copies' is Build 5's. **Drafted 12-16** ([interface freeze](docs/design/v2-interface.md)) - `vis` becomes the list of seats that know a card, a known library card carries its place, and the rules for when knowledge starts, follows a card and ends are written. Only certain knowledge is carried. The fork's tracker and its scenarios are still Build 1's."
   - id: O-112
     item: The amendments to the M14 charter wait on the user's word ([ADR-0144](docs/decisions/ADR-0144-m14-charter-amendments.md), proposed) - what two reviews of the plan found, with the session's recommendation where they differ. No build starts before it.
     source: Astra's and Neon's reviews of the M14 plan, 12-16
@@ -446,3 +446,15 @@ items:
     destination: m14-build3
     state: open
     note: "At the throughput hold's floor of half the old rate, the three blocks cost about 106 loop hours where they cost about 53 at the old rate. Neon proposed 12, 36 and 72 thousand games. **12-16** - the user agreed the counts; the caps are what is left."
+  - id: O-115
+    item: Two points of card naming wait on the user - whether a seat may be taken to know its own decklist, as a player does and never a library's order; and whether the first rung imitates the blind fallback in place of a handover.
+    source: the interface freeze, 12-16 ([v2-interface.md](docs/design/v2-interface.md), card naming)
+    destination: user
+    state: waiting-user
+    note: "Without its own decklist the blind fallback names an opponent's card for Demonic Consultation, which exiles the seat's library. ADR-0144, point 33, says a handover where the heuristic's label leans on hidden cards; imitating a teacher that does not peek would give the model a fit record for naming. Neither blocks the fork's first commits."
+  - id: O-116
+    item: The interface freeze is a first draft by one session and is not reviewed - the wire, the store's schema version 4, the callback catalogue, the event kinds, the identity rules, known cards and card naming.
+    source: Build 1's first step, 12-16 ([v2-interface.md](docs/design/v2-interface.md))
+    destination: m14-build1
+    state: open
+    note: "The sessions split on it (ADR-0144, point 1), so it is reviewed before they do. The plan, the contracts and the source test each had an outside review before use."

@@ -1,0 +1,142 @@
+// The v2 bridge's wire schema: the canonical copy (ADR-0144, point 1; contracts 2.1, 2.2).
+//
+// The wire is an envelope. What it carries is the store's records, byte for
+// byte as the fork writes them to the game's frame (store.schema.json), so
+// the server reads at serving time exactly what a trainer reads from the
+// store. One Python function turns those records into what a seat may see
+// (anvil.v2.contract.view), and it is the only place the information set is
+// enforced. The fork's worker builds from a synced copy of this file; the
+// copies are kept identical.
+syntax = "proto3";
+
+package anvil.bridge.v2;
+
+option java_package = "forge.anvil.bridge.v2";
+option java_multiple_files = true;
+
+service SeatBridge {
+  // One long-lived stream per worker.
+  rpc Session (stream WorkerMsg) returns (stream ServerMsg);
+}
+
+message WorkerMsg {
+  oneof msg {
+    WorkerHello hello = 1;
+    GameOpen game_open = 2;
+    Ask ask = 3;
+    GameClose game_close = 4;
+    Ping ping = 5;
+    Eval eval = 6;
+  }
+}
+
+message ServerMsg {
+  oneof msg {
+    ServerHello hello = 1;
+    Answer answer = 2;
+    Drain drain = 3;
+    Ping ping = 4;
+    EvalReply eval_reply = 5;
+  }
+}
+
+message WorkerHello {
+  uint32 interface_version = 1;  // anvil/v2/contract's version; a mismatch ends the session
+  uint32 store_schema = 2;       // the frame's sv
+  string worker_id = 3;
+  string fork_commit = 4;
+  string catalogue_sha256 = 5;   // of callbacks.yaml as the fork was built with it
+}
+
+message ServerHello {
+  uint32 interface_version = 1;
+  string catalogue_sha256 = 2;
+  uint32 default_deadline_ms = 3;
+}
+
+// A game opens with its `game` record.
+message GameOpen {
+  string game_id = 1;
+  bytes game_record = 2;         // one JSON line
+}
+
+// One ask. `records` holds every record written to the game's frame since the
+// worker's last Ask or GameOpen for this game, in order, as JSON lines; the
+// last of them is this ask's `dec` record, whose `s` is `seq`. A record that
+// failed to write is the fault `record`, raised by the worker, and no ask is
+// sent (contracts 2.1.4).
+message Ask {
+  string game_id = 1;
+  uint64 seq = 2;
+  bytes records = 3;
+  uint32 deadline_ms = 4;
+}
+
+// The reason a server gives when it does not answer. The worker then applies
+// the stock answer once and stamps the row (contracts 2.2.3). The names are
+// callbacks.yaml's fault_reasons; the worker raises the others itself.
+enum FaultReason {
+  FAULT_UNSPECIFIED = 0;
+  SERVER_DECLINE = 1;
+  MODEL_ERROR = 2;
+  UNFIT = 3;                     // the checkpoint has no fit record for the task
+  TRIVIAL_ASK = 4;               // an ask that should have been forced reached the server
+  RECORD = 5;                    // the records do not parse or do not end in the ask
+  MEMORY = 6;                    // a batch over its registered limit
+}
+
+message Picks {
+  repeated uint32 indices = 1;   // indices into the dec's opts, in pick order
+}
+
+// What the outcome source needs of the generating network (contracts 4.4).
+// The worker writes it into the `ret` record's `mdl`.
+message Sampling {
+  repeated double logp = 1;      // the log probability of each pick, in order
+  double temperature = 2;
+  bool greedy = 3;
+}
+
+message Answer {
+  string game_id = 1;
+  uint64 seq = 2;
+  oneof answer {
+    Picks picks = 3;             // forms one, yes_no, set and order
+    int64 number = 4;            // form number
+    FaultReason fault = 5;
+  }
+  Sampling sampling = 6;
+}
+
+// A value or an allocation at a position, for a search (contracts 4.1.7).
+// Build 5 owns its use. A failed Eval voids the computation that asked for
+// it and is counted beside the faults (contracts 2.2.6).
+message Eval {
+  string game_id = 1;
+  uint64 seq = 2;                // the `dec` record the position is read at
+  bytes records = 3;             // as Ask.records
+  bool want_value = 4;
+  bool want_allocation = 5;
+}
+
+message EvalReply {
+  string game_id = 1;
+  uint64 seq = 2;
+  bool failed = 3;
+  double value = 4;              // the seat's expected score under ADR-0141
+  double allocation = 5;         // the probability that a search here changes the answer
+}
+
+// A game closes with its `end` record.
+message GameClose {
+  string game_id = 1;
+  bytes end_record = 2;          // one JSON line
+}
+
+message Ping {
+  uint64 nonce = 1;
+}
+
+message Drain {
+  string reason = 1;             // finish the current game, flush, exit
+}
