@@ -52,32 +52,32 @@ items:
     item: One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads.
     source: ADR-0139, pre-charter table; Neon, 12-09 and 12-10
     destination: v2-pre-charter
-    state: open
-    note: Its absence made three false readings in M13's last week.
+    state: waiting-user
+    note: Its absence made three false readings in M13's last week. **Drafted 12-15** as [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md), proposed, in its second draft after Astra's and Neon's reviews - one end kind and one score a seat from `anvil/outcome.py`; a count cap is 0 for every seat, a rules draw a half, and the wall clock is a guard whose games are void (the user, 12-15). It waits on the user's agreement. On acceptance the module, the engine's end records and Ante's certification become items of their own.
   - id: O-006
     item: The event record between a seat's windows.
     source: ADR-0139, pre-charter table; the user, 12-09 16:40
     destination: v2-pre-charter
     state: open
-    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream.
+    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 3, second draft after two reviews - typed `ev` records from the bus, added emits where it is silent and what a seat is shown; visibility per seat at disclosure; an undone action discloses nothing; the model reads one cycle of turns. Agreed with `O-007`'s document. Events a game are not measured (the first fork commit after `O-074`).
   - id: O-007
     item: The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw.
     source: ADR-0139, pre-charter table; audit
     destination: v2-pre-charter
-    state: open
-    note: These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed.
+    state: waiting-user
+    note: These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed. **Drafted 12-15** as the [contracts](docs/design/v2-contracts.md), second draft after Astra's and Neon's reviews; it carries `O-006`, `O-008`, `O-009`, `O-067`, `O-068` and `O-079` too and waits on the user's agreement. A fault is answered once by the stock controller and stamped (the user, 12-15), with weight zero in training; play or draw is a two-option ask; the model's seat casts through the engine's own cast procedure; the mask never runs the heuristic's payer. The `assignCombatDamage` 'nothing to decide' error has three possible causes in code, none confirmed (section 2.3).
   - id: O-008
     item: The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask.
     source: ADR-0139, pre-charter table; m13-plan routed table (three rows)
     destination: v2-pre-charter
     state: open
-    note: The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item.
+    note: The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), sections 2.3 and 2.7; agreed with `O-007`'s document. Stops are deferred (the user, 12-15) as `O-091`.
   - id: O-009
     item: The loop config prune; `tuck_filled`, the uncounted model errors, the gradient-norm rows' scale, and the mode probe's partial restore.
     source: ADR-0139, pre-charter table; m13-plan routed table (two rows); [Neon's review](docs/ops/neon-review-2026-11-30.md), 9.1, 9.2, 9.4, 9.5
     destination: v2-pre-charter
     state: open
-    note: v2 retrains from a fresh network, so the prune is its model definition.
+    note: v2 retrains from a fresh network, so the prune is its model definition. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 4 - a new driver and trainer with `selfplay.py` and `rl.py` frozen as the recipe of record, and the four defects each answered (4.6). Agreed with `O-007`'s document.
   - id: O-010
     item: The lookahead-distillation pilot (16 to 18 box hours, Neon's figure).
     source: ADR-0139, pre-charter table and decision 4; Neon, three reviews
@@ -104,6 +104,7 @@ items:
     source: ADR-0139, v2-scoping table; m13-plan, pin 3
     destination: v2-scoping
     state: open
+    note: Under [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md) (proposed 12-15) the caps are the compute budget, counting answered asks, and are raised at v2's calibration from v2's own games. On 29,998 read games of 12-15, 0.74% ended at a count and windows' 99th percentile was 1,193 of 1,650.
   - id: O-014
     item: The opponent mix; more learning per game; a Monte Carlo opponent whose rollouts play a network in the model's seat.
     source: ADR-0139, v2-scoping table; m13-plan routed table (three rows)
@@ -454,13 +455,13 @@ items:
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
     destination: v2-pre-charter
     state: open
-    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question.
+    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.7.1 - the model's seat takes the engine's own cast procedure (`PlaySpellAbility`), which sets targets after the modes; the first draft's step order was wrong (both reviews). Fork work after `O-074`. Agreed with `O-007`'s document.
   - id: O-068
     item: The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn.
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 6"
     destination: v2-pre-charter
     state: open
-    note: Read in code; its rate is not measured. With v2's bridge contract (O-007).
+    note: Read in code; its rate is not measured. With v2's bridge contract (O-007). **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.4.5 - v2's mask never runs the heuristic's payer, and has no interim mask on that path, since a memory snapshot does not cover its other writes (both reviews). Agreed with `O-007`'s document.
   # The charter-decisions session, 12-10 and 12-11
   - id: O-071
     item: The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin.
@@ -473,7 +474,7 @@ items:
     source: the user, 12-11; [sketch](docs/design/v2-value-architecture-sketch.md), 'the charter decisions'
     destination: v2-scoping
     state: open
-    note: Not sized. How the M9 payment enumerator handles cost reductions, restricted mana, convoke and delve is not checked. The silent decline of an unpayable trigger cost and the cost picks with no callback go with it.
+    note: Not sized. How the M9 payment enumerator handles cost reductions, restricted mana, convoke and delve is not checked. The silent decline of an unpayable trigger cost and the cost picks with no callback go with it. The [contracts](docs/design/v2-contracts.md) (2.4.3 and 2.4.4, proposed 12-15) put it on v2's path - payment is asks, so the enumeration exists - and ask that it be sound before it is exact, with refusals counted to size the rest.
   - id: O-073
     item: Whether Forge's card-naming heuristic reads the opponent's deck.
     source: the record, 12-11 00:45
@@ -516,7 +517,7 @@ items:
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 5"
     destination: v2-scoping
     state: open
-    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided.
+    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 4.4 - a source returns a direction on the scores and a weight, and the trainer's loss is one expression; both reviews arrive at this form, and the first draft's 'improved policy' was wrong for the outcome. Agreed with `O-007`'s document.
   - id: O-080
     item: The scorer pilot's trainer never saw `confirmTrigger` - train it, add a coverage test from the engine's bridged callbacks to the trainer's tasks, and re-read the pilot.
     source: "[GPT](docs/ops/gpt-pilot-review-2026-12-12.md) and [Neon](docs/ops/neon-pilot-review-2026-12-12.md) reviews, finding 1"
@@ -583,3 +584,16 @@ items:
     destination: v2-pre-charter
     state: open
     note: All eight skipped games of the pilot and the second round involve `dc-863109` and died twice of `OutOfMemoryError` (both reviewers; Neon reads the two `la-R2` skips as a `Sprout Swarm` buyback and convoke token loop, 660 and 611 events). The deck is in 90 of each 5,000 scheduled strength games. Beside it, the round's strength arms recorded eight `StackOverflowError` crashes (O-027) and three `assignCombatDamage - nothing to decide` model errors with fallbacks, which the battery does not report and the session's close missed for the second time (the pilot's close missed two crashes and a model error). The close packet now names each paired arm's crashed and voided games by cause and its server's model errors (`arm_close_report.py`, the section Crashes and model errors, 12-15); a head to head's report is not covered, and the battery's own silence on fallbacks stays with O-009. The deck's heap exhaustion is open, to be tried on the saved seeds after the upstream merge (workers run a 2 GB heap, and the opened skip died two minutes into a `Sprout Swarm` token loop).
+  # The pre-charter desk session, 12-15
+  - id: O-091
+    item: Learnable stops - the seat skips priority asks it would pass at.
+    source: the user, 12-15 (deferred from `O-008`, with its size asked for)
+    destination: v2-scoping
+    state: open
+    note: Sized 12-15 on 4,800 self-play and 4,999 read games ([contracts](docs/design/v2-contracts.md), 2.10) - skipping pass-only asks, already in v2, saves 27.2% of a model seat's forward calls; fixed stops at steps where the seat acts under 1% of the time bring that to 46.7% for 0.70% of actions lost; a yield to 54.3% for 3.5%; the bound for a learned stop is 82.6%. In games an hour the bound is an estimated +46% to +169%. Lost actions are counted and not valued, and the bridge's time outside the server's batcher is not measured. It waits on v2's measured throughput.
+  - id: O-092
+    item: Four rollout sites read the winner without the unique-winner rule, so a rollout the harness ended can be labelled a win for an arbitrary seat; and a copy starts with a fresh window budget.
+    source: Astra's and Neon's reviews of v2's contracts, 12-15; read by the session at `AnvilRun.java:3376`, `:3555`, `:4407`, `:4615` and `Game.java:1156`
+    destination: v2-pre-charter
+    state: open
+    note: How often a rollout ends at a cap is not measured, so rollout labels on file cannot be corrected; v2's rollout-truth holdout is generated fresh. The search's own runner uses the unique-winner rule. Fork work after `O-074`, with the engine's end records of [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md).

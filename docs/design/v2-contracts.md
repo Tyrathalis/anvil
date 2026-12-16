@@ -1,10 +1,10 @@
 # v2 contracts: the bridge, the store, the model and the trainer
 
-**Doc status:** living · a first draft of 2026-12-15 for registry items `O-006` to `O-009`, `O-067` and `O-068`, with the outcome contract in [ADR-0141](../decisions/ADR-0141-outcome-contract.md) (`O-005`). **Nothing here is agreed.** It is written for review by Astra and Neon and then for the user. Nothing is built, and no fork file is changed.
+**Doc status:** living · the second draft of 2026-12-15 for registry items `O-006` to `O-009`, `O-067`, `O-068` and `O-079`, with the outcome contract in [ADR-0141](../decisions/ADR-0141-outcome-contract.md) (`O-005`). [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first draft are folded in. **Nothing here is agreed.** Nothing is built, and no fork file is changed.
 
 v2 is built in pieces by several sessions ([sketch](v2-value-architecture-sketch.md), "How v2 would be built"). This document fixes what each piece gives the others. It does not reopen what is decided: the ten charter decisions and the masks are the sketch's ("the charter decisions", 12-10 and 12-11), and the source test's needs are its plan's ([v2-source-test.md](v2-source-test.md), "What must exist first"). A rule below is marked **decided** with its date, or **proposed** when this draft adds it.
 
-Code facts are from four read-only readings of `main` at `92031ef` and the fork at `a56adb3c27` on 12-15. They were made by subagents and are not rechecked line by line.
+Code facts are from four read-only readings of `main` at `92031ef` and the fork at `a56adb3c27` on 12-15, made by subagents, and from the two reviews. The session checked the facts each review's file lists in its table; the rest are marked as a reviewer's reading where they carry a rule.
 
 ## 1. Terms
 
@@ -12,30 +12,34 @@ Code facts are from four read-only readings of `main` at `92031ef` and the fork 
 - **An option list** is what an ask offers. Each option has an identity that does not depend on how it prints: an entity, an ability key, a number, or a literal such as pass or none.
 - **A row** is the stored record of one ask and its answer.
 - **The answerer** of a row is one of four: the model, a handover, a fault, or nobody because the ask was forced.
+- **An action** is the group of asks that one play is made of, such as a cast with its modes, targets and payment. It commits whole or is undone whole.
 
 ## 2. The bridge (`O-007`, `O-008`, `O-067`, `O-068`)
 
 ### 2.1 Every ask is an option list
 
-1. **One form covers every ask** (decided 12-09, the option scorer). An ask names its callback, its context (the host card, the ability key, the decision it belongs to and its place in that decision's sequence), a minimum, a maximum, whether it is optional, and its options. The answer is a sequence of picks or a number.
+1. **One form covers every ask** (decided 12-09, the option scorer). An ask names its callback, its context (the host card, the ability key, the action it belongs to and its place in that action's sequence), a minimum, a maximum, whether it is optional, and its options. The answer is a sequence of picks or a number.
 2. **No width is fixed on the wire or in the fork** (decided 12-11, decision 10). The three cuts the fork enforces today go: orderings above 12, damage windows above 12 and the history ring of 8.
-3. **A number ask gives its legal range** (decided 12-11). The fork checks a number reply against the range and computes the legal maximum of X for each cast option, which it does not compute today.
-4. **An ask carries its own record** (proposed). Today the bridge sends "the last record written", and a record that failed to write sends the one before it (`Obs.java`, `decInternal` and `lastDecForBridge`). In v2 an ask whose record cannot be written is a fault.
+3. **A number ask gives its legal range** (decided 12-11). The fork checks a number reply against the range and computes a finite legal maximum for each, which it does not compute today: the engine's default for an announced value is the largest integer, and for a chosen number 99.
+4. **An ask carries its own record** (proposed). Today the bridge sends "the last record written": a record that failed to write sends the one before it, and one whose snapshot failed is written with no observation (`Obs.java`). In v2 either is a fault.
 
 ### 2.2 Who answers
 
 1. **The model answers every ask by default** (decided 12-09 and 12-11: the handover list starts empty).
 2. **A handover is a written serving switch.** It names a callback, the heuristic answers it by design, and every row it answers is stamped and counted. It is decided by a read with that surface's mask closed (decided 12-11).
-3. **A fault is answered by the heuristic and stamped** (the user, 12-15). A fault is any ask the model should have answered and did not. The stock controller's answer for that callback is applied, the row carries `fault` and a reason, and nothing random is applied. The random echo goes, and with it the draw from the game's random stream that every single-pick, yes-or-no and number ask makes today before the server replies.
-4. **The fault reasons are a closed list** (proposed): `server_decline`, `model_error`, `unfit` (the checkpoint has no fit record for the task), `unenumerated` (the fork has not built this callback's option list), `trivial_ask` (fewer than two options reached the server) and `record` (rule 2.1.4). A transport failure still poisons the bridge and voids the game, as today.
-5. **A callback that is not yet enumerated is a fault, not a handover** (proposed). The handover list stays empty and means only deliberate switches. The callbacks with no traffic in 247,000 seat-games (the dice callbacks, the assist pair, the stickers and the like) cost nothing until a pool change makes them appear, and then the fault count names them.
-6. **Faults are counted on both sides by callback and reason.** The store row carries the stamp. The server keeps a counter for each pair, the value and allocation asks included; today an error on those is not counted as a model error. The close packet and the analysis battery read the counters, not the log.
-7. **A read or an iteration registers a ceiling on its fault rate** (proposed). Above it the read is suspended. The ceiling's value is set at v2's calibration.
-8. **An answer the engine refuses is rolled back and asked again with that option closed,** as the recipe's re-ask does today. The row keeps the attempted answer beside the applied one, with the refusal's reason (decided 12-11, decision 9).
+3. **A fault is answered once by the stock controller, and stamped** (the user, 12-15). A fault is any ask the model should have answered and did not. The stock answer for that callback is applied and the row carries `fault` and a reason. If the stock answer cannot be applied either, the game is void. The random echo goes, and with it the draw from the game's random stream that every single-pick, set-pick, yes-or-no and number ask makes today before the server replies.
+4. **A fault row is never the model's action.** It carries no model probability and has weight zero in every training source (4.4). Its game is flagged, because the outcome was produced by the model and the heuristic together.
+5. **A fault's answer reads nothing the seat may not see.** The stock answer for naming a card reads the opponent's library (`PlayerControllerAi`, the card-name chooser; `O-073`). A callback whose stock answer does that gets a blind fallback before it is opened.
+6. **The fault reasons are a closed list** (proposed): `server_decline`, `model_error`, `invalid_reply` (an answer outside the option list or the range), `unfit` (the checkpoint has no fit record for the task), `trivial_ask` (an ask that should have been forced reached the server), `record` (rule 2.1.4), `memory` (a batch over its registered limit) and `reask_exhausted`. A transport failure still poisons the bridge and voids the game, as today. A failed value or allocation ask voids the computation that needed it and is counted beside these.
+7. **A callback that is not yet enumerated is counted apart, as coverage** (proposed). Its reason is `unenumerated`, the stock controller answers it, and it is the same in every arm. The handover list stays empty and means only deliberate switches. The callbacks with no traffic in 247,000 seat-games cost nothing until a pool change makes them appear, and then the count names them.
+8. **Faults are counted on both sides by callback and reason.** The store row carries the stamp. The server keeps a counter for each pair, and the fork keeps one that does not depend on the row being written. The close packet and the analysis battery read the counters, not the log.
+9. **A read registers three ceilings, none of them a pooled rate** (proposed). They are the share of games with a fault, with the verdict restated as if every such game had gone the other way; the fault rate of each callback against that callback's own asks; and the difference in faulted games between the arms. Priority asks are most of the traffic, so a rate over all asks would hide a rare surface that faults every time. `confirmTrigger` was about 0.35% of asks and moved one deck by 20.5pp (`O-080`). The values are set at v2's calibration.
+10. **An action commits whole or is undone whole.** When the engine refuses an action, the game returns to the state before its first ask, with costs, triggers, the random stream and the heuristic's memory as they were. The seat is asked again with only the refused continuation closed. Each row keeps the attempted answer beside the applied one, with the refusal's reason (decided 12-11, decision 9). Today's re-ask covers the combat realiser's vetoes for up to eight attempts, and `playChosenSpellAbility` reports success after a failed play.
+11. **No heuristic decision code runs for the model's seat outside a stamped row** (proposed). The build enforces it with a tripwire: an entry into the heuristic's decision classes on the model seat's behalf, outside a fault or a handover, is counted and fails the proof of 2.9. The known entries at the pin are the list in 2.8.
 
 ### 2.3 Asks that are not decisions
 
-1. **An ask with one option, or none, never reaches the server.** It is stored as a counted non-decision (decided 12-11, decision 3). Today such asks fill the history ring.
+1. **An ask whose whole legal answer is unique never reaches the server.** It is stored as a counted non-decision (decided 12-11, decision 3). Uniqueness counts the decline, an empty pick, a repeat count, a division and an order. An ask with no legal answer where one is required is an enumeration failure, counted by name.
 2. **A priority ask that offers nothing but pass is skipped at the bridge,** counted, and stored with its observation so the value side keeps the position (the user's lean, 12-11, decision 5). Today the bridge sends it.
 3. **The combat-damage error.** The lookahead reads' servers logged `assignCombatDamage: nothing to decide` once in each of three arms. The server raises it when a damage window arrives with fewer than two options or more than 12. Three causes are possible in code and none is confirmed: twelve blockers with trample make thirteen options; a record that failed to write sends the previous one; and the record's fallback path writes no options. Rules 2.1.2, 2.1.4 and 2.3.1 remove all three. The cause is read on the saved seeds after the upstream merge and is noted on `O-090`.
 
@@ -44,12 +48,12 @@ Code facts are from four read-only readings of `main` at `92031ef` and the fork 
 The masks are the project's own (the user, 12-11). A mask is the engine's legality. It never hides a legal option and it has no side effects.
 
 1. **Each combination of optional costs is its own option of the cast** (decided 12-11, decision 2). The heuristic's `chooseOptionalCosts` is no longer asked for the seat. The ability key already tells a kicked copy from a plain one (`AbilityKey.java`, the `OPT:` suffix). A cost with a count (multikicker, replicate) is a number pick in the cast's sequence.
-2. **Every alternative cost is offered beside the base cost.** At the current pin this is already so: the audit's "hidden when the base cost is payable" is not found in `ComputerUtilAbility.getOriginalAndAltCostAbilities`, which keeps every alternative. The contract states it so that it stays so.
-3. **Payability is the project's own check, built on the payment's enumeration** (decided 12-11; registry `O-072`, not sized). An option is offered when some completion of its remaining picks can be paid. That includes X, a sacrifice or a target that changes the cost, which is the late-pricing class of ADR-0005 that today's scan tests with X at 0. Where the check is not exact, the engine's refusal and a rollback stand behind it, counted by reason.
-4. **The mask reads no heuristic memory** (proposed; closes `O-068`'s question). Today the mask's scan runs the heuristic's auto-payer in test mode with no snapshot. It writes the tap, sacrifice and unpaid-cost sets and clears reservation sets on every scan, and it reads reservations that trigger heuristics wrote. Under rule 3 that path is not on the mask. How often it changed a mask is not measured and no longer needs to be.
-5. **The auto-payer is the cross-check only.** It runs under a snapshot of the heuristic's memory and the scratch random stream, and its disagreements with the project's check are counted.
-6. **Until `O-072`'s check exists, the present scan runs under the same snapshot** (proposed). `quietProbe` copies every memory set on each call, which is its cost. The standing rule's proof applies: a served read against a withheld one by `scripts/obs_diff.py`.
-7. **A heuristic body that is not the applied answer runs under the snapshot.** That covers a cross-check and a shadow answer taken as an imitation label. An applied heuristic answer, a fault's or a handover's, writes memory as stock Forge does, and no mask reads it.
+2. **Every alternative cost is offered beside the base cost.** At the pin `getSpellAbilities` removes an alternative when the base can be played, and a later method expands the list again (`ComputerUtilAbility.java:88-156`), so the final list is not established by reading. The build compares the offered list with the engine's own enumeration (`getAllPossibleAbilities`) on a corpus.
+3. **Payability is the project's own check, built on the payment's enumeration** (decided 12-11; registry `O-072`). Payment is asks in v2, so the fork enumerates a payment's options in any case, and the check is a search of the same enumeration. An option is offered when some completion of its remaining picks can be paid, which includes X, a sacrifice or a target that changes the cost.
+4. **The check is sound before it is exact** (proposed). It closes an option only when it can show that no payment exists, and it offers an option when it cannot tell. Rule 2.2.10 stands behind it: an action that cannot be paid is undone and counted by reason, and that count sizes the work left on `O-072`.
+5. **The mask never runs the heuristic's payer** (proposed; closes `O-068`'s question). Today the mask's scan runs the auto-payer in test mode. It reads reservations other heuristics wrote, writes the tap, sacrifice and unpaid-cost sets, and by the reviews' reading also writes a card's `NumTimes` variable, clears delve state, and removes and refunds real mana with events fired. A snapshot of the memory does not cover those, so v2 has no interim mask on that path. How often the scan changed a mask is not measured and no longer needs to be.
+6. **The auto-payer is a cross-check only, on a copy of the game,** where it can write what it likes. Its disagreements with the project's check are counted.
+7. **A heuristic answer taken as an imitation label is computed the same way,** apart from the game it labels. An applied heuristic answer, a fault's or a handover's, writes memory as stock Forge does, and no mask reads it.
 
 ### 2.5 Declines
 
@@ -57,32 +61,60 @@ The masks are the project's own (the user, 12-11). A mask is the engine's legali
 
 ### 2.6 Play or draw
 
-**Play or draw is an ordinary two-option ask** (proposed). The engine asks `chooseStartingPlayer` before the mulligans, so the seat sees its deck and the opponent's commander and no hand. Today the wrapper only records it and the heuristic always plays first. In a four-player game it has as many options as players. At the first rung the heuristic's label is always "play", so imitation teaches that and later rungs can move it.
+**Play or draw is an ordinary two-option ask** (proposed). The engine asks `chooseStartingPlayer` before the mulligans. The snapshot shows the seat both commanders and the library counts there, and not its own decklist; v2 accepts that. Today the wrapper only records the ask and the heuristic always plays first. At the first rung the heuristic's label is always "play", so imitation teaches that and later rungs can move it.
 
-### 2.7 Targets, modes and costs with no callback
+### 2.7 Casts, targets, modes and costs
 
-1. **Every targeting node is aimed by the one target ask.** The three generic choosers (`chooseTargetsFor`, `chooseNewTargetsFor`, `chooseTarget`) are bridged to it today. What is not: targets set inside `playSpellAbilityNoStack` and `playSaFromPlayEffect`, where the heuristic sets them with no hook. v2 hooks both. No pool replacement script carries a target (0 of 206 chains), so the first is small.
-2. **A modal spell's modes are aimed by the model** (decided 12-10, decision 6; `O-067`). On the AI cast path no step sets targets after the modes are chosen, and the stack refuses the spell when a chosen mode needs one: 0.056 refused modal casts a seat-game of about 0.44. The human path has the missing step. It chooses modes, moves the spell to the stack, announces X, calls `setupTargets`, which asks `chooseTargetsFor` for each chosen mode that targets, and then pays. v2's cast path gains that step in that order, through the same target ask.
-3. **The mode ask lists the engine's legal modes and nothing narrower.** The engine's own list already drops a mode that needs a target and has no candidate (`CharmEffect.makePossibleOptions`). The heuristic's mode gate and its probe are deleted, and with them the probe's partial restore of a spell's state, which is the fourth defect of `O-009`.
-4. **A divided target is offered** (proposed). The targets are picked first and then an amount for each, as number asks whose range is what remains.
-5. **A cost pick with no callback becomes an ask** (decided 12-11 with the masks). `AiCostDecision` chooses what to sacrifice, discard, exile or tap with no callback today. Each cost part with a real choice is a set pick in the cast's sequence. The silent decline of an unpayable trigger cost and the dropped mandatory trigger are counted by name.
-6. **The rest of the heuristic's callbacks take one of five forms:** pick one, yes or no, pick a set, order a list, or pick a number. The [full audit](../ops/decision-surface-audit-full-2026-12.md)'s traffic table is the list. Its rows marked handover are in the model by decision 1. The two overloads that bypass the census and the three sticker methods are wrapped.
+1. **The model's seat casts through the engine's own cast procedure** (proposed; `O-067`). Forge has two cast paths. The human seat's (`PlaySpellAbility.java:581-713`) announces X where the modes depend on it, chooses modes, adds splice, moves the spell to the stack, adds keyword costs, announces the remaining values, checks restrictions, sets up targets, checks timing and legality on the stack, and pays through the controller's cost decisions; a failure at any step restores the state. The AI seat's (`ComputerUtil.handlePlayingSpellAbility`) moves the spell first, lets the heuristic veto a splice, never sets targets after the modes, pays through `AiCostDecision` with no callback, and on failure marks every ability of the card skipped for the turn. v2 gives the model's seat the first path, with each of its steps an ask. A modal spell's targets, the announced values, the cost picks and the clean undo of 2.2.10 all come from that one change.
+2. **A modal spell's modes are aimed by the model** (decided 12-10, decision 6). Today the stack refuses the spell when a chosen mode needs a target: 0.056 refused modal casts a seat-game of about 0.44. The mode ask lists the engine's legal modes and nothing narrower. The engine's list already drops a mode that needs a target and has no candidate (`CharmEffect.makePossibleOptions`), which is a first filter and not a guarantee, so 2.2.10 stands behind it. The heuristic's mode gate and its probe are deleted, and with them the probe's partial restore of a spell's state, the fourth defect of `O-009`.
+3. **Every targeting node is aimed by the one target ask.** The three generic choosers are bridged to it today. What is not: targets set inside `playSpellAbilityNoStack` and `playSaFromPlayEffect`, the copy of a spell, and a trigger's targets, which `prepareSingleSa` passes through the heuristic's `doTrigger` before the model is asked. v2 hooks each. No pool replacement script carries a target (0 of 206 chains).
+4. **A divided target is offered** (proposed). The targets are picked first and then an amount for each, as number asks whose range is what remains after the minimum owed to the rest.
+5. **A cost pick is an ask.** On the engine's path each cost part with a real choice is asked through the controller's cost decisions, as a set pick in the cast's sequence. A trigger's cost and a no-stack effect keep their own paths; the silent decline of an unpayable trigger cost and the dropped mandatory trigger are counted by name.
+6. **The rest of the heuristic's callbacks are sequences of five pick forms:** pick one, yes or no, pick a set, order a list, or pick a number. A division, an assignment and a repeat are sequences of those with a stated end. The [full audit](../ops/decision-surface-audit-full-2026-12.md)'s traffic table is the list. Its rows marked handover are in the model by decision 1. The two overloads that bypass the census and the three sticker methods are wrapped.
 
-### 2.8 Stops
+### 2.8 The heuristic's known entries at the pin
 
-**Learnable stops are not in v2's first whole test** (the user, 12-15: fine to defer if they are not a big deal). A stop saves forward calls and shortens the game the trainer sees, and it adds no play the model cannot make by passing. About 163 of a seat's 271 priority asks a game are passes at windows with something to play. They are their own item for v2's scoping (`O-093`), sized when v2's throughput is measured. Rule 2.3.2 stores every position the seat was not asked at, so the labels exist.
+These are the places where the heuristic still decides, hides or filters for the model's seat. The first three were read by the session; the rest are the reviewers' readings. Rule 2.2.11's tripwire finds any that are missing.
+
+| Entry | Where | In v2 |
+|---|---|---|
+| A cast is refused before the model's modes when the spell has no legal target, and the failure is remembered | `ComputerUtil.java:93-94` | Gone with the AI cast path (2.7.1) |
+| The heuristic's judgment vetoes a spliced spell | `ComputerUtil.java:111` | Gone with the AI cast path |
+| A failed cast marks every ability of the card skipped for the turn | `ComputerUtil.java:162-166` | Gone; a refusal closes one continuation (2.2.10) |
+| Same-named cards in hand are offered once, and failed-cast memory closes options | `AnvilOptions.java:311-347` | The list is the engine's; identical options may be merged only by identity |
+| A trigger is prepared by `doTrigger`, which can drop a mandatory trigger | `PlayerControllerAi.java:1497-1629` | Hooked (2.7.3) |
+| Attackers that cannot pay a tax are removed, and a failed block falls back to the heuristic's blocks | `CombatRealizer.java:72`, `:187-195` | A refusal under 2.2.10; a fallback is a stamped fault |
+| The engine itself shortcuts for an AI player | `PlayEffect`, `CopyPermanentEffect`, `GameAction.java:2513`, `CamouflageEffect`, `ChangeZoneEffect` | Each is read and either asked or accepted by name |
+| Draw offers and sideboarding are unwrapped | the stock controller | Wrapped, or accepted by name |
 
 ### 2.9 What the build proves
 
 - **The mask is zero-miss on a corpus** before a surface serves, with residual refusals counted by name (standing rule, ADR-0102).
-- **Every probe is neutral in the random stream and the heuristic's memory,** by a served read against a withheld one (standing rule).
+- **A mask and a probe change nothing.** The whole game state, the random stream and the heuristic's memory are compared before and after, and a served read is compared with a withheld one (standing rule).
+- **The offered list equals the engine's own enumeration** on a corpus, for casts with alternative and optional costs.
 - **Refused modal casts fall to the refusals the engine still owes,** counted by reason, on a corpus of the size the audit used.
-- **A coverage test runs from the engine's callback list to the model's tasks,** so a callback with no task is a named fault and not a silent heuristic answer. `O-080`'s test is its start.
+- **The tripwire of 2.2.11 reads zero** on that corpus.
+- **A coverage test runs from the engine's callback list to the model's tasks,** so a callback with no task is counted as coverage and not answered silently. `O-080`'s test is its start.
 - **Seat conventions pass a seat-swap test through the model's row space** for every new ask (standing rule, ADR-0116).
 
-### 2.10 What waits on the upstream merge
+### 2.10 Stops
 
-Every rule above stands whatever the merge brings. The line at which each fork change lands waits on `O-074`: upstream moved `ComputerUtilMana.java` by 590 lines and `PlayerControllerAi.java` by 254 between the pin's base and 12-11, and those two files hold the cast path, the auto-payer and the choosers.
+**Learnable stops are not in v2's first whole test** (the user, 12-15). A stop saves forward calls and adds no play the model cannot make by passing. They are their own item for v2's scoping. Rule 2.3.2 stores every position the seat was not asked at, so the labels exist.
+
+**Their size, counted on stored games** (a subagent's count of 12-15 on 4,800 `m13-nosearch` self-play games and 4,999 read games against the heuristic; the two samples agree, and the self-play figures are given). No game was replayed, so an action lost is counted and not valued.
+
+| What is skipped | Forward calls saved | Actions lost |
+|---|---|---|
+| Asks that offer nothing but pass (rule 2.3.2, already in v2) | 27.2% | none |
+| Those, and fixed stops at each step where the seat acts under 1% of the time | 46.7% | 0.70%, or 0.21 a seat-game |
+| Those, and a yield until something happens | 54.3% | 3.5%, or 1.03 a seat-game |
+| Every ask the seat passed at (the bound for a learned stop) | 82.6% | none |
+
+Priority asks are 93% of a model seat's forward calls, and 79% of its actions fall in one cell, its own first main phase with an empty stack. The fixed stops lose mostly spells cast in the seat's own draw step; the yield loses a play at the opponent's end step 84% of the time. In games an hour, the server's batcher holds an estimated 38% of the M13 loop's generation time and 76% of a self-play game's own time, so the bound is worth between +46% and +169%, fixed stops at 1% between +22% and +55%, and rule 2.3.2 alone between +12% and +26%. The estimate assumes the time of a remaining ask does not change; the bridge's time outside the batcher is not measured. The counting scripts and tables are in the session's notes folder (`stops-sizing/`).
+
+### 2.11 What waits on the upstream merge
+
+Every rule above stands whatever the merge brings. The line at which each fork change lands waits on `O-074`: upstream moved `ComputerUtilMana.java` by 590 lines and `PlayerControllerAi.java` by 254 between the pin's base and 12-11.
 
 ## 3. The store and the event record (`O-006`)
 
@@ -93,13 +125,13 @@ A game is one compressed frame of JSON lines, as today. v2's frame is a new sche
 | Record | Holds | Change from today |
 |---|---|---|
 | `game` | Format, pool, fork commit, seed, players, the caps of ADR-0141, the handover list, and which answerer each seat has | The caps and the handover list are new |
-| `dec` | One ask: its callback, context, option list with identities, and the observation | The option list is kept for every ask, the heuristic's included; a forced ask is a compact row with no observation unless rule 2.3.2 asks for one |
+| `dec` | One ask: its callback, context, action and attempt ids, option list with identities, and the observation | The option list is kept for every ask, the heuristic's included; a forced ask is a compact row with no observation unless rule 2.3.2 asks for one |
 | `ret` | The answer: who answered, the fault's reason, the attempted answer and the applied one | The answerer and the attempted answer are new (decision 9, `O-077`) |
-| `ev` | One engine event between asks | New |
-| `mark` | A fork point | Shuffles move to `ev` |
-| `end` | The end kind, the cap's reason and the winner | The kind is written by the engine (ADR-0141) |
+| `ev` | One engine event, with its place in the order and the action it belongs to | New |
+| `mark` | A fork point; an action's commit or undo | Shuffles move to `ev`; the action marks are new |
+| `end` | The cause, the winners and the counters | Written by the engine (ADR-0141) |
 
-These are the fields the audit's count lacked (`O-066`): a row for each cost pick, the option list of each heuristic-answered ask, and the two overloads. The payment's amount is carried by its picks, since payment is asks in v2. A probe writes no row, so no probe flag is needed.
+These are the fields the audit's count lacked (`O-066`): a row for each cost pick, the option list of each heuristic-answered ask, and the two overloads. The payment's amount is carried by its picks. A probe writes no row.
 
 A frame's header carries the format and pool ids for every row in it, which is how the standing rule on explicit ids is met.
 
@@ -107,31 +139,34 @@ A frame's header carries the format and pool ids for every row in it, which is h
 
 **The store keeps the engine's whole event stream** (the user, 12-10 23:50).
 
-1. **The first source is the game's event bus.** Each game has one, and a subscriber runs on the game thread in the engine's own order. The shuffle mark already rides it. One subscriber is registered when the frame opens and writes an `ev` record for each event.
-2. **The second source is the controller's reveal callbacks.** A reveal and a look fire no event. The engine tells each viewer through `reveal` and `notifyOfValue`, which the census wrapper already intercepts. Today it stores a count. In v2 it stores the cards' identities and the viewer.
-3. **An `ev` record** holds the sequence position it falls at, a counter within the game, the turn and phase, the event's kind, its fields, and which seats may see the identities it names.
-4. **Visibility is fixed when the event fires,** by the rule the snapshot uses for a hidden zone. The engine's events carry live card views and no statement of who may see them, and a view read later can show a different zone. A zone move is visible to a seat when the card is visible to it at either end. The full-visibility critic reads every event.
-5. **A short written list of events is not stored:** the ones that only tell a screen to redraw and carry no content (`CardStatsChanged`, `PlayerStatsChanged`, `CombatChanged` and the fieldless ones). Text log lines are stored as text, since some effects leave no other trace.
-6. **The bus has known gaps,** and a check finds the rest (proposed). A tap set directly (about 33 call sites), a zone reorder, a counter added with events off and the starting life fire nothing. The check replays the events between two consecutive snapshots of a game onto the first and compares the result with the second, field by field. Each unexplained change is counted by kind. A kind that matters gets an event at its choke point in the fork; one that does not is accepted by name.
-7. **Only the mainline writes events at first.** A search copy is a new game with its own bus, so the mainline's subscriber does not hear it, and a fork frame's header says it holds none.
-8. **Its size is not measured,** and cannot be at a desk: no store or log on disk holds events. The first fork commit after the merge is the subscriber, and a smoke of about 100 games reports events a game by kind and the frame's compressed size with and without them.
+1. **An `ev` record is typed and ordered.** It holds a counter within the game, the ask it falls after, the turn and phase, the event's kind, its fields, the action it belongs to, and which seats may see each identity it names.
+2. **The main source is the game's event bus.** Each game has one, and a subscriber runs on the game thread in the engine's own order. The shuffle mark already rides it. One subscriber is registered when the frame opens. The watchdog can post from another thread, and its event is written by the harness and not by the subscriber.
+3. **The bus is not enough, and the fork adds an emit where it is silent.** By the reviews' readings nothing fires for a change of controller, the monarch and the initiative, a chosen colour, type, number or name, a card turned face down or up, a tap set directly (about 33 call sites), a zone reorder, a counter added with events off, or the starting life. A mana ability resolves with a log line and a pool event that carries colours without their count. A spell's removal from the stack does not say how it left. A mulligan carries no counts. Each of these gets a typed record at its choke point, in the order the check of rule 7 ranks them.
+4. **What a seat is shown is a third source.** A reveal and a look fire no event. The engine tells each viewer through `reveal` and `notifyOfValue`, which the census wrapper intercepts and stores as text. In v2 it stores the cards' identities and the viewer. A scry, a surveil, a search of a library and a standing permission to look (a card that shows the top of a library) reach no callback today and get a record.
+5. **Visibility is per seat and fixed when the fact is disclosed.** For a move it is read before the move at the origin and after it at the destination, with face-down state and permissions to look at both ends, because a view read later shows a different zone and the engine clears a permission when the card moves. A public zone at one end does not disclose a hidden order or a private choice. The snapshot's marker has three values today (all, the controller, none) and cannot name a subset of seats, which a multiplayer game needs. The full-visibility critic reads every event.
+6. **An undone action discloses nothing.** The events of an action are written with its id, and its commit or undo is a mark. A seat's history holds a committed action's events; of an undone one it holds only the acting seat's own record that it was refused. A spell moves to the stack before it is paid for, so without this rule a refused cast would show the opponent a card from the hand.
+7. **A written list of events is not stored,** and it is short: an event whose content another record written at the same point holds whole. `CardStatsChanged` and `PlayerStatsChanged` are kept, since they are the only events a transform, a pump, a clone and a prevention shield fire. Text log lines are stored as text.
+8. **Two checks find what the stream misses** (proposed). The first compares, between two consecutive snapshots, the change in a written list of primary fields (life, mana, counters, zone membership outside libraries, tapped, phased, attached, controller, the monarch, choices, turn and phase) with what the events between them account for; fields the engine derives, such as power and toughness after its layers, are not on the list. It counts each unexplained change by kind. The second is a scripted scenario for each event kind that asserts the record it should write, because a change that is made and reverted between two snapshots shows in neither.
+9. **A copy inherits its game's history and writes none to the store at first.** A search copy is a new game with its own bus. The model that plays in it reads the mainline's events up to the fork and the copy's own after it, held in memory. A fork frame's header says it holds no events.
+10. **Its size is not measured,** and cannot be at a desk: no store or log on disk holds events. The reviewers' estimates from the audit's traffic are 1,000 to 2,500 records a game. The first fork commit after the merge is the subscriber, and a smoke of about 100 games reports events a game by kind and the frame's compressed size with and without them.
 
 ### 3.3 What the model reads
 
 **The model's history is a filtered list of events, by turn** (the user, 12-10 23:50, in outline). The proposals below fill the outline in.
 
-1. **The filter keeps what the seat may see and the snapshot cannot show.** That is: a spell cast and how it left the stack, an ability activated, attackers and blockers once combat has ended, a card that moved into a hidden zone after the seat saw it, a reveal or a look with what was seen, a shuffle, a scry or surveil with its counts, a mulligan, and each seat's answered asks.
-2. **The window is the current turn and the one before it** (proposed). It holds what the opponent did on its turn and what the seat has done on its own. It has no count limit, since the ring of 8 is gone.
-3. **An event is one token:** its kind, whether the seat or an opponent caused it, up to two cards, a number and how many turns ago. A card is given by its identity when the seat knows it.
-4. **Event kinds are an enumeration the engine publishes,** as the callback names are, so the Python schema holds no Magic vocabulary.
-5. **The window's length is measured in the same smoke** as the stream. A length the trunk cannot take is a counted truncation with a registered limit, never a silent cut.
-6. **What was revealed and hidden again is not left to the window** (the user, 12-10). Whether it is carried as known cards in the observation or by the hidden-card head stays open as `O-075`. The store holds what either needs.
+1. **The filter keeps what the seat may see and the snapshot cannot show.** That is: a spell or an ability put on the stack, a trigger included, with its targets and modes, and how it left; attackers and blockers once combat has ended; damage dealt and life lost, gained or paid; a card that died, was discarded or was played as a land; a card that moved into a hidden zone after the seat saw it; a reveal or a look with what was seen; a shuffle; a scry or surveil with its counts; a random result; and an opponent's visible decline.
+2. **An answered ask is not history by itself.** Its effect is an event, so a pass and a payment pick add nothing; passes are about 89% of priority answers and filled the old ring.
+3. **The window is one cycle of turns: the current turn and back through the seat's previous one** (proposed). In a two-seat game that is the current turn and the one before it. It has no count limit. An extra turn lengthens it. Mulligan counts are a player's features, since the window leaves them behind by turn two.
+4. **An event is one token:** its kind, whether the seat or an opponent caused it, its cards and players as a short variable list, a number and how many turns ago. A card is given by its identity when the seat knows it.
+5. **Event kinds are an enumeration the engine publishes,** as the callback names are, so the Python schema holds no Magic vocabulary.
+6. **The window's length is measured in the same smoke** as the stream. A length the trunk cannot take is a counted truncation with a registered limit, never a silent cut.
+7. **A fact that outlasts the window is not left to it** (the user, 12-10). What was revealed and hidden again, and anything else a seat knows for the rest of the game, is carried as known cards in the observation or by the hidden-card head; which one stays open as `O-075`. The store holds what either needs.
 
 ### 3.4 What the build proves
 
-- **A replayed game reproduces its events,** since the tape replay compares every record that is not an answer line.
-- **The stream explains the snapshots** to the count rule 3.2.6 reports.
-- **A seat never reads an identity it may not see,** by a test that swaps the seats.
+- **A replayed game reproduces its events exactly.** The tape replay can report a difference as "same game" today (`tape_replay.py:245-253`); for events it may not.
+- **The stream accounts for the snapshots** to the count rule 3.2.8 reports, and each event kind has its scenario.
+- **A seat never reads an identity it may not see.** The test swaps the seats, and it compares two games that differ only in what is hidden from the seat, whose histories must be equal.
 
 ## 4. The model and the trainer (`O-009`, with `O-079`)
 
@@ -142,14 +177,15 @@ v2 trains a fresh network, so the model's definition is the list of what the loo
 **v2's network is the scorer of the pilot** (`anvil/policy/scorer.py`; decided 12-10) with these changes.
 
 1. **It reads ability text at every candidate** (decided 12-11, decision 7). Today it reads it at the stack and at surface options and not at priority candidates.
-2. **No answer has a fixed width** (decided 12-11). Today the scorer inherits the old model's limits: 4 target slots, 12 set picks, 12 for a combat count, 18 number classes, 8 stack entries and 8 history records. A number is a candidate built from the number's own features, so no class table bounds it. What stays bounded is a batch's memory, as a registered limit whose breach is a counted fault.
-3. **Payment is asks through the scorer** (decided 12-11, decision 1).
-4. **Its history input is the event tokens of 3.3.**
-5. **Its memory of earlier picks tells two assignments apart** (proposed, from Astra's review of 12-11). Today that memory is a sum of projections of the picks, so swapping the attackers assigned to two blockers leaves the same state. The requirement is the test: a swap gives a different state.
-6. **It has three outputs.** The scorer answers every ask. The value head predicts the seat's expected score under ADR-0141. The allocation head says where a search is worth its cost; it is fitted on a frozen trunk when a search is to run, and it takes no loss in a run that trains with search off.
-7. **The stop-gradient switches work.** The scorer sets `value_stopgrad` and `alloc_stopgrad` and reads neither, and it returns a zero allocation. In v2 a test shows the trunk's gradient from the value loss and from the allocation loss is exactly zero when each switch is set.
-8. **The plan and schedule parameters leave.** The scorer's assembler still builds them and nothing reads them.
-9. **A task is served only with a fit record** (standing rule, ADR-0104). The server reads the record and never infers a capability from the presence of parameters, which is how the old plan carry was switched on. A task without a record is the fault `unfit`.
+2. **No answer has a fixed width** (decided 12-11). Today the scorer inherits the old model's limits: 4 target slots, 12 set picks, 12 for a combat count, 18 number classes, 8 stack entries and 8 history records.
+3. **A number is a candidate built from its own features and its place in the legal range** (proposed). Today's features give the value alone, so the network cannot tell the maximum from two under it; v2 adds the distance to each end of the range and the two end flags. Numbers are exact integers. A range wider than a registered span is answered in steps, a coarse pick and then a fine one, and is never cut short. What stays bounded is a batch's memory, as a registered limit whose breach is the fault `memory`.
+4. **Payment is asks through the scorer** (decided 12-11, decision 1).
+5. **Its history input is the event tokens of 3.3.**
+6. **Its memory of earlier picks tells apart two answers that differ only in order** (proposed). The scorer already projects each pick with the option it answered through a nonlinear map, so two blockers that swap attackers give different states. What it does not hold is the order of picks that share a context, as in an ordering or a damage assignment. The requirement is the test: a swap and a reorder each give a different state.
+7. **It has three outputs.** The scorer answers every ask. The value head predicts the seat's expected score under ADR-0141. The allocation head predicts whether a search at an ask would change the answer by more than its acting margin; it is fitted on a frozen trunk when a search is to run, by the source test's routine (its plan, "The gate"), and it takes no loss in a run that trains with search off.
+8. **The stop-gradient switches work.** The scorer sets `value_stopgrad` and `alloc_stopgrad` and reads neither, its forward pass returns no allocation, and its acting path returns zeros. In v2 the cut sits after the trunk's output norm. A test shows that with a switch set every parameter outside that head has a gradient of exactly zero from that head's loss, and that with it clear the gradient is not zero.
+9. **The plan and schedule parameters leave.** The scorer's assembler still builds them and nothing reads them.
+10. **A task is served only with a fit record** (standing rule, ADR-0104). The server reads the record and never infers a capability from the presence of parameters, which is how the old plan carry was switched on. A task without a record is the fault `unfit`.
 
 ### 4.2 The checkpoint's config
 
@@ -157,57 +193,64 @@ The config names the architecture and its sizes, the task list, the event kinds,
 
 ### 4.3 The loop
 
-1. **v2's loop is a new driver and a new trainer** (proposed). `selfplay.py` and `rl.py` stay as they are, as the recipe of record that v2 is compared with (ADR-0139, decision 2). The trainer cannot train a scorer today, and removing 167 flags in place would break the reference's reproduction for no gain. The new loop reuses the harness, the fleet, the store and the run launcher.
+1. **v2's loop is a new driver and a new trainer** (proposed; both reviews agree). `selfplay.py` and `rl.py` stay as they are, as the recipe of record that v2 is compared with (ADR-0139, decision 2). The trainer cannot train a scorer today, and removing 167 flags in place would break the reference's reproduction for no gain. The new loop reuses the harness, the fleet, the store and the run launcher, and takes the hardened parts of the old driver (resume at the game, the yield ledger, the guards' rollback) as shared helpers with their tests.
 2. **It keeps** generation with its opponents' mix and re-ask, the wall budget in one loop and one state file, the first-iteration gate, the guards on divergence and entropy with rollback, the rollout audit of the value head every iteration, and seeds for everything.
 3. **It does not carry** the plan and schedule heads and their paired read, the drills and campaigns, the seed, sequence and follow labels, the soft targets, surface distillation and the payment drills. A search and its allocation fit belong to the engine source's rounds and not to the main loop.
 4. **It always saves the optimiser's state.** The recipe of record runs without it, and a run that does not save it cannot be cloned.
 
 ### 4.4 The training sources' interface (`O-079`)
 
-v2 trains its policy on one signal at a time from sources built to be swapped (the user, 12-10). The sketch's interface, a target over a window's options and a weight, does not carry a negative advantage or a two-option comparison (Astra, 12-11). The user's direction of 12-15 is an elegant and canonical form.
+v2 trains its policy on one signal at a time from sources built to be swapped (the user, 12-10). The sketch's interface, a target over a window's options and a weight, does not carry a negative advantage (Astra, 12-11). The first draft's "improved policy" does not either: the outcome's step can leave the simplex. The user's direction of 12-15 is an elegant and canonical form.
 
-**A source hands the trainer an improved policy, and the trainer takes one step toward it** (proposed).
+**A source gives the trainer a direction on the scores, and one expression turns every source's direction into the loss** (proposed; both reviews arrive at this form).
 
-1. **The decision record** is what every source reads. It holds the game, seat and position; the ask and its option list with identities; each pick of the answer with the probability the generating network gave it; the attempted and the applied answer and who answered; the provenance the hard conventions ask for; and the game's end kind and the seat's score.
-2. **A source returns, for each pick, a residual over that pick's options and a weight.** The residual is the source's improved policy minus the current policy on those options. It sums to zero, and it is zero on every option the source has no evidence about.
-3. **The trainer's policy loss is one expression for every source:** the weighted sum over picks of the residual, held constant, times the scorer's scores, with its sign set so that descent raises the options the residual raises. Its gradient on the scores is the residual.
-4. **The four cases.**
-   - **The outcome.** The residual is the advantage times the difference between the pick taken and the current policy, with the importance ratio. This is the policy gradient exactly. A negative advantage moves the policy away from the pick, and no target distribution has to be invented for it.
-   - **The engine.** The improved policy is the current one with its mass on the searched options redistributed by their values at a temperature. The residual is zero off the searched options.
-   - **A two-option comparison** is the engine's case with two searched options, as the sketch says.
-   - **Imitation,** the first rung, is the case where the improved policy is the teacher's whole distribution.
-   - **The critic,** when one is eligible, is the engine's case with its own values.
-5. **Every pick of one decision takes that decision's evidence,** which is the whole-decision form of today's recipe.
-6. **The loss is divided by a constant of the recipe and never by a game's own length** (proposed). Today's trainer divides by the realised trajectory length, which the actions themselves change (Astra, 12-11).
-7. **Regularisers are not sources.** An entropy floor and an anchor to a reference policy are registered with a recipe and are the same for every source that recipe names.
-8. **Each source has a gradient test.** The outcome's residual equals the gradient of the policy-gradient loss, with negative advantages. The engine's equals the gradient of the divergence to its improved policy, with a partial set of searched options. Every residual sums to zero and is zero off its support.
-9. **The value head has its own target,** the seat's score under ADR-0141 by the registered return, and is not a source.
+1. **The decision record** is what every source reads. It holds the game, seat and position; each ask with its option list by identity; each pick in order with the options open at that pick; the attempted and the applied answer and who answered; the provenance the hard conventions ask for; and the game's end kind and the seat's score.
+2. **A source is an adapter.** It reads decision records and the network's current scores. For each pick it returns a direction over that pick's open options and a weight that is not negative. A direction sums to zero and is zero on a closed option. It is held constant: no gradient passes through it.
+3. **The trainer's policy loss is one expression.** It is minus the sum over picks of the weight times the inner product of the direction and the scores, divided by a constant of the recipe. Its gradient on a pick's scores is minus the weight times the direction over the constant, so a descent step moves the scores along the direction.
+4. **The outcome's direction is the advantage times the pick taken minus the current policy.** Every pick of a decision takes the decision's one advantage, and the importance ratio is one clipped ratio for the whole decision, the product over its picks. This is today's policy gradient exactly, apart from the constant. A negative advantage is a direction away from the pick, and nothing is claimed to be a distribution.
+5. **The engine's direction is a target minus the current policy.** The target is a fixed reference policy with its mass on the searched options redistributed among them by their values at a temperature; on every other option it is the reference. The direction therefore tilts the searched options and pulls the rest toward the reference, which is the pilot's fit as built. The reference is the network that generated the round's searches and is fixed for the round. It is never the current policy: a tilt of the current policy at fixed values, repeated, ends with all its mass on the best searched option. The other picks of a searched decision take the reference minus the current policy.
+6. **A two-option comparison is the engine's case with two searched options.** Its step is scaled by the mass the reference gives the pair. A logistic loss on the two scores alone is a different recipe, with another scale, and is not used; if a pair with little mass should count for more, that is its weight.
+7. **Imitation's direction is the teacher minus the current policy.** The teacher is its whole distribution when it has one, and its one answer when it is the heuristic.
+8. **A critic is not a fifth case.** A critic that values states changes the values inside the outcome's advantage. A critic that valued the options not played would stand where the search's values stand. None is qualified today ([ADR-0125](../decisions/ADR-0125-value-head-track.md)).
+9. **What is shared is the trainer, the record and the tests; a recipe is registered whole.** A recipe names its source, its regularisers, its constant, its sampling unit and its batch's shape. The outcome's recipe has an entropy hinge and whole trajectories in order; the engine's has its anchor inside its target, no entropy term and sampled windows ([source test](v2-source-test.md), "Both recipes are registered before the gate"). Changing the source is changing the recipe, on one trainer and one record.
+10. **The constant is the recipe's and never a game's own length** (proposed). Today's trainer divides each trajectory by its realised length, which the actions themselves change (Astra, 12-11). A constant gives every pick the same weight where today every game has, and changes the step's scale by about a game's length, so the learning rate is calibrated again.
+11. **The outcome's return is V-trace with an explicit λ** (proposed): the trace is cut by λ times the clipped ratio. Today the trainer runs clipped V-trace and an explicit λ exists only as a gradient probe. λ's value is the charter's.
+12. **A fault, a forced ask and a handover have weight zero in every source.**
+13. **Each adapter is tested against the loss it replaces.** Its direction equals minus that loss's gradient on the scores, after the student has moved off the reference, with negative advantages, closed options, a yes-or-no ask's single score and games of unequal length. Directions are computed in double precision with one shared softmax, so a divergence source is exactly zero where the student equals its target.
+14. **The value head has its own target,** the seat's score under ADR-0141 by the registered return, and is not a source.
+
+**What the record must hold for each source.** The outcome needs the probability the generating network gave each pick, its sampling temperature and any override, the order of a seat's asks and the next one. The engine needs the search row (option identities, each rollout's value and kind, the searched set and the allocation's probability of searching) and the reference's checkpoint. Imitation needs the teacher's identity and its distribution or answer. A critic needs the full-visibility observation.
 
 ### 4.5 What the source test asks of the build
 
-- **Option identity in every reader of search rows** (`O-085`, `O-086`). v2's code joins a search row to an ask by the identity fields and never by label. Of the readers `O-086` names, only the allocation fit is on the source test's path, and it is rewritten on identity; the others reproduce M13 and are frozen. A test shows no v2 module imports the label join.
-- **A rollout-truth holdout for the value head, as a routine.** Given a checkpoint and seeds it samples positions from that checkpoint's games, rolls each out, and labels it with the seat's mean score under ADR-0141. It needs the end kind in rollout records, which is fork work after the merge. Today's holdout rows are reusable as data; the reader is tied to the old network.
-- **A run that can be cloned whole.** A run's state is one manifest of every file its next iteration reads: the checkpoint, the optimiser's state, the replay stores, the guards' baselines, the schedules and the wall used. Randomness is derived from the seed base and indices, as today. A clone command copies the manifest's files to a new run with a new salt. No such command exists today.
+- **Option identity in every reader of search rows** (`O-085`, `O-086`, `O-087`). v2's code joins a search row to an ask by the identity fields and never by label. The allocation fit matches labels inline today (`scripts/alloc_fit.py:53`) and is rewritten on identity; the readers that reproduce M13 are frozen. The test is that a row with a label and no identity is refused by every v2 reader, since a test on imports would miss an inline match.
+- **The allocation head's fit,** on a checkpoint trained with search off, with its threshold, its floor and the sample-size rule of `O-055`, written into the checkpoint's fit record.
+- **A rollout-truth holdout for the value head, as a routine.** Given a checkpoint and seeds it samples positions from that checkpoint's games, rolls each out, and labels it with the seat's mean score under ADR-0141 over the rollouts that are not void, with their count. It reports ranking and calibration. v2's holdout is generated fresh on v2's fork: the rows on file hold the old network's tensors and labels with the winner fault of ADR-0141, and serve only as fixtures.
+- **The refresh routine with its acceptance checks,** as the source test's plan defines them.
+- **A run that can be cloned whole.** A run's state is one manifest, with hashes, of every file its next iteration reads: the checkpoint, the optimiser's state, the replay stores by reference and their order, the guards' baselines, the schedules, the counters, the fit records and the wall used. A clone is taken at a committed iteration. The proof has two parts: a clone with the same salt continues identically, and a clone with a new salt differs in generation, sampling and fitting. Restoring the optimiser's state on the GPU is untested today (`O-044`).
+- **Read drivers for two fits a side.** `paired_arms.py` and the close's identity check are extended as the source test's plan lists: two runs of one seed base on a side, quarter-point scores and a negative bound in the exact t.
 
 ### 4.6 The instruments
 
 - **`tuck_filled`** is fixed on `main`.
-- **Model errors** are the counters of 2.2.6.
+- **Model errors** are the counters of 2.2.8.
 - **The gradient-norm rows** are measured on a whole batch, each term at the loss's own normalisation, with a bucket for every parameter family and a test that the buckets cover the network. Today they are read on the first segment of the first trajectory, where terms divided by a game's length sit beside whole-batch terms, and no bucket holds the scorer's own parameters.
-- **The mode probe's restore** goes with the gate (2.7.3).
+- **The mode probe's restore** goes with the gate (2.7.2).
 
 ### 4.7 What this does not fix
 
-The network's sizes, the learning rates, the return's λ, the opponents' mix and the first rung's data are the charter's and the calibration's. Whether the ordering and set surfaces keep a joint form is `O-083`.
+The network's sizes, the learning rates, λ's value, the opponents' mix and the first rung's data are the charter's and the calibration's. Whether the ordering and set surfaces keep a joint form is `O-083`.
 
 ## 5. What stays open
 
 | Item | What it waits on |
 |---|---|
-| `O-072`, the project's own payability check | Its sizing; how the M9 enumerator handles cost reductions, restricted mana, convoke and delve |
-| `O-075`, where revealed cards are carried | A decision, with the hidden-card head (`O-018`) |
+| `O-072`, the project's own payability check | Its sizing, from the refusals rule 2.4.4 counts; how the enumerator handles cost reductions, restricted mana, convoke and delve |
+| `O-073`, the card-name fallback that reads a library | A blind fallback, before that callback is opened |
+| `O-075`, where lasting knowledge is carried | A decision, with the hidden-card head (`O-018`) |
 | `O-066`, the store's missing fields | Building 3.1 at the boundary |
 | `O-074`, the upstream merge | It comes before any fork work here |
-| `O-093`, learnable stops | v2's measured throughput |
-| The event stream's size and the window's length | The first fork commit after the merge |
+| Learnable stops | v2's measured throughput, with the sizing on stored games |
+| The event stream's size, its silent sites and the window's length | The first fork commits after the merge |
 | The cause of the combat-damage error | The saved seeds, after the merge (`O-090`) |
+| The luck ledger under ADR-0141 | Its certification again |
