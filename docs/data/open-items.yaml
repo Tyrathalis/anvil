@@ -363,8 +363,8 @@ items:
     item: A larger sample or a smoothed tau for the allocation threshold's fit (4,000 windows with about 350 positives).
     source: m13-plan, Build 3
     destination: v2-pre-charter
-    state: open
-    note: The plan sends it to the loop config prune (O-009).
+    state: done
+    note: "The plan sent it to the loop config prune (O-009). **Closed 12-15 as a rule, with no experiment** (the user, on the session's proposal) - the threshold is fitted on every searched window of the round, with at least about 900 positives, so that a recall near 0.90 reads to about 1 point before weighting, against 1.6 at M13's 350; the fit record carries a bootstrap interval for the threshold; nothing is smoothed across rounds, since each round has its own network. It is in the [contracts](docs/design/v2-contracts.md), 4.5, and is built with `O-098`. It binds only when the engine source runs."
   - id: O-056
     item: A guard that sees an iteration which loses about 2pp to its batch order.
     source: m13-plan, Build 3; the record, 12-06
@@ -398,7 +398,7 @@ items:
     source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
     destination: v2-pre-charter
     state: deferred
-    note: Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed.
+    note: "Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed. **Re-deferred 12-15** (the user, on the session's proposal) - the pilot generated its own data, so the condition has passed; the labels are kept until M14's stale-data pass, since they hold about 3 GiB on disk."
   - id: O-060
     item: Pin 6's rules and reference opponents.
     source: ADR-0139, v2-scoping table; m13-plan, pin 6
@@ -583,7 +583,7 @@ items:
     source: Astra's and Neon's reviews of the second round's close, 12-15
     destination: v2-pre-charter
     state: open
-    note: All eight skipped games of the pilot and the second round involve `dc-863109` and died twice of `OutOfMemoryError` (both reviewers; Neon reads the two `la-R2` skips as a `Sprout Swarm` buyback and convoke token loop, 660 and 611 events). The deck is in 90 of each 5,000 scheduled strength games. Beside it, the round's strength arms recorded eight `StackOverflowError` crashes (O-027) and three `assignCombatDamage - nothing to decide` model errors with fallbacks, which the battery does not report and the session's close missed for the second time (the pilot's close missed two crashes and a model error). The close packet now names each paired arm's crashed and voided games by cause and its server's model errors (`arm_close_report.py`, the section Crashes and model errors, 12-15); a head to head's report is not covered, and the battery's own silence on fallbacks stays with O-009. The deck's heap exhaustion is open, to be tried on the saved seeds after the upstream merge (workers run a 2 GB heap, and the opened skip died two minutes into a `Sprout Swarm` token loop).
+    note: "All eight skipped games of the pilot and the second round involve `dc-863109` and died twice of `OutOfMemoryError` (both reviewers; Neon reads the two `la-R2` skips as a `Sprout Swarm` buyback and convoke token loop, 660 and 611 events). The deck is in 90 of each 5,000 scheduled strength games. Beside it, the round's strength arms recorded eight `StackOverflowError` crashes (O-027) and three `assignCombatDamage - nothing to decide` model errors with fallbacks, which the battery does not report and the session's close missed for the second time (the pilot's close missed two crashes and a model error). The close packet now names each paired arm's crashed and voided games by cause and its server's model errors (`arm_close_report.py`, the section Crashes and model errors, 12-15); a head to head's report is not covered, and the battery's own silence on fallbacks stays with O-009. The deck's heap exhaustion is open, to be tried on the saved seeds after the upstream merge (workers run a 2 GB heap, and the opened skip died two minutes into a `Sprout Swarm` token loop). **Routed 12-15** (the user, on the session's proposal) - the eight saved games are replayed on the merged jar after `O-074`, with the combat-damage error's cause read in the same pass; the head to head's report is not patched, and v2's reads take their counts from the fault counters of the contracts' rule 2.2.8 (`O-093`)."
   # The pre-charter desk session, 12-15
   - id: O-091
     item: Learnable stops - the seat skips priority asks it would pass at.
@@ -614,7 +614,7 @@ items:
     source: "[contracts](docs/design/v2-contracts.md), 2.2.10; Astra's review of the second draft, 12-15"
     destination: v2-first-launch
     state: open
-    note: Forge has none. Its payment decides and pays one cost part at a time (`CostPayment.java:147-166`); by the review's reading its rollback refunds no sacrifice, discard or life and nothing rewinds the random stream. The mechanism is not chosen (deciding every part before paying any, or a saved copy). Fork work after `O-074`.
+    note: "Forge's cast paths have none - the payment decides and pays one cost part at a time (`CostPayment.java:147-166`), and an ability's rollback refunds no sacrifice, discard or life. **Prior work read 12-15** ([findings](docs/ops/undo-prior-work-2026-12-15.md)) - the pin already holds upstream's `UndoManager` and `GameMemento` (merged 10-11 to 11-09, the human Undo button), a reflective save and restore of the whole game in place with an entry made for one AI action (`markForRollback`, `rollbackTo`), switched off for the AI's cast upstream. It leaves out the random stream, everything outside `forge.game` (the heuristic's memory, the controllers, the bridge) and static counters, and nothing proves it exact. The older `GameSnapshot` is abandoned upstream, and two outside pull requests were closed in the memento's favour. The session recommends building on the memento and not writing an undo - a mark-and-restore at every priority ask of the standing 500 seeds measures its cost and proves a restore changes nothing, then recorded actions are undone and replayed; a copied game is not exact (60 of 500 forkcheck games diverge) and a replay from the seed is kept as the proof's oracle. The mechanism waits on the user's word. Fork work after `O-074`."
   - id: O-096
     item: The model's seat casts through the engine's own cast procedure, with a controller that has no screen; the heuristic's entries of the contracts' table 2.8 are removed or hooked, and a tripwire counts any that remain.
     source: "[contracts](docs/design/v2-contracts.md), 2.7.1, 2.2.11 and 2.8; agreed by the user 12-15"
