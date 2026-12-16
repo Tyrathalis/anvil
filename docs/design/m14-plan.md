@@ -1,4 +1,4 @@
-# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143; amended by ADR-0144)
+# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143; amended by ADR-0144 and ADR-0145)
 
 **Doc status:** living · M14 plan. Opened 2026-12-16 by [ADR-0143](../decisions/ADR-0143-m14-charter.md) and amended the same day by [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), after reviews by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md). The user accepted both, each with one change: the main run is spent in blocks of rising length, and the blocks are counted in games. The user agreed the game counts the same day. Figures that are this session's are marked. The record is [m14-running-record.md](m14-running-record.md).
 
@@ -90,7 +90,7 @@ Done when each adapter passes its test against the loss it replaces, the stop-gr
 1. **Run supervision is hardened before a long run** (`O-029` to `O-033`).
 2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. It is three nested budgets of 11,520, 23,040 and 46,080 games, fitted at matched optimizer steps. M1's curve on the heuristic's picks rose to 50 thousand games and was flat to 100 thousand ([ADR-0006](../decisions/ADR-0006-500k-default-on-stopping-rule.md)).
 3. **A task is served when it has passed its own bar.** The bar is a count of training examples with a real choice, a held-out agreement above the task's prior, agreement on whole answers for sequences, and a nonzero gradient into each new input. A task with too little traffic gets targeted data first. The fixed stops are fitted on these games.
-4. **Card naming is imitated only if a test that swaps the hidden cards shows the heuristic's label does not lean on them.** Where it does, naming is served by the blind fallback, as a handover in writing (`O-110`).
+4. **Card naming is imitated from the blind teacher, which reads only the seat's view** ([ADR-0145](../decisions/ADR-0145-naming-teacher-and-own-decklist.md), amending ADR-0144's point 33). The test that swaps the hidden cards is run on the teacher, and the teacher must pass it (`O-110`).
 5. **The calibration of the outcome's side,** on games that are not strength seeds. It sets the caps from v2's own games, with the tails measured first and straggler carry-over built only if a cap is raised (`O-013`); the wall-clock guard with its void limit (ADR-0141, decision 7); the three fault ceilings (contracts 2.2.9); the learning rate under the recipe's constant; games an hour; the plateau's margin; and the forecast of each main-run block in loop hours. The outcome adapter's gradient test reports the trunk's mean at λ of 0.97 and of 1. The rollout-truth bank is generated here.
 6. **Seed bases are reserved before first use:** one each for the calibration, the block-end reads, the source test and the closing confirmation. The seed set and the state bank rotate here (`O-024`).
 7. **The references are read again** on the new bases at the calibrated caps, scored through `anvil.outcome`, with read records (`O-064`), about 4 box hours.
@@ -150,7 +150,7 @@ The user agreed all nine, with a change to the sixth, and then the amendments to
 1. **The pool stays `cf2ca6ba` for the whole milestone,** so that v2 is read against the references. Pool growth by precon era (`O-012`) is the milestone after. The precon read stays a guard on unseen cards.
 2. **Revealed cards are carried as known cards in the observation.** The design is owed at the interface freeze (`O-111`).
 3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Two tests are owed: two answers that differ only in order, and agreement on whole answers. Contracts 4.1.6 requires of the scorer the memory of pick order it needs, which is not built, and payments were not in the pilot.
-4. **Card naming is imitated only where the heuristic's label does not lean on hidden cards,** and is served blind where it does (Build 3, `O-110`).
+4. **Card naming is imitated from a teacher that does not peek,** and a seat knows its own decklist by default (ADR-0145; Build 3, `O-110`).
 5. **No Duel Commander track in M14,** although upstream now implements the format. The ruleset is ADR-0018's and the benchmark is precons.
 6. **The first rung's floor is 0.40 with a bar for each task, λ is 0.97 and the network's sizes are the pilot's.** The main run is spent in blocks counted in games (Build 4).
 7. **Package pins hold from the calibration on.**

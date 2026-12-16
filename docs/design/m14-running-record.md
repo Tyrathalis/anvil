@@ -72,4 +72,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Not checked:** the 17 cost parts' classification, the 18 other unenumerated rows, the count of library choices with hidden candidates, and the teacher's table of names.
   - **Next:** the second draft of the freeze. The fork's commits for the jar's identity (`O-101`) and the copy's keyword lists (`O-113`) do not build on it.
   - **Surprised:** the session wrote "no two options of an ask share an identity" without counting it on a store, and the count takes a minute. The stores of the present schema already hold the answer to several of the draft's rules.
+- **12-16 14:45, the user accepts imitation for card naming and takes Neon off the reviews until its limit resets** ([ADR-0145](../decisions/ADR-0145-naming-teacher-and-own-decklist.md), accepted; `O-115` done).
+  - ADR-0145 amends ADR-0144's point 33: the first rung imitates the blind teacher for naming, and the swap test is run on the teacher. It also records the user's decision of 13:30 that a seat knows its own decklist by default, as a setting.
+  - **Reviews.** The user: independent review is a new procedure and is not to hold work up. Astra reviews alone until Neon's limit resets, and an Opus instance may be asked to come at a review from another direction if more eyes are wanted.
 

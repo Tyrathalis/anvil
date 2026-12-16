@@ -86,7 +86,7 @@ Seven cards of the pool name a card, all by the engine's test over the whole dat
 4. the card owned by an opponent that the seat has seen most often in public zones, by the same tie;
 5. the first candidate by name.
 
-**One point is open and is the user's (`O-115`): whether the first rung imitates the blind teacher** in place of a handover. The teacher does not peek, so the model would hold a fit record for naming and later rungs could move it. ADR-0144, point 33, says a handover.
+**The first rung imitates the blind teacher** in place of a handover ([ADR-0145](../decisions/ADR-0145-naming-teacher-and-own-decklist.md), the user, 12-16). The teacher does not peek, so the model holds a fit record for naming and later rungs can move it. The swap test is run on the teacher.
 
 ## What is not frozen
 
