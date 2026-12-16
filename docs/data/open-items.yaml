@@ -94,9 +94,9 @@ items:
   - id: O-023
     item: "Probe fixes: `grad_probe_report.py`'s groups; `value_pretrain.value_logits` leaving out the stack rows; `avg_ckpts.py` (`alloc_fit`, frozen buffers); `anvil.ante.certify` clustering by seed; the ledger's draw-node mean."
     source: ADR-0139, housekeeping table; the reviews of 12-07 to 12-10
-    destination: housekeeping
+    destination: m14-build2
     state: open
-    note: The `value_logits` fix changes the recipe of record.
+    note: "The `value_logits` fix changes the recipe of record. **Routed 12-16** to M14 Build 2, on Neon's review - `avg_ckpts.py`'s fix is needed before any read of a weight average."
   - id: O-024
     item: "Read hygiene: rotate the state bank and the 11-07 seed set."
     source: ADR-0139, housekeeping table
@@ -163,8 +163,8 @@ items:
     item: The paired read's progress rows are written on a timer.
     source: ADR-0139, addendum 12-10
     destination: m14-build2
-    state: open
-    note: "Not rechecked. The read is schedule-head machinery and goes with the prune (O-009). **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2, with the new driver (`O-098`). The charter's draft did not name it; it goes where its old destination, v2's loop definition, now is."
+    state: dropped
+    note: "Not rechecked. The read is schedule-head machinery and goes with the prune (O-009). **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2, with the new driver (`O-098`). The charter's draft did not name it; it goes where its old destination, v2's loop definition, now is. **Dropped 12-16** - v2 has no schedule head, so the read this guards is not built (Neon's review of the plan)."
   - id: O-037
     item: A game that never ends but keeps asking.
     source: ADR-0139, addendum 12-10
@@ -256,9 +256,9 @@ items:
   - id: O-064
     item: Read records for `iter-405`'s reference figures on the pin (plain, Monte Carlo, precon and with lookahead).
     source: the record, 12-10 22:11
-    destination: housekeeping
+    destination: m14-build3
     state: open
-    note: They are typed in the state row's note. With records the state view prints them like the checkpoint of record's. On the pin `08a27b571b` the note holds `iter-405`'s plain and precon figures with their standard errors (12-16); it has no Monte Carlo and no with-lookahead figure on that pin, and each is read when a v2 read first needs one.
+    note: "They are typed in the state row's note. With records the state view prints them like the checkpoint of record's. On the pin `08a27b571b` the note holds `iter-405`'s plain and precon figures with their standard errors (12-16); it has no Monte Carlo and no with-lookahead figure on that pin, and each is read when a v2 read first needs one. **Routed 12-16** to M14 Build 3, on Neon's review - the references' read records are written when they are read again at the seed rotation, at the calibrated caps and scored through `anvil.outcome`."
   - id: O-065
     item: Whether a state document takes its numbers only from generated views.
     source: "[brainstorm](docs/ops/docs-brainstorm-2026-12-05.md), synthesis; the record, 12-10 22:11"
@@ -408,11 +408,29 @@ items:
     item: The main run's block lengths - the plan has 12, 24 and 48 loop hours (12, 36 and 84 in all) as one continued run, each block closed by a 5,000-game read on each pool and a talk. The figures are the drafting session's and wait on the user's word.
     source: the charter's acceptance, 12-16
     destination: user
-    state: waiting-user
-    note: "The user asked 12-16 for a shorter main run or runs of several lengths. Nothing depends on the answer before the calibration, where the lengths are restated in games."
+    state: done
+    note: "The user asked 12-16 for a shorter main run or runs of several lengths. Nothing depends on the answer before the calibration, where the lengths are restated in games. **Done 12-16** - the user agreed the plan's lengths. Both reviews then proposed others, and the question is carried by ADR-0144 (`O-112`)."
   - id: O-109
     item: The M14-open stale-data pass's kill list waits on sign-off ([list](docs/ops/stale-data-pass-2026-12-16.md)) - about 37 GiB, namely the lookahead fits' 60 unread step checkpoints, their two development caches, the four phase-0 fits and the big run's labels (`O-059`).
     source: the charter's acceptance, 12-16
     destination: user
     state: done
     note: "**Done 12-16** - the user signed the list off and it was executed the same day, after a grep for its paths; about 31 GiB came back. The phase-0 fits keep their evaluations. What was deleted and kept is in the list's last section."
+  - id: O-110
+    item: Card naming's blind fallback and its candidate set - contracts 2.2.5 asks for a fallback that reads nothing the seat may not see before the callback is opened, and what the model names from (the pool, the game's cards, every face) is not designed.
+    source: Astra's and Neon's reviews of the M14 plan, 12-16; was part of `O-073`, closed that day with this work still in it
+    destination: m14-build1
+    state: open
+    note: "The stock chooser reads the opponent's library (`PlayerControllerAi`, the card-name chooser). The charter imitates naming at the first rung; ADR-0144 proposes a test of how far the label depends on hidden cards, with the blind fallback served where it does."
+  - id: O-111
+    item: Known cards in the observation - the schema, when a known card stops being known (a shuffle, a hidden discard, a zone change), and a search copy's hands dealt consistently with what the seat knows.
+    source: Astra's and Neon's reviews of the M14 plan, 12-16; was part of `O-075`, closed that day with this work still in it
+    destination: m14-build1
+    state: open
+    note: "Today neither `ObsSnapshot` nor the encoder tracks a past reveal, and `AnvilRun.determinize` resamples every other seat's hand with a revealed card treated as unknown. The fork's part is Build 1's, the encoder's is Build 2's and the copies' is Build 5's."
+  - id: O-112
+    item: The amendments to the M14 charter wait on the user's word ([ADR-0144](docs/decisions/ADR-0144-m14-charter-amendments.md), proposed) - what two reviews of the plan found, with the session's recommendation where they differ. No build starts before it.
+    source: Astra's and Neon's reviews of the M14 plan, 12-16
+    destination: user
+    state: waiting-user
+    note: "The points that are the user's to settle - the main run's checkpoints at 8, 24 and 48 loop hours in place of 12, 36 and 84; the verdict's wording and three results reported apart at the close; card naming served blind where its label leans on hidden cards; the first rung's floor kept at 0.40 with a bar for each task; the source test's scheduling and accounting rewritten around the blocks, its thresholds unchanged; and an interface freeze before the sessions split."

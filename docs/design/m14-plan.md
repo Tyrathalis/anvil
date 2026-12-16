@@ -2,7 +2,9 @@
 
 **Doc status:** living · M14 plan (opened 2026-12-16, [ADR-0143](../decisions/ADR-0143-m14-charter.md), accepted by the user the same day with one change: the main run is spent in blocks of rising length). What the user agreed is marked with its date. The main run's block lengths are this session's figures and wait on the user's word. The record is [m14-running-record.md](m14-running-record.md).
 
-*Status: OPEN. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)) but for the undo's first measurement, which is running. Nothing of Builds 1 to 5 is built.*
+*Status: OPEN, and held for amendments. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)) but for the undo's first measurement, which is running. Nothing of Builds 1 to 5 is built.*
+
+**Reviewed 12-16 by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md), at the user's request, before any build.** Both say the direction is sound and the plan is not ready to build against. The errors of fact they found are corrected below. What they found missing or unsound is in [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), a proposal that waits on the user (`O-112`): the build order, the first rung's close, the main run's lengths and reads, the fit with the source test, and the closing clauses. This plan is rewritten to it when it is accepted, and no build starts before then.
 
 ## Charter
 
@@ -31,12 +33,12 @@ The deployable asset is still the network alone. The benchmark it builds toward 
 
 - **The references on the pin.** `iter-405` reads 0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on held-out precons. The checkpoint of record reads 0.6116 ± 0.0069 and 0.4163 ± 0.0070, paired +1.94 ± 0.72pp and +1.96 ± 0.68pp over `iter-405` ([packet](../generated/arms/era4-refs.md), 5,000 games a read).
 - **No reference exists on the pin for lookahead or the Monte Carlo opponent** (`O-064`).
-- **The scorer architecture is no objection.** A fresh scorer distilled from `iter-405` read −0.69 ± 0.67pp against its teacher and 0.4925 ± 0.0037 head to head.
+- **The scorer architecture is no objection.** A fresh scorer distilled from `iter-405` read −0.69 ± 0.67pp against its teacher through the heuristic and 0.4925 ± 0.0037 head to head (t −2.04 against a half). It passed its lines; that it is within a point of the teacher is a point estimate and is not shown as an equivalence.
 - **One engine step gains a little at the plateau and a second under an unchanged value is not detected** (+0.78 ± 0.27pp on four bases; −0.27 ± 0.37pp). Nothing is measured off the plateau or on v2's network.
-- **The outcome's gradient had no detectable mean on the trunk at `iter-405`** and has one along a sharpening direction (+0.064 ± 0.022, `O-076`). A fresh network leaves the plateau; from its own start the big run gained +9.46 ± 0.77pp over its era reference.
+- **The outcome's gradient had no detectable mean on the trunk at `iter-405`** and has one along a sharpening direction (+0.064 ± 0.022, `O-076`). The big run was warm-started from `shakedown-alloc/iter-019` and gained +9.46 ± 0.77pp over its era reference. How fast a fresh v2 network gains is not measured.
 - **Skipping pass-only asks and fixed stops save an estimated 46.7% of a model seat's forward calls** for 0.70% of its actions (contracts, 2.10; counted on stored games, not replayed).
-- **Search off costs 0.44 box hours an iteration against 1.20** on the old loop. v2's own costs are unmeasured.
-- **The fork has a whole-game save and restore** (`GameMemento`), which leaves out the random stream and the controllers.
+- **Search off cost 0.44 box hours an iteration against 1.20** on the old loop ([ADR-0135](../decisions/ADR-0135-m13-build3-arms.md)), with a 10% Monte Carlo share in both. Both reviews recompute 0.47 against 1.30 by the loop's whole wall time. v2's own costs are unmeasured.
+- **The fork has a whole-game save and restore** (`GameMemento`), which leaves out the random stream, the controllers and the static id counters.
 
 ## Build order
 
@@ -74,7 +76,7 @@ Done when each adapter passes its test against the loss it replaces, the stop-gr
 ### Build 3 — the first rung and the calibration
 
 1. **Run supervision is hardened before a long run** (`O-029` to `O-033`).
-2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. Its size is read from a learning curve at three budgets, starting from the scorer pilot's 11,520 games.
+2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. Its size is read from a learning curve at three budgets, starting from 11,520 games. That is the count of the scorer pilot's new games; the pilot trained on 15,360, and on a stronger teacher's soft targets where this rung has the heuristic's single picks.
 3. **The fit** gives every task a fit record. The fixed stops are fitted on these games.
 4. **The calibration,** on games that are not strength seeds: the caps from v2's own games (`O-013`), the learning rate under the recipe's constant, games an hour, and the source test's budget and margins.
 5. **The read.** The seed set and the state bank rotate here (`O-024`), and the two references are read once more on the new bases, about 4 box hours, so that every later v2 read pairs with them.
@@ -88,7 +90,7 @@ The main run starts from the end of the first rung with the search off. Its reci
 
 - λ is 0.97, the sketch's floor.
 - The network's sizes are the pilot's (width 512, 10 layers, 8 heads), since that size held `iter-405`'s play.
-- Half of generation is against the heuristic and half is self-play, as the recipe of record has it (`--heur-frac 0.5`); the Monte Carlo opponent waits on a reference on the pin (`O-014`).
+- Half of generation is against the plain heuristic and half is self-play. The recipe of record played 40% plain heuristic, 10% the Monte Carlo opponent and 50% self-play; the Monte Carlo opponent waits on a reference on the pin (`O-014`).
 - **The run is spent in blocks of rising length, and each block ends on a full read and a talk with the user** (the user, 12-16). How fast v2 gains is not known, so no block is sized on the old architecture's 84-hour arm. No block and no later build waits on v2 reaching `iter-405`'s level.
 - *The lengths are this session's figures and wait on the user's word:* 12, 24 and 48 loop hours, which is 12, 36 and 84 in all. They are restated in games at the calibration, since v2's games an hour are unmeasured.
 - **A block continues the one before it as the same run.** The three reads are then one learning curve at the cost of the longest run, where three separate runs of 12, 36 and 84 hours would cost 132. What separate runs would add is the spread from one run to the next, and the source test's two fits a source measure that where a decision rests on it.
@@ -123,7 +125,7 @@ The user agreed all nine as recommended, with one change to the sixth.
 
 1. **The pool stays `cf2ca6ba` for the whole milestone,** so that v2 is read against the references. Pool growth by precon era (`O-012`) is the milestone after. The precon read stays a guard on unseen cards.
 2. **Revealed cards are carried as known cards in the observation.** It is the simpler form, the event record already has to say what a seat was shown, and the hidden-card head is not in this milestone.
-3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Both reviews of 12-12 advise against a joint form, and contracts 4.1.6 gives the scorer the memory of pick order it needs.
+3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Both reviews of 12-12 advise against a joint form, and contracts 4.1.6 requires of the scorer the memory of pick order it needs, which is not built.
 4. **Card naming is imitated at the first rung like any other ask.** The heuristic reads the opponent's library, so the student learns the average of a teacher that peeks and its agreement will be low. Without it the task has no fit record and is not served.
 5. **No Duel Commander track in M14,** although upstream now implements the format. The ruleset is ADR-0018's and the benchmark is precons.
 6. **The first rung's floor is 0.40, λ is 0.97 and the network's sizes are the pilot's.** The main run's length is changed: it is spent in blocks of rising length (Build 4), and the lengths wait on the user's word.
@@ -133,4 +135,4 @@ The user agreed all nine as recommended, with one change to the sixth.
 
 ## Not in M14 (each routed in the registry)
 
-Pool growth and the capacity probe (`O-012`), the precon benchmark's own document (`O-070`), the four-player track (`O-019`), the hidden-card head and the belief sampler (`O-018`), learned stops (`O-091`), a length term in the reward (`O-020`), a critic as a source and the gates' reruns (`O-017`, `O-061`), the next-event head, the luck ledger's recertification until an Ante-corrected read is wanted (`O-094`), and the unscheduled list (`O-028`, `O-050`).
+Pool growth and the capacity probe (`O-012`), the precon benchmark's own document (`O-070`), the four-player track (`O-019`), the hidden-card head and the belief sampler (`O-018`), learned stops (`O-091`), a length term in the reward (`O-020`), a critic as a source and the gates' reruns (`O-017`), the masked student (`O-061`), the next-event head, the luck ledger's recertification until an Ante-corrected read is wanted (`O-094`), and the unscheduled list (`O-028`, `O-050`).

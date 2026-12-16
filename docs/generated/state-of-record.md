@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-108` The main run's block lengths - the plan has 12, 24 and 48 loop hours (12, 36 and 84 in all) as one continued run, each block closed by a 5,000-game read on each pool and a talk. The figures are the drafting session's and wait on the user's word. The user asked 12-16 for a shorter main run or runs of several lengths. Nothing depends on the answer before the calibration, where the lengths are restated in games. Source: the charter's acceptance, 12-16.
+- `O-112` The amendments to the M14 charter wait on the user's word ([ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), proposed) - what two reviews of the plan found, with the session's recommendation where they differ. No build starts before it. The points that are the user's to settle - the main run's checkpoints at 8, 24 and 48 loop hours in place of 12, 36 and 84; the verdict's wording and three results reported apart at the close; card naming served blind where its label leans on hidden cards; the first rung's floor kept at 0.40 with a bar for each task; the source test's scheduling and accounting rewritten around the blocks, its thresholds unchanged; and an interface freeze before the sessions split. Source: Astra's and Neon's reviews of the M14 plan, 12-16.
 
-The registry holds 52 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 53 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
