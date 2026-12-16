@@ -62,4 +62,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Naming.** The fork's rule for Demonic Consultation reads the seat's own unplaced cards in place of its library, and the blind teacher's order gained the opponent's cards the seat has seen and lost sight of.
   - **Checked.** 24 tests pass, two of them new: a seat holds its own list and no other seat's, and a list out of name order is refused. The swap test now also swaps a card in the other seat's list.
   - **Not checked or decided.** The encoder's form for unplaced cards is Build 2's; a token a card costs up to about 90 tokens an observation for a seat's own deck. Whether the first rung imitates the blind teacher still waits on the user (`O-115`). Astra's and Neon's reviews of the freeze are launched next, on this commit.
+- **12-16 13:40, Neon's review of the freeze did not run; Astra's is running** (`O-116`). Both were launched at 13:30 on `90dbc20` from one brief (`data/runs/neon-2026-12-16-v2-interface/brief.md`).
+  - Neon's run ended after eight minutes with exit code 3 and an empty report. The account's weekly limit for Gemini models is spent, and `agy usage` gives its reset as 12-19 at 20:05.
+  - **Surprised:** the run printed nothing to its report file and the reason was only in `err.txt`. The limit was not read before the launch; `agy usage` prints it in a second.
 

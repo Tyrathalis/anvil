@@ -457,4 +457,4 @@ items:
     source: Build 1's first step, 12-16 ([v2-interface.md](docs/design/v2-interface.md))
     destination: m14-build1
     state: open
-    note: "The sessions split on it (ADR-0144, point 1), so it is reviewed before they do. The plan, the contracts and the source test each had an outside review before use."
+    note: "The sessions split on it (ADR-0144, point 1), so it is reviewed before they do. The plan, the contracts and the source test each had an outside review before use. **12-16** - Astra's review was launched at 13:30 on `90dbc20`. Neon's was launched with it and returned no report: the account's weekly limit for Gemini models is spent and resets 12-19 at 20:05 (`data/runs/neon-2026-12-16-v2-interface/err.txt`). Whether to wait for it is the user's."
