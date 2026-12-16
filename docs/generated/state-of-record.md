@@ -18,6 +18,5 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 ## Waits on the user
 
 - `O-108` The main run's block lengths - the plan has 12, 24 and 48 loop hours (12, 36 and 84 in all) as one continued run, each block closed by a 5,000-game read on each pool and a talk. The figures are the drafting session's and wait on the user's word. The user asked 12-16 for a shorter main run or runs of several lengths. Nothing depends on the answer before the calibration, where the lengths are restated in games. Source: the charter's acceptance, 12-16.
-- `O-109` The M14-open stale-data pass's kill list waits on sign-off ([list](../ops/stale-data-pass-2026-12-16.md)) - about 37 GiB, namely the lookahead fits' 60 unread step checkpoints, their two development caches, the four phase-0 fits and the big run's labels (`O-059`). Nothing is deleted. The volume has 1.8 TiB free, so the list is not urgent. No grep for the listed paths was run. Source: the charter's acceptance, 12-16.
 
 The registry holds 52 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

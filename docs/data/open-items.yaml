@@ -414,5 +414,5 @@ items:
     item: The M14-open stale-data pass's kill list waits on sign-off ([list](docs/ops/stale-data-pass-2026-12-16.md)) - about 37 GiB, namely the lookahead fits' 60 unread step checkpoints, their two development caches, the four phase-0 fits and the big run's labels (`O-059`).
     source: the charter's acceptance, 12-16
     destination: user
-    state: waiting-user
-    note: "Nothing is deleted. The volume has 1.8 TiB free, so the list is not urgent. No grep for the listed paths was run."
+    state: done
+    note: "**Done 12-16** - the user signed the list off and it was executed the same day, after a grep for its paths; about 31 GiB came back. The phase-0 fits keep their evaluations. What was deleted and kept is in the list's last section."

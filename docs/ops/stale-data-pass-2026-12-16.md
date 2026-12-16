@@ -1,6 +1,6 @@
 # The M14-open stale-data pass — kill list for sign-off (2026-12-16)
 
-**Nothing has been deleted.** This is the inventory and the proposed list that the milestone-open checklist asks for ([ADR-0143](../decisions/ADR-0143-m14-charter.md)). The inventory behind it is [stale-data-inventory-2026-12-16.tsv](stale-data-inventory-2026-12-16.tsv): every top-level entry of `data/runs`, `data/training` and `data/trajectories` touched since the [M13 pass](stale-data-pass-2026-12-10.md) of 12-10, 560 entries, with its size in MiB from `du -s`. Older entries were ruled on by that pass and the [M12 pass](stale-data-pass-2026-11-16.md) and are not repeated here.
+**The list was executed 12-16 on the user's word; see [Executed](#executed-12-16) at the end.** This is the inventory and the proposed list that the milestone-open checklist asks for ([ADR-0143](../decisions/ADR-0143-m14-charter.md)). The inventory behind it is [stale-data-inventory-2026-12-16.tsv](stale-data-inventory-2026-12-16.tsv): every top-level entry of `data/runs`, `data/training` and `data/trajectories` touched since the [M13 pass](stale-data-pass-2026-12-10.md) of 12-10, 560 entries, with its size in MiB from `du -s`. Older entries were ruled on by that pass and the [M12 pass](stale-data-pass-2026-11-16.md) and are not repeated here.
 
 ## Where the space is
 
@@ -41,3 +41,17 @@ The scorer pilot's 28 GiB is the largest class left and is held until the first 
 
 - No grep of the docs or the code for a path on the kill list was run.
 - That the development caches rebuild identically from the stores was not tested.
+
+## Executed 12-16
+
+The user signed the list off 12-16 ("Those deletions sound fine") and it was executed at 08:38. The volume's free space went from 1,755 to 1,786 GiB.
+
+| What | Deleted | Kept |
+|---|---|---|
+| The lookahead fits' step checkpoints | 60 files, 17.0 GiB | The three selected checkpoints, each checked against its selection file's `chosen_ckpt_sha256` before the deletion; every `config.json`, evaluation and `metrics.jsonl` |
+| The two development caches | Both directories, 12.7 GiB | |
+| The four phase-0 fits | Their 16 checkpoints, 4.5 GiB | Each fit's `config.json`, evaluations and `metrics.jsonl`, which the list had proposed to delete with the directories; `steps12` |
+| The big run's labels | 185,425 `labels.jsonl` files under the workers of the generation runs `big-run-iNNN`, `-iNNNh0` and `-iNNNh1`, 23.50 GiB apparent | Each worker's `cmd.txt`, `out.log`, `games.jsonl` and `census.jsonl.zst` |
+
+**The grep was run before the deletion.** The docs, scripts, package and tests name only the three kept checkpoints by path. The other mentions of a step checkpoint, a development cache or a phase-0 fit are in reviews and records of 12-13 and 12-14, which describe what was read then. A fit whose unselected checkpoints are gone can no longer be re-evaluated at those steps; `lookahead_fit_grid.py` refuses a fit whose checkpoint is not the one its evaluation read.
+

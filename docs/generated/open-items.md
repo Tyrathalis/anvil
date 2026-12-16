@@ -14,7 +14,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Housekeeping, in a gap | 0 | 3 | 0 |
 | Before a named arm or change | 0 | 6 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 2 | 6 | 0 |
+| The user's call | 1 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## M14 Build 1, the fork
@@ -117,7 +117,6 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
 | `O-108` | The main run's block lengths - the plan has 12, 24 and 48 loop hours (12, 36 and 84 in all) as one continued run, each block closed by a 5,000-game read on each pool and a talk. The figures are the drafting session's and wait on the user's word. | the charter's acceptance, 12-16 | waiting-user | The user asked 12-16 for a shorter main run or runs of several lengths. Nothing depends on the answer before the calibration, where the lengths are restated in games. |
-| `O-109` | The M14-open stale-data pass's kill list waits on sign-off ([list](../ops/stale-data-pass-2026-12-16.md)) - about 37 GiB, namely the lookahead fits' 60 unread step checkpoints, their two development caches, the four phase-0 fits and the big run's labels (`O-059`). | the charter's acceptance, 12-16 | waiting-user | Nothing is deleted. The volume has 1.8 TiB free, so the list is not urgent. No grep for the listed paths was run. |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
 | `O-041` | Stale launcher state. | ADR-0139, addendum 12-10 | open | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568, checked 12-10. `prune` is not scheduled. |
@@ -132,3 +131,9 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | `O-028` | The engine benchmark and port; the short format, the Pauper testbed, a second format; shipping the network. | ADR-0139, housekeeping table; m13-plan routed table (three rows) | deferred | Deferred as before. Shipping the network is the user's call on timing. |
 | `O-050` | A Spellbench entry, an LLM opponent seat, the learned ability encoding, learned dynamics, the skill token, match play, Tutor and Mentor, and Trackio. | m13-plan routed table | deferred | Re-deferred with ADR-0126's reasons. |
 | `O-061` | ADR-0125's layer 3, the masked student. | ADR-0139, decision 5 | deferred | ADR-0125 stays proposed. Layer 2's critic is kept as a diagnostic and a training source, and layer 1 is O-016. |
+
+## Done or dropped since the last milestone close
+
+| Id | Item | Source | State | Note |
+|---|---|---|---|---|
+| `O-109` | The M14-open stale-data pass's kill list waits on sign-off ([list](../ops/stale-data-pass-2026-12-16.md)) - about 37 GiB, namely the lookahead fits' 60 unread step checkpoints, their two development caches, the four phase-0 fits and the big run's labels (`O-059`). | the charter's acceptance, 12-16 | done | **Done 12-16** - the user signed the list off and it was executed the same day, after a grep for its paths; about 31 GiB came back. The phase-0 fits keep their evaluations. What was deleted and kept is in the list's last section. |
