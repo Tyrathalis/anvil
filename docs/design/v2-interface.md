@@ -31,54 +31,62 @@ Each of these is the session's choice of 12-16.
 9. **The `end` record carries** the cause, the cap's or the stop's reason, the seats the engine marked as winners, the winner by the unique-winner rule, the turns, the priority grants, the loop guard's callback and streak, the counts of asks, and the faults by callback and reason (ADR-0141, decision 9).
 10. **An event's field that names a card carries the seats that may know which card it is.** The view replaces it with a hidden marker for every other seat. An event the seat may not know of at all carries the same list on the event.
 
-## Known cards in the observation (`O-111`)
+## What a seat knows of hidden cards (`O-111`)
 
-**A card a seat knows in a zone that is hidden from it is written in the observation with the seats that know it.** The field `vis` becomes a list of seats. It replaces the marker of three values (all, the controller, none), which could not name one opponent of several. A library card that some seat knows is written with its place from the top.
+**A seat's knowledge of a card has two levels, and the frame carries both.** A seat has *identified* a card when it knows the card is one of its owner's cards. It has *placed* a card when it also knows where the card is now. The user's direction of 12-16 is the reason for the first level: a seat knows its own decklist by default, as a player usually does, and a seat that does not learns it when it searches its library.
+
+**A placed card is written in the observation with the seats that know it.** The field `vis` becomes a list of seats. It replaces the marker of three values (all, the controller, none), which could not name one opponent of several. A library card that some seat knows is written with its place from the top.
+
+**A card a seat has identified and cannot place is written by name alone,** in the observation's `rest`: for a seat and an owner, the names in name order. It says the card is in one of the owner's places the seat cannot see, and nothing about which. The entry is marked `whole` when the seat has identified every card the owner owns; the names are then exactly what the hidden places hold.
+
+**Whether a seat knows its decklist is a setting of the seat in the game record** (`knows_list`). When it is on, the seat has identified every card it owns from the first observation. It is on for every mode M14 runs. A mode that turns it off leaves the seat to learn its list from play, and no other part of the interface changes.
 
 **The fork keeps the knowledge, beside the event subscriber,** because the same places in the engine disclose a card and move it. Today nothing does: a reveal reaches only the stock AI's memory, which is cleared at each end of turn and not at a shuffle, and the engine remembers one known top card a player.
 
-A seat comes to know a card in three ways.
+A seat identifies a card in four ways.
 
-- The engine shows it: a reveal, a look, a search of a library, the seat's own scry or surveil.
-- The seat sees it go there by name, as when a permanent returns to a hand or a card is put on top of a library face up.
+- The setting above, at the game's start, for its own cards.
+- The engine shows it: a reveal, a look, the seat's own scry or surveil, and a search of a library, which shows the searcher every card in it.
+- The seat sees it in a zone every seat sees.
 - A standing permission to look holds.
 
-**Knowledge follows a card through a move the seat can follow.** That is a move it sees by name, or a move from a place it knows: when the known top card of a library is drawn, the seat knows it in the hand.
+**An identified card stays identified to the game's end.** A card does not leave its owner's cards.
 
-Knowledge ends in four ways.
+**A card stays placed through a move the seat can follow.** That is a move it sees by name, or a move from a place it knows: when the known top card of a library is drawn, the seat knows it in the hand.
 
-- The card enters a zone where every seat sees it, and nothing is left to carry.
-- Its library is shuffled or reordered unseen.
-- A card leaves its hand by a move the seat does not see by name. Every card the seat knew in that hand is dropped, since any of them may be the one that left.
+A card stops being placed, and goes to the seat's `rest` for its owner, in three ways.
+
+- Its library is shuffled or reordered unseen. A card the seat knew on top is still known to be in the deck.
+- A card leaves its hand by a move the seat does not see by name. Every card the seat had placed in that hand goes, since any of them may be the one that left.
 - A card is taken from its library at a place the seat does not know.
 
-**Only certain knowledge is carried in M14.** A card that is "in the hand or on top" belongs to the hidden-card head (`O-018`). Each drop of the third and fourth kind is counted at the game's end, so that head can be sized from the stores.
+**Nothing here is a guess.** "In the hand or on top" is not carried as such: the card is in `rest`, which says only that it is hidden. Sharper beliefs belong to the hidden-card head (`O-018`). The game's end counts how often a card stopped being placed in the second and third ways, so that head can be sized from the stores.
 
-**Three builds read it.** The fork writes it (Build 1). The encoder gives a known card the token of a visible card, with its zone and its place (Build 2). A search copy keeps every card its seat knows where it is and deals the rest (Build 5); today's copy shuffles every library and redeals every other hand.
+**What each build does with it.** The fork writes it (Build 1). The encoder gives a placed card the token of a visible card with its zone and its place, and gives the unplaced cards a form that Build 2 chooses: a token a card is the plain form and costs up to about 90 tokens an observation for a seat's own deck, and one pooled token an owner is the cheap form. A search copy keeps every placed card where it is and deals the hidden places from each owner's cards (Build 5); for a seat whose `rest` is whole, the deal for that owner is exact in content. Today's copy shuffles every library and redeals every other hand.
 
-**Tests owed by Build 1:** a scenario for each way knowledge starts, follows and ends, and the swap test of contracts 3.4 on real frames. The reference test in this repository runs the swap on the fixture.
+**Tests owed by Build 1:** a scenario for each way a card is identified, stays placed and stops being placed, one with the setting off in which a search makes the seat's own list whole, and the swap test of contracts 3.4 on real frames. The reference tests in this repository run the swap on the fixture.
 
 ## Card naming (`O-110`)
 
-**The model names from the faces of the game's pool that pass the engine's test,** less any name the effect excludes, in name order, as symbols in the space `card`. The pool is the format's card list and is public. The engine's own candidate set is every face in its database, tens of thousands, and the two decklists would tell the seat the opponent's deck. The harness hands the worker the pool's name list. Where the engine gives an explicit list it is offered as given.
+**The model names from the faces of the game's pool that pass the engine's test,** less any name the effect excludes, in name order, as symbols in the space `card`. The pool is the format's card list and is public. The engine's own candidate set is every face in its database, tens of thousands. The harness hands the worker the pool's name list. Where the engine gives an explicit list it is offered as given.
 
 **The fork checks the answer,** which the engine does not: the effect takes any string. By reading and not by a run, the stock answer for a land test can be a nonland name.
 
 Seven cards of the pool name a card, all by the engine's test over the whole database, at 0.053 asks a seat-game.
 
-**The stock answer reads hidden cards.** For six of the seven it reads the opponent's library, every card the opponent owns, or the opponent's decklist, and for Demonic Consultation the seat's own library. So the swap test of ADR-0144, point 33, is expected to fail for naming, and the blind fallback is what serves.
+**The stock answer reads hidden cards.** For six of the seven it reads the opponent's library, every card the opponent owns, or the opponent's decklist, and for Demonic Consultation the seat's own library. So the swap test of ADR-0144, point 33, is expected to fail for naming.
 
-**The blind fallback** reads the seat's view and the candidates, draws nothing from the random stream, and names the first candidate found in this order:
+**What a seat knows is what fixes this, and not a rule about naming.** With the section above, the seat's view holds what a player would name from: its own unseen cards, and each opponent's cards it has seen and lost sight of. The fork's rule for Demonic Consultation reads the seat's own `rest` in place of its library. The line that names a card outside the library to exile it all needs the `rest` to be whole, and does not fire otherwise.
 
-1. a card the seat knows in an opponent's hand;
+**The blind teacher** reads the seat's view and the candidates and draws nothing from the random stream. Where the fork has a rule for the card, the rule runs on the view. Otherwise it names the first candidate found in this order:
+
+1. a card the seat has placed in an opponent's hand;
 2. an opponent's commander;
-3. the card owned by an opponent that the seat has seen most often in public zones, the higher mana value and then the name breaking a tie;
-4. the first candidate by name.
+3. a card in the seat's `rest` for an opponent, the higher mana value and then the name breaking a tie;
+4. the card owned by an opponent that the seat has seen most often in public zones, by the same tie;
+5. the first candidate by name.
 
-**Two points are open and are the user's.**
-
-- **Whether a seat may be taken to know its own decklist,** as a player does, and never a library's order. The fork's rule for Demonic Consultation reads the seat's own library. Without it the fallback names an opponent's card and the spell exiles the seat's library.
-- **Whether the first rung imitates the blind fallback** in place of a handover. The fallback is a teacher that does not peek, so the model would hold a fit record for naming and later rungs could move it. ADR-0144 says a handover.
+**One point is open and is the user's (`O-115`): whether the first rung imitates the blind teacher** in place of a handover. The teacher does not peek, so the model would hold a fit record for naming and later rungs could move it. ADR-0144, point 33, says a handover.
 
 ## What is not frozen
 
@@ -87,6 +95,7 @@ Seven cards of the pool name a card, all by the engine's test over the whole dat
 - **The 16 added event kinds** are the session's reading of contracts 3.2.3 and 3.2.4. The stream's two checks confirm or correct them.
 - **The six bus kinds marked not stored,** by the same checks.
 - **The grouping of tasks.**
+- **The encoder's form for a seat's unplaced cards,** which Build 2 chooses.
 - **The value and allocation messages,** which Build 5 owns.
 - **The caps' values and the stops' list,** which the calibration and the first rung set. The schema fixes only where they are written.
 

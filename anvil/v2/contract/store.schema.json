@@ -206,7 +206,7 @@
       "minimum": 0
      },
      "uniqueItems": true,
-     "description": "The seats that know this card's identity, written when it differs from the zone's default (known.md)."
+     "description": "The seats that know this card's identity, written when it differs from the zone's default (docs/design/v2-interface.md, what a seat knows)."
     },
     "top": {
      "type": "integer",
@@ -254,6 +254,38 @@
      "items": {
       "type": "object"
      }
+    },
+    "rest": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "o": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "n": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "whole": {
+        "const": true
+       }
+      },
+      "required": [
+       "s",
+       "o",
+       "n"
+      ],
+      "additionalProperties": false
+     },
+     "description": "For a seat and an owner, the names of the owner's cards the seat has identified and cannot now place, in name order. whole: the seat has identified every card the owner owns."
     }
    },
    "required": [
@@ -266,6 +298,10 @@
   "player": {
    "type": "object",
    "properties": {
+    "knows_list": {
+     "type": "boolean",
+     "description": "Whether the seat has identified every card it owns from the game's start, as a player who knows the decklist."
+    },
     "name": {
      "type": "string"
     },
@@ -294,7 +330,8 @@
    },
    "required": [
     "name",
-    "ans"
+    "ans",
+    "knows_list"
    ],
    "additionalProperties": false
   },

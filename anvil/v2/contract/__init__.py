@@ -242,6 +242,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             last_s = r["s"]
             waiting[r["s"]] = r
             bad += [f"ask {r['s']}: {b}" for b in check_ask(r)]
+            rest = (r.get("obs") or {}).get("rest", [])
+            if len({(x["s"], x["o"]) for x in rest}) != len(rest):
+                bad.append(f"ask {r['s']}: two lists of unplaced cards for one seat and owner")
+            if any(x["n"] != sorted(x["n"]) for x in rest):
+                bad.append(f"ask {r['s']}: unplaced cards out of name order")
             if "act" in r:
                 acts.add(r["act"])
         elif k == "ret":
@@ -285,7 +290,7 @@ HIDDEN_ZONES = ("hand", "library")
 
 def sees(ent: dict[str, Any], seat: int) -> bool:
     """Whether a seat knows a card's identity: the zone's default, replaced by
-    `vis` when the fork wrote one (docs/design/v2-interface.md, known cards)."""
+    `vis` when the fork wrote one (docs/design/v2-interface.md, what a seat knows)."""
     if "vis" in ent:
         return seat in ent["vis"]
     if ent["z"] == "hand":
@@ -299,7 +304,8 @@ def view_obs(obs: dict[str, Any], seat: int) -> dict[str, Any]:
     """An observation as one seat may see it. A card the seat does not know
     keeps its zone, its controller and its public state and loses its name and
     its choices; in a hand or a library it loses its id as well, so nothing
-    links it to a card seen before or after."""
+    links it to a card seen before or after. `rest` keeps the seat's own
+    lists: for each owner, the cards the seat has identified and cannot place."""
     ents = []
     for ent in obs["ents"]:
         out = {k: v for k, v in ent.items() if k not in ("vis", "ordv")}
@@ -310,7 +316,11 @@ def view_obs(obs: dict[str, Any], seat: int) -> dict[str, Any]:
         if "top" in ent and seat not in ent.get("ordv", ent.get("vis", [])):
             out.pop("top")
         ents.append(out)
-    return {**obs, "ents": ents}
+    out_obs = {**obs, "ents": ents}
+    if "rest" in obs:
+        out_obs["rest"] = [{k: v for k, v in x.items() if k != "s"}
+                           for x in obs["rest"] if x["s"] == seat]
+    return out_obs
 
 
 def _strip(value: Any, seat: int) -> Any:

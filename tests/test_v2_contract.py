@@ -122,7 +122,8 @@ def test_a_reader_refuses_a_version_it_does_not_know():
 
 
 @pytest.mark.parametrize("name", ["unforced", "wrong_seat", "bad_pick", "no_callback",
-                                  "bad_event", "short_set", "twin_options", "form"])
+                                  "bad_event", "short_set", "twin_options", "form",
+                                  "rest_order"])
 def test_a_broken_frame_is_caught(name):
     f = frame()
     if name == "unforced":            # one legal answer reached the server
@@ -142,6 +143,8 @@ def test_a_broken_frame_is_caught(name):
         by_s(f, 15)["opts"][1]["id"] = {"e": 13}
     elif name == "form":
         by_s(f, 1)["form"] = "one"
+    elif name == "rest_order":        # a list whose order could carry a library's
+        by_s(f, 4)["obs"]["rest"][0]["n"].reverse()
     assert K.check_frame(f) != []
 
 
@@ -199,6 +202,21 @@ def test_a_seat_sees_its_own_cards_and_the_cards_it_knows():
     assert all("n" not in e and "vis" not in e for e in hidden)
 
 
+def test_a_seat_keeps_the_cards_it_has_identified_and_cannot_place():
+    """A seat that knows its decklist holds the names of its own unseen cards,
+    and holds an opponent's card it saw go back into hiding. It holds no other
+    seat's list (docs/design/v2-interface.md, what a seat knows)."""
+    assert all(p["knows_list"] for p in FRAME[0]["players"])
+    obs = by_s(FRAME, 4)["obs"]
+    mine, theirs = K.view_obs(obs, 0), K.view_obs(obs, 1)
+    own = next(x for x in mine["rest"] if x["o"] == 0)
+    assert own["whole"] and "Sol Ring" in own["n"] and "s" not in own
+    # The known top card is placed, so it is not also among the unplaced.
+    assert "Island" not in own["n"]
+    assert [x["n"] for x in mine["rest"] if x["o"] == 1] == [["Brainstorm"]]
+    assert all(x["o"] == 1 for x in theirs["rest"])
+
+
 def test_a_view_does_not_change_when_only_what_is_hidden_changes():
     """Two games that differ only in what is hidden from seat 0 give seat 0
     equal observations and equal histories (contracts 3.4)."""
@@ -212,6 +230,10 @@ def test_a_view_does_not_change_when_only_what_is_hidden_changes():
             return [rename(x) for x in v]
         if isinstance(v, dict):
             out = {k: rename(x) for k, x in v.items()}
+            if isinstance(out.get("n"), list):      # a list of unplaced cards
+                if out["s"] != 0:
+                    out["n"] = sorted("Scrubland" if n == "Tundra" else n for n in out["n"])
+                return out
             if out.get("n") in swap and out.get("z") != "battlefield":
                 out["e"] = ids.get(out["e"], out["e"])
             if out.get("n") in swap:
