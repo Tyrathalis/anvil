@@ -8,6 +8,9 @@
 #   3. a second pass on the same jar and seeds (run-20261215-merge-repeat) against the new baseline:
 #      whether the baseline reproduces, since every later tip is proven against it.
 # A fixed jar reruns the chain with STEM=<jar stem> RUN=<name> PRIOR=<run dir to compare with>.
+# The placer fix (fork e654441e91) ran it as
+#   STEM=forge-merge-20261215-fix RUN=mergefix PRIOR=data/forkcheck/run-20261215-merge-baseline
+# so its baseline is compared with the unfixed merge's (how many games the fix changes).
 # SINGLE=1 runs the first pass only (an ADR-0025 identity proof of a later tip against PRIOR).
 # Launch:
 #   uv run python -m anvil.runs launch --name merge20261215-forkcheck --dir data/runs/merge-20261215 \

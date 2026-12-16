@@ -467,6 +467,15 @@ new line count and base; it still names #9038 as related, not closed.
 - **Where it is.** The fork carries it in `87d9411e7b` with two `CopierStateTest` cases (`cf78d3f046`). That commit also holds Anvil's departed-player skips (ADR-0131), which are a separate candidate; cut the mana copy and the activator remap alone.
 - **11-29: the same question as Tier 0.12.** His rewrite rebuilds each `Mana` for the copy and rebinds activating players; our optional-decider case was not traced in it. The departed-player skips (ADR-0131) are not in his branch and stay ours.
 
+### 12-15 — Tier 0.14 queued: `PutCounterAll` with a targeted placer throws when its target is gone
+
+**Verdict: queued, not filed; first in the engine slot after #12180, because stock master crashes on it today.**
+
+- **The bug.** [#13263](https://github.com/Card-Forge/forge/pull/13263) (12-09) changed Shadrix Silverquill's third mode from `Placer$ TargetedPlayer` to `Placer$ ThisTargetedPlayer`. When the charm resolves on its other mode and the stack has removed this mode's target as illegal, the placer list is empty, and `CountersPutAllEffect.resolve` reads its first entry: `IndexOutOfBoundsException` at line 74. Before #13263 the old name found the other mode's target, and the mode did nothing without throwing.
+- **The evidence.** Six of 500 mainline games of the merge's forkcheck (Abzan Armor against Arcane Maelstrom, seeds 20260742, 20260923, 20260960, 20260961, 20260994 and 20261128), and six traces in 500 `sim` games of the same decks on stock master `d39bff03e9` with only #12180's log lines. No fork code is in the trace.
+- **Where it is.** The fork carries the fix as `e654441e91`: the mode does nothing when it has no placer (CR 608.2b). `CountersPutAllPlacerTest` has two cases, and the first fails without the fix. Seven lines in forge-game.
+- **Not read.** Why the stock AI leaves that mode without a legal target was not traced; a human's game reaches the same state when the targeted player leaves a multiplayer game.
+
 ### 11-20 — crash candidates from the M13 reads, none filed
 
 - **`SacrificeEffect.resolve`, `ArrayIndexOutOfBoundsException`.** A `SacEachValid` script without `SacMessage` builds one description and indexes it once per type. Every one of the four cards that use it (To the Slaughter, Structural Collapse, Perilous Predicament, Catch // Release) throws on its second type. The commonest crash of the merged era (about 0.2% of games). Fixed in the fork (`87d9411e7b`); a clear small PR.
