@@ -51,8 +51,8 @@ closed on 2026-11-16: its five-week training run raised the network 9.5pp
 over its starting reference. M13 asked what in that recipe produces the
 gain and closed on 2026-12-10: from the run's plateau no arm produced a
 gain to attribute, and search off did not lose to the control at a third
-of the iteration time. The next milestone is a simpler model that answers
-every engine decision (v2); it is not chartered yet. The RL checkpoint of
+of the iteration time. M14 opened on 2026-12-16: it builds a simpler model
+that answers every engine decision (v2) and trains it on the game's outcome. The RL checkpoint of
 record plays at 61.3% ± 0.7pp against Forge's heuristic AI, network alone
 (as of 2026-12-07, on the current engine pin). The live state is the Status section of
 [CLAUDE.md](CLAUDE.md); the [project map](docs/generated/project-map.html) is the
