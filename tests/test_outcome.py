@@ -49,7 +49,9 @@ def test_a_rules_draw_scores_a_half_for_each_seat():
 def test_a_count_cap_scores_zero_for_every_seat(row, reason):
     o = classify(row)
     assert o.kind == CAP and o.scores == (0.0, 0.0) and o.cause.split(":")[0] == reason
-    assert o.scores is not None and sum(o.scores) == 0.0  # the seats' scores do not sum to one at a cap
+    assert (
+        o.scores is not None and sum(o.scores) == 0.0
+    )  # the seats' scores do not sum to one at a cap
 
 
 @pytest.mark.parametrize(
