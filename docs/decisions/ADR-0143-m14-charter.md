@@ -16,7 +16,7 @@ What is not agreed is the milestone itself: its order, what closes each part, wh
 
 **Proposed: M14 opens.** Its plan is [m14-plan.md](../design/m14-plan.md), which holds the build order, the done-when clauses and the hold conditions. In brief:
 
-1. **Build 0, closed:** the upstream merge and the references' re-read. Two agreed reads on the merged jar come before any fork commit: `O-090`'s replays and the undo's first measurement.
+1. **Build 0, closed:** the upstream merge and the references' re-read. One agreed read on the merged jar comes before any fork commit, the undo's first measurement (`O-095`); `O-090`'s replays are done.
 2. **Build 1, the fork:** the undo, v2's controller beside the old one, the engine's side of the outcome contract, and the event record. Each commit proves the old path unchanged, so the references stand.
 3. **Build 2, Python:** the network, the decision record and the sources' adapters, a new driver and trainer, and the reads through `anvil.outcome`.
 4. **Build 3, the first rung and the calibration:** v2 imitates the heuristic on every ask. The rung closes on coverage, with a strength floor and no parity gate.
@@ -37,7 +37,7 @@ What is not agreed is the milestone itself: its order, what closes each part, wh
 
 **Routing.** Every open item with the destination `v2-scoping` carries a proposed route in its registry note, marked as proposed under this ADR; destinations do not change until the charter is accepted. They fall in five groups:
 
-- **Into a build:** `O-013`, `O-014`, `O-015`, `O-056`, `O-066`, `O-072`, `O-076`, `O-078`, `O-082`, `O-086`, `O-087`, `O-102`, `O-104`, `O-105`; with them from other destinations, `O-011`, `O-024`, `O-029` to `O-033`, `O-044`, `O-090`, `O-092`, `O-093`, `O-095` to `O-101`.
+- **Into a build:** `O-013`, `O-014`, `O-015`, `O-056`, `O-066`, `O-072`, `O-076`, `O-078`, `O-082`, `O-086`, `O-087`, `O-102`, `O-104`, `O-105`; with them from other destinations, `O-011`, `O-024`, `O-029` to `O-033`, `O-044`, `O-092`, `O-093`, `O-095` to `O-101`.
 - **Settled by a charter question:** `O-073`, `O-075`, `O-083`, `O-103`.
 - **Closed as already decided or overtaken:** `O-047` (split into four builds' items and one dropped), `O-048`, `O-049`, `O-081`.
 - **Conditional, with its trigger named:** `O-016`, `O-017`, `O-020`, `O-091`, `O-094`, `O-106`.

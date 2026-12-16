@@ -42,10 +42,9 @@ The fork has one writer at a time. Python pieces are written in parallel in work
 
 ### Build 0 — the upstream merge and the references (closed)
 
-Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the references are re-read ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)). Two reads on the merged jar remain before any fork commit, both already agreed:
+Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the references are re-read ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)). `O-090`'s eight saved games were replayed on the merged jar 12-16 and all finish, and the combat-damage error's cause is found (contracts, 2.3.3). One read remains before any fork commit, already agreed:
 
-1. **`O-090`'s eight saved games are replayed** on the merged jar, with the combat-damage error's cause read in the same pass.
-2. **The undo's first measurement:** a mark and a restore at every priority ask of the standing 500 seeds, with the fields that differ after a restore listed (`O-095`). The same pass compares a copy's fields with its mainline's for `O-100`.
+1. **The undo's first measurement:** a mark and a restore at every priority ask of the standing 500 seeds, with the fields that differ after a restore listed (`O-095`). The same pass compares a copy's fields with its mainline's for `O-100`.
 
 ### Build 1 — the fork: v2's controller, the undo, the end records and the event record
 
