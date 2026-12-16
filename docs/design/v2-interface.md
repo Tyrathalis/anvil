@@ -1,6 +1,6 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is a first draft by one session and has not been reviewed.** The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Where a file settles something the contracts left open, this document says so and marks it as the session's. Nothing in the fork is built against it yet. Its facts about the fork's code are from two read-only subagent readings of the pin on 12-16 and the session's own dump of the jar's class lists; they are not rechecked line by line.
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is a first draft by one session. Astra reviewed it 12-16 and holds that the sessions cannot split on it yet ([review](../ops/gpt-v2-interface-review-2026-12-16.md)); the section "What the review found" lists what a second draft settles.** The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Where a file settles something the contracts left open, this document says so and marks it as the session's. Nothing in the fork is built against it yet. Its facts about the fork's code are from two read-only subagent readings of the pin on 12-16 and the session's own dump of the jar's class lists; they are not rechecked line by line.
 
 ## What is frozen
 
@@ -12,7 +12,7 @@
 | `events.yaml` | The event kinds: the engine bus's 60 and the 16 the fork adds | A test against the engine's list at the pin |
 | `engine_callbacks.txt`, `engine_cost_parts.txt`, `engine_events.txt` | The engine's own lists at `08a27b571b`: 136 overridable controller methods, 40 cost parts, 60 event records | Written by `scripts/v2_engine_callbacks.py` from a jar |
 | `__init__.py` | The reference reading: an option's identity, a well-formed ask and answer, and what a seat may see | 22 tests |
-| `fixtures/frame.jsonl` | One hand-written frame of 45 records with every pick form, every answerer, an undone action and a shown card | The same tests |
+| `fixtures/frame.jsonl` | One hand-written frame of 45 records with every pick form, every answerer but a handover, an undone action and a shown card | The same tests |
 
 A change to any of them is a change to the interface. It bumps `INTERFACE_VERSION`, which the frame's header and the wire's hello both carry, and a worker and a server that disagree end the session.
 
@@ -46,11 +46,11 @@ Each of these is the session's choice of 12-16.
 A seat identifies a card in four ways.
 
 - The setting above, at the game's start, for its own cards.
-- The engine shows it: a reveal, a look, the seat's own scry or surveil, and a search of a library, which shows the searcher every card in it.
+- The engine shows it: a reveal, a look, the seat's own scry or surveil, and a search of a library, which shows the searcher the cards the engine lets it look at: every card, the top four under a limit, or none.
 - The seat sees it in a zone every seat sees.
 - A standing permission to look holds.
 
-**An identified card stays identified to the game's end.** A card does not leave its owner's cards.
+**An identified card stays identified to the game's end.** A deck card does not leave its owner's cards. A token or a copy is not a deck card and is never in `rest`.
 
 **A card stays placed through a move the seat can follow.** That is a move it sees by name, or a move from a place it knows: when the known top card of a library is drawn, the seat knows it in the hand.
 
@@ -70,9 +70,9 @@ A card stops being placed, and goes to the seat's `rest` for its owner, in three
 
 **The model names from the faces of the game's pool that pass the engine's test,** less any name the effect excludes, in name order, as symbols in the space `card`. The pool is the format's card list and is public. The engine's own candidate set is every face in its database, tens of thousands. The harness hands the worker the pool's name list. Where the engine gives an explicit list it is offered as given.
 
-**The fork checks the answer,** which the engine does not: the effect takes any string. By reading and not by a run, the stock answer for a land test can be a nonland name.
+**The fork checks the answer,** which the engine does not: the effect takes any string. The stock answer for a land test is a nonland in the stores of 12-16: Lórien Revealed was named for `Land` (`promo-e4-avg5arm-s0`, `inv-0001`, game 27).
 
-Seven cards of the pool name a card, all by the engine's test over the whole database, at 0.053 asks a seat-game.
+Seven cards of the pool name a card, all by the engine's test over the whole database, at 0.053 asks a seat-game in the audit and 0.031 in a sample of 648 seat-games of 12-16.
 
 **The stock answer reads hidden cards.** For six of the seven it reads the opponent's library, every card the opponent owns, or the opponent's decklist, and for Demonic Consultation the seat's own library. So the swap test of ADR-0144, point 33, is expected to fail for naming.
 
@@ -99,6 +99,19 @@ Seven cards of the pool name a card, all by the engine's test over the whole dat
 - **The value and allocation messages,** which Build 5 owns.
 - **The caps' values and the stops' list,** which the calibration and the first rung set. The schema fixes only where they are written.
 
+## What the review found
+
+Astra's review of 12-16 holds that the sessions cannot split on this draft, and the session's checks agree ([review](../ops/gpt-v2-interface-review-2026-12-16.md), with the check table). A second draft settles these six before any session builds on the files.
+
+1. **Identity of an occurrence.** Two options of one ask share an entity and an ability key in about 5% of priority asks and a fifth of trigger-order asks in the stores of 12-16. Two triggers of one permanent for two causes are the plain case. An option needs a reference to the occurrence the engine holds, beside the ability's key. A card's id is given out in the sorted order of its deck, so the network takes an id as an alias in the seat's view and never as a number.
+2. **The whole of what the model is given.** The draft's view covers the observation and the events. The ask itself is not projected: its labels, its subject, its bounds and the order of its options can each carry hidden state. One projection gives the whole input, by a list of fields allowed and not by a list removed.
+3. **Which answers are legal.** The five forms give a count and not the engine's conditions: a budget across modes, an early stop, a decline, a null. Each pick needs the options open after it from the engine, or another ask.
+4. **The records.** A decision's context, the answer as tried and as applied, a probability for each step of the decoder with the stop, and an end record that the outcome accounting can read without the harness's own file.
+5. **The wire's tail.** The records after a game's last ask never reach the server. A game needs a cursor over its records, and a close that carries the rest.
+6. **Knowledge of hidden cards.** A search can be limited. A reorder of the top cards leaves the bottom known. Two sightings of one name across a shuffle are not two copies, so `rest` has to carry what is guaranteed and no more.
+
+The review also corrects catalogue rows (an optional trigger's acceptance, optional costs on a cast from an effect, the order of costs, attack and block as more than sets, damage that can be deferred) and classifies the 17 unread cost parts; those were not all checked by the session.
+
 ## At a fork bump
 
-`uv run python scripts/v2_engine_callbacks.py --jar <jar> --commit <commit>` rewrites the three engine lists. The tests then fail on any callback, cost part or event the merge added, dropped or changed, and the catalogue is edited until they pass. Upstream changed one callback's signature at the merge of 12-15.
+`uv run python scripts/v2_engine_callbacks.py --jar <jar> --commit <commit>` rewrites the three engine lists. The tests then fail on any callback whose name or parameter types changed, and on any cost part or event whose name or field names changed, and the catalogue is edited until they pass. They do not hold a return type or what a callback does. Upstream changed one callback's signature at the merge of 12-15.

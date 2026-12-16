@@ -129,7 +129,7 @@ callbacks:
   "isAI()": {d: lifecycle}
   "isFullControl(FullControlFlag)": {d: lifecycle}
   "isGuiPlayer()": {d: lifecycle}
-  "isOrderedZone()": {d: lifecycle, note: "False for every seat: the graveyard is not ordered in this ruleset."}
+  "isOrderedZone()": {d: lifecycle, note: "False for every seat. True makes the engine sort the seat's hand at every change (PlayerZone.onChanged); the graveyard's order is Game.isGraveyardOrdered."}
   "mulliganKeepHand(Player,int)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: mulligan}]}
   "notifyOfValue(SpellAbility,GameObject,String)": {d: shown, note: "Writes a Value event."}
   "orderAndPlaySimultaneousSa(List)": {d: procedure}

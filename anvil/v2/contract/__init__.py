@@ -134,8 +134,12 @@ def answers(dec: dict[str, Any]) -> int:
         return min(2, n)
     if form == "order":
         return 2 if n > 1 else 1
+    if dec["max"] == 0:
+        return 1 if dec["min"] == 0 else 0
     if dec.get("rep"):
-        return 2 if n > 1 or dec["min"] < dec["max"] else min(1, n)
+        if n == 0:
+            return 1 if dec["min"] == 0 else 0
+        return 2 if n > 1 else min(2, dec["max"] - dec["min"] + 1)
     hi = min(dec["max"], n)
     if dec["min"] > hi:
         return 0
@@ -160,7 +164,7 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
         if len(set(keys)) != len(keys):
             bad.append("two options with one identity")
         kinds = {k[0] for k in keys}
-        if row["d"] == "ask" and not kinds <= set(row["ids"]) | {"literal"}:
+        if row["d"] == "ask" and not kinds <= set(row["ids"]):
             bad.append(f"identity kinds {sorted(kinds)} outside {row['ids']}")
         if form == "yes_no" and [o["id"] for o in opts] != YES_NO:
             bad.append("a yes-or-no ask whose options are not no, yes")
@@ -242,6 +246,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             last_s = r["s"]
             waiting[r["s"]] = r
             bad += [f"ask {r['s']}: {b}" for b in check_ask(r)]
+            if not (r.get("forced") or r.get("obs")):
+                bad.append(f"ask {r['s']}: a decision with no observation")
             rest = (r.get("obs") or {}).get("rest", [])
             if len({(x["s"], x["o"]) for x in rest}) != len(rest):
                 bad.append(f"ask {r['s']}: two lists of unplaced cards for one seat and owner")
@@ -263,6 +269,10 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                            f"{'a decision' if unforced else 'forced'}")
             if r["by"] == "model" and seat != "model":
                 bad.append(f"answer {r['s']}: the model answered a seat that is not its own")
+            if r["by"] == "stock" and seat != "stock":
+                bad.append(f"answer {r['s']}: the heuristic answered the model's seat with no handover")
+            if r["by"] == "model" and not r.get("mdl", {}).get("logp") and "picks" in r["ans"]:
+                bad.append(f"answer {r['s']}: a model answer with no log probabilities")
             if r["by"] == "handover" and dec["cb"] not in game["handover"]:
                 bad.append(f"answer {r['s']}: a handover that the game record does not list")
             if r["by"] == "coverage" and row.get("d") != "unenumerated":

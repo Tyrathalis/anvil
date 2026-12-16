@@ -123,7 +123,8 @@ def test_a_reader_refuses_a_version_it_does_not_know():
 
 @pytest.mark.parametrize("name", ["unforced", "wrong_seat", "bad_pick", "no_callback",
                                   "bad_event", "short_set", "twin_options", "form",
-                                  "rest_order"])
+                                  "rest_order", "no_obs", "stock_on_model", "no_logp",
+                                  "stray_literal"])
 def test_a_broken_frame_is_caught(name):
     f = frame()
     if name == "unforced":            # one legal answer reached the server
@@ -143,6 +144,16 @@ def test_a_broken_frame_is_caught(name):
         by_s(f, 15)["opts"][1]["id"] = {"e": 13}
     elif name == "form":
         by_s(f, 1)["form"] = "one"
+    elif name == "no_obs":            # a decision the trainer could not read
+        by_s(f, 4)["obs"] = None
+    elif name == "stock_on_model":    # the heuristic answered with no written handover
+        by_s(f, 4, "ret").update(by="stock")
+    elif name == "no_logp":
+        by_s(f, 4, "ret")["mdl"]["logp"] = []
+    elif name == "stray_literal":     # a literal on an ask whose row has none
+        d = next(r for r in f if r["k"] == "dec" and "literal" not in (K.ask_row(r) or {}).get("ids", ["literal"])
+                 and r["form"] == "one" and not r.get("forced"))
+        d["opts"][0]["id"] = {"lit": "pass"}
     elif name == "rest_order":        # a list whose order could carry a library's
         by_s(f, 4)["obs"]["rest"][0]["n"].reverse()
     assert K.check_frame(f) != []
@@ -211,6 +222,9 @@ def test_a_seat_keeps_the_cards_it_has_identified_and_cannot_place():
     mine, theirs = K.view_obs(obs, 0), K.view_obs(obs, 1)
     own = next(x for x in mine["rest"] if x["o"] == 0)
     assert own["whole"] and "Sol Ring" in own["n"] and "s" not in own
+    # No picks and nothing else is one answer, not a decision.
+    none = {"form": "set", "min": 0, "max": 0, "rep": True, "opts": [{}, {}]}
+    assert K.answers(none) == 1
     # The known top card is placed, so it is not also among the unplaced.
     assert "Island" not in own["n"]
     assert [x["n"] for x in mine["rest"] if x["o"] == 1] == [["Brainstorm"]]
