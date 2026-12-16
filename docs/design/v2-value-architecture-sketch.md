@@ -1,6 +1,6 @@
 # v2 value architecture sketch: a full-visibility critic, a student, and an action-value head
 
-**Doc status:** living · sketch of 2026-12-09 from the M13 scoping session: the considerations to carry into the v2 boundary's scoping; nothing decided or scheduled
+**Doc status:** living · sketch of 2026-12-09 from the M13 scoping session: the considerations to carry into the v2 boundary's scoping; nothing decided or scheduled · **The contracts agreed 12-15 govern where they differ from this sketch:** the outcome's scoring is [ADR-0141](../decisions/ADR-0141-outcome-contract.md), and the bridge, the store, the model and the training sources' interface (a direction on the scores and a weight, not a target and a weight) are [v2-contracts.md](v2-contracts.md).
 
 Evidence is in the [M13 running record](m13-running-record.md) (12-07 to 12-09) and [ADR-0125](../decisions/ADR-0125-value-head-track.md).
 

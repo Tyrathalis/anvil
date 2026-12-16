@@ -20,6 +20,7 @@ Maintenance: when an ADR births a rule, add it here in the same commit batch; wh
 - **A head is served only with a fit record in the checkpoint.** An init that is "safe by design" is not a fit, with no exceptions ([ADR-0104](decisions/ADR-0104-m12-build2-acting-rule-and-dayzero-read.md) addendum).
 - **Run the pick-vs-leaf read before any arm of a distilled head.** Value deviations out of sample by the pool's own leaf (positives and ties apart); a head whose deviations net ≤ 0 does not serve, and a gate clears the arithmetic's precision bar on the held-out curve before it earns a read ([ADR-0105](decisions/ADR-0105-m12-build3-decision-surfaces-and-ability-representation.md) addenda).
 - **A control for a label-side check contains the labelling seat.** Read the store manifest's bridge and seats before citing a control ([ADR-0122](decisions/ADR-0122-union-target-mask.md) addendum).
+- **A finished game is scored by `anvil.outcome` and nowhere else** ([ADR-0141](decisions/ADR-0141-outcome-contract.md)). A win is 1 and 0, a rules draw a half each, a count cap 0 for every seat, and everything else is void: counted, never scored, and out of a pairing on both sides. A report prints its games by kind, its caps by reason and its voids by cause. No seat's value is taken as one minus the other's, and the wall clock is a guard whose games are void, never a cap.
 
 ## Training-loop design
 

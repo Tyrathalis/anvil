@@ -1,7 +1,7 @@
 # ADR-0141: one outcome contract: a game has one end kind and each seat one score, from one module
 
 - **Date:** 2026-12-15
-- **Status:** proposed (third draft; [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first and [Astra's](../ops/gpt-v2-contracts2-review-2026-12-15.md) of the second are folded in)
+- **Status:** accepted (the user, 2026-12-15, as its third draft; [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first and [Astra's](../ops/gpt-v2-contracts2-review-2026-12-15.md) of the second are folded in)
 - **Amends:** ADR-0135 (late addendum of 2026-11-30, the scoring rule); ADR-0102 (pin 3, the caps)
 - **Design-doc anchor:** §7 of anvil-design-v2.md (evaluation); the [v2 sketch](../design/v2-value-architecture-sketch.md), consideration 10; registry `O-005`
 
@@ -65,5 +65,6 @@ The user's direction of 12-15: scoring is standardised in one module; a rules dr
 - **Rules draws are rare,** so the trainer's change is small: nearly every draw on file is a cap (ADR-0135).
 - **The search's values move at v2's boundary.** A capped copy is worth 0 and not a half, and a copy inherits its game's remaining budget. v2 is a dataset boundary already.
 - **A hang inside the engine is void and not a loss.** The 8 crashes and the stack overflows of `O-090` are of this kind. A count on the engine's work between two asks would turn them into caps; it is a candidate under `O-090` and is not part of this decision.
-- **A standing rule is born** and goes into [standing-rules.md](../standing-rules.md) when this is accepted: a finished game is scored by `anvil.outcome` and nowhere else.
-- **Follow-ups** go into the [registry](../data/open-items.yaml) on acceptance: the module and the migration of the sites v2 keeps; the engine's end records, the rollout sites, the copy's budget and the terminal leaf, after the upstream merge (`O-074`); Ante's certification under the contract.
+- **A standing rule is born,** in [standing-rules.md](../standing-rules.md) under gates and reads: a finished game is scored by `anvil.outcome` and nowhere else.
+- **The module exists.** `anvil/outcome.py` and `tests/test_outcome.py` were written on acceptance. The test holds the list of the 51 files that read a game's end fields before it, and fails on a new one.
+- **Follow-ups** are in the [registry](../data/open-items.yaml): the migration of the reads v2 keeps (`O-093`); the engine's end records, the rollout sites, the copy's budget and the terminal leaf, after the upstream merge (`O-092`, behind `O-074`); Ante's certification under the contract (`O-094`).

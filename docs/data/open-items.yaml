@@ -52,32 +52,32 @@ items:
     item: One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads.
     source: ADR-0139, pre-charter table; Neon, 12-09 and 12-10
     destination: v2-pre-charter
-    state: waiting-user
-    note: Its absence made three false readings in M13's last week. **Drafted 12-15** as [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md), proposed, in its second draft after Astra's and Neon's reviews - one end kind and one score a seat from `anvil/outcome.py`; a count cap is 0 for every seat, a rules draw a half, and the wall clock is a guard whose games are void (the user, 12-15). It waits on the user's agreement. On acceptance the module, the engine's end records and Ante's certification become items of their own.
+    state: done
+    note: Its absence made three false readings in M13's last week. **Drafted 12-15** as [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md), proposed, in its second draft after Astra's and Neon's reviews - one end kind and one score a seat from `anvil/outcome.py`; a count cap is 0 for every seat, a rules draw a half, and the wall clock is a guard whose games are void (the user, 12-15). It waits on the user's agreement. On acceptance the module, the engine's end records and Ante's certification become items of their own. **Closed 12-15** - the user accepted ADR-0141, and `anvil/outcome.py` with its test is built. What is left has its own items (`O-092`, `O-093`, `O-094`).
   - id: O-006
     item: The event record between a seat's windows.
     source: ADR-0139, pre-charter table; the user, 12-09 16:40
     destination: v2-pre-charter
-    state: open
-    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 3, second draft after two reviews - typed `ev` records from the bus, added emits where it is silent and what a seat is shown; visibility per seat at disclosure; an undone action discloses nothing; the model reads one cycle of turns. Agreed with `O-007`'s document. Events a game are not measured (the first fork commit after `O-074`).
+    state: done
+    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 3, second draft after two reviews - typed `ev` records from the bus, added emits where it is silent and what a seat is shown; visibility per seat at disclosure; an undone action discloses nothing; the model reads one cycle of turns. Agreed with `O-007`'s document. Events a game are not measured (the first fork commit after `O-074`). **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the build is `O-097`.
   - id: O-007
     item: The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw.
     source: ADR-0139, pre-charter table; audit
     destination: v2-pre-charter
-    state: waiting-user
-    note: These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed. **Drafted 12-15** as the [contracts](docs/design/v2-contracts.md), second draft after Astra's and Neon's reviews; it carries `O-006`, `O-008`, `O-009`, `O-067`, `O-068` and `O-079` too and waits on the user's agreement. A fault is answered once by the stock controller and stamped (the user, 12-15), with weight zero in training; play or draw is a two-option ask; the model's seat casts through the engine's own cast procedure; the mask never runs the heuristic's payer. The `assignCombatDamage` 'nothing to decide' error has three possible causes in code, none confirmed (section 2.3).
+    state: done
+    note: These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed. **Drafted 12-15** as the [contracts](docs/design/v2-contracts.md), second draft after Astra's and Neon's reviews; it carries `O-006`, `O-008`, `O-009`, `O-067`, `O-068` and `O-079` too and waits on the user's agreement. A fault is answered once by the stock controller and stamped (the user, 12-15), with weight zero in training; play or draw is a two-option ask; the model's seat casts through the engine's own cast procedure; the mask never runs the heuristic's payer. The `assignCombatDamage` 'nothing to decide' error has three possible causes in code, none confirmed (section 2.3). **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the fork work is `O-095` and `O-096`, with `O-072` and `O-073`.
   - id: O-008
     item: The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask.
     source: ADR-0139, pre-charter table; m13-plan routed table (three rows)
     destination: v2-pre-charter
-    state: open
-    note: The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), sections 2.3 and 2.7; agreed with `O-007`'s document. Stops are deferred (the user, 12-15) as `O-091`.
+    state: done
+    note: The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), sections 2.3 and 2.7; agreed with `O-007`'s document. Stops are deferred (the user, 12-15) as `O-091`. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); fixed stops at 1% with an asked share are in v2 (2.10) and learned stops are `O-091`.
   - id: O-009
     item: The loop config prune; `tuck_filled`, the uncounted model errors, the gradient-norm rows' scale, and the mode probe's partial restore.
     source: ADR-0139, pre-charter table; m13-plan routed table (two rows); [Neon's review](docs/ops/neon-review-2026-11-30.md), 9.1, 9.2, 9.4, 9.5
     destination: v2-pre-charter
-    state: open
-    note: v2 retrains from a fresh network, so the prune is its model definition. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 4 - a new driver and trainer with `selfplay.py` and `rl.py` frozen as the recipe of record, and the four defects each answered (4.6). Agreed with `O-007`'s document.
+    state: done
+    note: v2 retrains from a fresh network, so the prune is its model definition. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 4 - a new driver and trainer with `selfplay.py` and `rl.py` frozen as the recipe of record, and the four defects each answered (4.6). Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the loop's build is `O-098`.
   - id: O-010
     item: The lookahead-distillation pilot (16 to 18 box hours, Neon's figure).
     source: ADR-0139, pre-charter table and decision 4; Neon, three reviews
@@ -454,14 +454,14 @@ items:
     item: A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one.
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
     destination: v2-pre-charter
-    state: open
-    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.7.1 - the model's seat takes the engine's own cast procedure (`PlaySpellAbility`), which sets targets after the modes; the first draft's step order was wrong (both reviews). Fork work after `O-074`. Agreed with `O-007`'s document.
+    state: done
+    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.7.1 - the model's seat takes the engine's own cast procedure (`PlaySpellAbility`), which sets targets after the modes; the first draft's step order was wrong (both reviews). Fork work after `O-074`. Agreed with `O-007`'s document. **Closed 12-15** as a design - the user agreed the [contracts](docs/design/v2-contracts.md); the fork change is `O-096`.
   - id: O-068
     item: The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn.
     source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 6"
     destination: v2-pre-charter
-    state: open
-    note: Read in code; its rate is not measured. With v2's bridge contract (O-007). **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.4.5 - v2's mask never runs the heuristic's payer, and has no interim mask on that path, since a memory snapshot does not cover its other writes (both reviews). Agreed with `O-007`'s document.
+    state: done
+    note: Read in code; its rate is not measured. With v2's bridge contract (O-007). **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.4.5 - v2's mask never runs the heuristic's payer, and has no interim mask on that path, since a memory snapshot does not cover its other writes (both reviews). Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); v2's mask does not run the heuristic's payer, and the proof is 2.9's state comparison, built with `O-096`.
   # The charter-decisions session, 12-10 and 12-11
   - id: O-071
     item: The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin.
@@ -516,8 +516,8 @@ items:
     item: The sketch's single interface for the three training sources (a target distribution and a weight) is underspecified - a negative advantage, a two-option comparison and a full distribution do not reduce to it alike - and the trainer's division by trajectory length is part of the objective.
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 5"
     destination: v2-scoping
-    state: open
-    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 4.4 - a source returns a direction on the scores and a weight, and the trainer's loss is one expression; both reviews arrive at this form, and the first draft's 'improved policy' was wrong for the outcome. Agreed with `O-007`'s document.
+    state: done
+    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 4.4 - a source returns a direction on the scores and a weight, and the trainer's loss is one expression; both reviews arrive at this form, and the first draft's 'improved policy' was wrong for the outcome. Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md), 4.4; the adapters and their gradient tests are built with `O-098`.
   - id: O-080
     item: The scorer pilot's trainer never saw `confirmTrigger` - train it, add a coverage test from the engine's bridged callbacks to the trainer's tasks, and re-read the pilot.
     source: "[GPT](docs/ops/gpt-pilot-review-2026-12-12.md) and [Neon](docs/ops/neon-pilot-review-2026-12-12.md) reviews, finding 1"
@@ -590,10 +590,46 @@ items:
     source: the user, 12-15 (deferred from `O-008`, with its size asked for)
     destination: v2-scoping
     state: open
-    note: Sized 12-15 on 4,800 self-play and 4,999 read games ([contracts](docs/design/v2-contracts.md), 2.10) - skipping pass-only asks, already in v2, saves 27.2% of a model seat's forward calls; fixed stops at steps where the seat acts under 1% of the time bring that to 46.7% for 0.70% of actions lost; a yield to 54.3% for 3.5%; the bound for a learned stop is 82.6%. In games an hour the bound is an estimated +46% to +169%. Lost actions are counted and not valued, and the bridge's time outside the server's batcher is not measured. It waits on v2's measured throughput.
+    note: Sized 12-15 on 4,800 self-play and 4,999 read games ([contracts](docs/design/v2-contracts.md), 2.10) - skipping pass-only asks, already in v2, saves 27.2% of a model seat's forward calls; fixed stops at steps where the seat acts under 1% of the time bring that to 46.7% for 0.70% of actions lost; a yield to 54.3% for 3.5%; the bound for a learned stop is 82.6%. In games an hour the bound is an estimated +46% to +169%. Lost actions are counted and not valued, and the bridge's time outside the server's batcher is not measured. Decided 12-15 (the user) - fixed stops at 1% are in v2 from the start with a share of stopped asks still put to the model, so no play is unavailable and the list can change later; they add an estimated +9% to +23% in games an hour to skipping pass-only asks. What stays here is the learned stop, which waits on v2's measured throughput.
   - id: O-092
-    item: Four rollout sites read the winner without the unique-winner rule, so a rollout the harness ended can be labelled a win for an arbitrary seat; and a copy starts with a fresh window budget.
+    item: The engine's side of ADR-0141 - every `end` record carries its cause, the marked winners and the counters; four rollout sites read the winner without the unique-winner rule, so a rollout the harness ended can be labelled a win for an arbitrary seat; a copy starts with a fresh window budget; the search's finished copy is worth the seat's score; a stop is written as a stop.
     source: Astra's and Neon's reviews of v2's contracts, 12-15; read by the session at `AnvilRun.java:3376`, `:3555`, `:4407`, `:4615` and `Game.java:1156`
     destination: v2-pre-charter
     state: open
     note: How often a rollout ends at a cap is not measured, so rollout labels on file cannot be corrected; v2's rollout-truth holdout is generated fresh. The search's own runner uses the unique-winner rule. Fork work after `O-074`, with the engine's end records of [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md).
+  - id: O-093
+    item: The reads v2 keeps score through `anvil.outcome`, and print their games by kind, caps by reason and voids by cause.
+    source: ADR-0141, point 8; the user's acceptance, 12-15
+    destination: v2-first-launch
+    state: open
+    note: The module and its test exist. `game_score.py`, the head to head, the paired reads and the close packet move at v2's boundary, since moving them now would change how M13's figures reproduce (a clock end becomes void, `no_outcome` and `drill_skip` stop scoring a half). The 51 earlier readers are listed in `tests/test_outcome.py`; a file leaves the list when it moves.
+  - id: O-094
+    item: The luck ledger certified under ADR-0141, where the two seats' values do not sum to one.
+    source: Astra's and Neon's reviews of v2's contracts, 12-15; ADR-0141
+    destination: v2-scoping
+    state: open
+    note: Ante signs a seat-1 correction as the negative of seat 0's and centres play or draw on a half (`anvil/ante/certify.py:54-70`). Until it is certified again it is a statistic of decisive games, named so.
+  - id: O-095
+    item: The undo of an action - a checkpoint before an action's first ask, with a proof that an undone action leaves the whole state as it was, and a void where it does not.
+    source: "[contracts](docs/design/v2-contracts.md), 2.2.10; Astra's review of the second draft, 12-15"
+    destination: v2-first-launch
+    state: open
+    note: Forge has none. Its payment decides and pays one cost part at a time (`CostPayment.java:147-166`); by the review's reading its rollback refunds no sacrifice, discard or life and nothing rewinds the random stream. The mechanism is not chosen (deciding every part before paying any, or a saved copy). Fork work after `O-074`.
+  - id: O-096
+    item: The model's seat casts through the engine's own cast procedure, with a controller that has no screen; the heuristic's entries of the contracts' table 2.8 are removed or hooked, and a tripwire counts any that remain.
+    source: "[contracts](docs/design/v2-contracts.md), 2.7.1, 2.2.11 and 2.8; agreed by the user 12-15"
+    destination: v2-first-launch
+    state: open
+    note: It carries the fork fix for `O-067` (a modal spell's targets), the cost picks as asks and the announced values. A free cast from an effect, a play with no stack, a trigger and a copy keep their own paths, each hooked. Fork work after `O-074`.
+  - id: O-097
+    item: The event record's build - the subscriber, typed records at the sites the bus is silent on, what a seat is shown, the two checks, and a smoke of about 100 games that reports events a game by kind and the frame's size.
+    source: "[contracts](docs/design/v2-contracts.md), section 3; agreed by the user 12-15"
+    destination: v2-first-launch
+    state: open
+    note: The reviewers estimate 1,000 to 2,500 records a game; nothing on disk measures it. The silent sites are the reviewers' readings and are confirmed by the first check. Fork work after `O-074`; `O-066` and `O-075` go with it.
+  - id: O-098
+    item: v2's loop and trainer - a new driver and trainer beside the frozen recipe of record, with the training sources as adapters on one loss, each with its gradient test, V-trace with an explicit lambda, the stop-gradient switches, a run cloned whole and the rollout-truth holdout as a routine.
+    source: "[contracts](docs/design/v2-contracts.md), section 4; agreed by the user 12-15"
+    destination: v2-loop
+    state: open
+    note: The source test's build list ([plan](docs/design/v2-source-test.md), 'What must exist first') is inside it - the allocation head's fit, the refresh routine and the read drivers for two fits a side.

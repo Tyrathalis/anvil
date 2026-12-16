@@ -1,6 +1,6 @@
 # v2 contracts: the bridge, the store, the model and the trainer
 
-**Doc status:** living · the third draft of 2026-12-15 for registry items `O-006` to `O-009`, `O-067`, `O-068` and `O-079`, with the outcome contract in [ADR-0141](../decisions/ADR-0141-outcome-contract.md) (`O-005`). [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first draft and [Astra's](../ops/gpt-v2-contracts2-review-2026-12-15.md) of the second are folded in. **Nothing here is agreed.** Nothing is built, and no fork file is changed.
+**Doc status:** living · the third draft of 2026-12-15 for registry items `O-006` to `O-009`, `O-067`, `O-068` and `O-079`, with the outcome contract in [ADR-0141](../decisions/ADR-0141-outcome-contract.md) (`O-005`). [Astra's](../ops/gpt-v2-contracts-review-2026-12-15.md) and [Neon's](../ops/neon-v2-contracts-review-2026-12-15.md) reviews of the first draft and [Astra's](../ops/gpt-v2-contracts2-review-2026-12-15.md) of the second are folded in. **Agreed by the user 12-15** as this draft; a rule marked proposed below was agreed with it, and the mark says only that this document introduced it. Nothing in the fork is built.
 
 v2 is built in pieces by several sessions ([sketch](v2-value-architecture-sketch.md), "How v2 would be built"). This document fixes what each piece gives the others. It does not reopen what is decided: the ten charter decisions and the masks are the sketch's ("the charter decisions", 12-10 and 12-11), and the source test's needs are its plan's ([v2-source-test.md](v2-source-test.md), "What must exist first"). A rule below is marked **decided** with its date, or **proposed** when this draft adds it.
 
@@ -99,7 +99,13 @@ These are the places where the heuristic still decides, hides or filters for the
 
 ### 2.10 Stops
 
-**Learnable stops are not in v2's first whole test** (the user, 12-15). A stop saves forward calls and adds no play the model cannot make by passing. They are their own item for v2's scoping. Rule 2.3.2 stores every position the seat was not asked at, so the labels exist.
+**Fixed stops are in v2 from the start, and learned stops are deferred** (the user, 12-15). A stop saves forward calls and adds no play the model cannot make by passing.
+
+1. **A priority ask is skipped at a step where the seat acts under 1% of the time.** A step is the turn's owner, the step and whether the stack is empty. The list is fitted on the first rung's games, is written in the store's header and the checkpoint's config, and is part of the recipe.
+2. **No play becomes unavailable.** A share of the asks at stopped steps is still put to the model (5%, proposed), drawn from the game's seed, so the network keeps training at every step and the list can be shortened later without a step the network has never answered at. The share costs about one point of the saving.
+3. **A skipped ask is stored as rule 2.3.2 stores one,** with its observation and its option list, and counted by step, so the plays a stop removed can be read from the store and a learned stop has its labels.
+4. **A stop is the environment's and not the model's.** The trainer sees a game in which the seat was not asked, so no source assigns the skip a probability.
+5. **Learned stops** (`O-091`) wait on v2's measured throughput.
 
 **Their size, counted on stored games** (a subagent's count of 12-15 on 4,800 `m13-nosearch` self-play games and 4,999 read games against the heuristic; the two samples agree, and the self-play figures are given). No game was replayed, so an action lost is counted and not valued.
 
@@ -110,7 +116,7 @@ These are the places where the heuristic still decides, hides or filters for the
 | Those, and a yield until something happens | 54.3% | 3.5%, or 1.03 a seat-game |
 | Every ask the seat passed at (the bound for a learned stop) | 82.6% | none |
 
-Priority asks are 93% of a model seat's forward calls, and 79% of its actions fall in one cell, its own first main phase with an empty stack. The fixed stops lose mostly spells cast in the seat's own draw step; the yield loses a play at the opponent's end step 84% of the time. In games an hour, the server's batcher holds an estimated 38% of the M13 loop's generation time and 76% of a self-play game's own time, so the bound is worth between +46% and +169%, fixed stops at 1% between +22% and +55%, and rule 2.3.2 alone between +12% and +26%. The estimate assumes the time of a remaining ask does not change; the bridge's time outside the batcher is not measured. The counting scripts and tables are in the session's notes folder (`stops-sizing/`).
+Priority asks are 93% of a model seat's forward calls, and 79% of its actions fall in one cell, its own first main phase with an empty stack. The fixed stops lose mostly spells cast in the seat's own draw step; the yield loses a play at the opponent's end step 84% of the time. At 1% the stopped steps are the seat's own draw step, the combat steps after attackers are declared, its own end step with an empty stack, and the opponent's draw, beginning of combat and end of combat. The opponent's end step is not stopped: the seat acts there 7.9% of the time. In games an hour, the server's batcher holds an estimated 38% of the M13 loop's generation time and 76% of a self-play game's own time, so the bound is worth between +46% and +169%, fixed stops at 1% between +22% and +55%, and rule 2.3.2 alone between +12% and +26%. What the fixed stops add to rule 2.3.2 is therefore between +9% and +23%. The estimate assumes the time of a remaining ask does not change; the bridge's time outside the batcher is not measured. The counting scripts and tables are in the session's notes folder (`stops-sizing/`).
 
 ### 2.11 What waits on the upstream merge
 
@@ -250,9 +256,9 @@ The network's sizes, the learning rates, λ's value, the opponents' mix and the 
 | `O-075`, where lasting knowledge is carried | A decision, with the hidden-card head (`O-018`) |
 | `O-066`, the store's missing fields | Building 3.1 at the boundary |
 | `O-074`, the upstream merge | It comes before any fork work here |
-| The undo of an action (2.2.10) | A mechanism and its proof; Forge has none that restores a paid cost or the random stream |
-| A controller without a screen for the engine's cast procedure (2.7.1) | Fork work after the merge |
-| Learnable stops | v2's measured throughput, with the sizing on stored games |
-| The event stream's size, its silent sites and the window's length | The first fork commits after the merge |
+| The undo of an action (2.2.10; `O-095`) | A mechanism and its proof; Forge has none that restores a paid cost or the random stream |
+| A controller without a screen for the engine's cast procedure (2.7.1; `O-096`) | Fork work after the merge |
+| Learned stops (`O-091`) | v2's measured throughput |
+| The event stream's size, its silent sites and the window's length (`O-097`) | The first fork commits after the merge |
 | The cause of the combat-damage error | The saved seeds, after the merge (`O-090`) |
-| The luck ledger under ADR-0141 | Its certification again |
+| The luck ledger under ADR-0141 (`O-094`) | Its certification again |
