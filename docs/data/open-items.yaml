@@ -482,11 +482,11 @@ items:
     state: open
     note: It does - `PlayerControllerAi.chooseCardName` reads the opponent's library (GPT review, 12-11, checked in the fork). How often that changes the name is not measured. So its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018).
   - id: O-074
-    item: An upstream merge as part of v2's setup, after both pilots read and before any v2 fork work.
+    item: "The upstream merge that sets up v2 is done locally and waits on the user's acceptance of [ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md): the push of the fork's `master` and the pin's move to `08a27b571b`."
     source: the user, 12-11
     destination: v2-first-launch
-    state: open
-    note: "Upstream was 260 commits ahead of the pin's base on 12-11. **Merged locally 12-15** as `7f4ab0967f` on the fork's `master`, after the tag `pre-merge-20261215` - 309 upstream commits to `d39bff03e9`, six conflicting files, and the census wrapper's discard callback moved to upstream's new signature by hand (`O-099`). The fork's 29 test classes pass, 151 of 151. The merge is not pushed and the pin has not moved. Its forkcheck (`merge20261215-forkcheck`) reproduced itself on 500 of 500 seeds and crashed six mainline games in an upstream effect, fixed in the fork as `e654441e91` (upstream worklist, Tier 0.14); the fixed jar reads 461 clean, 36 divergent, 2 outcome mismatches and no crash, and reproduces itself on 500 of 500 seeds. A third local commit, `0bc07d4b4f`, adds the forkcheck's opt-in diagnostics; its identity proof is run `merge20261215-diag-proof`. What is left - the merge's ADR, the ability table and pool dump on the merged jar, a served smoke, and the references re-read (`iter-405` and the checkpoint of record, plain and on precons; the user, 12-15)."
+    state: waiting-user
+    note: "Upstream was 260 commits ahead of the pin's base on 12-11. **Merged locally 12-15** as `7f4ab0967f` on the fork's `master`, after the tag `pre-merge-20261215` - 309 upstream commits to `d39bff03e9` and six conflicting files. The tip is `08a27b571b`: three crash guards (upstream worklist, Tier 0.14), two fixes that follow upstream changes (the copier's departed-player test, and the census wrapper's reveal before a served discard), and the forkcheck's diagnostics. Two independent reviews found the two fixes and that the first served smoke's pin arm had run on the merged card scripts. The boundary's baseline reads 461 clean, 36 divergent, 2 outcome mismatches and no crash, and every later tip matches it on 500 of 500 games; the fork's 31 test classes pass, 156 of 156. [ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md) is proposed. Nothing is pushed and the pin has not moved. What is left - the user's acceptance and the push, the pin's rows, the served table and the precon table extended on the merged jar, and the references re-read (`iter-405` and the checkpoint of record, plain and on precons; the user, 12-15)."
   - id: O-075
     item: Where revealed cards are carried - as known cards in the observation, or by the hidden-card head.
     source: the user, 12-10 23:50
@@ -639,10 +639,34 @@ items:
     source: the upstream merge, 12-15 (record)
     destination: v2-first-launch
     state: open
-    note: Found when upstream changed `chooseCardsToDiscardFrom`'s signature; the wrapper was patched by hand in the merge commit, and the generator's output was not taken. A run of the generator today also wraps two sticker callbacks the checked-in file leaves to the stock controller. v2's controller (`O-096`) either regenerates from a generator that holds the surfaces or retires the generator.
+    note: Found when upstream changed `chooseCardsToDiscardFrom`'s signature; the wrapper was patched by hand in the merge commit, and the generator's output was not taken. A run of the generator today also wraps two sticker callbacks the checked-in file leaves to the stock controller. v2's controller (`O-096`) either regenerates from a generator that holds the surfaces or retires the generator. The census itself needs the same pass, since a callback's ask row and the bridge's answer row share a name and carry no decision id, and every entity-set surface answers as `chooseCardsForEffect`, so a count of rows is not a count of calls (the GPT review of the merge, 12-15, finding 4; `scripts/merge_smoke_census.py` counts the two kinds apart).
   - id: O-100
-    item: What makes a copy play differently from its mainline in 38 of 500 forkcheck games is not found, and it is not the AI's memory.
+    item: What makes a copy play differently from its mainline in 38 of 499 forkcheck games is not found, and it is not the card sets of the AI's memory.
     source: the user's question at the upstream merge, 12-15 (record)
     destination: v2-first-launch
     state: open
-    note: "Nothing differs at the moment of the copy in any of the 38 - not the digest, the zones' order, commander damage and casts, or each battlefield card's sickness, turn in zone, ability counts and AI creature value (`-Dforkcheck.hidden=on`). Carrying the AI's memory into the copy changed none of the 38 (`-Dforkcheck.aimemory=on`). In 32 the first difference is the count of random draws, and where a draw site was read it was the block AI's random-trade check run as a prediction. The state that differs is outside what was measured. The instrument that would find it is a field-by-field comparison of the mainline and its copy, which the undo's proof (`O-095`) needs as well; take the two together."
+    note: "Nothing differs at the moment of the copy in any of the 38 - not the digest, the zones' order, commander damage and casts, or each battlefield card's sickness, turn in zone, ability counts and AI creature value (`-Dforkcheck.hidden=on`). Carrying the AI's memory into the copy changed none of the 38 (`-Dforkcheck.aimemory=on`). In 32 the first difference is the count of random draws, and where a draw site was read it was the block AI's random-trade check run as a prediction. The state that differs is outside what was measured. The instrument that would find it is a field-by-field comparison of the mainline and its copy, which the undo's proof (`O-095`) needs as well; take the two together. **Two candidates from Neon's review of the merge, 12-15, untested.** A copy is marked as a simulation, and the heuristic's loop guard allows an ability 5 activations a turn there against 40 in a real game (`RunawayLoop.exceeded`; on the pin too), with per-game counts that are not copied. In seed 20260821 the copy keeps `Jace, Architect of Thought`'s until-your-next-turn effect in the command zone a turn after the mainline has ended it, which reads as a duration's end not being copied. The memory experiment carried only the card sets: not the unpaid costs, the controller's fields or the loop counts. The replays are in `data/runs/merge-20261215/divergence-look/`."
+  - id: O-101
+    item: The harness runs a worker in the fork checkout's `forge-gui` directory whatever jar it is given, so a jar of another commit plays on the checkout's card scripts, AI profiles and strings, and the run's manifest names the checkout's commit as the fork commit.
+    source: "the merge's reviews, 12-15 ([GPT](docs/ops/gpt-merge-20261215-review-2026-12-15.md), finding 3; [Neon](docs/ops/neon-merge-20261215-review-2026-12-15.md), finding 1)"
+    destination: v2-first-launch
+    state: open
+    note: "The first served smoke of the merge ran the pin's jar on the merged scripts this way. `FORGE_DIR` on a worktree at the jar's commit avoids it (`../forge-optid` is at the pin `a56adb3c27`). The change is small: read the `.commit` file beside a snapshot jar, refuse a launch whose jar commit differs from the checkout's unless a flag allows it, and write the jar's commit and the resources' commit to the manifest as two fields. It matters until the pin moves, and again at every merge."
+  - id: O-102
+    item: A served answer returns before the AI controller reveals the cards a callback was handed to reveal, on four callbacks beside the discard - `chooseSingleEntityForEffect`, `chooseEntitiesForEffect`, `chooseSingleCardForZoneChange` and `chooseCardsForZoneChange`.
+    source: "[Neon's review of the merge](docs/ops/neon-merge-20261215-review-2026-12-15.md), finding 2, 12-15"
+    destination: v2-scoping
+    state: open
+    note: "The pin behaves the same way, so the old bridge is left as it is. The discard callback is fixed in the fork (`1f0f61185f`) because upstream moved its reveal into the callback at this merge. v2's bridge reveals before any served answer; with the event history of the contracts and `O-006`, `O-075`. Upstream also keeps a known top card across a copy now, which the observation's visibility does not read (the GPT review, question 2; not checked)."
+  - id: O-103
+    item: Upstream implements Duel Commander since the 12-15 merge ([#12090](https://github.com/Card-Forge/forge/pull/12090)); ADR-0018 recorded the engine as lacking it and named it a future contribution.
+    source: "[GPT review of the merge](docs/ops/gpt-merge-20261215-review-2026-12-15.md), question 5, 12-15"
+    destination: v2-scoping
+    state: open
+    note: "The harness still registers players for the 40-life Commander game (`RegisteredPlayer.forCommander` in `AnvilRun`, `CensusRun` and `ForkFidelityCheck`), and nothing changes the ruleset. Choosing the new game type in those runners would need upstream's variant-aware registration. Whether a Duel Commander track is wanted is a format question for the charter."
+  - id: O-104
+    item: Two upstream heuristics plan across callbacks, and a served answer or a directed payment passes neither context - a combo's mode with its target, and an enchanted land's bonus mana chosen for the shard being paid.
+    source: "[GPT review of the merge](docs/ops/gpt-merge-20261215-review-2026-12-15.md), question 2, 12-15"
+    destination: v2-scoping
+    state: open
+    note: "Neither was exercised or checked: the recipe of record leaves payments to the engine, and the mode gate tests playability only. Fertile Ground, Wild Growth and Utopia Sprawl are pool cards. `PlayerControllerAi.runPayingShard` and the combo planning near `PlayerControllerAi.java:1257` are where upstream holds the context."

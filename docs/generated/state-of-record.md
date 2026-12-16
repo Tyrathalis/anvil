@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-074` The upstream merge that sets up v2 is done locally and waits on the user's acceptance of [ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md): the push of the fork's `master` and the pin's move to `08a27b571b`. Upstream was 260 commits ahead of the pin's base on 12-11. **Merged locally 12-15** as `7f4ab0967f` on the fork's `master`, after the tag `pre-merge-20261215` - 309 upstream commits to `d39bff03e9` and six conflicting files. The tip is `08a27b571b`: three crash guards (upstream worklist, Tier 0.14), two fixes that follow upstream changes (the copier's departed-player test, and the census wrapper's reveal before a served discard), and the forkcheck's diagnostics. Two independent reviews found the two fixes and that the first served smoke's pin arm had run on the merged card scripts. The boundary's baseline reads 461 clean, 36 divergent, 2 outcome mismatches and no crash, and every later tip matches it on 500 of 500 games; the fork's 31 test classes pass, 156 of 156. [ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md) is proposed. Nothing is pushed and the pin has not moved. What is left - the user's acceptance and the push, the pin's rows, the served table and the precon table extended on the merged jar, and the references re-read (`iter-405` and the checkpoint of record, plain and on precons; the user, 12-15). Source: the user, 12-11.
 
-The registry holds 63 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 66 open and 4 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
