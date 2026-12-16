@@ -15,13 +15,14 @@
 #   uv run python -m anvil.runs launch --name m13-promo-<tag> --dir data/runs/m13-promo/<tag> --quiet-box \
 #     --launched-by '<ListAgents name> [<ref>]' --watch 'data/runs/promo-<tag>*' --stall-min 120 \
 #     -- bash scripts/m13_promo_read.sh <tag> <ckpt>
-#   env: JAR, GAMES (per seat), WORKERS, STAGES, REPO, REF_PLAIN, REF_MC, REF_PC
+#   env: JAR, GAMES (per seat), WORKERS, STAGES, REPO, REF_PLAIN, REF_MC, REF_PC, ABIL, PC_ABIL
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"   # a worktree reads on its own tree
 JAR=${JAR:-$REPO/data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}
 GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
-ABIL=data/embeddings/abil-cf2ca6ba-m13-qwen3
+# the tables of the jar's era: a read on another pin passes its own (ABIL, PC_ABIL)
+ABIL=${ABIL:-data/embeddings/abil-cf2ca6ba-m13-qwen3}; PC_ABIL=${PC_ABIL:-data/embeddings/abil-precon-m13-qwen3}
 # iter-405's arms on file
 # iter-405's arms on the pin 24598437de, served by this tree (m13-ref405-pin and m13-pin-a-mcck, 11-30). The arms
 # from the jar before the pin do not pair with a read on it: iter-405 itself reads -1.05 +/- 0.33pp against them.
@@ -40,7 +41,7 @@ source scripts/read_lib.sh
 winrate() { winrate_cell "$1" "$2" "$OUT/$1.json" "$OUT/$1.err" || { log "score $1 FAILED (see $OUT/$1.err)" >&2; return 1; }; }
 paired() { paired_cell "$OUT/$1.paired.txt" "$2" "$3" || { log "pairing $1 FAILED (see $OUT/$1.paired.txt)" >&2; return 1; }; }
 
-log "promotion read: tag=$TAG ckpt=$CKPT jar=$JAR games=$GAMES/seat stages='$STAGES'"
+log "promotion read: tag=$TAG ckpt=$CKPT jar=$JAR games=$GAMES/seat stages='$STAGES' abil=$ABIL pc_abil=$PC_ABIL"
 [[ -f "$CKPT" ]] || { log "no checkpoint at $CKPT"; exit 2; }
 # the marker says this launch's report read; one from an earlier launch does not outlive a rebuild
 rm -f "$OUT/DONE"
@@ -86,7 +87,7 @@ for s in $STAGES; do
         nice -n 19 uv run python scripts/final_read.py --ckpt "$PCK" --name "promo-$TAG-pc" --games "$GAMES" --games-per-pair 5 \
           --seed-base 20261121 --workers "$WORKERS" --port 50086 --servers 0 --jar "$JAR" --skip-ante \
           --pairs-file "$PC/pairs.txt" --pool-version "$PC_VERSION" \
-          --server-args "--abilities data/embeddings/abil-precon-m13-qwen3" >> "$OUT/precon.log" 2>&1 \
+          --server-args "--abilities $PC_ABIL" >> "$OUT/precon.log" 2>&1 \
           || { log "precon FAILED"; exit 1; }
         arms=$(arms_of "promo-$TAG-pc" "$OUT/precon.start" 20261121) || { log "precon arms FAILED"; exit 1; }
         echo "$arms" > "$OUT/precon.done"

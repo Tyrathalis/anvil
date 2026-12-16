@@ -15,7 +15,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-BASE = Path("data/forkcheck/run-20261118-mergefix-baseline")  # ADR-0128
+BASE = Path("data/forkcheck/run-20261215-mergefix-baseline")  # ADR-0142
 
 
 def load(d: Path) -> dict[int, dict]:

@@ -1,7 +1,7 @@
 # ADR-0142: the upstream merge before v2 (engine `2d8fef80a0` → `d39bff03e9`): one merge commit, three crash guards, two integration fixes and the forkcheck's diagnostics inside the boundary
 
 - **Date:** 2026-12-15
-- **Status:** proposed (the user, 12-15: the merge comes before any v2 fork work, and the fork's `master` is not pushed until the user has seen the read; the pin moves on the user's acceptance)
+- **Status:** accepted (the user, 12-15, after the reviews and the re-reads below; the fork's `master` and the tag were pushed and the pin moved the same night)
 - **Design-doc anchor:** §9 (fork discipline; engine upgrades as dataset boundaries); registry `O-074`
 
 ## Context
@@ -30,8 +30,8 @@ The first draft of this ADR went to two independent reviewers, who were given th
    - `e63e874d8f`, `CountersPutEffect` and the hidden-zone `ChangeZoneEffect`: the same read of a missing player, found by both reviews by reading the code. No run has hit either. Mikey & Mona, Mutant Sitters has both modes; Obscura Confluence and Donnie & April have the second. None is a pool card, and two decks of the precon stores hold one. A test of each fails without its guard.
    - A crash fix changes games, so these land before the pin moves, as [ADR-0128](ADR-0128-m13-upstream-merge-20261118.md)'s did. All three are queued for upstream as one PR ([worklist](../design/upstream-worklist.md), Tier 0.14).
 5. **The forkcheck's diagnostics ride as their own commits**, `0bc07d4b4f` and `57a63a6135`: two opt-in flags that add hidden state to the digest and carry the card sets of the AI's memory into the copy. With both off nothing of theirs runs.
-6. **The boundary's forkcheck baseline is `run-20261215-mergefix-baseline`**, on the jar of `e654441e91`, heuristic seats, Monte Carlo off, the standing seed set 20260703+500. Every later tip here matches it on every game. `compare.py`'s default baseline moves to it when the pin moves.
-7. **The pin moves to `08a27b571b` on the user's acceptance.** The jar that serves runs is `data/runs/merge-20261215/forge-merge-20261215-final.jar` (sha256 `1b68a0cbb1b01a77`). The fork's delta from upstream is 100 files. Until acceptance nothing is pushed and the state of record names `a56adb3c27`.
+6. **The boundary's forkcheck baseline is `run-20261215-mergefix-baseline`**, on the jar of `e654441e91`, heuristic seats, Monte Carlo off, the standing seed set 20260703+500. Every later tip here matches it on every game. `compare.py`'s default baseline is this run.
+7. **The pin is `08a27b571b`,** moved on the user's acceptance of 12-15. The jar that serves runs is `data/runs/merge-20261215/forge-merge-20261215-final.jar` (sha256 `1b68a0cbb1b01a77`). The fork's delta from upstream is 100 files.
 8. **The fork's tests pass on the tip:** 31 classes, 156 of 156, with three new ones (`CountersPutAllPlacerTest`, `ModeWithoutItsTargetTest`, and the departed-player case in `CopierStateTest`). No test had to move to the merged engine's behaviour. The logs are in `data/runs/merge-20261215/divergence-look/`.
 
 ## What the forkcheck read
@@ -102,8 +102,8 @@ The user asked whether another set of copier fixes was within reach at this boun
 ## Consequences
 
 - **The merge is a dataset boundary.** Every figure read on `a56adb3c27` or earlier is the old era's. Nothing is compared across the merge until the references are re-read.
-- **Before v2's fork work, in this order:** the user's acceptance and the push of `master` with the tag; the pin's rows in [state.yaml](../data/state.yaml) and [fork-lineage.md](../design/fork-lineage.md); the served table extended with the eight pool keys and the in-play keys new to the merged engine, and the pool dump re-pinned; the precon table's dump and extension; the references re-read on the new pin (`big-run/iter-405` and `m13-nosearch/avg-169-173`, plain and on precons; the user, 12-15).
-- **No bar is set here on the re-reads.** ADR-0128's era bridge had one. v2 compares nothing with an old-era figure, so the re-reads are taken as the new era's reference figures unless the user sets a bar.
+- **Before v2's fork work, in this order:** the push of `master` with the tag (done 12-15); the pin's rows in [state.yaml](../data/state.yaml) and [fork-lineage.md](../design/fork-lineage.md); the served table extended with the eight pool keys and the in-play keys new to the merged engine, and the pool dump re-pinned; the precon table's dump and extension; the references re-read on the new pin (`big-run/iter-405` and `m13-nosearch/avg-169-173`, plain and on precons; the user, 12-15). What each step came to is in the [record](../design/m13-running-record.md), 12-15.
+- **No bar is set on the re-reads** (the user, 12-15). ADR-0128's era bridge had one. v2 is a new architecture with nothing of the old era to be compared with or to fall back to, so the re-reads are taken as the new era's reference figures.
 - **The checkpoint rows of the state table do not move until those re-reads close.** A lookahead figure starts again on this pin, as it did on the last one.
 - **Routed by name:**
   - *The crash guards' upstream PR* is Tier 0.14 of the [worklist](../design/upstream-worklist.md), first in the engine slot after #12180. The worklist also takes Flat Monte Carlo's dropped attack.

@@ -6,7 +6,7 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-10
+as_of: 2026-12-15
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
@@ -37,8 +37,9 @@ rows:
     note: >-
       Seven surfaces and tuck, with the target decoder masked
       ([ADR-0116](docs/decisions/ADR-0116-player-target-positions.md),
-      [ADR-0122](docs/decisions/ADR-0122-union-target-mask.md)). The merged jar's ability table
-      `abil-cf2ca6ba-m13-qwen3` is passed with `--abilities`.
+      [ADR-0122](docs/decisions/ADR-0122-union-target-mask.md)). The pin's ability table
+      `abil-cf2ca6ba-m14-qwen3` is passed with `--abilities`, and `abil-precon-m14-qwen3` on precons
+      ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)).
   - id: ante-evaluator
     thing: Ante evaluator
     value: "`big-run/iter-405`'s served value head, masked"
@@ -58,15 +59,14 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`a56adb3c27`"
+    value: "`08a27b571b`"
     note: >-
-      `master`, pushed, on upstream `2d8fef80a0`; moved 12-13 from `2d10c8b369`. The search names an
-      option by host card, ability key, label and ordinal (`O-085`). The served jar is
-      `data/runs/optid-proof-20261213/forge-optid-a56adb3c27.jar`. It plays every game without `-search`
-      as `2d10c8b369` did (500 of 500 heuristic hashes; 32 of 32 bridged games and 32,272 windows identical
-      by obs-diff), so figures read without lookahead stand; it is a boundary for lookahead (`-search`)
-      figures, and for `-forcebranch` figures as `2d10c8b369` was. No Monte Carlo figure of an earlier jar
-      compares with one on this pin ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)).
+      `master`, pushed, on upstream `d39bff03e9`; moved 12-15 from `a56adb3c27` by the upstream merge
+      ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)), a dataset boundary. The served jar
+      is `data/runs/merge-20261215/forge-merge-20261215-final.jar`. No figure read on `a56adb3c27` or
+      earlier compares with one on this pin; the references are being re-read on it, and until they close
+      the checkpoint rows above are the old era's. Lookahead (`-search`) and Monte Carlo have not run on
+      this pin. A jar of another commit needs `FORGE_DIR` on a checkout of that commit (`O-101`).
       History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
   - id: fork-checkout
     thing: Fork checkout

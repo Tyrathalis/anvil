@@ -1,0 +1,27 @@
+# The references re-read on the pin 08a27b571b (ADR-0142, consequences). Launched 12-15 as the run `era4-refs`
+# (scripts/era4_refs_chain.sh). No bar is set on these reads (the user, 12-15): they are the new era's reference
+# figures, and v2 compares nothing with a figure of the old era. The run directories are filled in at the close.
+arm: era4-refs
+adr: ADR-0142
+verdict_ckpt: m13-nosearch/avg-169-173
+reference_ckpt: big-run/iter-405
+
+reads:
+  - id: e4-avg5-plain
+    kind: paired
+    ckpt: m13-nosearch/avg-169-173
+    opponent: plain heuristic
+    a: []
+    b: []
+    ref: big-run/iter-405
+    note: the pin 08a27b571b, the table abil-cf2ca6ba-m14-qwen3
+  - id: e4-avg5-precon
+    kind: paired
+    ckpt: m13-nosearch/avg-169-173
+    opponent: plain heuristic, held-out precons
+    a: []
+    b: []
+    ref: big-run/iter-405
+    note: the pin 08a27b571b, the table abil-precon-m14-qwen3
+
+rules: []
