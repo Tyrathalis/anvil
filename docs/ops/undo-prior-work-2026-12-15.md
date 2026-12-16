@@ -1,6 +1,6 @@
 # Prior work on undo in Forge, and what `O-095` should build on (2026-12-15)
 
-**Forge already has a whole-game save and restore, it is in the pin, and `O-095` should build on it and not write its own.** The contracts' sentence that Forge gives no whole undo ([v2-contracts.md](../design/v2-contracts.md), 2.2.10) was too strong. What Forge lacks is the random stream, the controllers' state and a proof. The user asked 12-15 for this reading before any undo is built, and whether saving and reloading state is simpler than undoing.
+**Forge already has a whole-game save and restore, it is in the pin, and `O-095` should build on it and not write its own.** The contracts' sentence that Forge gives no whole undo ([v2-contracts.md](../design/v2-contracts.md), 2.2.10) was too strong. What Forge lacks is the random stream, the controllers' state and a proof. The user asked 12-15 for this reading before any undo is built, and whether saving and reloading state is simpler than undoing. **The user agreed 12-15 that `O-095` builds on the memento.**
 
 Read by the session in the fork at `a56adb3c27` and against upstream `d39bff03e9`: `UndoManager.java` whole, `GameMemento.java` lines 1 to 140, 199 to 400 and 456 to 500, `PlayerControllerAi.playWithRollback`, and the thirteen upstream pull requests named below. Nothing was run, so no cost or fidelity figure here is the project's own.
 
