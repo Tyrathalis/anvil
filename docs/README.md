@@ -15,7 +15,7 @@
 
 ## Directories
 
-- **`decisions/`** — ADRs, numbered sequentially (0001–0141 so far; `TEMPLATE.md` at the root). Authoritative for every resolved design question. The project map carries a one-line-per-ADR index. Numbering hazard: parallel sessions collide — `ls` for max+1 at write time.
+- **`decisions/`** — ADRs, numbered sequentially (0001–0142 so far; `TEMPLATE.md` at the root). Authoritative for every resolved design question. The project map carries a one-line-per-ADR index. Numbering hazard: parallel sessions collide — `ls` for max+1 at write time.
 - **`data/`** — the project's records as data ([data/README.md](data/README.md)): the state of record, the open-items registry, and each arm's reads and rules. One fact has one home here.
 - **`generated/`** — views printed from `data/` and never edited: the [state of record](generated/state-of-record.md) that CLAUDE.md imports, the [open items](generated/open-items.md), the [recipe of record's flags](generated/recipe-of-record.md), the arms' closeout packets and the project map.
 - **`design/`** — design docs, plans, specs, drafts and surveys (breakdown below, grouped by the status line each file carries).
