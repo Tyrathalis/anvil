@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # THE PROMOTION READ OF AN ARM'S FINAL CHECKPOINT (M13 Build 3; ADR-0135, second addendum).
-# Three reads, network alone, each on iter-405's seeds and paired game for game with iter-405's arms on file:
+# Reads of the network alone, each on iter-405's seeds and paired game for game with iter-405's arms on file. The
+# defaults are the pin 08a27b571b's (ADR-0142): its jar, its two ability tables and iter-405's arms of the run
+# era4-refs. The default stages are plain and precon; iter-405 has no Monte Carlo arm on this pin.
 #   plain   against the plain heuristic, 2,500 games per seat on the 11-07 confirm's seeds. THE GATE:
 #           the paired difference against iter-405 above 2 standard errors.
-#   mc      against the Monte Carlo heuristic at 8 rounds, the same seeds (ADR-0129). Beside the gate.
+#   mc      against the Monte Carlo heuristic at 8 rounds, the same seeds (ADR-0129). Beside the gate. Run only
+#           with STAGES and a REF_MC of the jar's pin.
 #   precon  on held-out Commander precons with the extended card table, new cards on the no-card id row
 #           (ADR-0130). Beside the gate.
 # A paired loss of more than 2 standard errors on mc or precon holds the promotion for the user.
@@ -19,17 +22,18 @@
 set -u
 TAG=${1:?tag, e.g. ctl}; CKPT=${2:?final checkpoint path}
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO"   # a worktree reads on its own tree
-JAR=${JAR:-$REPO/data/runs/fb-pair-proof-20261210/forge-fbpair-2d10c8b369.jar}
-GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain mc precon"}
+JAR=${JAR:-$REPO/data/runs/merge-20261215/forge-merge-20261215-final.jar}
+GAMES=${GAMES:-2500}; WORKERS=${WORKERS:-24}; STAGES=${STAGES:-"plain precon"}
 # the tables of the jar's era: a read on another pin passes its own (ABIL, PC_ABIL)
-ABIL=${ABIL:-data/embeddings/abil-cf2ca6ba-m13-qwen3}; PC_ABIL=${PC_ABIL:-data/embeddings/abil-precon-m13-qwen3}
-# iter-405's arms on file
-# iter-405's arms on the pin 24598437de, served by this tree (m13-ref405-pin and m13-pin-a-mcck, 11-30). The arms
-# from the jar before the pin do not pair with a read on it: iter-405 itself reads -1.05 +/- 0.33pp against them.
-REF_PLAIN=${REF_PLAIN:-data/runs/promo-i405pinarm-s0-20261130-195845,data/runs/promo-i405pinarm-s1-20261130-195845}
-# the Monte Carlo arms are the pin's (ADR-0138): no Monte Carlo figure of an earlier jar compares with one on it
+ABIL=${ABIL:-data/embeddings/abil-cf2ca6ba-m14-qwen3}; PC_ABIL=${PC_ABIL:-data/embeddings/abil-precon-m14-qwen3}
+# iter-405's arms on file, on the pin 08a27b571b with its tables (the run era4-refs, 12-16). Arms of an earlier pin
+# do not pair with a read on this one: on precons iter-405 itself reads -1.28 +/- 0.54pp against its arms of the
+# pin 24598437de.
+REF_PLAIN=${REF_PLAIN:-data/runs/promo-e4-i405arm-s0-20261215-232827,data/runs/promo-e4-i405arm-s1-20261215-232827}
+# these Monte Carlo arms are the pin 24598437de's (ADR-0138) and pair with no read on a later jar: the stage is
+# not in the default STAGES, and a Monte Carlo read on the current pin reads iter-405 first and passes its arms
 REF_MC=${REF_MC:-data/runs/pamcckarm-s0-20261130-103806,data/runs/pamcckarm-s1-20261130-103806}
-REF_PC=${REF_PC:-data/runs/promo-i405pin-pcarm-s0-20261130-210253,data/runs/promo-i405pin-pcarm-s1-20261130-210253}
+REF_PC=${REF_PC:-data/runs/promo-e4-i405-pcarm-s0-20261216-003103,data/runs/promo-e4-i405-pcarm-s1-20261216-003103}
 PC=$REPO/data/runs/m13-precon; PC_VERSION=precon-620a4be5
 OUT=${OUT_DIR:-$REPO/data/runs/m13-promo/$TAG}; mkdir -p "$OUT"
 export ANVIL_EXTRA_JVM_OPTS="${ANVIL_EXTRA_JVM_OPTS:--Danvil.crash.trace=true}"

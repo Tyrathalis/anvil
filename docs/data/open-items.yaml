@@ -436,7 +436,7 @@ items:
     source: the record, 12-10 22:11
     destination: housekeeping
     state: open
-    note: They are typed in the state row's note, three of them without a standard error. With records the state view prints them like the checkpoint of record's.
+    note: They are typed in the state row's note. With records the state view prints them like the checkpoint of record's. On the pin `08a27b571b` the note holds `iter-405`'s plain and precon figures with their standard errors (12-16); it has no Monte Carlo and no with-lookahead figure on that pin, and each is read when a v2 read first needs one.
   - id: O-065
     item: Whether a state document takes its numbers only from generated views.
     source: "[brainstorm](docs/ops/docs-brainstorm-2026-12-05.md), synthesis; the record, 12-10 22:11"
@@ -482,11 +482,11 @@ items:
     state: open
     note: It does - `PlayerControllerAi.chooseCardName` reads the opponent's library (GPT review, 12-11, checked in the fork). How often that changes the name is not measured. So its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018).
   - id: O-074
-    item: "The upstream merge that sets up v2 is the pin `08a27b571b` ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md), accepted 12-15); what is left is the close of the references' re-read on it."
+    item: "The upstream merge that sets up v2 is the pin `08a27b571b` ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md), accepted 12-15); and the references are re-read on it."
     source: the user, 12-11
     destination: v2-first-launch
-    state: open
-    note: "The fork's `master` and the tag `pre-merge-20261215` were pushed 12-15 on the user's acceptance, and the pin's rows moved. The tables are extended (`abil-cf2ca6ba-m14-qwen3`, 56 keys on the old 17,798; `abil-precon-m14-qwen3`, 104 on 36,190) and the pool's ability dump is the merged engine's. The re-read is the run `era4-refs` (`scripts/era4_refs_chain.sh`, arm file `docs/data/arms/era4-refs.yaml`) - `iter-405` and `m13-nosearch/avg-169-173`, plain and on held-out precons, 5,000 games each; the user set no bar on it. At its close the state table's checkpoint rows take the new figures, `scripts/m13_promo_read.sh`'s defaults move to the pin, and this item closes. Lookahead and Monte Carlo have not run on the pin (ADR-0142, what was not checked)."
+    state: done
+    note: "The fork's `master` and the tag `pre-merge-20261215` were pushed 12-15 on the user's acceptance, and the pin's rows moved. The tables are extended (`abil-cf2ca6ba-m14-qwen3`, 56 keys on the old 17,798; `abil-precon-m14-qwen3`, 104 on 36,190) and the pool's ability dump is the merged engine's. **Closed 12-16** - the re-read `era4-refs` closed at rc 0 with no crash, void or model error in 20,000 games ([packet](docs/generated/arms/era4-refs.md)); the state table's checkpoint row holds the new figures and `scripts/m13_promo_read.sh`'s defaults are the pin's. Lookahead and Monte Carlo have no reference on the pin (`O-064`), and the precon reads' fall across the boundary is `O-106`."
 
   - id: O-075
     item: Where revealed cards are carried - as known cards in the observation, or by the hidden-card head.
@@ -678,3 +678,9 @@ items:
     destination: v2-scoping
     state: open
     note: "Of 87 keys in play on the merged engine that the table lacks and 5,200 old-engine games never showed, 37 hold a card id in parentheses (`Sacrifice Drannith Magistrate (250) at the beginning of the next end step`; 22 of them are Reflection of Kiki-Jiki's) and were left out of the extension. The three shapes are on the old pin too (72 id-bearing lines, 35 doubled cost notes and 13 empty hosts in its 200-game smoke arm), so they are not the merge's. The fork strips a source id before a cost note since `26e81c65f1`; these sites are others. For v2's bridge the question is whether the key is taken from the ability's script alone."
+  - id: O-106
+    item: The precon reads fell across the 12-15 engine boundary on the same weights and seeds, and the fall is not attributed.
+    source: the close of `era4-refs`, 12-16
+    destination: v2-scoping
+    state: open
+    note: "`iter-405` reads -1.28 +/- 0.54pp and `m13-nosearch/avg-169-173` -2.10 +/- 0.54pp on 5,000 paired precon games each against their arms of the pin `24598437de`; the plain reads did not move (-0.60 +/- 0.67pp and -0.08 +/- 0.69pp). Ruled out as the whole cause - ability keys outside the table, 7.2% of mentions against 6.64% once one looping game is set aside (a Venser, Fervent Forger enter trigger with 2,640,821 mentions in one worker's file). Not looked at - the 43 precon cards whose abilities changed, upstream's changes to the stock AI on those decks, and the reveal before a served discard. This session's recommendation is to leave it, since v2 is read only against figures of this pin; it is worth a look if a v2 read on precons has to be set beside a figure of the old era."

@@ -6,22 +6,25 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-15
+as_of: 2026-12-16
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
     value: "`m13-nosearch/avg-169-173`"
     reads:
-      - {label: plain, id: m13-ns-avg5-plain}
-      - {label: against the 8-round Monte Carlo heuristic, id: m13-ns-avg5-mc}
-      - {label: on held-out precons, id: m13-ns-avg5-precon}
+      - {label: plain, id: e4-avg5-plain}
+      - {label: on held-out precons, id: e4-avg5-precon}
     note: >-
       The file is `data/training/m13-nosearch/avg-169-173/last.pt`, the weight average of `iter-169` to
-      `iter-173`, promoted 12-07 ([record](docs/design/m13-running-record.md), 12-07). The reads are masked.
-      An arm on the pin is read against these. `iter-405` on the pin `24598437de` reads 0.5982 plain,
-      0.4985 Monte Carlo and 0.4095 precon
-      ([ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md)); its with-lookahead read is
-      0.6214 ± 0.0069 on 5,000 games. Prior-era history:
+      `iter-173`, promoted 12-07 ([record](docs/design/m13-running-record.md), 12-07). The reads are masked,
+      on the pin's ability tables, from the run `era4-refs` of 12-16
+      ([packet](docs/generated/arms/era4-refs.md)); no bar was set on them. `iter-405` on this pin reads
+      0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on precons, 5,000 games each. An arm on the pin is read
+      against these. Neither checkpoint has a Monte Carlo or a with-lookahead figure on this pin. Across the
+      boundary, on the same seeds, the plain reads did not move (−0.08 ± 0.69pp for this checkpoint, −0.60 ±
+      0.67pp for `iter-405`) and the precon reads fell (−2.10 ± 0.54pp and −1.28 ± 0.54pp); the fall is not
+      attributed (`O-106`). Prior-era figures and history:
+      [ADR-0138](docs/decisions/ADR-0138-m13-rollout-seat-isolation-pin.md),
       [ADR-0123](docs/decisions/ADR-0123-big-run-launch.md),
       [ADR-0128](docs/decisions/ADR-0128-m13-upstream-merge-20261118.md).
   - id: recipe
@@ -64,9 +67,8 @@ rows:
       `master`, pushed, on upstream `d39bff03e9`; moved 12-15 from `a56adb3c27` by the upstream merge
       ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)), a dataset boundary. The served jar
       is `data/runs/merge-20261215/forge-merge-20261215-final.jar`. No figure read on `a56adb3c27` or
-      earlier compares with one on this pin; the references are being re-read on it, and until they close
-      the checkpoint rows above are the old era's. Lookahead (`-search`) and Monte Carlo have not run on
-      this pin. A jar of another commit needs `FORGE_DIR` on a checkout of that commit (`O-101`).
+      earlier compares with one on this pin; the references were re-read on it 12-16 (the checkpoint row
+      above). Lookahead (`-search`) and Monte Carlo have not run on this pin. A jar of another commit needs `FORGE_DIR` on a checkout of that commit (`O-101`).
       History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
   - id: fork-checkout
     thing: Fork checkout
