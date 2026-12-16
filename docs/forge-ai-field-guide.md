@@ -123,8 +123,10 @@ addendum 09-09, [ADR-0102](decisions/ADR-0102-m12-build0-pins.md)).
 **`GameCopier` does not copy the AI's memory, and the AI's decision is
 stochastic per profile.** Two consequences for anyone replaying or forking
 Forge games: (a) a forked copy that reaches the same window can decide
-differently — our fork-fidelity gate reads ≈ 48/500 games diverging for this
-reason alone; (b) re-approving a stored pick through `canPlaySa` on a copy is a
+differently. The memory is not what makes the fork-fidelity gate's copies
+diverge, though: carrying it into the copy changed none of the 38 divergent
+games of 500 on the 12-15 merge, and their cause is open (registry `O-100`);
+(b) re-approving a stored pick through `canPlaySa` on a copy is a
 *new* decision (its chance checks re-roll). To continue a trajectory
 faithfully, snapshot the RNG state at the seat's priority event, run the
 seat's own chooser on the copy, and verify the pick — a replay coordinate is
