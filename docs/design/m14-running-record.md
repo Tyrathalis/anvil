@@ -44,4 +44,5 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Written.** The plan is rewritten to the 36 points. The source test's route, clock and cost notes are rewritten to points 20 to 25, and no threshold or line moved. The registry's notes on `O-013`, `O-014`, `O-056`, `O-098`, `O-101`, `O-110` and `O-113` carry the changes.
   - **Not done.** Nothing of Builds 1 to 5 is built, and the milestone is not priced by build. The standing rule on equal box time is not edited, since it speaks of arms and the blocks are not arms.
   - **Surprised:** the hours the proposal recommended were read off a run at about half of M13's rate. "8 hours, where a gain first showed" was about 4,700 games on that run and is about 8,700 on M13's search-off loop, so the hours did not place the first look where the proposal said. The unit hid it.
+- **12-16 10:50, the user agrees the main run's game counts:** checkpoints at 9,600, 28,800 and 57,600 games generated. `O-114` now holds only each block's cap in loop hours, set from the calibration's forecast. Build 1 starts with the interface freeze.
 
