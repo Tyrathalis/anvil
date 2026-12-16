@@ -13,7 +13,7 @@ when a view on disk differs from what its source gives, so a stale view cannot b
 Usage:
   uv run python scripts/docs_build.py            # write the views
   uv run python scripts/docs_build.py --check    # verify only
-  uv run python scripts/docs_build.py --items v2-pre-charter   # print the open items of one destination
+  uv run python scripts/docs_build.py --items m14-build1   # print the open items of one destination
 """
 
 from __future__ import annotations

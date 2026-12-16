@@ -12,10 +12,6 @@
 # note says otherwise. The ADR and the plan are records and keep their tables; this file is the place a
 # later session updates.
 destinations:
-  v2-pre-charter: Before v2's charter is drafted (ADR-0139, decision 6)
-  v2-scoping: v2's own scoping, as candidates
-  v2-first-launch: Before v2's first long launch
-  v2-loop: With v2's loop definition
   m14-build1: M14 Build 1, the fork
   m14-build2: M14 Build 2, the network, the trainer and the reads
   m14-build3: M14 Build 3, the first rung and the calibration
@@ -30,66 +26,6 @@ destinations:
 
 items:
   # ADR-0139, "To the v2 pre-charter work"
-  - id: O-001
-    item: The audit's 12 open items, and a traffic count of the about 53 heuristic-answered callbacks and the no-callback cost choices, on pool decks and held-out precons.
-    source: ADR-0139, pre-charter table; [audit](docs/ops/decision-surface-audit-2026-12-09.md)
-    destination: v2-pre-charter
-    state: done
-    note: Done 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). All 12 items are settled in code. Traffic is counted on 85,438 pool seat-games in two disjoint samples and 10,000 precon seat-games. What it could not count is O-066.
-  - id: O-002
-    item: How often each input cut binds (history 8, stack 8, targets 4, sets 12, X classes 18, payment sets 8).
-    source: ADR-0139, pre-charter table; [sketch](docs/design/v2-value-architecture-sketch.md), "Inputs that are cut or compressed"
-    destination: v2-pre-charter
-    state: done
-    note: Done 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). History binds at 99.7% of bridged windows, and every other cut in under 2% of its windows. The payment-set cut is not measurable, since the payment tag is not served.
-  - id: O-003
-    item: "`cand_abil_proj` is zero in `iter-405`; why it never updated."
-    source: ADR-0139, pre-charter table; Neon, 12-10, confirmed
-    destination: v2-pre-charter
-    state: done
-    note: Traced 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). The trainer never loaded the ability table, so every candidate's row was masked and the gradient was exactly zero (1,063 logged rows of `m13-control2` read 0.0). Why the Build 4 re-warm also left it at zero is not traced.
-  - id: O-004
-    item: Whether M13's generation ran with the heuristic's mode gate on.
-    source: ADR-0139, pre-charter table; Neon, 12-10
-    destination: v2-pre-charter
-    state: done
-    note: Settled 12-10 in the [full audit](docs/ops/decision-surface-audit-full-2026-12.md). The gate was on - `-modegate` is in none of 3,085 `run.json` and 296,329 `cmd.txt` files of the M13 arms and the big run. It replaced the model's answer in 18.2% of bridged mode windows.
-  - id: O-005
-    item: One outcome contract for a capped or drawn game across the trainer, the critic's loader and the reads.
-    source: ADR-0139, pre-charter table; Neon, 12-09 and 12-10
-    destination: v2-pre-charter
-    state: done
-    note: Its absence made three false readings in M13's last week. **Drafted 12-15** as [ADR-0141](docs/decisions/ADR-0141-outcome-contract.md), proposed, in its second draft after Astra's and Neon's reviews - one end kind and one score a seat from `anvil/outcome.py`; a count cap is 0 for every seat, a rules draw a half, and the wall clock is a guard whose games are void (the user, 12-15). It waits on the user's agreement. On acceptance the module, the engine's end records and Ante's certification become items of their own. **Closed 12-15** - the user accepted ADR-0141, and `anvil/outcome.py` with its test is built. What is left has its own items (`O-092`, `O-093`, `O-094`).
-  - id: O-006
-    item: The event record between a seat's windows.
-    source: ADR-0139, pre-charter table; the user, 12-09 16:40
-    destination: v2-pre-charter
-    state: done
-    note: Today's stores hold none, rechecked 12-10 on 14,399 games ([full audit](docs/ops/decision-surface-audit-full-2026-12.md)) - a frame holds callback records, their answers and shuffle marks only. It is designed before v2's store format is fixed. Decided in outline 12-10 23:50 (the user) - the model reads a filtered list of the events the snapshot cannot show, windowed by turn; revealed cards are carried as known cards in the observation or by the hidden-card head (open, with O-018); the store keeps the whole stream. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 3, second draft after two reviews - typed `ev` records from the bus, added emits where it is silent and what a seat is shown; visibility per seat at disclosure; an undone action discloses nothing; the model reads one cycle of turns. Agreed with `O-007`'s document. Events a game are not measured (the first fork commit after `O-074`). **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the build is `O-097`.
-  - id: O-007
-    item: The server's decline answered by a random echo; the optional-cost and alternative-cost filters; no decline on optional single picks; forced play-or-draw.
-    source: ADR-0139, pre-charter table; audit
-    destination: v2-pre-charter
-    state: done
-    note: These are v2's bridge contract. Decided 12-10 and 12-11 (sketch, 'the charter decisions') - optional-cost variants are mask options, a decline is offered wherever the engine allows one, and the masks are the project's own. Play or draw and the declined window's answer are not yet discussed. **Drafted 12-15** as the [contracts](docs/design/v2-contracts.md), second draft after Astra's and Neon's reviews; it carries `O-006`, `O-008`, `O-009`, `O-067`, `O-068` and `O-079` too and waits on the user's agreement. A fault is answered once by the stock controller and stamped (the user, 12-15), with weight zero in training; play or draw is a two-option ask; the model's seat casts through the engine's own cast procedure; the mask never runs the heuristic's payer. The `assignCombatDamage` 'nothing to decide' error has three possible causes in code, none confirmed (section 2.3). **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the fork work is `O-095` and `O-096`, with `O-072` and `O-073`.
-  - id: O-008
-    item: The generic target choosers, the untraced callbacks, the late-payability scan, learnable stops, and the record of a one-candidate `chooseSingleStaticAbility` ask.
-    source: ADR-0139, pre-charter table; m13-plan routed table (three rows)
-    destination: v2-pre-charter
-    state: done
-    note: The plan had them with the play-or-draw boundary; v2 is that boundary. Decided 12-11 - one-option asks are stored as counted non-decisions and never shown. Stops stay open as their own design item. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), sections 2.3 and 2.7; agreed with `O-007`'s document. Stops are deferred (the user, 12-15) as `O-091`. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); fixed stops at 1% with an asked share are in v2 (2.10) and learned stops are `O-091`.
-  - id: O-009
-    item: The loop config prune; `tuck_filled`, the uncounted model errors, the gradient-norm rows' scale, and the mode probe's partial restore.
-    source: ADR-0139, pre-charter table; m13-plan routed table (two rows); [Neon's review](docs/ops/neon-review-2026-11-30.md), 9.1, 9.2, 9.4, 9.5
-    destination: v2-pre-charter
-    state: done
-    note: v2 retrains from a fresh network, so the prune is its model definition. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), section 4 - a new driver and trainer with `selfplay.py` and `rl.py` frozen as the recipe of record, and the four defects each answered (4.6). Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); the loop's build is `O-098`.
-  - id: O-010
-    item: The lookahead-distillation pilot (16 to 18 box hours, Neon's figure).
-    source: ADR-0139, pre-charter table and decision 4; Neon, three reviews
-    destination: v2-pre-charter
-    state: done
-    note: It picks which source the test of O-011 takes first, and it carries the deferred soft-target arm's question. Its pass and fail lines are written before it launches. Both reviews of 12-12 evening advise running it on `iter-405`'s network and weights, served without the carry, with an ordinary-imitation control at matched data and compute, the lookahead lift re-read on the evaluation schedule first, and a head-to-head read beside the paired one. A plan was drafted 12-13 ([v2-lookahead-pilot.md](docs/design/v2-lookahead-pilot.md)) and redrafted the same morning after two reviews; the second draft compares the treatment with unchanged `iter-405`, generates priority-only lookahead and opens with an offline check on the 12-05 games. The user agreed 12-13 to the second draft's proposals and open choices. Two reviews of the second draft the same afternoon ([GPT](docs/ops/gpt-lookahead-plan2-review-2026-12-13.md), [Neon](docs/ops/neon-lookahead-plan2-review-2026-12-13.md)) agree that its dose rule picks the harshest dose on the grid, that the switched-off trainer moves under Adam on rounding residue, and that the batch's mix, the folds and the limits are unspecified; GPT alone finds the join can land a row on an earlier look-alike window. The user agreed 12-13 to this session's answers, and the third draft holds them - two doses in play (T 0.05 and 0.025) in place of a dose rule, generation on 500 matchups off the evaluation schedule, one second tranche when the lift reads between t 1 and 2, a precon read on a pass, a loss with an exactly zero gradient at equality, the join by allocation sequence, and the option-identity fix (O-085) before the generation if its sizing finds it small. The build started 12-13 in three pieces (the fork fix, the data path, the trainer path); each was reviewed twice and each review says land after named fixes, and the code landed after a joint review by two more (5a7ec4c). Phase 0 ran 12-13 on the 12-05 games (`data/runs/lookahead-phase0-20261213/`); steps 1 and 2 reproduce the acceptance figures, and both doses survive the drop rule against a placebo at lr 1e-5 over 1,500 steps (T 0.05 G +0.00173 +/- 0.00021 at step 1,000, where its placebo reads -0.00061 and the placebo's own selected step, 500, reads +0.00035; T 0.025 +0.00257 +/- 0.00025 against -0.00008 at the matched step). The void-mass limit of 0.001 trips on the placebo (0.0027), so the limits' final values wait on the user. Astra's review ([review](docs/ops/gpt-phase0-review-2026-12-13.md)) keeps both doses and advises fixed limits against the teacher (priority and pass checked on two streams apart), not limits relative to a placebo; the user agreed, and the limits are frozen in the plan. The build before generation started 12-13 (two helpers) and landed 12-14 after three rounds of review on each piece. The generation ran 12-14 on 500 off-schedule matchups (5,000 searched and 5,000 plain games of `iter-405`); the lift reads +1.72 +/- 0.53pp on 4,998 pairs (t +3.22), so line 1 is confirmed and no second tranche plays; the weighted recall is 0.908 +/- 0.010. The fit grid ran 12-14 from 05:01 to 08:13 (`data/runs/lookahead-pilot/fit`, contract `b244d131f300`) and serves step 2,000 at rate 1e-5 for both doses (T 0.05 G +0.00340 +/- 0.00035 with 17 of 25 checkpoints inside the limits; T 0.025 G +0.00477 +/- 0.00048 with 12 of 25); rate 3e-5 is outside the limits at every checkpoint of both doses. The shakedown ran 12-14 (`data/runs/lookahead-pilot/shakedown`) and both doses go on (T 0.05 with 1 capped game, a first-attempt veto rate of 2.15% and a pass rate +0.06 points from the teacher's; T 0.025 with 2 capped, 1.70% and +0.01 points; no crash). The strength reads launched 12-14 (`data/runs/lookahead-pilot/reads`). The user agreed 12-14 to three readings of the later lines, now in the plan under its lines - a dose dropped at selection or stopped at the shakedown is not read and cannot pass, and fail is read on the doses that were (line 3); one surviving dose goes on to the reads alone; the precon read waits while a pass is suspended by the head to head. The pilot closed 12-14 with a pass on its lines ([packet](docs/generated/arms/v2-lookahead-pilot.md)). T 0.05 reads +1.13 +/- 0.38pp over unchanged `iter-405` on 9,997 pairs (t +3.00; +0.18pp on base 20270511 and +2.08pp on base 20270512), 0.13pp over the +1.0pp line; T 0.025 reads +0.98 +/- 0.41pp on 9,998 pairs (t +2.41), and the two doses are not told apart. The head to head of T 0.05 against `iter-405` scores 0.5042 +/- 0.0031 (t +1.35), so the pass is not suspended, and on held-out precons the dose reads +0.30 +/- 0.76pp on 1,999 pairs. The passing checkpoint is `data/runs/lookahead-pilot/fit/fit-T0.05-lr1e-05/step-2000.pt`, a vehicle for pilots and not a checkpoint of record. Two reviews of the close 12-14 ([Astra](docs/ops/gpt-la-close-review-2026-12-14.md), [Neon](docs/ops/neon-la-close-review-2026-12-14.md)) reproduce every figure and both selections and agree on what the pass bears - a gain over zero for these two checkpoints against the plain heuristic (T 0.05 about +0.3 to +1.9pp by matchup), a point or more unresolved, one fit seed and one generation, no played shuffled-value control, and no difference detected head to head or on precons. Both say the pass orders O-011's test and does not choose v2's source. The user agreed 12-14 that O-011's test starts with the engine, with the reviews' limits written beside it (O-011's note), and chose a second round of the recipe over the reviews' replication reads (O-088, O-089).
 
   - id: O-011
     item: The source test - the outcome first, the engine gated in mid-climb (was the test that picks v2's first training source).
@@ -155,18 +91,6 @@ items:
     note: "After carry-over and the cap raise (O-013). If stalling remains, a win-only length term and never a per-action penalty. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): conditional - only if stalling remains in the main run's reads after the caps are calibrated (`O-013`)."
 
   # ADR-0139, "To the closing documentation pass and housekeeping"
-  - id: O-021
-    item: "Unmerged work: `grad-probe`, the two gate branches, `audit-arms`, and the fork branch `fb-pair-outcomes`."
-    source: ADR-0139, housekeeping table
-    destination: housekeeping
-    state: done
-    note: The four Anvil branches merged 12-10 (599 passed). The fork branch merged on a 500 of 500 proof and the pin moved to `2d10c8b369`. Four other branches were deleted unmerged with their hashes in the record (12-10 20:49).
-  - id: O-022
-    item: An arm record for `m13-nosearch`, and the formal deferral of soft targets in ADR-0135.
-    source: ADR-0139, housekeeping table
-    destination: housekeeping
-    state: done
-    note: Both landed with the acceptance commit of 12-10.
   - id: O-023
     item: "Probe fixes: `grad_probe_report.py`'s groups; `value_pretrain.value_logits` leaving out the stack rows; `avg_ckpts.py` (`alloc_fit`, frozen buffers); `anvil.ante.certify` clustering by seed; the ledger's draw-node mean."
     source: ADR-0139, housekeeping table; the reviews of 12-07 to 12-10
@@ -179,18 +103,6 @@ items:
     destination: m14-build3
     state: open
     note: "The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 3 - the seed set and the state bank rotate at the first rung's read, and the two references are read again on the new bases (about 4 box hours)."
-  - id: O-025
-    item: The infrastructure survey's remaining findings; the project map, the standing-rules prune, and the design doc's §3d′ and §13.
-    source: ADR-0139, housekeeping table; m13-plan routed table
-    destination: housekeeping
-    state: done
-    note: The documentation pass of 12-10 did the map, the prune and the design doc, and routed the survey's findings as O-029 to O-042.
-  - id: O-026
-    item: The M13 stale-data pass.
-    source: ADR-0139, housekeeping table; [pass](docs/ops/stale-data-pass-2026-12-10.md)
-    destination: housekeeping
-    state: done
-    note: About 110 GiB deleted 12-10 on the user's sign-off. Its two open questions are O-057 and O-058.
   - id: O-027
     item: The single-occurrence crashes (`getDividedValue`, `AttachAi.affectsAttached`, `checkRemoveCounterCost`, the `StackOverflowError`), the copier's token mapping (531 in one searched iteration), the copier's mana copy, the `OptionalDecider` ordering, the `SacrificeEffect` index and the charm null check.
     source: ADR-0139, housekeeping table; m13-plan routed table
@@ -291,86 +203,20 @@ items:
     note: Not built.
 
   # m13-plan routed table: rows ADR-0139's tables do not name
-  - id: O-043
-    item: One training seed an arm. A head-to-head bar measures two checkpoints, not two recipes.
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 4
-    destination: conditional
-    state: done
-    note: "The plan sends it to the soft arm's scoping (a second seed for any arm that lands within about 1.5pp). That arm is deferred, and ADR-0139 does not name this row. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): answered for M14 - the source test fits two seeds a source wherever a read can change the main run's source."
   - id: O-044
     item: The trainer writes `opt_state.pt` every 200 steps under `--no-opt-state`, and a restored optimizer's first step on the GPU is untested.
     source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 3
     destination: m14-build2
     state: open
     note: "Before any `+optstate` arm. ADR-0139 does not name this row. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2, with the clone's proof."
-  - id: O-045
-    item: "The allocation detach: a learning-rate group for the head, and the frozen-trunk fit on `m13-nosearch/iter-177`'s trunk, which had no allocation gradient."
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 7
-    destination: conditional
-    state: dropped
-    note: "Before the detach is an arm or is dropped. ADR-0139 does not name this row. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): dropped at acceptance - v2's allocation head is fitted on a frozen trunk by the source test's routine (contracts 4.1.7), and no detach arm exists."
-  - id: O-046
-    item: "Surface distillation: no loop smoke, and its caches load once a store."
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 8
-    destination: conditional
-    state: dropped
-    note: "Before any `+surf` arm. ADR-0139 does not name this row. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): dropped at acceptance - v2's loop does not carry surface distillation (contracts 4.3.3)."
-  - id: O-047
-    item: "Neon's five open questions: V-trace ratios under the X mask, the entropy floor by segment, whether the step-size budget explains the flat control, the leaf horizon under soft targets, and non-mana X costs."
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), "Blind spots"
-    destination: v2-scoping
-    state: done
-    note: "Unverified. The plan sends them to the next scoping session; the first two can be read from the second control's own metrics. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): split and closed - the ratios under the X mask are answered by contracts 4.4.4 and tested with `O-098`'s adapters; the entropy floor by segment goes to the main run's recipe (Build 4); the leaf horizon to the engine source (Build 5); non-mana X costs to `O-096`; the step-size question about M13's control is dropped, since v2 calibrates its learning rate anew (contracts 4.4.10)."
-  - id: O-048
-    item: Retrain from a fresh network with the checkpoint of record as an imitation source, for a ladder of comparable checkpoints; how the imitation sources are mixed, and a source marker in the input.
-    source: m13-plan routed table; the user, 11-30
-    destination: v2-scoping
-    state: done
-    note: "The plan's row holds the design notes. The marker labels whose play is imitated and never the engine's version. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): closed as decided - a fresh network (the user, 12-13) whose first rung imitates the heuristic alone (the user, 12-15), so no sources are mixed and no marker is built."
-  - id: O-049
-    item: "The value architecture for v2: a full-visibility critic with its own tower, a student value head, and an action-value head the policy acts on."
-    source: m13-plan routed table; the user, 12-09; [sketch](docs/design/v2-value-architecture-sketch.md)
-    destination: v2-scoping
-    state: done
-    note: "ADR-0139 keeps the critic as a diagnostic and as one of three training sources, and Neon's 12-10 review advises against a critic the policy acts on. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): closed as decided - contracts 4.1.7 gives v2 a scorer, a value head and an allocation head; the critic stays a diagnostic (`O-017`, `O-061`)."
   - id: O-050
     item: A Spellbench entry, an LLM opponent seat, the learned ability encoding, learned dynamics, the skill token, match play, Tutor and Mentor, and Trackio.
     source: m13-plan routed table
     destination: unscheduled
     state: deferred
     note: Re-deferred with ADR-0126's reasons.
-  - id: O-051
-    item: The deeper documentation pass.
-    source: m13-plan routed table; the user, 12-05; ADR-0139, addendum 12-10 (routing)
-    destination: housekeeping
-    state: done
-    note: Run 12-10 on the user's word. The state of record, this registry, the recipe dump and the project map are data with generated views; the record's entry of 12-10 lists what was left.
-  - id: O-052
-    item: A retried first iteration keeps the failed attempt's `mu.jsonl.counts.json` and can trip the gate on it.
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 9.3
-    destination: housekeeping
-    state: done
-    note: Fixed 11-30 on `m13-control2` (`6c02e13`).
-  - id: O-053
-    item: The promotion gate's pairing, `arms_report.py` and the head to head scored a drawn or crashed game three ways.
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 5
-    destination: housekeeping
-    state: done
-    note: Decided and built 11-30 (ADR-0135, late addendum). A rules draw is a half, a cap against a fixed opponent is not a win, and crashes are void.
-  - id: O-054
-    item: The dose ladder's selection rule.
-    source: m13-plan routed table; [Neon's review](docs/ops/neon-review-2026-11-30.md), 4
-    destination: housekeeping
-    state: done
-    note: Decided 11-30 (ADR-0135, late addendum). The ladder never ran; the soft-target arm is deferred.
 
   # m13-plan, routings in the build sections
-  - id: O-055
-    item: A larger sample or a smoothed tau for the allocation threshold's fit (4,000 windows with about 350 positives).
-    source: m13-plan, Build 3
-    destination: v2-pre-charter
-    state: done
-    note: "The plan sent it to the loop config prune (O-009). **Closed 12-15 as a rule, with no experiment** (the user, on the session's proposal) - the threshold is fitted on every searched window of the round, with at least about 900 positives, so that a recall near 0.90 reads to about 1 point before weighting, against 1.6 at M13's 350; the fit record carries a bootstrap interval for the threshold; nothing is smoothed across rounds, since each round has its own network. It is in the [contracts](docs/design/v2-contracts.md), 4.5, and is built with `O-098`. It binds only when the engine source runs."
   - id: O-056
     item: A guard that sees an iteration which loses about 2pp to its batch order.
     source: m13-plan, Build 3; the record, 12-06
@@ -387,42 +233,12 @@ items:
     note: ADR-0125 stays proposed. Layer 2's critic is kept as a diagnostic and a training source, and layer 1 is O-016.
 
   # The Now block's waits on the user, as of 12-10
-  - id: O-057
-    item: Whether the arms' per-iteration weights are deleted (about 95 GiB).
-    source: "[M13 stale-data pass](docs/ops/stale-data-pass-2026-12-10.md), still open"
-    destination: user
-    state: done
-    note: Thinned 12-10 on the user's word (76.3 GiB). Each arm keeps its cited iterations, every 20th and its last.
-  - id: O-058
-    item: Whether the census is compressed or kept (92 GiB for the M13 arms, 232 GiB for the big run).
-    source: "[M13 stale-data pass](docs/ops/stale-data-pass-2026-12-10.md), still open"
-    destination: user
-    state: done
-    note: Compressed 12-10 on the user's word. `scripts/census_compress.sh` turned 311,079 files of the big run and the M13 arms from about 338 GiB into 9.6 GiB of `census.jsonl.zst`, each tested before its original was removed. `anvil/store/census.py` reads either form. The other runs' census (114.7 GiB) is O-069.
-  - id: O-059
-    item: Whether the big run's labels are deleted (23.5 GiB by `du`, about 3 GiB on disk).
-    source: "[M12 stale-data pass](docs/ops/stale-data-pass-2026-11-16.md)"
-    destination: user
-    state: done
-    note: "Kept on the user's word, 12-10, until the lookahead-distillation pilot's data source is written; decided then. The labels are the search's value for every option at every searched window of the run of record. The rest of the M12 list is executed. **Re-deferred 12-15** (the user, on the session's proposal) - the pilot generated its own data, so the condition has passed; the labels are kept until M14's stale-data pass, since they hold about 3 GiB on disk. **Done 12-16** - the labels are on the M14 pass's kill list, and the sign-off is `O-109`."
-  - id: O-060
-    item: Pin 6's rules and reference opponents.
-    source: ADR-0139, v2-scoping table; m13-plan, pin 6
-    destination: user
-    state: done
-    note: Pinned 12-10 in [ADR-0140](docs/decisions/ADR-0140-precon-benchmark-pins.md) - decks as printed, Forge's default rules per player count, cumulative era tiers, three fixed reference opponents.
   - id: O-070
     item: The precon benchmark's own document, with each track's rules written out.
     source: "[ADR-0140](docs/decisions/ADR-0140-precon-benchmark-pins.md), decision 2"
     destination: after-m14
     state: deferred
     note: "Written when the first tiered read is designed. The first-turn draw and the commander-damage rule were not read in the fork for ADR-0140. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): deferred past M14, with pool growth (`O-012`); M14's precon read is the guard read on file."
-  - id: O-069
-    item: Whether the other runs' census is compressed too (114.7 GiB by `du` in 36,051 files).
-    source: the record, 12-10 23:15
-    destination: user
-    state: dropped
-    note: Not compressed, on the user's word, 12-10. The volume already compresses at zstd level 1, so the files hold about 11 GiB on disk; compressing them frees about 8 and breaks six older scripts that open `census.jsonl` by name.
 
   # The deeper documentation pass of 12-10: what it left
   - id: O-062
@@ -456,50 +272,14 @@ items:
     destination: m14-build1
     state: open
     note: "With v2's store format and the event record (O-006). Until then the no-callback cost picks are a text estimate (about 0.5 casts a seat-game). The record's entry of 12-11 00:20 splits the no-stack calls by caller and lists the fields the census row needs. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1, with the event record (`O-097`)."
-  - id: O-067
-    item: A modal spell whose modes the model picks gets no targets from anyone on the AI cast path, and is refused at the stack when a mode needs one.
-    source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 4"
-    destination: v2-pre-charter
-    state: done
-    note: Read in code and seen in the logs - 0.056 refused modal casts a seat-game of about 0.44. It is why the mode gate exists, and v2's bridge contract has to aim the modes' targets before the gate can come off. Decided 12-10 23:22 (the user) - v2 runs with the gate off and the model aims each chosen mode's targets, so this item is work at the boundary and not a question. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.7.1 - the model's seat takes the engine's own cast procedure (`PlaySpellAbility`), which sets targets after the modes; the first draft's step order was wrong (both reviews). Fork work after `O-074`. Agreed with `O-007`'s document. **Closed 12-15** as a design - the user agreed the [contracts](docs/design/v2-contracts.md); the fork change is `O-096`.
-  - id: O-068
-    item: The mask's payability scan writes the heuristic's card memory with no snapshot, and reservations written by trigger heuristics can mask options for the rest of a turn.
-    source: "[full audit](docs/ops/decision-surface-audit-full-2026-12.md), open item 6"
-    destination: v2-pre-charter
-    state: done
-    note: Read in code; its rate is not measured. With v2's bridge contract (O-007). **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 2.4.5 - v2's mask never runs the heuristic's payer, and has no interim mask on that path, since a memory snapshot does not cover its other writes (both reviews). Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md); v2's mask does not run the heuristic's payer, and the proof is 2.9's state comparison, built with `O-096`.
   # The charter-decisions session, 12-10 and 12-11
-  - id: O-071
-    item: The scorer pilot - a fresh network whose every decision is the one option scorer, distilled from `iter-405` and read against it on the pin.
-    source: ADR-0139, decision 6; [plan](docs/design/v2-scorer-pilot.md)
-    destination: v2-pre-charter
-    state: done
-    note: Built and sized 12-11; a 12,000-step sizing fit read -3.61 +/- 2.26pp on 499 games. A Neon review of 12-11 found defects in the trainer's data path and read-outs, all fixed, and gaps in the lines. The user agreed the plan's five amendments 12-11 (the annealed-branch schedule, line 2a on real choices, the drift protocol, the budget line's standard error, a carry-off read of `iter-405`, run only on a fail). The arm's file is written. Run `v2-scorer-gen` closed clean 12-11 (11,520 games, 1 crash) and the fit, run `v2-scorer-fit`, closed clean 12-11 23:26 (held-out priority agreement 0.962 and blocks 0.762 at 96k). The reads closed 12-12 and 96k reads -2.66 +/- 0.69pp against `iter-405` and fails the pass line; the budget is not closing (+0.20 +/- 0.67pp over 48k) and no surface is flagged. The diagnoses closed 12-12 with the carry not the cause (-2.44 +/- 0.69pp against `iter-405` without it) and no drift (0.797 against 0.799), so the plan's line 3 applies and rung 1 starts from `iter-405`'s weights. Two reviews of 12-12 found the student was served `confirmTrigger` untrained (`O-080`); the pass line's failure stands and the line-3 conclusion is withdrawn until the re-read. The second round closed 12-12 20:18 with the decision trained - the 96k checkpoint reads -1.47 +/- 0.70pp, still under the pass line; drift is flagged (a fall of 2.32 points on the reads' own games), two surfaces are flagged at the threshold (ordering and set), and the budget's gain is not shown (t 0.08), so line 3 does not apply. The user's reading 12-12 - drift is a large part of the remaining gap; a third round with the student's own games in the stores runs overnight as `v2-scorer-r3` (arm `v2-scorer-pilot-r3`), and the pilot moves on if it is clearly moving in the right direction; the two surfaces' form is held as O-083. Two reviews of 12-12 evening ([GPT](docs/ops/gpt-pilot-r2-review-2026-12-12.md), [Neon](docs/ops/neon-pilot-r2-review-2026-12-12.md)) reproduce every figure and weaken the close's diagnoses - against the matched no-carry teacher the gap is -1.23 +/- 0.68pp; the drift figure's instrument was changed without recalibrating its line, and Neon puts over half the fall down to refused plays asked again (40 games, not checked at size); the refit reads +0.37 +/- 0.64pp over the forced-yes arms. The third round is kept running as a test of the recipe, not of the cause, and its arm file was amended before any result. The third round closed 12-13 - the 96,000 checkpoint reads -0.69 +/- 0.67pp against the no-carry teacher and -0.91 +/- 0.69pp against the arms on file, inside the pass line by less than one and a half standard errors; the gain over the second round is not shown (+0.54 +/- 0.66pp, t 0.82). The user agreed 12-13 to a head to head of that checkpoint against the no-carry teacher (run v2-scorer-h2h, arm v2-scorer-pilot-h2h), and the item stays open on it. The head to head closed 12-13 (run `v2-scorer-h2h`) - the third round's 96,000 checkpoint scored 0.4925 +/- 0.0037 on 9,998 games against no-carry `iter-405`, t -2.04; the rule is triggered and resolved in the arm's file. The pilot's closing is put to the user. Closed 12-13 by the user on these two reads - the architecture holds `iter-405`'s play to within a point, and a fresh start for v2's main run is chosen for its checkpoint ladder and as the clean test of the recipe.
   - id: O-072
     item: A payability check of the project's own, built on the payment's enumeration, with the auto-payer as its cross-check.
     source: the user, 12-11; [sketch](docs/design/v2-value-architecture-sketch.md), 'the charter decisions'
     destination: m14-build1
     state: open
     note: "Not sized. How the M9 payment enumerator handles cost reductions, restricted mana, convoke and delve is not checked. The silent decline of an unpayable trigger cost and the cost picks with no callback go with it. The [contracts](docs/design/v2-contracts.md) (2.4.3 and 2.4.4, proposed 12-15) put it on v2's path - payment is asks, so the enumeration exists - and ask that it be sound before it is exact, with refusals counted to size the rest. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1, with v2's controller (`O-096`); sound before exact."
-  - id: O-073
-    item: Whether Forge's card-naming heuristic reads the opponent's deck.
-    source: the record, 12-11 00:45
-    destination: v2-scoping
-    state: done
-    note: "It does - `PlayerControllerAi.chooseCardName` reads the opponent's library (GPT review, 12-11, checked in the fork). How often that changes the name is not measured. So its answers are not labels for imitation from the seat's observation, and naming's labels belong with the hidden-card head (O-018). **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): charter question 4 - decided that naming is imitated at the first rung like any other ask, so that the task has a fit record."
-  - id: O-074
-    item: "The upstream merge that sets up v2 is the pin `08a27b571b` ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md), accepted 12-15); and the references are re-read on it."
-    source: the user, 12-11
-    destination: v2-first-launch
-    state: done
-    note: "The fork's `master` and the tag `pre-merge-20261215` were pushed 12-15 on the user's acceptance, and the pin's rows moved. The tables are extended (`abil-cf2ca6ba-m14-qwen3`, 56 keys on the old 17,798; `abil-precon-m14-qwen3`, 104 on 36,190) and the pool's ability dump is the merged engine's. **Closed 12-16** - the re-read `era4-refs` closed at rc 0 with no crash, void or model error in 20,000 games ([packet](docs/generated/arms/era4-refs.md)); the state table's checkpoint row holds the new figures and `scripts/m13_promo_read.sh`'s defaults are the pin's. Lookahead and Monte Carlo have no reference on the pin (`O-064`), and the precon reads' fall across the boundary is `O-106`."
 
-  - id: O-075
-    item: Where revealed cards are carried - as known cards in the observation, or by the hidden-card head.
-    source: the user, 12-10 23:50
-    destination: v2-scoping
-    state: done
-    note: "With O-006 and O-018. What the encoder carries of this today is not checked. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): charter question 2 - decided as known cards in the observation."
 
   - id: O-076
     item: ADR-0139's "the signal shrank; the noise did not grow" is not supported by the gradient probe, whose per-trajectory trunk variance is 2.8 times larger at iteration 400 than at 25. A low-dimensional projection of the outcome gradient (sharpening the priority pick) read +0.057 +/- 0.021 on the fresh games and could serve as the probe's positive control.
@@ -507,60 +287,18 @@ items:
     destination: m14-build2
     state: open
     note: "Read 12-11 (record, 12-11 15:50). The variance figures are confirmed in the probe's report. The sharpening projection reproduces on the eight `onp405` stores (+0.057 +/- 0.021 with the critic baseline, +0.065 +/- 0.030 with a constant one) and is confirmed on the 16 new self-play stores with the test fixed beforehand (+0.064 +/- 0.022, t +2.96, 7,679 games). So the outcome's gradient has a detectable mean along one direction at `iter-405`. Sharpening does not change a greedy pick, so this is not a strength gain. Open - the charter states the diagnosis without the closeout's sentence or an ADR amends it; a direction that changes rankings (pass against act, say) needs the full distribution, which the sampling record does not keep. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2 - the sharpening projection is the positive control of the outcome adapter's gradient test; ADR-0139's sentence stays as the record has corrected it."
-  - id: O-077
-    item: Reconcile sampled, returned and applied decisions in the stores, by factor and reason. The loader builds a window's forced path from the controller's return, not from the sampled pick.
-    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 3"
-    destination: v2-pre-charter
-    state: done
-    note: Read 12-11 (record, 12-11 15:38). Astra's two figures reproduce and both have a known cause. A sampled action stored as a pass (2.7% of sampled actions) is a realizer veto followed by a re-ask with fewer options. A targeted pick stored with fewer targets (13.9% of picks with targets) is a modal spell, whose sampled targets the mode gate discards. The stored candidate is never a different one, same-count targets never differ, and X never differs. The pilot's forced path is not wrong in a way that bears on its read. Keeping the attempted answer beside the applied one is charter decision 9's.
   - id: O-078
     item: Report a paired read's standard error clustered by matchup beside the per-game one, and separate game, deck and training-run variance in a read's report.
     source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), findings 4 and question 5"
     destination: m14-build2
     state: open
     note: "Astra reads the promoted average's plain gain at 1.99 standard errors by matchup and lookahead's at 3.77; not recomputed. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2 - the paired reads already print the matchup-clustered error (the read records carry `paired_se_matchup`); what is left is the split of game, deck and training-run variance, with the read drivers for two fits a side."
-  - id: O-079
-    item: The sketch's single interface for the three training sources (a target distribution and a weight) is underspecified - a negative advantage, a two-option comparison and a full distribution do not reduce to it alike - and the trainer's division by trajectory length is part of the objective.
-    source: "[GPT review](docs/ops/gpt-v2-review-2026-12-11.md), finding 5"
-    destination: v2-scoping
-    state: done
-    note: Astra proposes a common decision record with source-specific loss reductions and gradient-equivalence tests. Not decided. **Drafted 12-15** in the [contracts](docs/design/v2-contracts.md), 4.4 - a source returns a direction on the scores and a weight, and the trainer's loss is one expression; both reviews arrive at this form, and the first draft's 'improved policy' was wrong for the outcome. Agreed with `O-007`'s document. **Closed 12-15** - the user agreed the [contracts](docs/design/v2-contracts.md), 4.4; the adapters and their gradient tests are built with `O-098`.
-  - id: O-080
-    item: The scorer pilot's trainer never saw `confirmTrigger` - train it, add a coverage test from the engine's bridged callbacks to the trainer's tasks, and re-read the pilot.
-    source: "[GPT](docs/ops/gpt-pilot-review-2026-12-12.md) and [Neon](docs/ops/neon-pilot-review-2026-12-12.md) reviews, finding 1"
-    destination: v2-pre-charter
-    state: done
-    note: The 96k checkpoint declined 1,075 of 5,709 confirmations in its read and the teacher none. The cost is located (Light-Paws, -20.5 +/- 4.2pp on 195 pairs) and not measured. The trainer now reads the callback, with a coverage count and a test (12-12). Closed 12-12 by run `v2-scorer-r2`. The old 96k checkpoint with confirmations answered yes reads +0.84 +/- 0.26pp over its own read, the refit's arms decline none of about 5,400 confirmations each, and the Light-Paws decks read level. The callback also reaches the net with no context row, since the engine logs `sa` and the featurizer reads `host`.
-  - id: O-081
-    item: The server turns the plan and schedule carry on from the presence of parameters, not a fit record; `iter-405`'s carry projections are zero and it serves 13% faster without them.
-    source: "[Neon review](docs/ops/neon-pilot-review-2026-12-12.md), finding 3"
-    destination: v2-scoping
-    state: done
-    note: "Confirmed 12-12 from the checkpoint's tensors and the two server logs (229 against 202 asks a second). The `--no-carry` flag exists; the default and the drill backend are unchanged. Reads on file were served with the carry on, so a change of default needs a paired read first. Neon's evening review of 12-12 - the zero-projected schedule tokens enter the trunk unmasked and shift the logits (mean 0.41 on 32 windows, Neon's figure, not rerun), so the served function differs with the carry on though no weight was trained; the two servings agree on winner and turn count in 2,557 of 5,000 games. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): closed as overtaken - v2 has no plan or schedule parameters (contracts 4.1.9) and serves a task only with a fit record (4.1.10); the old server stays as its reads were made."
   - id: O-082
     item: The 12-12 reviews' smaller code findings - the close report prints scored games for pairs, ignores `skips.json` and tests rounded values; `tuck_filled` never counts; attack agreement is read on the joint mode; `check_mu` drops mismatches uncounted; the read scripts pick the newest directory.
     source: "[GPT](docs/ops/gpt-pilot-review-2026-12-12.md), question 6; [Neon](docs/ops/neon-pilot-review-2026-12-12.md), finding 5"
     destination: m14-build2
     state: open
     note: "Each was read and confirmed 12-12. None changes a figure on file but the budget read's pair count (4,995, printed 4,997). The evening reviews of 12-12 add - the scorer trainer's coverage count takes a bridge being available for an answer and a task mapping for a window, so it overstates both (138 of the 141 answers without a window are trivial asks stamped before the engine checks for a choice, 3 are mode answers the gate deferred); the coverage test greps one call in one Java file and misses the priority callback and the surfaces; the close report misses the reads' analysis directories; the round scripts exit clean after a failed pairing; `--confirm-yes` with `--sample` would record the answer before the override; `_methods_wanted` in `dataset.py` is dead; rule `budget-closing` is written with `min` beside the miss's consequence in both rounds' arm files. The second round's packet prints 4,998 pairs for two reads of 4,997. A hand evaluation on the GPU pauses a live read, because the harness yields the GPU to any other process holding it (12-13, 35 minutes lost). Landed 12-13 in `8287d7d` after two review rounds by Astra and Neon ([first](docs/ops/gpt-code-review-2026-12-13.md), [Neon's](docs/ops/neon-code-review-2026-12-13.md)); every arm's packet is rebuilt and no rule outcome changes. Left - a persisted launch identity in place of the stamp check, the third round's fit reading store markers, the older chain scripts, and fixed scope names in two launcher tests that collide when two sessions run the suite at once. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2 - the close report's and the read scripts' fixes go with `O-093`; `tuck_filled` is fixed (contracts 4.6)."
-  - id: O-083
-    item: Whether the ordering and set surfaces keep a joint form in v2's scorer.
-    source: the record, 12-12 20:40; the user, 12-12
-    destination: v2-scoping
-    state: done
-    note: "The scorer pilot's second round flagged both by the letter of line 2a (agreement 0.849 and 0.772, divergence down 9 and 5 percent from 48k to 96k) where the first round's fit of the same data did not (11 and 19 percent). The user agreed 12-12 to hold the form and not change it on this evidence. Both evening reviews of 12-12 advise against a joint form - the teacher itself decodes these surfaces one pick at a time, Neon reads its picks there as near ties in 62 to 66 percent of cases (not recomputed), and first differences on ordering or set cover 97 of 4,998 games (Astra, not recomputed). **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): charter question 3 - decided that every answer is decoded one pick at a time."
-  - id: O-084
-    item: A drift instrument that can bear a decision - agreement on the student's own games with a refused play counted once, both directions of pass-against-act error, a split by the teacher's margin, and a standard error by game.
-    source: "[Neon](docs/ops/neon-pilot-r2-review-2026-12-12.md), finding 1; [GPT](docs/ops/gpt-pilot-r2-review-2026-12-12.md), finding 3"
-    destination: v2-pre-charter
-    state: done
-    note: The second round's flag (a fall of 2.33 points against a line of 2) was read with one rate on greedy games, a line set for sampled self-play and no uncertainty. Read by hand at the third round's close; the labelling pass needs counts by window or by game. The third round's close (12-13) read the table in aggregate only - the fall is 1.46 points for the new student against 2.33, and most of the change is in the games, since round two's student reads 0.7702 on round three's games. The standard error by game and the count with repeats once were promised in the arm file and not delivered; the evaluator's batches carry no game ids. Built and landed 12-13 in `8287d7d` after the same two review rounds - `anvil/training/scorer_drift.py` and `--drift` on the trainer's `--eval-only`; the count that leads takes a game's first instance of each ask by the teacher's picks alone. Its run at size on the second and third rounds started 12-13 12:52. Run at size 12-13 (record, 12-13 13:46) - first-instance agreement does not fall on either student's own games (+0.67 +/- 0.15 and +0.55 +/- 0.15 points against the teacher's games), and the raw fall of 2.33 and 1.46 points is in repeated asks.
-  - id: O-085
-    item: The search tells a window's options apart by display string cut to 60 characters and forces the first match, so options that print alike (most often `Play land`) share one forced play and one value.
-    source: "[GPT](docs/ops/gpt-lookahead-plan-review-2026-12-13.md), finding 1"
-    destination: v2-scoping
-    state: done
-    note: Fixed and landed 12-13 as the pin `a56adb3c27` (fork-lineage row; record, 12-13). Built at 805 insertions in five files against a sizing of 90 to 130 lines, reviewed four times. Games without search are unchanged (500 of 500 heuristic hashes, 32 of 32 bridged games by obs-diff). An 80-game searched smoke plays the indexed card on 88 of 88 applied acts, and 7,656 of 7,656 row options agree with the decision record; the teacher's mass on S is 0.949 under identity against 0.848 under the label rule on the same windows. The lift on this jar is re-read by the lookahead pilot (O-010). Python readers other than the pilot's join (`search_rank_split.py`, `prio_calibration.py`, `alloc_fit.py`, `search_distill.py`, `rl.py` and others) still match by label.
   - id: O-087
     item: A search row's option scan can disagree with the natural ask's list at every position (one row in 109,924 of the lookahead pilot's generation, `scan_mis` 15 on a window with two identical creature spells).
     source: the lookahead pilot's generation, 12-14 (record)
@@ -573,24 +311,6 @@ items:
     destination: m14-build5
     state: open
     note: "The readers named are `search_rank_split.py`, `prio_calibration.py`, `alloc_fit.py`, `search_distill.py`, `void_rescue_read.py`, `search_smoke_read.py` and `rl.py`; none is in the pilot's path. Each can read `e`, `ak`, `oi` and `nat_o` when present, as `anvil/training/lookahead_join.py` does. Not started. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 5 - v2's readers join by identity and refuse a row without one (contracts 4.5); the readers that reproduce M13 stay frozen."
-  - id: O-088
-    item: The follow-up reads the lookahead pilot's reviews propose, none of them run.
-    source: Astra's and Neon's reviews of the pilot's close, 12-14
-    destination: v2-pre-charter
-    state: dropped
-    note: Four reads, with the reviewers' costs. A shuffled-value fit on the generation's games at the T 0.05 recipe, played on the existing seeds (about 2.5 to 3 box hours) says whether the values or the perturbation made the gain. A second fit seed at T 0.05 on the same generation (about 2.5 hours, or 6 to 7 with a full reselection) says whether the recipe repeats. A fresh seed base for the served dose (about 2 hours with a shared reference) settles the split between the two bases; Neon bundles these three on one new base at about 4.7 hours. A second round of distillation from the served dose (about 7 hours) says whether the gain compounds. Both reviewers also hold that doing nothing more on `iter-405` is reasonable, because v2 starts on another network. The user chose 12-14 to run none of the first three, because they sharpen a figure no decision uses, and to run the second round (O-089). The second round's strength read plays `iter-405` and the served dose again on two new seed bases, so the fresh-base read comes with it.
-  - id: O-089
-    item: The lookahead pilot's second round - does the same step, taken again from the network the first step made, add again?
-    source: the user, 12-14, on this session's recommendation after the two reviews of the pilot's close
-    destination: v2-pre-charter
-    state: done
-    note: Planned 12-14 ([plan](docs/design/v2-lookahead-round2.md)), about 11.5 box hours in the background of the pre-charter work. The served T 0.05 network generates 5,000 searched and 5,000 plain games on the unplayed second-tranche matchups, one dose is fitted at one rate under the pilot's limits and rule, and `iter-405`, the first step's network and the second's play two new seed bases. It shapes whether the engine arm of O-011 is built as a loop. The user agreed 12-14 to the plan's lines (the lift at t 1 to go on; the second step adds at t 2 or more and does not add under t 1) and its shape (three networks on new bases, no arm of the pilot reused). The build found that a fitted checkpoint carries no allocation threshold; the teacher is a copy of the first step's network with the threshold refitted at the loop's recall pin (tau 0.0128, which reads 0.901 recall on 0.421 of the pilot's windows, against 0.847 and 0.339 at the old 0.01855). Two reviews before launch ([Astra](docs/ops/gpt-la-round2-review-2026-12-14.md), [Neon](docs/ops/neon-la-round2-review-2026-12-14.md)) say launch after small fixes and keep the threshold; the fixes are in and the plan carries the reviewers' limits on what each outcome bears. The chain launched 12-14 22:23 as `la-round2` (`data/runs/lookahead-round2/`), and the launching session owns its close. **Closed 12-15 on line 5, the second step does not add at this size** ([result](docs/design/v2-lookahead-round2.md#the-result-12-15), [packet](docs/generated/arms/v2-lookahead-round2.md)). `la-R2` minus `la-T05` reads -0.27 +/- 0.37pp on 9,995 pairs (t -0.73; 95% interval -0.99 to +0.45pp). Lookahead's lift on `la-T05` reads +1.62 +/- 0.53pp (the pilot's +1.72 +/- 0.53pp), the recall 0.909 +/- 0.010 at the refitted threshold, and the fit served step 2,500 (G +0.00250 +/- 0.00030). Beside the line, `la-R2` minus `iter-405` reads +0.15 +/- 0.43pp, and the first step reads +0.42 +/- 0.38pp on the new bases and +0.78 +/- 0.27pp on all four. The choice the line names is carried on O-011.
-  - id: O-090
-    item: The deck `dc-863109` exhausts the Java heap in some games, and the close's counts do not name server fallbacks.
-    source: Astra's and Neon's reviews of the second round's close, 12-15
-    destination: v2-pre-charter
-    state: done
-    note: "All eight skipped games of the pilot and the second round involve `dc-863109` and died twice of `OutOfMemoryError` (both reviewers; Neon reads the two `la-R2` skips as a `Sprout Swarm` buyback and convoke token loop, 660 and 611 events). The deck is in 90 of each 5,000 scheduled strength games. Beside it, the round's strength arms recorded eight `StackOverflowError` crashes (O-027) and three `assignCombatDamage - nothing to decide` model errors with fallbacks, which the battery does not report and the session's close missed for the second time (the pilot's close missed two crashes and a model error). The close packet now names each paired arm's crashed and voided games by cause and its server's model errors (`arm_close_report.py`, the section Crashes and model errors, 12-15); a head to head's report is not covered, and the battery's own silence on fallbacks stays with O-009. The deck's heap exhaustion is open, to be tried on the saved seeds after the upstream merge (workers run a 2 GB heap, and the opened skip died two minutes into a `Sprout Swarm` token loop). **Routed 12-15** (the user, on the session's proposal) - the eight saved games are replayed on the merged jar after `O-074`, with the combat-damage error's cause read in the same pass; the head to head's report is not patched, and v2's reads take their counts from the fault counters of the contracts' rule 2.2.8 (`O-093`). **Closed 12-16** - the eight skipped games are four scheduled games (base 20270511 index 633, 20270512 index 218, 20270517 index 1740, 20270518 index 1216), in each of which the heuristic plays `dc-863109`. Replayed once each on the merged jar with their own networks and a 2 GB heap (`data/runs/o090-replay-20261216/`), all eight finish in 15 to 22 turns and 8 to 13 seconds with no `OutOfMemoryError` and no model error. A seed plays a different game across the boundary, so this shows that these seeds no longer reach the loop and not that the deck's heap exhaustion is fixed; it stays a candidate on `O-027` with no reproduction on the pin, and the harness's skip absorbs it as before. The combat-damage error's cause is found in the three arms' stores without a replay - a trampling attacker blocked by twelve creatures makes thirteen options against the cap of twelve, all three against the heuristic's `dc-864554` ([contracts](docs/design/v2-contracts.md), 2.3.3)."
   # The pre-charter desk session, 12-15
   - id: O-091
     item: Learnable stops - the seat skips priority asks it would pass at.
@@ -665,12 +385,6 @@ items:
     destination: m14-build1
     state: open
     note: "The pin behaves the same way, so the old bridge is left as it is. The discard callback is fixed in the fork (`1f0f61185f`) because upstream moved its reveal into the callback at this merge. v2's bridge reveals before any served answer; with the event history of the contracts and `O-006`, `O-075`. Upstream also keeps a known top card across a copy now, which the observation's visibility does not read (the GPT review, question 2; not checked). **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 1, with v2's controller (`O-096`)."
-  - id: O-103
-    item: Upstream implements Duel Commander since the 12-15 merge ([#12090](https://github.com/Card-Forge/forge/pull/12090)); ADR-0018 recorded the engine as lacking it and named it a future contribution.
-    source: "[GPT review of the merge](docs/ops/gpt-merge-20261215-review-2026-12-15.md), question 5, 12-15"
-    destination: v2-scoping
-    state: done
-    note: "The harness still registers players for the 40-life Commander game (`RegisteredPlayer.forCommander` in `AnvilRun`, `CensusRun` and `ForkFidelityCheck`), and nothing changes the ruleset. Choosing the new game type in those runners would need upstream's variant-aware registration. Whether a Duel Commander track is wanted is a format question for the charter. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): charter question 5 - decided that M14 has no Duel Commander track."
   - id: O-104
     item: Two upstream heuristics plan across callbacks, and a served answer or a directed payment passes neither context - a combo's mode with its target, and an enchanted land's bonus mana chosen for the shard being paid.
     source: "[GPT review of the merge](docs/ops/gpt-merge-20261215-review-2026-12-15.md), question 2, 12-15"
@@ -690,12 +404,6 @@ items:
     destination: conditional
     state: open
     note: "`iter-405` reads -1.28 +/- 0.54pp and `m13-nosearch/avg-169-173` -2.10 +/- 0.54pp on 5,000 paired precon games each against their arms of the pin `24598437de`; the plain reads did not move (-0.60 +/- 0.67pp and -0.08 +/- 0.69pp). Ruled out as the whole cause - ability keys outside the table, 7.2% of mentions against 6.64% once one looping game is set aside (a Venser, Fervent Forger enter trigger with 2,640,821 mentions in one worker's file). Not looked at - the 43 precon cards whose abilities changed, upstream's changes to the stock AI on those decks, and the reveal before a served discard. This session's recommendation is to leave it, since v2 is read only against figures of this pin; it is worth a look if a v2 read on precons has to be set beside a figure of the old era. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): conditional - only if a v2 precon read has to be set beside a figure of the old era."
-  - id: O-107
-    item: The M14 charter is drafted as a proposal ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), [plan](docs/design/m14-plan.md)) and waits on the user's word - the build order, the done-when and hold clauses, and nine charter questions.
-    source: the charter's draft, 12-16
-    destination: user
-    state: done
-    note: "The nine questions, each with a recommendation in the plan - the pool held at `cf2ca6ba`; revealed cards as known cards in the observation (`O-075`); one pick at a time on every surface (`O-083`); card naming imitated at the first rung (`O-073`); no Duel Commander track (`O-103`); the first rung's floor of 0.40, a first block of 84 loop hours, lambda of 0.97 and the pilot's sizes; package pins from the calibration on; the seed rotation at the first rung's read with the references read again; and how the work is split across sessions. Every `v2-scoping` item carries a proposed route in its note. The one read that comes before any fork commit is already agreed (`O-095`'s first measurement); `O-090`'s replays are done. **Done 12-16** - the user accepted the charter as recommended with one change, the main run spent in shorter blocks of rising length (plan, Build 4). The block lengths wait on the user's word and are carried by `O-108`."
   - id: O-108
     item: The main run's block lengths - the plan has 12, 24 and 48 loop hours (12, 36 and 84 in all) as one continued run, each block closed by a 5,000-game read on each pool and a talk. The figures are the drafting session's and wait on the user's word.
     source: the charter's acceptance, 12-16
