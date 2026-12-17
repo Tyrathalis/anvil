@@ -103,7 +103,7 @@ class Example:
 
     enc: Encoded
     steps: list[B.Step]
-    ask: dict[str, Any]
+    ask: dict[str, Any]              # the view's ask without its observation, for a decoder
     task: str | None
     track: int                       # the seat-game it belongs to
     by: str
@@ -145,7 +145,8 @@ class Corpus:
                     if not d.observed:
                         self.skipped["no_observation"] += 1
                         continue
-                    rows.append(Example(encoder.encode(d.pos), d.steps, d.pos.ask, d.pos.task,
+                    ask = {k: v for k, v in d.pos.ask.items() if k != "obs"}     # the arrays hold it
+                    rows.append(Example(encoder.encode(d.pos), d.steps, ask, d.pos.task,
                                         len(self.tracks), d.by, d.weightless, d.mu_logp))
             except OverLimit:
                 self.skipped["seat_game_over_limit"] += 1
