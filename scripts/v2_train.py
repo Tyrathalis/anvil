@@ -1,0 +1,111 @@
+"""v2's training driver on stored frames (`O-098`; contracts 4.4 to 4.6).
+
+Fits a v2 network on a store of version-4 frames by one registered recipe,
+and writes a whole state at every iteration, the first included. A run
+directory that already holds a committed iteration is continued from its
+last one; `--clone-of` starts the run as a clone of another run's committed
+iteration, with `--salt` to make it differ.
+
+    uv run python scripts/v2_train.py --store data/runs/<frames> --run data/training/<name> \
+        --iterations 4 --device cuda
+
+The driver does not generate games: v2's worker on the fork does, and until
+it serves, the stores are the heuristic's games and the source is imitation.
+A recipe flag given to a run that is continued is refused when it differs
+from the run's own recipe, since a recipe is registered whole.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from dataclasses import asdict, fields
+from pathlib import Path
+
+import torch
+
+from anvil.v2 import train
+from anvil.v2.encode import Limits, Tables
+from anvil.v2.net import V2Net
+
+CARDS = "data/embeddings/cf2ca6ba-qwen3"
+ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--store", required=True, help="a run directory of version-4 frames")
+    ap.add_argument("--games", type=int, default=None, help="read only the store's first games")
+    ap.add_argument("--run", required=True, help="the training run's directory")
+    ap.add_argument("--iterations", type=int, default=1, help="iterations to add to the run")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--cards", default=CARDS)
+    ap.add_argument("--abilities", default=ABILITIES)
+    ap.add_argument("--clone-of", default=None, help="a committed iteration of another run")
+    ap.add_argument("--init-seed", type=int, default=0, help="the seed of a new network's weights")
+    ap.add_argument("--deterministic", action="store_true",
+                    help="refuse any operation with no deterministic form (the clone's proof runs so)")
+    for f in fields(train.Recipe):
+        kind = (lambda v: v.lower() in ("1", "true", "yes")) if f.type == "bool" else None
+        ap.add_argument(f"--{f.name.replace('_', '-')}", default=None, type=kind,
+                        help=f"recipe: {f.name} (default {f.default})")
+    args = ap.parse_args()
+    if args.deterministic:
+        torch.use_deterministic_algorithms(True)
+
+    run = Path(args.run)
+    given = {}
+    for f in fields(train.Recipe):
+        v = getattr(args, f.name)
+        if v is not None:
+            given[f.name] = type(f.default)(v) if f.default is not None and not isinstance(v, bool) else (
+                v if isinstance(v, bool) else int(v))
+    if args.clone_of:
+        if train.latest(run) is not None:
+            print(f"{run} already holds a committed iteration; a clone starts a new run", file=sys.stderr)
+            return 2
+        train.clone(args.clone_of, run, given.get("salt"))
+    state = train.latest(run)
+    if state is not None:
+        recipe = train.Recipe(**json.loads((state / "state.json").read_text())["recipe"])
+        differ = {k: (v, getattr(recipe, k)) for k, v in given.items() if getattr(recipe, k) != v}
+        if differ:
+            print(f"the run's recipe is registered whole; these flags differ from it: {differ}", file=sys.stderr)
+            return 2
+    else:
+        recipe = train.Recipe(**given)
+
+    tables = Tables.load(args.cards, args.abilities)
+    start = time.monotonic()
+    corpus = train.Corpus.from_run(args.store, tables, recipe, Limits(span=recipe.span), args.games)
+    print(f"corpus: {len(corpus.tracks)} seat-games, {len(corpus.examples)} positions, "
+          f"skipped {dict(corpus.skipped)}, {time.monotonic() - start:.0f} s", flush=True)
+    if state is not None:
+        trainer = train.Trainer.load(state, corpus, args.device)
+        print(f"continuing from {state}", flush=True)
+    else:
+        torch.manual_seed(args.init_seed)
+        trainer = train.Trainer(V2Net.from_tables(args.cards, args.abilities), recipe, corpus, args.device)
+        print(f"a new run: {json.dumps(asdict(recipe))}", flush=True)
+    pool = trainer._decisions if recipe.source == "imitation" else trainer._tracks
+    print(f"the source {recipe.source} reads {len(pool)} "
+          f"{'decisions' if recipe.source == 'imitation' else 'seat-games'}", flush=True)
+    if not pool:
+        print("the store holds nothing this source learns from", file=sys.stderr)
+        return 1
+    for _ in range(args.iterations):
+        at = time.monotonic()
+        state = trainer.iterate(run)
+        rows = [json.loads(ln) for ln in (state / "steps.jsonl").read_text().splitlines()]
+        tail = rows[-max(1, len(rows) // 5):]
+        print(f"{state.name}: {len(rows)} steps in {time.monotonic() - at:.0f} s, "
+              f"surprise per pick {rows[0]['nll_per_pick']:.3f} -> "
+              f"{sum(r['nll_per_pick'] for r in tail) / len(tail):.3f}, "
+              f"value {rows[0]['value']:.3f} -> {sum(r['value'] for r in tail) / len(tail):.3f}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
