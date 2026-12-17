@@ -1,0 +1,314 @@
+"""V2Net: the option scorer that answers every ask (contracts 4.1).
+
+    score = query(state, ask, picks so far) . key(candidate) / sqrt(d)
+
+The input is `encode.Encoded` positions, collated by `batch.collate`: tokens of
+typed leaves, with no fixed width. One trunk reads every token. Three outputs
+read the trunk after its output norm:
+
+- **The scorer.** A candidate is an option's token after the trunk, a number
+  built from its own features and its place in the legal range, or the stop.
+  Every answer is decoded one pick at a time against `contract.open_picks`
+  (the charter's decision 3); a pick is fed back with its place in the answer,
+  so two answers that differ only in order give different states (4.1.6). A
+  payment's asks are asks like any other (4.1.4).
+- **The value head** predicts the seat's expected score under ADR-0141.
+- **The allocation head** predicts whether a search at the ask would change
+  the answer. Its architecture is here and its fit is Build 5's; it takes no
+  loss in a run that trains with search off (4.1.7).
+
+`value_stopgrad` and `alloc_stopgrad` cut each head from the trunk after the
+output norm: with a switch set, that head's loss gives every parameter outside
+the head a gradient of exactly zero (4.1.8). `families` names every parameter
+once, for the gradient-norm rows (4.6).
+
+The sizes are the scorer pilot's: width 512, 10 layers, 8 heads
+(docs/design/v2-scorer-pilot.md; the charter, 12-16).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+import torch
+from torch import nn
+
+from anvil.v2 import encode
+
+NEG = -1e9
+N_FREQ = 8
+D_NUM = 2 * N_FREQ + 2
+D_NUM_CAND = 5 * D_NUM + 2          # batch.number_features' width
+STOP = 0                            # the stop's place among a step's candidates
+
+
+def number_features(v: torch.Tensor, n_freq: int = N_FREQ) -> torch.Tensor:
+    """A number as a feature vector with no largest representable value: its
+    value at several scales, its signed logarithm and whether it is zero.
+    (...,) -> (..., 2 * n_freq + 2)."""
+    v = v.to(torch.float32)
+    freqs = torch.pi / (2.0 ** torch.arange(n_freq, device=v.device, dtype=torch.float32))
+    ang = v.unsqueeze(-1) * freqs
+    return torch.cat([ang.sin(), ang.cos(),
+                      (torch.sign(v) * torch.log1p(v.abs())).unsqueeze(-1),
+                      (v == 0).float().unsqueeze(-1)], dim=-1)
+
+
+@dataclass(frozen=True)
+class NetConfig:
+    """The architecture and its sizes (contracts 4.2). The tables are named by
+    stem; their sizes are read from them when the network is built."""
+
+    arch: str = "v2"
+    d_model: int = 512
+    n_heads: int = 8
+    n_layers: int = 10
+    d_id: int = 48
+    d_ptr: int = 64
+    n_buckets: int = encode.N_BUCKETS
+    max_pointers: int = 1024
+    card_stem: str = ""
+    abil_stem: str = ""
+    n_cards: int = 0
+    d_card_text: int = 0
+    n_abil: int = 0
+    d_abil: int = 0
+
+    def to_json(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _mlp(d_in: int, d: int, d_out: int | None = None) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(d_in, d), nn.GELU(), nn.Linear(d, d_out or d))
+
+
+class V2Net(nn.Module):
+    card_text: torch.Tensor
+    abil_text: torch.Tensor
+    ptr_code: torch.Tensor
+
+    def __init__(self, cfg: NetConfig, card_text: torch.Tensor | None = None,
+                 abil_text: torch.Tensor | None = None):
+        super().__init__()
+        self.cfg = cfg
+        d = cfg.d_model
+        self.d = d
+        # The frozen text tables are not in a checkpoint: the config names their stems.
+        if card_text is None:
+            card_text = torch.zeros(cfg.n_cards, cfg.d_card_text)
+        if abil_text is None:
+            abil_text = torch.zeros(cfg.n_abil, cfg.d_abil)
+        assert card_text.shape == (cfg.n_cards, cfg.d_card_text), "card table and config disagree"
+        assert abil_text.shape == (cfg.n_abil, cfg.d_abil), "ability table and config disagree"
+        self.register_buffer("card_text", card_text.to(torch.float16), persistent=False)
+        self.register_buffer("abil_text", abil_text.to(torch.float16), persistent=False)
+        gen = torch.Generator().manual_seed(20261217)
+        # A pointer's code is fixed and random: every place is alike to the network, so a
+        # place seen rarely is no worse learned than one seen often.
+        self.register_buffer("ptr_code", torch.randn(cfg.max_pointers, cfg.d_ptr, generator=gen))
+
+        # ---- leaves ----
+        self.sym = nn.Embedding(cfg.n_buckets, d)
+        nn.init.normal_(self.sym.weight, std=0.02)
+        self.card_id = nn.Embedding(max(cfg.n_cards, 1), cfg.d_id)
+        nn.init.normal_(self.card_id.weight, std=0.02)
+        self.card_fuse = _mlp(cfg.d_card_text + cfg.d_id, d)
+        self.abil_proj = _mlp(cfg.d_abil, d)
+        self.num_proj = _mlp(D_NUM, d)
+        self.ptr_proj = nn.Linear(cfg.d_ptr, d)
+        self.bind = _mlp(2 * d, d)
+        self.tok_norm = nn.LayerNorm(d)
+
+        # ---- trunk ----
+        layer = nn.TransformerEncoderLayer(
+            d, cfg.n_heads, dim_feedforward=4 * d, activation="gelu", batch_first=True,
+            norm_first=True, dropout=0.0)
+        self.trunk = nn.TransformerEncoder(layer, cfg.n_layers, enable_nested_tensor=False)
+        self.out_norm = nn.LayerNorm(d)
+
+        # ---- the scorer ----
+        self.stop = nn.Parameter(torch.zeros(d))
+        nn.init.normal_(self.stop, std=0.02)
+        self.num_cand = _mlp(D_NUM_CAND, d)
+        self.key = _mlp(d, d)
+        self.query = _mlp(3 * d, d)
+        self.pick_mem = _mlp(d + D_NUM, d)        # a pick and its place in the answer
+        self.count_proj = nn.Linear(D_NUM, d)     # how many picks the answer holds so far
+
+        # ---- the other two outputs ----
+        self.value_head = _mlp(d, d, 1)
+        self.alloc_head = _mlp(2 * d, d, 1)
+        self.value_stopgrad = False
+        self.alloc_stopgrad = False
+
+    # --- construction -------------------------------------------------------------
+
+    @classmethod
+    def from_tables(cls, card_stem: str | Path, abil_stem: str | Path, **sizes: Any) -> "V2Net":
+        from safetensors.torch import load_file
+
+        card = load_file(f"{card_stem}.safetensors")["embeddings"]
+        abil = load_file(f"{abil_stem}.safetensors")["embeddings"]
+        cfg = NetConfig(card_stem=str(card_stem), abil_stem=str(abil_stem),
+                        n_cards=card.shape[0], d_card_text=card.shape[1],
+                        n_abil=abil.shape[0], d_abil=abil.shape[1], **sizes)
+        return cls(cfg, card, abil)
+
+    @classmethod
+    def from_config(cls, cfg: dict[str, Any] | NetConfig) -> "V2Net":
+        """Build a network a checkpoint names, with its tables read from their stems."""
+        if not isinstance(cfg, NetConfig):
+            cfg = NetConfig(**cfg)
+        if cfg.arch != "v2":
+            raise ValueError(f"unknown checkpoint arch {cfg.arch!r}")
+        if not cfg.card_stem:
+            return cls(cfg)
+        from safetensors.torch import load_file
+
+        for stem, n in ((cfg.card_stem, cfg.n_cards), (cfg.abil_stem, cfg.n_abil)):
+            meta = json.loads(Path(f"{stem}.json").read_text())
+            if meta["count"] != n:
+                raise ValueError(f"table {stem} has {meta['count']} rows; the checkpoint has {n}")
+        return cls(cfg, load_file(f"{cfg.card_stem}.safetensors")["embeddings"],
+                   load_file(f"{cfg.abil_stem}.safetensors")["embeddings"])
+
+    def families(self) -> dict[str, list[nn.Parameter]]:
+        """Every parameter in exactly one family (contracts 4.6)."""
+        groups = {
+            "leaves": [self.sym, self.card_id, self.card_fuse, self.abil_proj, self.num_proj,
+                       self.ptr_proj, self.bind, self.tok_norm],
+            "trunk": [self.trunk, self.out_norm],
+            "scorer": [self.num_cand, self.key, self.query, self.pick_mem, self.count_proj],
+            "value": [self.value_head],
+            "alloc": [self.alloc_head],
+        }
+        out = {name: [p for m in mods for p in m.parameters()] for name, mods in groups.items()}
+        out["scorer"].append(self.stop)
+        return out
+
+    def head_of(self, family: str) -> list[nn.Parameter]:
+        return self.families()[family]
+
+    # --- the trunk ----------------------------------------------------------------
+
+    def tokens(self, b: Any) -> torch.Tensor:
+        """The token vectors before the trunk: each the sum of its leaves. (B, T, d)."""
+        d = self.d
+        dt = self.sym.weight.dtype
+        path = self.sym(b.leaf_path).sum(1)                       # (L, d)
+        vec = path
+        kind = b.leaf_kind
+        payload = torch.zeros_like(path)
+        bound = kind != encode.SYM
+        m = kind == encode.NUM
+        if m.any():
+            payload[m] = self.num_proj(number_features(b.leaf_num[m]).to(dt)).to(payload.dtype)
+        m = kind == encode.CARD
+        if m.any():
+            row = b.leaf_row[m]
+            text = self.card_text[row].to(dt)
+            payload[m] = self.card_fuse(torch.cat([text, self.card_id(row)], -1)).to(payload.dtype)
+        m = kind == encode.ABIL
+        if m.any():
+            text = self.abil_text[b.leaf_row[m]].to(dt)
+            payload[m] = self.abil_proj(text).to(payload.dtype)
+        m = kind == encode.PTR
+        if m.any():
+            payload[m] = self.ptr_proj(self.ptr_code[b.leaf_row[m]].to(dt)).to(payload.dtype)
+        if bound.any():
+            vec = torch.where(bound.unsqueeze(-1),
+                              self.bind(torch.cat([path, payload], -1)).to(path.dtype), path)
+        n_b, n_t = b.pad.shape
+        flat = torch.zeros(n_b * n_t, d, dtype=vec.dtype, device=vec.device)
+        flat = flat.index_add(0, b.leaf_tok, vec)
+        return self.tok_norm(flat.view(n_b, n_t, d))
+
+    def encode(self, b: Any) -> torch.Tensor:
+        """The trunk's output after its norm. (B, T, d)."""
+        return self.out_norm(self.trunk(self.tokens(b), src_key_padding_mask=b.pad))
+
+    # --- the outputs --------------------------------------------------------------
+
+    def value(self, feats: torch.Tensor) -> torch.Tensor:
+        """The value head's logit; the seat's expected score is its sigmoid. (B,)."""
+        state = feats[:, 0]
+        if self.value_stopgrad:
+            state = state.detach()
+        return self.value_head(state).squeeze(-1)
+
+    def allocation(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
+        """The allocation head's logit: whether a search here would change the answer. (B,)."""
+        x = torch.cat([feats[:, 0], self._ask(feats, b)], -1)
+        if self.alloc_stopgrad:
+            x = x.detach()
+        return self.alloc_head(x).squeeze(-1)
+
+    def _ask(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
+        return feats[torch.arange(feats.shape[0], device=feats.device), b.ask_tok]
+
+    def option_candidates(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
+        """A position's candidates that are tokens: the stop, then each option.
+        (B, 1 + K, d); a place past a position's options is zeros."""
+        n_b = feats.shape[0]
+        idx = b.opt_tok.clamp(min=0)
+        opts = feats.gather(1, idx.unsqueeze(-1).expand(-1, -1, self.d))
+        opts = opts * (b.opt_tok >= 0).unsqueeze(-1)
+        return torch.cat([self.stop.to(feats.dtype).expand(n_b, 1, -1), opts], 1)
+
+    def number_candidates(self, feat: torch.Tensor) -> torch.Tensor:
+        """Candidates that are numbers, from `batch.number_features`. (..., F) -> (..., d)."""
+        return self.num_cand(feat.to(self.num_cand[0].weight.dtype))  # type: ignore[union-attr]
+
+    def memory(self, picked: torch.Tensor, place: torch.Tensor) -> torch.Tensor:
+        """What one pick leaves in the answer's memory: the candidate with its
+        place in the answer, through a map that is not linear, so that a
+        reorder of the same picks is another memory. (N, d), (N,) -> (N, d)."""
+        dt = self.sym.weight.dtype
+        return self.pick_mem(torch.cat([picked.to(dt), number_features(place).to(dt)], -1))
+
+    def scores(self, state: torch.Tensor, ask: torch.Tensor, mem: torch.Tensor,
+               n_picked: torch.Tensor, cand: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+        """One decoder step for N answers. state, ask, mem (N, d); n_picked (N,);
+        cand (N, C, d); open_ (N, C). Scores (N, C), closed candidates at NEG."""
+        mem = mem + self.count_proj(number_features(n_picked).to(self.sym.weight.dtype))
+        q = self.query(torch.cat([state, ask, mem], -1))
+        s = (self.key(cand) @ q.unsqueeze(-1)).squeeze(-1) / self.d ** 0.5
+        return s.masked_fill(~open_, NEG)
+
+    def forward(self, b: Any) -> dict[str, torch.Tensor]:
+        """Teacher-forced: every decoder step of every answer in the batch.
+
+        Returns `scores` (S, C) with closed candidates at NEG, `value` (B,) and
+        `alloc` (B,) logits, and `feats`. A step's candidates are its
+        position's stop and options, or the numbers of its level; its memory
+        holds the picks before it in the same answer (`b.pair_src`,
+        `b.pair_dst`)."""
+        feats = self.encode(b)
+        out = {"feats": feats, "value": self.value(feats), "alloc": self.allocation(feats, b)}
+        n_s = b.step_pos.shape[0]
+        if n_s == 0:
+            out["scores"] = feats.new_zeros(0, 1)
+            return out
+        cand = self.step_candidates(feats, b)
+        picked = cand[torch.arange(n_s, device=cand.device), b.step_label.clamp(min=0)]
+        left = self.memory(picked, b.step_place)
+        mem = torch.zeros_like(left).index_add(0, b.pair_dst, left[b.pair_src])
+        out["scores"] = self.scores(feats[b.step_pos, 0], self._ask(feats, b)[b.step_pos], mem,
+                                    b.step_place, cand, b.step_open)
+        return out
+
+    def step_candidates(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
+        """Each step's candidates. (S, C, d)."""
+        opt = self.option_candidates(feats, b)                    # (B, 1 + K, d)
+        n_c = b.step_open.shape[1]
+        cand = feats.new_zeros(b.step_pos.shape[0], n_c, self.d)
+        is_num = b.step_num
+        if (~is_num).any():
+            take = opt[b.step_pos[~is_num]]
+            cand[~is_num, : take.shape[1]] = take
+        if is_num.any():
+            cand[is_num] = self.number_candidates(b.num_feat[is_num]).to(cand.dtype)
+        return cand
