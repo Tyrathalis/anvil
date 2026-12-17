@@ -275,3 +275,28 @@ def entropy(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
     """Each step's entropy over its open candidates. (S,)."""
     lp = log_policy(scores, open_)
     return -(lp.exp() * lp.masked_fill(~open_, 0.0)).sum(-1)
+
+
+# --- the gradient probe's positive control ---------------------------------------------------
+
+
+def sharpening(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    """The direction on a step's scores that sharpens its policy: the scores
+    less their mean under the policy, zero on a closed candidate. It is what
+    scaling every score up by a little does to them. (S, C)."""
+    p = policy(scores, open_)
+    s = scores.detach().double().masked_fill(~open_, 0.0)
+    return (s - (p * s).sum(-1, keepdim=True)).masked_fill(~open_, 0.0)
+
+
+def sharpening_projection(scores: torch.Tensor, open_: torch.Tensor, direction: torch.Tensor,
+                          weight: torch.Tensor) -> torch.Tensor:
+    """Each step's weighted direction along the sharpening direction (`O-076`).
+
+    For the outcome's direction with picks drawn from the policy, its mean is
+    the covariance, under the policy, of the advantage with the scores: zero
+    when the advantage tells the picks nothing, positive when the policy
+    already leans the way the outcomes pay. It is the probe's positive
+    control because it is one number a pick, with a known sign, where the
+    whole gradient is a mean hidden in its own variance. (S,)."""
+    return weight.double() * (direction.double() * sharpening(scores, open_)).sum(-1)

@@ -293,6 +293,10 @@ class Trainer:
         e = self.corpus.examples[i]
         if not self.learns(e):
             return [0.0] * len(e.steps)
+        if e.mu_logp is not None and len(e.mu_logp) == 1 and e.enc.form == "number":
+            # A number is one step of the record's decoder, however many
+            # levels reach it: its one probability is the whole answer's.
+            return e.mu_logp + [0.0] * (len(e.steps) - 1)
         if e.mu_logp is None or len(e.mu_logp) != len(e.steps):
             raise StateError(f"a model's answer with no probability for each step (example {i}); "
                              "the outcome source cannot read this store")

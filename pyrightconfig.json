@@ -11,7 +11,8 @@
     "dist"
   ],
   "ignore": [
-    "anvil/bridge/pb"
+    "anvil/bridge/pb",
+    "anvil/v2/pb"
   ],
   "extraPaths": [
     "scripts"

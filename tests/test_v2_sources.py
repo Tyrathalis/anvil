@@ -395,3 +395,51 @@ def test_a_teachers_set_is_put_in_the_views_order():
         for d in rec.decisions:
             if d.by in S.TEACHERS and d.pos.ask["form"] == "set" and "picks" in d.applied:
                 assert d.applied["picks"] == sorted(d.pos.answer["ans"]["picks"])
+
+
+# --- the outcome's gradient probe: the sharpening projection as positive control (`O-076`) ----
+
+
+def _sampled_picks(seed: int, steps: int = 6000, width: int = 6):
+    g = torch.Generator().manual_seed(seed)
+    scores = torch.randn(steps, width, generator=g)
+    open_ = torch.rand(steps, width, generator=g) > 0.2
+    open_[:, :2] = True
+    label = torch.multinomial(S.policy(scores, open_), 1, generator=g).squeeze(1)     # on policy
+    return scores, open_, label, g
+
+
+def _t(x: torch.Tensor) -> float:
+    return float(x.mean() / (x.std() / len(x) ** 0.5))
+
+
+def test_the_sharpening_projection_detects_a_planted_signal_and_is_null_without_one():
+    scores, open_, label, g = _sampled_picks(13)
+    noise = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    ones = torch.ones(len(scores), dtype=torch.float64)
+    centred = S.sharpening(scores, open_).gather(1, label.unsqueeze(1)).squeeze(1)
+
+    def read(advantage: torch.Tensor) -> float:
+        direction, weight = S.outcome(scores, open_, label, advantage, ones)
+        return _t(S.sharpening_projection(scores, open_, direction, weight))
+
+    # the outcomes pay the picks the policy already prefers, under noise four times the signal
+    assert read(0.25 * centred + noise) > 5.0
+    assert read(-0.25 * centred + noise) < -5.0
+    # outcomes that tell the picks nothing: no mean, with or without a constant baseline left in
+    assert abs(read(noise)) < 3.0
+    assert abs(read(noise + 0.7)) < 3.0
+
+
+def test_the_sharpening_projection_is_the_gradient_along_scaling_the_scores():
+    scores, open_, label, g = _sampled_picks(14, steps=40)
+    advantage = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    ratio = torch.rand(len(scores), generator=g, dtype=torch.float64)
+    direction, weight = S.outcome(scores, open_, label, advantage, ratio)
+    got = S.sharpening_projection(scores, open_, direction, weight).sum()
+    # d/d(eps) of the replaced objective, sum of ratio * advantage * log pi(pick), at scores * (1 + eps)
+    eps = torch.zeros((), dtype=torch.float64, requires_grad=True)
+    logp = S.log_policy(scores.double() * (1.0 + eps), open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    (want,) = torch.autograd.grad((ratio * advantage * logp).sum(), eps)
+    assert got.item() == pytest.approx(want.item(), abs=1e-9)
+    assert torch.all(S.sharpening(scores, open_)[~open_] == 0.0)

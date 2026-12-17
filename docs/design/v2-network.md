@@ -1,0 +1,70 @@
+# v2's reader, network, trainer and server
+
+**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The decisions in the last section are the build session's and the user has not ruled on them.
+
+## The path of a position
+
+One piece of code makes a seat's input for training and for serving.
+
+1. **`store.SeatReader`** is fed a game's records in order and holds the contract's `SeatView` for one seat. At each of the seat's asks it gives a `Position`: the view's ask with its observation, the events the seat saw in the last cycle of turns, and the seat's earlier answers that no event shows yet. Nothing of a frame reaches a position but through the view.
+2. **`encode.Encoder`** turns a position into arrays. Every token is a bag of typed leaves, and a leaf is a symbol, a number, a card name, a pointer at another token, or an ability key. A leaf's field path is hashed to two rows of one table of 8,192, so the code holds no game vocabulary. A closed record is read against a rule table, and a field with no rule raises `Unread`; an open value is read by its JSON type. A position over a registered limit raises `OverLimit` and is refused whole.
+3. **`batch.collate`** pads positions into a batch and lists every decoder step of every answer.
+4. **`net.V2Net`** sums each token's leaves, runs a transformer trunk (width 512, 10 layers, 8 heads at full size), and scores the candidates of one pick at a time.
+
+The tokens of a position, in order, are the state's readout, the globals, the ask, the players, the cards the seat sees, the stack's entries, the cards it knows of and cannot place (one token for an owner and a name, with a count, per `O-111`), the events, the pending answers and the options.
+
+## The network
+
+- **An option is a trunk token.** Its score is the inner product of its trunk output, through a key projection, with a query made of the state's readout, the ask's token and the memory of the picks already taken. Ability text is a leaf of the option's own token.
+- **A number is a candidate built after the trunk** from its value, its distance to each end of the range and the two end flags. A range wider than the registered span of 64 is answered coarse and then fine, and is never cut.
+- **The stop is a learned candidate** at place 0, open only where the contract's `open_picks` says the answer may end.
+- **The memory of pick order** is the sum, over the picks taken, of the picked candidate's vector passed through a layer with its place. Two answers that differ only in order give different queries from the second pick on.
+- **Three outputs.** The value head and the allocation head read the state's readout after the trunk's output norm; the allocation head also reads the ask's token. `value_stopgrad` and `alloc_stopgrad` detach a head's input there.
+- **Parameter families** are `leaves`, `trunk`, `scorer`, `value` and `alloc`, and a test shows they cover the network. At full size the network has about 43 million parameters beside the frozen text tables.
+
+## Training
+
+- **`sources.py`** holds the decision record and the three sources as directions on the scores, with the one loss expression of contracts 4.4.3. Everything runs in double precision through one softmax. V-trace takes λ explicitly.
+- **`train.Trainer`** steps the imitation and the outcome sources. Every draw is `sample(salt, iteration, step)`, so a run's state is its files and its counters. The engine source's direction is tested and is not wired into a step; its search rows are Build 5's.
+- **A whole state** is one directory `iter-NNNN` with the checkpoint, the optimiser's state, a state record and a manifest of hashes written last. `train.clone` copies it whole, with a new salt when one is given.
+- **Gradient-norm rows** are each term's gradient on the whole batch at the loss's own normalisation, by family.
+
+## Serving
+
+- **`serve.Server`** is the session's logic on plain messages, and `transport.Bridge` wraps it in the wire's gRPC service. It reads the wire's records with `SeatReader`, so a served position is the trained one.
+- **A fault is a reply.** `record`, `trivial_ask`, `unfit`, `memory`, `model_error` and `server_decline` are each raised by a named condition and counted by callback and reason. A task is served only when the checkpoint's fit record says `served`.
+- **A sampled answer** is drawn from a generator seeded by the salt, the game's seed, the seat and the ask's count.
+- **`alone=True`** serves each position in a batch of its own with deterministic operations, and is the same twice in every number. The batched mode's answers were the same in 10,936 of 10,936 asks; its log probabilities move in the sixth decimal.
+
+## Instruments
+
+| Instrument | What it proves |
+|---|---|
+| `scripts/v2_reader_check.py` | A run reads and encodes end to end with no refusal, no unread field and no position over a limit; a mutation audit finds no scalar dropped silently. |
+| `scripts/v2_serve_check.py` | How often the batched server's answer differs from the server alone, and that alone is the same twice. |
+| `scripts/v2_train.py` | The training driver on stored frames; `--clone-of` and `--salt` clone a run. |
+| `scripts/v2_game_score.py` | A run's score through `anvil.outcome`, with games by kind, caps by reason and voids by cause. |
+
+## What rests on the fixture alone
+
+Payment, cost-part and target asks, a model's own answers with their probabilities, a handover's and a fault's answers are in no real frame (`O-119`). The reader, the encoder and the decoder take them from the contract's hand-written fixture, and each is one rule table or one branch to change when the fork's controller writes real ones.
+
+## Decisions the user has not ruled on
+
+Each is how the code stands, with the build session's recommendation.
+
+1. **Leaves with hashed field paths, and no game vocabulary in the code.** Recommended: keep. A new field needs one rule and no new table.
+2. **Options inside the trunk.** Every option attends to the state and to the other options, at the cost of a longer sequence (mean 170 tokens, at most 587 in 240 games). Recommended: keep; it is the simpler form and the measured lengths are small.
+3. **Pick memory as a sum with the place, not a recurrent cell.** Recommended: keep until a task's whole-answer agreement says otherwise.
+4. **Card text and a learned identity, with no structured card features.** Recommended: keep for the first rung, and read the rung's bars by card type before adding any.
+5. **A name or an ability key outside its table is a hashed symbol of its own, and is counted.** In 240 games 3.9% of card-name leaves and 5.4% of ability keys were outside. Recommended: keep the fallback, and rebuild the ability table on the fork's final keys (`O-105`) before the first rung.
+6. **The history's window is one cycle of turns of the kinds `events.yaml` marks, with the view's refusals.** Mean 37 events, at most 394. Recommended: keep.
+7. **An action's earlier answers are found by the ask's `act`, and where an ask has none, by adjacency:** the same callback, turn and phase with no event between. Recommended: replace the inference with an id on the asks of one engine call at interface version 5 (`O-140`).
+8. **A teacher's set is learned in the order of the view's places.** Recommended: keep; a set has no order of its own.
+9. **The stops list of the game header is not given to the network.** Recommended: keep; contracts 2.10.4 gives it to the environment.
+10. **The registered limits:** 2,048 tokens, 32,768 leaves, 1,024 pointers, a number span of 64 and a batch of 65,536 padded tokens. Recommended: keep; the largest position in 240 games is 587 tokens and 4,812 leaves.
+11. **Under imitation the value head's target is the seat's final score.** Recommended: keep for the first rung.
+12. **A fit record serves a task once the fit has read `fit_min` decisions of it, default 1.** Recommended: the first rung's read sets `served` by its bars, and the count stays as evidence.
+13. **A fault's attempted picks count for nothing in the outcome source, and its transition is a step of the environment.** Recommended: keep.
+14. **`anvil.outcome.classify_end` reads a loop cap written as `loop:<callback>` in the reason.** Recommended: keep the reader tolerant and fix the writer's spelling (`O-141`).
+15. **The alone mode is the proof mode and the batched mode is the default.** Recommended: keep, and run the clone's generation proof alone.

@@ -48,8 +48,7 @@ def main() -> int:
     ap.add_argument("--deterministic", action="store_true",
                     help="refuse any operation with no deterministic form (the clone's proof runs so)")
     for f in fields(train.Recipe):
-        kind = (lambda v: v.lower() in ("1", "true", "yes")) if f.type == "bool" else None
-        ap.add_argument(f"--{f.name.replace('_', '-')}", default=None, type=kind,
+        ap.add_argument(f"--{f.name.replace('_', '-')}", default=None,
                         help=f"recipe: {f.name} (default {f.default})")
     args = ap.parse_args()
     if args.deterministic:
@@ -59,9 +58,16 @@ def main() -> int:
     given = {}
     for f in fields(train.Recipe):
         v = getattr(args, f.name)
-        if v is not None:
-            given[f.name] = type(f.default)(v) if f.default is not None and not isinstance(v, bool) else (
-                v if isinstance(v, bool) else int(v))
+        if v is None:
+            continue
+        if f.type in ("bool", bool):
+            given[f.name] = v.lower() in ("1", "true", "yes")
+        elif f.type in ("str", str):
+            given[f.name] = v
+        elif f.type in ("float", float):
+            given[f.name] = float(v)
+        else:
+            given[f.name] = int(v)
     if args.clone_of:
         if train.latest(run) is not None:
             print(f"{run} already holds a committed iteration; a clone starts a new run", file=sys.stderr)

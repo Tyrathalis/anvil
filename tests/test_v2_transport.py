@@ -1,0 +1,129 @@
+"""The gRPC transport of v2's server: a worker's session over a real channel."""
+
+from __future__ import annotations
+
+import hashlib
+import queue
+
+import grpc
+import pytest
+
+from anvil.v2 import contract as C
+from anvil.v2 import pb as stubs
+from anvil.v2 import serve, transport
+from anvil.v2.pb import wire_pb2 as pb
+from anvil.v2.pb import wire_pb2_grpc as pb_grpc
+from tests.test_v2_serve import frame, play, server
+
+
+def test_the_stubs_are_generated_from_the_contracts_wire():
+    proto = (C.HERE / "wire.proto").read_bytes()
+    assert hashlib.sha256(proto).hexdigest() == stubs.PROTO_SHA256, "regenerate anvil/v2/pb (its docstring says how)"
+    assert set(transport.FAULT) == set(serve.FAULTS)
+    assert {pb.FaultReason.Name(v).lower() for v in transport.FAULT.values()} == set(serve.FAULTS)
+
+
+class Worker:
+    """A worker's side of one session."""
+
+    def __init__(self, port: int, **hello):
+        self.channel = grpc.insecure_channel(f"127.0.0.1:{port}")
+        self.out: queue.Queue = queue.Queue()
+        self.replies = pb_grpc.SeatBridgeStub(self.channel).Session(iter(self.out.get, None))
+        base = dict(interface_version=C.INTERFACE_VERSION, store_schema=C.STORE_SCHEMA, worker_id="w0",
+                    fork_commit="x", catalogue_sha256=C.catalogue_sha256())
+        self.send(hello=pb.WorkerHello(**{**base, **hello}))
+
+    def send(self, **msg) -> None:
+        self.out.put(pb.WorkerMsg(**msg))
+
+    def ask(self, **msg) -> pb.ServerMsg:
+        self.send(**msg)
+        return next(self.replies)
+
+    def close(self) -> None:
+        self.out.put(None)
+        self.channel.close()
+
+
+@pytest.fixture
+def served():
+    srv = server()
+    rpc, bridge, port = transport.start(srv)
+    yield srv, port
+    rpc.stop(0)
+    bridge.stop()
+
+
+def test_a_workers_session_gets_the_answers_the_server_gives(served):
+    srv, port = served
+    fr = frame()
+    want = play(server(), fr)
+    game, asks, rest = serve.session_of(fr, "g7")
+    w = Worker(port)
+    hello = next(w.replies)
+    assert hello.hello.interface_version == C.INTERFACE_VERSION
+    assert hello.hello.catalogue_sha256 == C.catalogue_sha256()
+    assert w.ask(ping=pb.Ping(nonce=41)).ping.nonce == 41
+    w.send(game_open=pb.GameOpen(game_id="g7", game_record=game))
+    for a, expected in zip(asks, want):
+        got = w.ask(ask=pb.Ask(game_id="g7", seq=a.seq, records=a.records, first=a.first)).answer
+        assert (got.game_id, got.seq, got.held) == ("g7", a.seq, expected.held)
+        assert got.WhichOneof("answer") in ("picks", "number")
+        if expected.picks is not None:
+            assert list(got.picks.indices) == expected.picks
+        else:
+            assert got.number == expected.number
+        assert list(got.sampling.logp) == pytest.approx(expected.logp, abs=1e-12)
+        assert got.sampling.greedy and got.sampling.temperature == 1.0
+    w.send(game_close=pb.GameClose(game_id="g7", records=rest, first=asks[-1].first))
+    failed = w.ask(eval=pb.Eval(game_id="g7", seq=0, want_value=True)).eval_reply
+    assert failed.failed
+    assert w.ask(ping=pb.Ping(nonce=1)).ping.nonce == 1               # the close was taken in its place
+    assert "w0/g7" not in srv.games and sum(srv.answered.values()) == len(asks)
+    w.close()
+
+
+def test_a_fault_reaches_the_worker_as_its_reason(served):
+    srv, port = served
+    srv.fit.clear()
+    fr = frame()
+    game, asks, _ = serve.session_of(fr, "g")
+    w = Worker(port)
+    next(w.replies)
+    w.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+    a = asks[0]
+    got = w.ask(ask=pb.Ask(game_id="g", seq=a.seq, records=a.records, first=a.first)).answer
+    assert got.WhichOneof("answer") == "fault" and got.fault == pb.UNFIT and not got.sampling.logp
+    gap = w.ask(ask=pb.Ask(game_id="g", seq=asks[2].seq, records=asks[2].records, first=asks[2].first)).answer
+    assert gap.fault == pb.RECORD
+    w.close()
+
+
+def test_two_workers_games_of_one_name_are_two_games(served):
+    srv, port = served
+    fr = frame()
+    game, asks, _ = serve.session_of(fr, "g")
+    a, b = Worker(port, worker_id="a"), Worker(port, worker_id="b")
+    for w in (a, b):
+        next(w.replies)
+        w.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+    for w in (a, b):
+        w.send(ask=pb.Ask(game_id="g", seq=asks[0].seq, records=asks[0].records, first=asks[0].first))
+    first = [next(w.replies).answer for w in (a, b)]
+    assert all(x.WhichOneof("answer") == "picks" for x in first)
+    assert list(first[0].picks.indices) == list(first[1].picks.indices)
+    assert {"a/g", "b/g"} <= set(srv.games)
+    a.close()
+    b.close()
+
+
+@pytest.mark.parametrize("hello", [{"interface_version": C.INTERFACE_VERSION + 1},
+                                   {"catalogue_sha256": "0" * 64}, {"store_schema": 3}])
+def test_a_worker_of_another_interface_is_told_and_its_session_ends(served, hello):
+    _, port = served
+    w = Worker(port, **hello)
+    with pytest.raises(grpc.RpcError) as e:
+        next(w.replies)
+    assert e.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    w.close()
