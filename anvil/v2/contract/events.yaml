@@ -6,6 +6,9 @@
 #            point holds whole (contracts 3.2.7); the reason is given
 #   history  true when the kind is in the filter that makes the model's history
 #            (contracts 3.3.1); a reader narrows CardChangeZone by its zones
+#   text     the fields that hold the engine's printed text. They are for people, as an
+#            option's label is: the text names cards by the engine's ids ("Island (136)"),
+#            so no seat's view carries them (SeatView.event) and no reader matches on them
 # added: the records the fork writes where the bus is silent (contracts 3.2.3) and for what
 # a seat is shown (3.2.4). This list is the session's reading of the contracts and is
 # confirmed or corrected by the stream's two checks (3.2.8); adding a kind is a change to
@@ -13,10 +16,10 @@
 #
 # The Python side reads kinds from this file and holds no game vocabulary of its own
 # (contracts 3.3.5).
-version: 2
+version: 3
 fork_commit: 08a27b571b
 bus:
-  AddLog: {fields: [type, message, sourceCard], store: true, history: false}
+  AddLog: {fields: [type, message, sourceCard], text: [message], store: true, history: false}
   AnteCardsSelected: {fields: [cards], store: true, history: false}
   AttackersDeclared: {fields: [player, attackersMap], store: true, history: false}
   BlockersDeclared: {fields: [defendingPlayer, blockers], store: true, history: false}
@@ -26,7 +29,7 @@ bus:
   CardDamaged: {fields: [card, source, amount, type], store: true, history: true}
   CardDestroyed: {fields: [], store: true, history: false}
   CardForetold: {fields: [activatingPlayer], store: true, history: false}
-  CardModeChosen: {fields: [player, cardName, mode, log, random], store: true, history: false}
+  CardModeChosen: {fields: [player, cardName, mode, log, random], text: [mode], store: true, history: false}
   CardPhased: {fields: [card, phaseState], store: true, history: false}
   CardPlotted: {fields: [card, activatingPlayer], store: true, history: false}
   CardRegenerated: {fields: [cards], store: true, history: true}
@@ -48,7 +51,7 @@ bus:
   ManaBurn: {fields: [player, causedLifeLoss, amount], store: true, history: false}
   ManaPool: {fields: [player, mode, colors], store: true, history: false}
   Mulligan: {fields: [player], store: true, history: true}
-  PlayerControl: {fields: [player, newLobbyPlayerName, newControllerIsHuman], store: true, history: false}
+  PlayerControl: {fields: [player, newLobbyPlayerName, newControllerIsHuman], text: [newLobbyPlayerName], store: true, history: false}
   PlayerCounters: {fields: [receiver, type, oldValue, amount], store: true, history: false}
   PlayerDamaged: {fields: [target, source, amount, combat, infect], store: true, history: true}
   PlayerLivesChanged: {fields: [player, oldLives, newLives], store: true, history: true}
@@ -57,24 +60,24 @@ bus:
   PlayerRadiation: {fields: [receiver, source, change], store: true, history: false}
   PlayerShardsChanged: {fields: [player, oldShards, newShards], store: true, history: false}
   PlayerStatsChanged: {fields: [players], store: true, history: false}
-  RandomLog: {fields: [message], store: true, history: false}
+  RandomLog: {fields: [message], text: [message], store: true, history: false}
   RollDice: {fields: [sides, results], store: true, history: true}
   RollDie: {fields: [sides, result, planar], store: true, history: true}
   Scry: {fields: [player, toTop, toBottom], store: true, history: true}
   Shuffle: {fields: [player], store: true, history: true}
   SnapshotRestored: {fields: [start], store: false, held_by: "the undo's mark", history: false}
   SpeedChanged: {fields: [player, oldValue, newValue], store: true, history: false}
-  SpellAbilityCast: {fields: [sa, si, stackIndex, targetDescription], store: true, history: true}
+  SpellAbilityCast: {fields: [sa, si, stackIndex, targetDescription], text: [targetDescription], store: true, history: true}
   SpellRemovedFromStack: {fields: [sa], store: true, history: true}
-  SpellResolved: {fields: [spell, hasFizzled, stackDescription], store: true, history: true}
+  SpellResolved: {fields: [spell, hasFizzled, stackDescription], text: [stackDescription], store: true, history: true}
   SprocketUpdate: {fields: [contraption, oldSprocket, sprocket], store: true, history: false}
-  SubgameEnd: {fields: [maingame, message], store: true, history: false}
-  SubgameStart: {fields: [subgame, message], store: true, history: false}
+  SubgameEnd: {fields: [maingame, message], text: [message], store: true, history: false}
+  SubgameStart: {fields: [subgame, message], text: [message], store: true, history: false}
   Surveil: {fields: [player, toLibrary, toGraveyard], store: true, history: true}
   TokenCreated: {fields: [], store: true, history: false}
   TurnBegan: {fields: [turnOwner, turnNumber], store: true, history: true}
   TurnEnded: {fields: [], store: true, history: false}
-  TurnPhase: {fields: [playerTurn, phase, phaseDesc], store: true, history: false}
+  TurnPhase: {fields: [playerTurn, phase, phaseDesc], text: [phaseDesc], store: true, history: false}
   Zone: {fields: [zoneType, player, mode, card, sa], store: true, history: false}
 added:
   ControllerChanged: {fields: [card, from, to], history: false}

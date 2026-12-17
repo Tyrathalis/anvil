@@ -25,7 +25,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
 
-INTERFACE_VERSION = 2
+INTERFACE_VERSION = 3
 STORE_SCHEMA = 4
 HERE = Path(__file__).resolve().parent
 
@@ -314,6 +314,24 @@ def unmarked_refs(dec: dict[str, Any]) -> list[int]:
     return found
 
 
+def unshown_options(dec: dict[str, Any]) -> list[int]:
+    """The cards an ask offers as options that its observation does not show
+    the asked seat. An option that is a card points at a card of the
+    observation: the seat is given no label, so a card that is not there would
+    reach it as an option with nothing behind it. A choice among cards
+    discloses them, so the fork shows a seat the cards of a hidden zone before
+    it asks (events.yaml, `Shown`). An option in the stack's namespace points
+    at an entry of the observation's stack in the same way. An ability's host
+    is not held to this: it may have left the game."""
+    obs = dec.get("obs") or {}
+    shown = {c["e"] for c in obs.get("ents", [])
+             if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
+    stack = {st["e"] for st in obs.get("stack", [])}
+    return [o["id"]["e"] for o in dec.get("opts", [])
+            if isinstance(o["id"].get("e"), int) and "ak" not in o["id"]
+            and o["id"]["e"] not in (stack if o["id"].get("ns") == "stack" else shown)]
+
+
 def check_frame(records: list[dict[str, Any]]) -> list[str]:
     """What is wrong with a whole frame beyond its records' shapes."""
     bad: list[str] = []
@@ -350,6 +368,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"ask {r['s']}: a decision with no observation")
             if r.get("obs") and unmarked_refs(r):
                 bad.append(f"ask {r['s']}: names cards {unmarked_refs(r)} the seat is not shown, with no `see`")
+            if r.get("obs") and unshown_options(r):
+                bad.append(f"ask {r['s']}: offers cards {unshown_options(r)} its observation does not show the seat")
             rest = (r.get("obs") or {}).get("rest", [])
             if len({(x["s"], x["o"]) for x in rest}) != len(rest):
                 bad.append(f"ask {r['s']}: two lists of unplaced cards for one seat and owner")
@@ -511,7 +531,7 @@ class SeatView:
     sees of them, with a draw seeded by the game between cards that look
     alike, and a card the seat lost sight of (`sg`, the count of times it
     did) comes back under a new alias. A reference the seat may not see (`see`) is hidden wherever it
-    stands. An ask's count across the seats and an action's id across the
+    stands, and an event's printed text (events.yaml, `text`) is not given. An ask's count across the seats and an action's id across the
     seats are not given; an action is named by its place among the actions the
     seat has seen. Another seat's action reaches the history when it commits.
     An ask's options come in the order of their keys and not the engine's, and
@@ -530,6 +550,8 @@ class SeatView:
         kinds = events()
         self._fields = {k: set(v["fields"]) for part in ("bus", "added")
                         for k, v in kinds[part].items()}
+        self._text = {k: set(v.get("text", ())) for part in ("bus", "added")
+                      for k, v in kinds[part].items()}
         self.header = {
             "fmt": game["fmt"], "seats": len(game["players"]),
             "knows_list": game["players"][seat]["knows_list"],
@@ -549,6 +571,18 @@ class SeatView:
 
     def _act(self, act: int) -> int:
         return self._acts.setdefault(act, len(self._acts))
+
+    def _unmet(self, v: Any) -> list[int]:
+        """The cards a value names to the seat that it has no alias for."""
+        if isinstance(v, list):
+            return [e for x in v for e in self._unmet(x)]
+        if not isinstance(v, dict) or ("see" in v and self.seat not in v["see"]):
+            return []
+        out = [e for x in v.values() for e in self._unmet(x)]
+        e = v.get("e")
+        if isinstance(e, int) and (e, v["sg"][self.seat] if "sg" in v else self._sg.get(e, 0)) not in self._alias:
+            out.append(e)
+        return out
 
     def _ref(self, v: Any) -> Any:
         """A value as the seat may hold it: a reference it may not see is
@@ -640,6 +674,11 @@ class SeatView:
             shown = []
             for i, o in enumerate(dec["opts"]):
                 _closed(o, OPTION_FIELDS, "option")
+                # A card met for the first time in an option would take its alias in the
+                # engine's order of the options, and the seat's answer would carry that order.
+                new = self._unmet([o["id"], o.get("occ"), o.get("f")])
+                if new and len(dec["opts"]) > 1:
+                    raise ValueError(f"ask {dec['s']}: an option names cards {new} the seat has not been shown")
                 v = {"id": self._ref(o["id"])}
                 if o.get("occ"):
                     v["occ"] = self._ref(o["occ"])
@@ -688,7 +727,9 @@ class SeatView:
         out = {k: r[k] for k in ("t", "ph", "kind") if k in r}
         if "act" in r:
             out["act"] = self._act(r["act"])
-        out["f"] = self._ref(r["f"])
+        # The engine's printed text is for people: it names cards by engine id.
+        text = self._text[r["kind"]]
+        out["f"] = self._ref({k: v for k, v in r["f"].items() if k not in text})
         return out
 
     def feed(self, r: dict[str, Any]) -> None:

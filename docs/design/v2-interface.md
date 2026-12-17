@@ -1,6 +1,6 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **This is the second draft, interface version 2, with the changes its review asked for.** Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Nothing in the fork is built against it but a prototype that only reads.
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 3 and is done by the user's test of 12-16, that real frames pass: 240 heuristic games written by a prototype pass every check the files hold (section "Real frames").** Payment, cost and target asks and the model's answers are in no real frame yet (`O-119`), and no outside reviewer has read version 3 (`O-121`). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. The fork holds a prototype frame writer on a local branch and nothing proven.
 
 ## What is frozen
 
@@ -32,6 +32,10 @@ Each of these is the session's choice of 12-16.
 10. **An event's field that names a card carries the seats that may know which card it is.** The view replaces it with a hidden marker for every other seat. An event the seat may not know of at all carries the same list on the event.
 11. **A callback the engine reaches while it lists options or tests a cost is a probe and never an ask.** The engine asks the controller for cards to convoke or delve with and for a static ability to apply inside `CostAdjustment.adjust`, which runs for a test of whether a cost can be paid as well as for a payment. The stock option listing asks it for optional costs (`ComputerUtilAbility.getOriginalAndAltCostAbilities`). In 135 games with the model on one seat, 72% to 90% of these four callbacks' asks came straight before the same seat's priority ask. v2's fork answers a probe by a fixed rule, writes no record for it and counts it; the catalogue marks the three callbacks that are also real asks (`probed`). v2's option listing writes each combination of optional and alternative costs as an option (`occ`) and does not call the stock listing.
 12. **An ability's key holds no engine id.** The key is a hash of the ability's canonical text, and the present text holds a card's id wherever the engine prints one: 28 of 3,308 texts in those 135 games stood under several keys that differ only by an id, one under 17. The fork strips every `(digits)` from the text before the hash. This is a rule for the fork's v2 key and is not yet built.
+13. **An option that is a card points at a card the ask's observation shows the seat** (`unshown_options`, held by `check_frame`). A seat is given no label, so a card that is not in its observation would reach it as an option with nothing behind it. A choice among cards of a library or a hand discloses them, and the engine posts nothing for it, so the fork shows the seat those cards before it takes the observation (`Shown`, with `how` `look` for the cards an effect reveals to the chooser and `choice` for the options themselves). A seat that searches a library sees it in its order, so it learns the places as well. An option in the stack's namespace points at an entry of the observation's stack in the same way.
+14. **A card is met in an observation or an event before an option names it.** `SeatView` raises on an option that names a card the seat has no alias for, when the ask has more than one option. Such a card would take its alias in the engine's order of the options, and the seat's own answer would then carry that order. The fork names an ability's source to a seat only when the seat has been able to point at it; the copies of a spell that are ordered before any is on the stack are options alike in everything, told apart by the ordinal.
+15. **The engine's printed text reaches no seat.** An event's text fields (`text` in `events.yaml`: a log line, a spell's stack description, a target description) name cards by engine id and by name, whoever may see them. They are stored for people, as an option's label is, and `SeatView` drops them.
+16. **A static effect that lets seats look at a hidden card is written as an event** (`MayLook`), when the fork's tracker first finds it. The engine posts nothing for it, and without the event a seat's history never holds the disclosure its observation shows.
 
 ## What a seat knows of hidden cards (`O-111`)
 
@@ -142,6 +146,42 @@ An Opus instance attacked the second draft with code on 12-16 ([review](../ops/o
 **Accepted as a loss.** A seat that knows a card is one of the top two, and not which, holds a certainty the format cannot write. The format keeps placed and identified only.
 
 **What the review's exact comparison cannot show.** Two cards that look alike when first seen take their aliases by a draw. Two frames that differ only in which of the two is which therefore give a seat inputs that differ in the aliases and carry nothing: the draw is seeded by the game and not by the cards.
+
+## Real frames (interface version 3)
+
+**Verdict: real frames pass.** On 12-16 a prototype frame writer on the fork (`../forge-v2`, branch `v2-freeze-proto`, commits `60b0962673` and `eba85819fb`, local and not pushed) wrote 240 games with both seats the heuristic (`data/runs/v2-frame-final-20261216-220456`, seed base 20261216, the pairs of `promo-e4-avg5arm-s0`). `scripts/v2_frame_check.py` found no problem in them. The frames hold 1,352,223 records: 158,153 asks and their answers, 1,022,778 events and 12,659 marks; 238 games ended in a win and 2 at a cap. A game is 5.14 MB raw and 110 KB compressed.
+
+| Check | What it holds | Basis |
+|---|---|---|
+| The schema | Every record fits `store.schema.json` | 432,325 records, the first 80 games |
+| `check_frame` | The frame rules, the new rule on options included | 240 games |
+| `SeatView` | Both seats' whole input is made with no field refused | 480 seat-games |
+| The swap | A frame remade with everything a seat may not see changed gives that seat the same input | 480 of 480 seat-games; 108,428 names changed a game |
+| The tracker from outside | A seat knows a hidden card only after a disclosure to it, keeps no library card across a shuffle and no card of another hand across a departure it could not see, and meets a card it lost sight of as a new card | 240 games |
+| The frame's agreement with itself | The review's accepted mutations as checks: the end's counts, an event's ask and action, an action's seat and steps, hand counts, one id a card, places in a library, the unplaced lists' sizes, a recorded answer through `open_picks` | 240 games |
+
+**The swap remakes a frame** with every engine id moved, every observation's cards and every ask's options turned round, every label, printed text, engine object id and stack id changed, and every card name changed wherever the seat is not shown it. Its self-test weakens the reader five ways (every card shown, engine ids for aliases, `see` ignored, printed text passed on, the engine's option order kept), and the swap catches all five.
+
+**What the real frames changed.** Each is a version-3 change in the files, with a test (50 in all).
+
+| Found | By | Change |
+|---|---|---|
+| No seat has the turn before the first turn | The schema, on the first frame | `glob.ap` may be absent |
+| 28 text fields in 4 games named a card hidden from a seat that saw the event (a log line 27 times, a stack description once) | An audit of the events' strings | Point 15 |
+| 60 of 480 seat inputs moved with the engine's order of an ask's options. The options were cards of a searched library that the observation did not hold, so they took their aliases in the options' order | The swap | Point 13, and the fork's showing of a choice list |
+| 52 times in 240 games a seat knew a library card that no event had disclosed, and twice it kept one across a shuffle: a permanent that lets its controller, or both seats, look at the top card | The tracker's outside rule | Point 16 |
+| Two seat inputs moved in the same way on an order of three copies of a spell, none yet on the stack | The swap | Point 14 |
+| A count of a keyword cost is asked with the engine's bound of 2,147,483,647, and the writer's count of its answers overflowed to "forced" | `check_frame` | The writer; the bound is `O-120` |
+
+**What the writer does that the files only state.** A recording controller stands over the heuristic and returns what it returns. The priority listing is the writer's own, with each alternative cost and each combination of optional costs as an option. An attack is a set of attackers and then a defender for each where there is a choice; a block is a set of attackers for each creature that can block; a scry or surveil is a set and then an order. The engine posts 696 events a game from inside option listings, cost tests and the heuristic's own deliberation, and the writer drops them: they are no part of the game (point 11). An ask's host is named only when the seat has been able to point at it.
+
+**What the real frames do not hold.** A heuristic seat pays inside its own code (177 payments a game are counted and not written), chooses its targets inside its deliberation, and is never asked a cost part. So no real frame holds a payment ask, a cost-part ask or a target ask, and none holds a model's, a handover's or a fault's answer. Those rules are held by the hand-written fixture alone until the v2 controller answers a seat (`O-119`). The probe's fixed answer is not built: inside a probe the heuristic's answer is returned and counted.
+
+**What the checks cannot show.** The swap proves that what the writer marks hidden does not reach a seat. It cannot show a card the writer wrongly marks visible. The tracker's four outside rules are what a frame can prove about it; its scenario tests are not written (`O-119`). A frame is not the same bytes on a second run of one game: a few event fields list cards in the order of a hash set.
+
+**The prototype is not the fork's writer.** It is not proven, and it is not neutral: 10 of 240 games play differently with the writer on, where two runs with it off agree in all 240 and two with it on agree in all 240. The cause is the payability test's mana half, `ComputerUtilMana.canPayManaCost`, under a scratch random stream and a restored AI memory; with it off, 30 of 30 games match (`O-117`). The listing also misses a play the heuristic makes 0.33 times a game, which the writer then appends, and the heuristic plays a second ability from one priority call 0.23 times a game (`O-118`).
+
+**The review's programs** were run again on version 3. `fuzz_answers.py` and `seatview_attacks.py` print what they printed on version 2. `mutate.py` now finds 28 of its 45 broken frames accepted, against 30: the two that offer a card the seat is not shown are refused.
 
 ## At a fork bump
 

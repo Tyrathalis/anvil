@@ -441,7 +441,7 @@ def test_a_reference_the_seat_may_not_see_is_hidden_wherever_it_stands():
     flat = json.dumps(view.ask(dec))
     assert "Force of Will" not in flat and '"hid": 1' in flat
     assert (44, 0) not in view._alias and len(view._alias) >= before
-    assert "Force of Will" in json.dumps(K.SeatView(FRAME[0], 1).ask({**dec, "p": 1}))
+    assert "Force of Will" in json.dumps(K.SeatView(FRAME[0], 1)._ref([hidden]))
     # The fork owes the mark: a card the seat is not shown, named with no `see`, is refused.
     assert K.unmarked_refs(dec) == []
     del dec["opts"][0]["occ"]["cause"][0]["r"]["see"]
@@ -565,3 +565,59 @@ def test_a_probed_callback_is_marked_in_the_catalogue():
     assert probed == ["chooseCardsForConvokeOrImprovise", "chooseCardsToDelve", "chooseSingleStaticAbility"]
     assert all(rows[k]["d"] == "ask" for k in rows if rows[k].get("probed"))
 
+
+
+# --- what real frames added (interface version 3) ----------------------------------
+
+
+def test_an_option_points_at_a_card_the_observation_shows_the_seat():
+    """A seat is given no label, so an option on a card that its observation
+    does not hold would reach it with nothing behind it."""
+    f = frame()
+    ask = next(r for r in f if r["k"] == "dec" and r.get("obs") and r["form"] == "one" and r["p"] == 0)
+    hidden = next(c for c in ask["obs"]["ents"] if c["z"] == "hand" and not K.sees(c, 0))
+    ask["opts"] = [{"id": {"e": hidden["e"]}}, {"id": {"e": 99999}}] + ask["opts"]
+    assert K.unshown_options(ask) == [hidden["e"], 99999]
+    assert any("its observation does not show the seat" in b for b in K.check_frame(f))
+    spell = by_s(frame(), 6)
+    assert K.unshown_options(spell) == []
+    spell["obs"]["stack"] = spell["obs"]["stack"][:1]
+    assert K.unshown_options(spell) == [149]
+
+
+def test_an_events_printed_text_reaches_no_seat():
+    """The engine's text names cards by engine id and by name, whoever may see
+    them, so a seat's history holds none of it."""
+    text = {k: v["text"] for part in ("bus", "added") for k, v in K.events()[part].items() if v.get("text")}
+    assert text["AddLog"] == ["message"] and text["SpellResolved"] == ["stackDescription"]
+    for kind, fields in text.items():
+        assert set(fields) <= set(K.events()["bus"][kind]["fields"])
+    view = K.SeatView(FRAME[0], 0)
+    ev = {"k": "ev", "c": 0, "s": -1, "t": 1, "ph": "MAIN1", "kind": "SpellResolved",
+          "f": {"spell": {"e": 11, "n": "Change the Equation"}, "hasFizzled": False,
+                "stackDescription": "Change the Equation (11) - counter Swords to Plowshares (41)"}}
+    out = view.event(ev)
+    assert "stackDescription" not in out["f"] and out["f"]["hasFizzled"] is False
+
+
+def test_an_observation_before_the_first_turn_has_no_active_player():
+    obs = copy.deepcopy(by_s(FRAME, 4)["obs"])
+    del obs["glob"]["ap"]
+    dec = dict(by_s(frame(), 4), obs=obs)
+    K.validate(dec)
+    assert "ap" not in K.SeatView(FRAME[0], 0).obs(obs)["glob"]
+
+
+def test_a_card_first_met_in_an_option_is_refused():
+    """Three copies of a spell are ordered before any of them is anywhere a
+    seat can see. Named by their engine ids they would take aliases in the
+    engine's order, and the seat's answer would then carry that order."""
+    view = K.SeatView(FRAME[0], 0)
+    obs = copy.deepcopy(by_s(FRAME, 4)["obs"])
+    ask = {"k": "dec", "s": 0, "t": 1, "ph": "MAIN1", "p": 0, "cb": "orderSimultaneousSa(List)", "form": "order",
+           "min": 2, "max": 2, "obs": obs,
+           "opts": [{"id": {"ak": "a102067aec1e63db", "e": 235}}, {"id": {"ak": "a102067aec1e63db", "e": 236}}]}
+    with pytest.raises(ValueError, match="has not been shown"):
+        view.ask(ask)
+    ask["opts"] = [{"id": {"ak": "a102067aec1e63db"}, "occ": {"n": n}} for n in (0, 1)]
+    assert [o["occ"]["n"] for o in K.SeatView(FRAME[0], 0).ask(ask)["opts"]] == [0, 1]

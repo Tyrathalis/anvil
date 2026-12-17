@@ -18,7 +18,7 @@
 #                 stamped and counted as coverage (contracts 2.2.7)
 #
 # An overloaded method has one row for each signature.
-version: 2
+version: 3
 fork_commit: 08a27b571b
 forms: [one, yes_no, set, order, number]
 identity_kinds: [entity, player, ability, number, symbol, literal]

@@ -587,7 +587,8 @@
       },
       "ap": {
        "type": "integer",
-       "minimum": 0
+       "minimum": 0,
+       "description": "The seat whose turn it is; absent before the first turn, when the engine has none."
       },
       "mono": {
        "type": "integer",
@@ -603,8 +604,7 @@
      },
      "required": [
       "turn",
-      "ph",
-      "ap"
+      "ph"
      ],
      "additionalProperties": false
     },
@@ -1013,7 +1013,7 @@
      "const": 4
     },
     "iv": {
-     "const": 2,
+     "const": 3,
      "description": "The interface version of anvil/v2/contract."
     },
     "g": {
