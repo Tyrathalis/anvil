@@ -14,7 +14,7 @@
 | `__init__.py` | The reference reading: an option's identity and occurrence, a well-formed ask and answer, and the whole of a seat's input | 46 tests |
 | `fixtures/frame.jsonl` | One hand-written frame of 45 records with every pick form, every answerer but a handover, an undone action and a shown card | The same tests |
 
-A change to any of them is a change to the interface. It bumps `INTERFACE_VERSION`, which the frame's header and the wire's hello both carry, and a worker and a server that disagree end the session.
+The schema and the fixture are printed by two small programs kept outside the tree in `data/runs/v2-contract-gen/` (its README says which of the four there still reproduce their files); the checked-in files are the record. A change to any of them is a change to the interface. It bumps `INTERFACE_VERSION`, which the frame's header and the wire's hello both carry, and a worker and a server that disagree end the session.
 
 ## What the files settle that the contracts left open
 
