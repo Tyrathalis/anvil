@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
@@ -178,7 +179,8 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
     if row is None:
         return [f"no ask {dec['cb']!r} step {dec.get('step', '')!r} in the catalogue"]
     form = dec["form"]
-    if row["d"] == "ask" and row["form"] not in (form, "unread"):
+    nothing = form == "set" and not dec.get("opts") and dec.get("min") == dec.get("max") == 0
+    if row["d"] == "ask" and row["form"] not in (form, "unread") and not nothing:
         bad.append(f"form {form} where the catalogue has {row['form']}")
     if form == "number":
         if dec["lo"] > dec["hi"]:
@@ -231,8 +233,19 @@ def open_picks(dec: dict[str, Any], picks: list[int]) -> tuple[list[int], bool]:
     still = [i for i in range(n) if i not in taken]
     budget = (dec.get("cond") or {}).get("budget")
     if budget:
-        left = budget["total"] - sum(budget["w"][i] for i in picks)
-        still = [i for i in still if budget["w"][i] <= left]
+        w = budget["w"]
+        left = budget["total"] - sum(w[i] for i in picks)
+        need = max(0, lo - len(picks) - 1)       # picks still owed after the next one
+
+        def can_finish(i: int) -> bool:
+            if w[i] > left:
+                return False
+            rest = sorted(w[j] for j in still if dec.get("rep") or j != i)
+            if dec.get("rep"):
+                return need == 0 or (bool(rest) and w[i] + need * rest[0] <= left)
+            return len(rest) >= need and w[i] + sum(rest[:need]) <= left
+
+        still = [i for i in still if can_finish(i)]
     return still, len(picks) >= lo
 
 
@@ -273,6 +286,34 @@ def validate(record: dict[str, Any]) -> None:
     jsonschema.Draft202012Validator(store_schema()).validate(record)
 
 
+def unmarked_refs(dec: dict[str, Any]) -> list[int]:
+    """The cards an ask names, outside an option's identity, that its
+    observation does not show the asking seat and that carry no `see`. The
+    fork writes `see` on every such reference; one without it would reach the
+    seat as a card it knows."""
+    obs = dec.get("obs") or {}
+    shown = {c["e"] for c in obs.get("ents", [])
+             if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
+    found: list[int] = []
+
+    def walk(v: Any) -> None:
+        if isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            if isinstance(v.get("e"), int) and "see" not in v and v["e"] not in shown:
+                found.append(v["e"])
+            for x in v.values():
+                walk(x)
+
+    for o in dec.get("opts", []):
+        walk([o.get("occ"), o.get("f")])
+    for st in obs.get("stack", []):
+        walk([st.get("occ"), st.get("tgt")])
+    walk(dec.get("subj"))
+    return found
+
+
 def check_frame(records: list[dict[str, Any]]) -> list[str]:
     """What is wrong with a whole frame beyond its records' shapes."""
     bad: list[str] = []
@@ -286,9 +327,20 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     kinds = set(events()["bus"]) | set(events()["added"])
     waiting: dict[int, dict[str, Any]] = {}
     last_s, last_c, acts = -1, -1, set()
+    closed: set[int] = set()
+    last_t = 0
+    if sum(r.get("k") == "end" for r in records) > 1:
+        bad.append("more than one end record")
     for r in records[1:]:
         k = r["k"]
+        if k in ("dec", "ev", "mark") and isinstance(r.get("t"), int):
+            if r["t"] < last_t:
+                bad.append(f"turn {r['t']} after turn {last_t}")
+            last_t = max(last_t, r["t"])
         if k == "dec":
+            if not 0 <= r["p"] < len(game["players"]):
+                bad.append(f"ask {r['s']}: seat {r['p']} is not in the game")
+                continue
             if r["s"] <= last_s:
                 bad.append(f"ask {r['s']} is out of order")
             last_s = r["s"]
@@ -296,6 +348,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             bad += [f"ask {r['s']}: {b}" for b in check_ask(r)]
             if not (r.get("forced") or r.get("obs")):
                 bad.append(f"ask {r['s']}: a decision with no observation")
+            if r.get("obs") and unmarked_refs(r):
+                bad.append(f"ask {r['s']}: names cards {unmarked_refs(r)} the seat is not shown, with no `see`")
             rest = (r.get("obs") or {}).get("rest", [])
             if len({(x["s"], x["o"]) for x in rest}) != len(rest):
                 bad.append(f"ask {r['s']}: two lists of unplaced cards for one seat and owner")
@@ -303,6 +357,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"ask {r['s']}: unplaced cards out of name order")
             if "act" in r:
                 acts.add(r["act"])
+                if r["act"] in closed:
+                    bad.append(f"ask {r['s']}: of action {r['act']}, which is closed")
         elif k == "ret":
             dec = waiting.pop(r["s"], None)
             if dec is None:
@@ -322,6 +378,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if r["by"] == "model" and "picks" in r["ans"] and len(
                     r.get("mdl", {}).get("logp", [])) != decoder_steps(dec, r["ans"]["picks"]):
                 bad.append(f"answer {r['s']}: not one log probability for each step of the decoder")
+            logp = r.get("mdl", {}).get("logp", [])
+            if any(x > 0 for x in logp):
+                bad.append(f"answer {r['s']}: a log probability above 0")
+            if r["by"] == "model" and "picks" not in r["ans"] and len(logp) != 1:
+                bad.append(f"answer {r['s']}: not one log probability for a number")
             if r["by"] == "handover" and dec["cb"] not in game["handover"]:
                 bad.append(f"answer {r['s']}: a handover that the game record does not list")
             if r["by"] == "coverage" and row.get("d") != "unenumerated":
@@ -336,9 +397,17 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"event {r['c']}: unknown kind {r['kind']!r}")
             if not game["events"]:
                 bad.append("an event in a frame whose header says it holds none")
-        elif k == "mark" and r["m"] in ("commit", "undo") and r["act"] not in acts:
-            bad.append(f"a {r['m']} of action {r['act']}, which has no ask")
-    bad += [f"ask {s} has no answer" for s in waiting]
+        elif k == "mark" and r["m"] in ("commit", "undo"):
+            if r["act"] not in acts:
+                bad.append(f"a {r['m']} of action {r['act']}, which has no ask")
+            if r["act"] in closed:
+                bad.append(f"action {r['act']} is closed twice")
+            closed.add(r["act"])
+    stopped = records[-1].get("k") == "end" and records[-1].get("cause") == "stop"
+    open_asks = sorted(waiting)
+    if stopped and open_asks:
+        open_asks.pop()             # a stopped game may end on the ask it stopped at
+    bad += [f"ask {s} has no answer" for s in open_asks]
     return bad
 
 
@@ -356,7 +425,7 @@ def sees(ent: dict[str, Any], seat: int) -> bool:
         return ent["c"] == seat
     if ent["z"] == "library":
         return False
-    return not ent.get("fd")
+    return not ent.get("fd") or (ent["z"] == "battlefield" and ent["c"] == seat)
 
 
 def view_obs(obs: dict[str, Any], seat: int) -> dict[str, Any]:
@@ -419,14 +488,14 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
 
 CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "cnt", "dmg", "att", "atk", "blk")
 CARD_KNOWN = ("n", "cho", "pt")
-CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv"))
+CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv", "sg"))
 PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg"))
 GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day"))
 STACK_FIELDS = frozenset(("e", "c", "ak", "lbl", "si", "occ", "tgt"))
-ASK_KEPT = ("s", "t", "ph", "p", "cb", "step", "form", "min", "max", "rep", "lo", "hi",
-            "forced", "skip", "act", "ai", "att", "q")
+ASK_KEPT = ("t", "ph", "p", "cb", "step", "form", "min", "max", "rep", "lo", "hi",
+            "forced", "skip", "ai", "att", "q")
 ASK_COND = ("budget", "whole")
-ASK_FIELDS = frozenset(ASK_KEPT + ("k", "host", "ak", "subj", "opts", "abil", "obs", "cond"))
+ASK_FIELDS = frozenset(ASK_KEPT + ("k", "s", "act", "host", "ak", "subj", "opts", "abil", "obs", "cond"))
 OPTION_FIELDS = frozenset(("id", "occ", "eng", "lbl", "f"))
 
 
@@ -435,17 +504,29 @@ class SeatView:
     order (docs/design/v2-interface.md, the projection). Serving feeds it the
     records an ask carries; training feeds it the same records from the store.
 
-    Every field has a rule and a field with none raises. An engine id never
-    leaves: a card is named by an alias counted in the order the seat first
-    sees it, since the engine gives ids out in the sorted order of a deck. An
-    ask's options come in the order of their keys and not the engine's, and
+    Every field has a rule and a field with none raises. No card id of the
+    engine leaves: a card is named by an alias, since the engine gives ids out
+    in the sorted order of a deck and keeps a card's id through every zone.
+    Cards first seen together take their aliases in the order of what the seat
+    sees of them, with a draw seeded by the game between cards that look
+    alike, and a card the seat lost sight of (`sg`, the count of times it
+    did) comes back under a new alias. A reference the seat may not see (`see`) is hidden wherever it
+    stands. An ask's count across the seats and an action's id across the
+    seats are not given; an action is named by its place among the actions the
+    seat has seen. Another seat's action reaches the history when it commits.
+    An ask's options come in the order of their keys and not the engine's, and
     `frame_pick` turns the view's place back into the frame's."""
 
     def __init__(self, game: dict[str, Any], seat: int):
         self.seat = seat
-        self._alias: dict[int, int] = {}
+        self._alias: dict[tuple[int, int], int] = {}
         self._order: dict[int, list[int]] = {}
         self._events: list[dict[str, Any]] = []
+        self._acts: dict[int, int] = {}
+        self._owner: dict[int, int] = {}
+        self._pending: dict[int, list[dict[str, Any]]] = {}
+        self._sg: dict[int, int] = {}
+        self._draw = random.Random(f"{game.get('g')}:{game.get('seed')}:{seat}")
         kinds = events()
         self._fields = {k: set(v["fields"]) for part in ("bus", "added")
                         for k, v in kinds[part].items()}
@@ -459,28 +540,54 @@ class SeatView:
     # references
 
     def _a(self, e: int) -> int:
-        return self._alias.setdefault(e, len(self._alias))
+        return self._alias.setdefault((e, self._sg.get(e, 0)), len(self._alias))
+
+    def _lost(self, v: dict[str, Any]) -> None:
+        """Take a card's count of the times this seat lost sight of it."""
+        if "sg" in v and isinstance(v.get("e"), int):
+            self._sg[v["e"]] = v["sg"][self.seat]
+
+    def _act(self, act: int) -> int:
+        return self._acts.setdefault(act, len(self._acts))
 
     def _ref(self, v: Any) -> Any:
-        """A value with every entity id in it turned into the seat's alias."""
+        """A value as the seat may hold it: a reference it may not see is
+        hidden, and every card id left is turned into the seat's alias."""
         if isinstance(v, list):
             return [self._ref(x) for x in v]
         if isinstance(v, dict):
+            if "see" in v and self.seat not in v["see"]:
+                return {"hid": 1}
+            self._lost(v)
             return {k: (self._a(x) if k == "e" and isinstance(x, int) else self._ref(x))
-                    for k, x in v.items() if k not in ("see", "eng", "si")}
+                    for k, x in v.items() if k not in ("see", "sg", "eng", "si")}
         return v
 
     # records
 
     def obs(self, obs: dict[str, Any]) -> dict[str, Any]:
         _closed(obs["glob"], GLOB_FIELDS, "glob")
-        ents = []
+        fresh = []
         for ent in obs["ents"]:
             _closed(ent, CARD_FIELDS, "card")
+            self._lost(ent)
+            shown = sees(ent, self.seat) or ent["z"] not in HIDDEN_ZONES
+            if shown and (ent["e"], self._sg.get(ent["e"], 0)) not in self._alias:
+                what = {k: ent[k] for k in CARD_PUBLIC + (CARD_KNOWN if sees(ent, self.seat) else ())
+                        if k in ent and k not in ("att", "atk", "blk", "cho")}
+                fresh.append((json.dumps(what, sort_keys=True), self._draw.random(), ent["e"]))
+        # Cards first seen together take aliases in the order of what the seat
+        # sees of them; cards that look alike, by a draw seeded by the game.
+        for _, _, e in sorted(fresh, key=lambda t: t[:2]):
+            self._a(e)
+        ents = []
+        for ent in obs["ents"]:
             known = sees(ent, self.seat)
             out: dict[str, Any] = {k: ent[k] for k in CARD_PUBLIC if k in ent}
             if known:
                 out.update({k: ent[k] for k in CARD_KNOWN if k in ent})
+                if "cho" in out:
+                    out["cho"] = self._ref(out["cho"])
             else:
                 out["hid"] = 1
             if known or ent["z"] not in HIDDEN_ZONES:
@@ -493,7 +600,8 @@ class SeatView:
             if "atk" in out:
                 out["atk"] = self._ref(out["atk"])
             ents.append(out)
-        ents.sort(key=lambda c: (c["z"], c["c"], "e" not in c, c.get("e", 0), c.get("top", -1)))
+        ents.sort(key=lambda c: (c["z"], c["c"], "e" not in c, c.get("e", 0),
+                                 json.dumps(c, sort_keys=True)))
         players = []
         for p in obs["players"]:
             _closed(p, PLAYER_FIELDS, "player")
@@ -512,10 +620,14 @@ class SeatView:
     def ask(self, dec: dict[str, Any]) -> dict[str, Any] | None:
         """The seat's own ask as its policy receives it; None for another
         seat's ask, of which a seat knows what the events tell it."""
+        if "act" in dec:
+            self._owner.setdefault(dec["act"], dec["p"])
         if dec["p"] != self.seat:
             return None
         _closed(dec, ASK_FIELDS, "ask")
         out: dict[str, Any] = {k: dec[k] for k in ASK_KEPT if k in dec}
+        if "act" in dec:
+            out["act"] = self._act(dec["act"])
         if "host" in dec:
             out["host"] = self._a(dec["host"])
         if "ak" in dec:
@@ -562,7 +674,7 @@ class SeatView:
         ans = ret["ans"]
         if "picks" in ans:
             ans = {"picks": [self.view_pick(dec["s"], p) for p in ans["picks"]]}
-        return {"s": ret["s"], "by": ret["by"], "ans": ans}
+        return {"by": ret["by"], "ans": ans}
 
     def event(self, r: dict[str, Any]) -> dict[str, Any] | None:
         if "see" in r and self.seat not in r["see"]:
@@ -573,8 +685,10 @@ class SeatView:
         extra = set(r["f"]) - allowed
         if extra:
             raise ValueError(f"event {r['kind']}: fields {sorted(extra)} have no rule")
-        out = {k: r[k] for k in ("t", "ph", "kind", "act") if k in r}
-        out["f"] = self._ref(_strip(r["f"], self.seat))
+        out = {k: r[k] for k in ("t", "ph", "kind") if k in r}
+        if "act" in r:
+            out["act"] = self._act(r["act"])
+        out["f"] = self._ref(r["f"])
         return out
 
     def feed(self, r: dict[str, Any]) -> None:
@@ -582,14 +696,26 @@ class SeatView:
         leaves the acting seat one `Refused` record and any seat only what it
         was shown while the action ran (contracts 3.2.6)."""
         if r["k"] == "ev":
+            act = r.get("act")
+            if act is not None and self._owner.get(act, self.seat) != self.seat:
+                self._pending.setdefault(act, []).append(r)     # another seat's open action
+                return
             e = self.event(r)
             if e is not None:
                 self._events.append(e)
-        elif r["k"] == "mark" and r["m"] == "undo":
-            self._events = [e for e in self._events
-                            if e.get("act") != r["act"] or e["kind"] in SHOWN_KINDS]
-            if r["p"] == self.seat:
-                self._events.append({"t": r["t"], "kind": "Refused", "act": r["act"],
+        elif r["k"] == "mark" and r["m"] in ("commit", "undo"):
+            held = self._pending.pop(r["act"], [])
+            if r["m"] == "undo":
+                held = [x for x in held if x["kind"] in SHOWN_KINDS]
+                mine = self._acts.get(r["act"])
+                self._events = [e for e in self._events
+                                if e.get("act") != mine or mine is None or e["kind"] in SHOWN_KINDS]
+            for x in held:
+                e = self.event(x)
+                if e is not None:
+                    self._events.append(e)
+            if r["m"] == "undo" and r["p"] == self.seat:
+                self._events.append({"t": r["t"], "kind": "Refused", "act": self._act(r["act"]),
                                      "f": {"why": r.get("why")}})
 
     def history(self) -> list[dict[str, Any]]:

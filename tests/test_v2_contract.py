@@ -124,7 +124,8 @@ def test_a_reader_refuses_a_version_it_does_not_know():
 @pytest.mark.parametrize("name", ["unforced", "wrong_seat", "bad_pick", "no_callback",
                                   "bad_event", "short_set", "twin_options", "form",
                                   "rest_order", "no_obs", "stock_on_model", "no_logp",
-                                  "stray_literal"])
+                                  "stray_literal", "two_ends", "logp_above_0", "closed_twice",
+                                  "turn_back", "no_seat"])
 def test_a_broken_frame_is_caught(name):
     f = frame()
     if name == "unforced":            # one legal answer reached the server
@@ -150,6 +151,18 @@ def test_a_broken_frame_is_caught(name):
         by_s(f, 4, "ret").update(by="stock")
     elif name == "no_logp":
         by_s(f, 4, "ret")["mdl"]["logp"] = [-0.1, -0.1]
+    elif name == "two_ends":
+        f.insert(-1, copy.deepcopy(f[-1]))
+    elif name == "logp_above_0":
+        by_s(f, 4, "ret")["mdl"]["logp"] = [0.3]
+    elif name == "closed_twice":      # an action committed after it was undone
+        undo = next(r for r in f if r["k"] == "mark" and r["m"] == "undo")
+        f.insert(f.index(undo) + 1, {**undo, "m": "commit"})
+    elif name == "turn_back":
+        by_s(f, 4)["t"] = 0
+        next(r for r in f if r["k"] == "dec")["t"] = 1
+    elif name == "no_seat":           # reported, and the check does not fall over
+        by_s(f, 4)["p"] = 5
     elif name == "stray_literal":     # a literal on an ask whose row has none
         d = next(r for r in f if r["k"] == "dec" and "literal" not in (K.ask_row(r) or {}).get("ids", ["literal"])
                  and r["form"] == "one" and not r.get("forced"))
@@ -409,4 +422,146 @@ def test_a_field_with_no_rule_is_refused_and_not_passed_through():
         view.event(ev)
     with pytest.raises(jsonschema.ValidationError):
         K.validate({**by_s(FRAME, 4), "obs": obs})
+
+
+# --- what the second draft's review found (docs/ops/opus-v2-interface-review-2026-12-16.md) ---
+
+
+def test_a_reference_the_seat_may_not_see_is_hidden_wherever_it_stands():
+    """A trigger's cause may be a card in another seat's hand. Its name and
+    its id are hidden in an option and on the stack as they are in an event."""
+    view = K.SeatView(FRAME[0], 0)
+    dec = copy.deepcopy(by_s(FRAME, 10))
+    hidden = {"e": 44, "n": "Force of Will", "see": [1]}
+    dec["opts"][0]["occ"] = {"cause": [{"k": "Card", "r": dict(hidden)}]}
+    dec["obs"]["stack"] = [{"e": 13, "c": 0, "ak": dec["opts"][0]["id"]["ak"],
+                            "occ": {"cause": [{"k": "Card", "r": dict(hidden)}]}, "tgt": [dict(hidden)]}]
+    K.validate(dec)
+    before = len(view._alias)
+    flat = json.dumps(view.ask(dec))
+    assert "Force of Will" not in flat and '"hid": 1' in flat
+    assert (44, 0) not in view._alias and len(view._alias) >= before
+    assert "Force of Will" in json.dumps(K.SeatView(FRAME[0], 1).ask({**dec, "p": 1}))
+    # The fork owes the mark: a card the seat is not shown, named with no `see`, is refused.
+    assert K.unmarked_refs(dec) == []
+    del dec["opts"][0]["occ"]["cause"][0]["r"]["see"]
+    assert K.unmarked_refs(dec) == [44]
+    f = frame()
+    f[f.index(by_s(f, 10))] = dec
+    assert any("with no `see`" in b for b in K.check_frame(f))
+
+
+def test_an_alias_does_not_follow_a_card_the_seat_lost_sight_of():
+    """The engine keeps a card's id through every zone. A card seen in a hand
+    and later played face down is, to the seat that lost it, a new card."""
+    obs = by_s(FRAME, 4)["obs"]
+    shown = next(c for c in obs["ents"] if c["n"] == "Counterspell")
+    later = copy.deepcopy(obs)
+    card = next(c for c in later["ents"] if c["e"] == shown["e"])
+    card.update(z="battlefield", fd=1, vis=[1])
+
+    def aliases(mark):
+        view = K.SeatView(FRAME[0], 0)
+        first = next(c for c in view.obs(obs)["ents"] if c.get("n") == "Counterspell")["e"]
+        if mark:
+            card["sg"] = [1, 0]
+        else:
+            card.pop("sg", None)
+        K.validate({**by_s(FRAME, 4), "obs": later})
+        return first, {c["e"] for c in view.obs(later)["ents"] if c["z"] == "battlefield" and c["c"] == 1}
+
+    first, after = aliases(mark=False)
+    assert first in after                        # a card the seat followed keeps its alias
+    first, after = aliases(mark=True)
+    assert first not in after and len(after) == 2    # a card it lost comes back as another
+
+
+def test_a_seats_input_does_not_move_with_the_order_or_the_count_of_what_it_cannot_see():
+    """The writer's order of an observation's cards, the count of asks across
+    the seats and the count of actions across the seats are the engine's, and
+    none of them reaches a seat."""
+    a, b = frame(), frame()
+    for r in b:
+        if r["k"] == "dec" and r.get("obs"):
+            r["obs"]["ents"].reverse()
+        if isinstance(r.get("s"), int) and r["s"] >= 4 and r["k"] in ("dec", "ret", "ev", "mark"):
+            r["s"] += 100
+        if "act" in r:
+            r["act"] += 50
+    assert K.check_frame(b) == []
+    assert seat_input(a, 0) == seat_input(b, 0)
+    flat = json.dumps(seat_input(a, 0)[1:])
+    assert '"s":' not in flat
+
+
+def test_another_seats_undone_action_leaves_a_seat_nothing():
+    """An action of another seat reaches a seat's history when it commits. An
+    undone one leaves no record and takes no alias."""
+    def run(mark):
+        view = K.SeatView(FRAME[0], 0)
+        view.ask({"k": "dec", "s": 90, "t": 1, "p": 1, "cb": "chooseSpellAbilityToPlay()",
+                  "form": "one", "act": 9, "ai": 0, "att": 0})
+        view.feed({"k": "ev", "c": 500, "s": 90, "t": 1, "ph": "MAIN1", "act": 9,
+                   "kind": "LandPlayed", "f": {"player": {"pi": 1}, "land": {"e": 77, "n": "Tundra"}}})
+        mid = (view.history(), len(view._alias))
+        view.feed({"k": "mark", "m": mark, "s": 90, "t": 1, "act": 9, "att": 0, "p": 1, "why": "cannot_pay"})
+        return mid, view.history(), len(view._alias)
+
+    mid, after, aliases = run("undo")
+    assert mid == ([], 0) and after == [] and aliases == 0
+    mid, after, aliases = run("commit")
+    assert mid == ([], 0) and len(after) == 1 and aliases == 1
+
+
+def test_a_budget_never_leads_the_decoder_to_a_dead_end():
+    """Every pick `open_picks` offers can be finished: three options of weight
+    3, 1 and 1 under a total of 3 with two picks owed do not offer the first."""
+    d = {"form": "set", "opts": [{"id": {"num": i}} for i in range(3)], "min": 2, "max": 3,
+         "cond": {"budget": {"total": 3, "w": [3, 1, 1]}}}
+    assert K.open_picks(d, []) == ([1, 2], False) and K.answers(d) == 1
+
+    def ends(dec, picks):
+        still, may_end = K.open_picks(dec, picks)
+        assert still or may_end, (dec, picks)
+        for i in still:
+            if len(picks) < 5:
+                ends(dec, picks + [i])
+
+    import itertools
+    for w in itertools.product(range(4), repeat=3):
+        for total, lo, rep in itertools.product(range(5), range(4), (False, True)):
+            dec = {"form": "set", "opts": d["opts"], "min": lo, "max": 3, "rep": rep,
+                   "cond": {"budget": {"total": total, "w": list(w)}}}
+            if K.answers(dec):
+                ends(dec, [])
+
+
+def test_an_ask_with_nothing_to_choose_is_an_empty_forced_set():
+    """The engine asks for one of no cards (a sacrifice with nothing to
+    sacrifice). It is written as a forced set of nothing, whatever the row's form."""
+    cb = next(k for k in K.catalogue()["callbacks"] if k.startswith("chooseSingleEntityForEffect("))
+    dec = {"k": "dec", "s": 3, "t": 1, "ph": "MAIN1", "p": 0, "cb": cb, "form": "set", "opts": [],
+           "min": 0, "max": 0, "forced": True}
+    K.validate(dec)
+    assert K.check_ask(dec) == [] and K.check_answer(dec, {"picks": []}) == []
+
+
+def test_a_stopped_game_may_end_on_the_ask_it_stopped_at():
+    f = frame()
+    cut = f.index(by_s(f, 4, "ret"))
+    end = {**f[-1], "cause": "stop"}
+    assert not any("no answer" in b for b in K.check_frame(f[:cut] + [end]))
+    assert any("no answer" in b for b in K.check_frame(f[:cut] + [f[-1]]))
+
+
+def test_a_seat_sees_its_own_face_down_permanent():
+    card = {"e": 1, "z": "battlefield", "c": 0, "fd": 1}
+    assert K.sees(card, 0) and not K.sees(card, 1)
+
+
+def test_a_probed_callback_is_marked_in_the_catalogue():
+    rows = K.catalogue()["callbacks"]
+    probed = sorted(k.split("(")[0] for k, r in rows.items() if r.get("probed"))
+    assert probed == ["chooseCardsForConvokeOrImprovise", "chooseCardsToDelve", "chooseSingleStaticAbility"]
+    assert all(rows[k]["d"] == "ask" for k in rows if rows[k].get("probed"))
 

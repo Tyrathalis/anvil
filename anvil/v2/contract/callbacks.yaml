@@ -41,14 +41,14 @@ callbacks:
   "chooseCardName(SpellAbility,List,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5)."}
   "chooseCardName(SpellAbility,Predicate,String,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5)."}
   "chooseCardToKeepStickers(CardCollectionView)": {d: unenumerated}
-  "chooseCardsForConvokeOrImprovise(SpellAbility,ManaCost,CardCollectionView,boolean,boolean,Integer)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}]}
+  "chooseCardsForConvokeOrImprovise(SpellAbility,ManaCost,CardCollectionView,boolean,boolean,Integer)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
   "chooseCardsForCost(CardCollectionView,SpellAbility,CostPartWithList,int,boolean,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: cost}]}
   "chooseCardsForEffect(CardCollectionView,SpellAbility,String,int,int,boolean,Map)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsForEffectMultiple(Map,SpellAbility,String,boolean)": {d: ask, asks: [{step: "group", form: set, ids: [entity], task: entity_set}], note: "One set ask for each named group."}
   "chooseCardsForSplice(SpellAbility,List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsForZoneChange(ZoneType,List,SpellAbility,CardCollection,int,int,DelayedReveal,String,Player)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: zone_set}]}
   "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: pile}], note: "Two options, one for each pile; the piles' cards are in the ask's context."}
-  "chooseCardsToDelve(int,CardCollection)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}]}
+  "chooseCardsToDelve(int,CardCollection)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
   "chooseCardsToDiscardFrom(Player,SpellAbility,CardCollection,int,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsToDiscardFrom(Player,SpellAbility,CardCollection,int,int,DelayedReveal)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsToDiscardToMaximumHandSize(int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
@@ -72,7 +72,7 @@ callbacks:
   "chooseNumber(SpellAbility,String,int,int,Map)": {d: ask, asks: [{step: "", form: number, ids: [number], task: number}]}
   "chooseNumberForCostReduction(SpellAbility,int,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
   "chooseNumberForKeywordCost(SpellAbility,Cost,KeywordInterface,String,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
-  "chooseOptionalCosts(SpellAbility,List)": {d: removed, note: "Each combination is an option of the cast (contracts 2.4.1)."}
+  "chooseOptionalCosts(SpellAbility,List)": {d: removed, note: "Each combination is an option of the cast (contracts 2.4.1). The stock option listing asks this callback and keeps one answer (ComputerUtilAbility.getOriginalAndAltCostAbilities); v2 lists the combinations itself and never calls it."}
   "choosePDRollToIgnore(List)": {d: unenumerated}
   "choosePermanentsToDestroy(SpellAbility,int,int,CardCollectionView,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "choosePermanentsToSacrifice(SpellAbility,int,int,CardCollectionView,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
@@ -91,7 +91,7 @@ callbacks:
   "chooseSingleEntityForEffect(FCollectionView,DelayedReveal,SpellAbility,String,boolean,Player,Map)": {d: ask, asks: [{step: "", form: one, ids: [entity, player, literal], task: entity_one}]}
   "chooseSingleReplacementEffect(List)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: replacement}]}
   "chooseSingleSpellForEffect(List,SpellAbility,String,Map)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: ability_one}]}
-  "chooseSingleStaticAbility(List)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: replacement}]}
+  "chooseSingleStaticAbility(List)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: replacement}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
   "chooseSomeType(String,SpellAbility,Collection,boolean)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: symbol_one}]}
   "chooseSpellAbilitiesForEffect(List,SpellAbility,String,int,Map)": {d: ask, asks: [{step: "", form: set, ids: [ability], task: ability_set}]}
   "chooseSpellAbilityToPlay()": {d: ask, asks: [{step: "", form: one, ids: [ability, literal], task: priority}], note: "Pass is a literal option. Each combination of optional costs and each alternative cost is its own option (contracts 2.4.1, 2.4.2)."}

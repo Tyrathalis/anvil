@@ -2,7 +2,7 @@
 
 **Doc status:** living · M14 plan. Opened 2026-12-16 by [ADR-0143](../decisions/ADR-0143-m14-charter.md) and amended the same day by [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), after reviews by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md). The user accepted both, each with one change: the main run is spent in blocks of rising length, and the blocks are counted in games. The user agreed the game counts the same day. Figures that are this session's are marked. The record is [m14-running-record.md](m14-running-record.md).
 
-*Status: OPEN. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Build 1's interface freeze is in its second draft, written against a fork prototype after Astra's review of the first, and not reviewed ([v2-interface.md](v2-interface.md), `O-116`). Nothing in the fork is built.*
+*Status: OPEN. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Build 1's interface freeze is in its second draft, written against a fork prototype after Astra's review of the first, with the changes an Opus instance's review of the second asked for ([v2-interface.md](v2-interface.md), `O-116`). Nothing in the fork is built.*
 
 ## Charter
 

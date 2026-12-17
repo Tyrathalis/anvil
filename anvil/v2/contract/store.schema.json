@@ -175,7 +175,101 @@
          "k": {
           "type": "string"
          },
-         "r": {}
+         "r": {
+          "oneOf": [
+           {
+            "type": "object",
+            "properties": {
+             "e": {
+              "type": "integer"
+             },
+             "stk": {
+              "const": 1
+             },
+             "n": {
+              "type": "string"
+             },
+             "see": {
+              "type": "array",
+              "items": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "uniqueItems": true,
+              "description": "The seats that may know which card this is; every seat when absent."
+             },
+             "sg": {
+              "type": "array",
+              "items": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+             }
+            },
+            "required": [
+             "e"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "pi": {
+              "type": "integer",
+              "minimum": 0
+             }
+            },
+            "required": [
+             "pi"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "ak": {
+              "type": "string"
+             },
+             "e": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "ak"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "num": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "num"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "sy": {
+              "type": "string"
+             },
+             "sp": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "sy",
+             "sp"
+            ],
+            "additionalProperties": false
+           }
+          ]
+         }
         },
         "required": [
          "k",
@@ -205,7 +299,81 @@
     },
     "f": {
      "type": "object",
-     "description": "Features of the option the observation does not hold."
+     "properties": {
+      "kind": {
+       "type": "string",
+       "description": "The option's kind, from a list the fork publishes (land, spell, ability)."
+      },
+      "tg": {
+       "type": "array",
+       "items": {
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "e": {
+            "type": "integer"
+           },
+           "stk": {
+            "const": 1
+           },
+           "n": {
+            "type": "string"
+           },
+           "see": {
+            "type": "array",
+            "items": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "uniqueItems": true,
+            "description": "The seats that may know which card this is; every seat when absent."
+           },
+           "sg": {
+            "type": "array",
+            "items": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+           }
+          },
+          "required": [
+           "e"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "object",
+          "properties": {
+           "pi": {
+            "type": "integer",
+            "minimum": 0
+           }
+          },
+          "required": [
+           "pi"
+          ],
+          "additionalProperties": false
+         }
+        ]
+       },
+       "description": "What the option may target."
+      },
+      "tn": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "tz": {
+       "const": 1
+      },
+      "nt": {
+       "type": "integer"
+      }
+     },
+     "required": [],
+     "additionalProperties": false,
+     "description": "Features of the option the observation does not hold; a closed list."
     }
    },
    "required": [
@@ -309,6 +477,26 @@
         },
         "stk": {
          "const": 1
+        },
+        "n": {
+         "type": "string"
+        },
+        "see": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "uniqueItems": true,
+         "description": "The seats that may know which card this is; every seat when absent."
+        },
+        "sg": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
         }
        },
        "required": [
@@ -341,6 +529,14 @@
     },
     "cho": {
      "description": "What was chosen for it, as the engine holds it."
+    },
+    "sg": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
     },
     "vis": {
      "type": "array",
@@ -550,7 +746,101 @@
             "k": {
              "type": "string"
             },
-            "r": {}
+            "r": {
+             "oneOf": [
+              {
+               "type": "object",
+               "properties": {
+                "e": {
+                 "type": "integer"
+                },
+                "stk": {
+                 "const": 1
+                },
+                "n": {
+                 "type": "string"
+                },
+                "see": {
+                 "type": "array",
+                 "items": {
+                  "type": "integer",
+                  "minimum": 0
+                 },
+                 "uniqueItems": true,
+                 "description": "The seats that may know which card this is; every seat when absent."
+                },
+                "sg": {
+                 "type": "array",
+                 "items": {
+                  "type": "integer",
+                  "minimum": 0
+                 },
+                 "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+                }
+               },
+               "required": [
+                "e"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "pi": {
+                 "type": "integer",
+                 "minimum": 0
+                }
+               },
+               "required": [
+                "pi"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "ak": {
+                 "type": "string"
+                },
+                "e": {
+                 "type": "integer"
+                }
+               },
+               "required": [
+                "ak"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "num": {
+                 "type": "integer"
+                }
+               },
+               "required": [
+                "num"
+               ],
+               "additionalProperties": false
+              },
+              {
+               "type": "object",
+               "properties": {
+                "sy": {
+                 "type": "string"
+                },
+                "sp": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "sy",
+                "sp"
+               ],
+               "additionalProperties": false
+              }
+             ]
+            }
            },
            "required": [
             "k",
@@ -582,6 +872,26 @@
             },
             "stk": {
              "const": 1
+            },
+            "n": {
+             "type": "string"
+            },
+            "see": {
+             "type": "array",
+             "items": {
+              "type": "integer",
+              "minimum": 0
+             },
+             "uniqueItems": true,
+             "description": "The seats that may know which card this is; every seat when absent."
+            },
+            "sg": {
+             "type": "array",
+             "items": {
+              "type": "integer",
+              "minimum": 0
+             },
+             "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
             }
            },
            "required": [
