@@ -591,7 +591,7 @@ def test_an_events_printed_text_reaches_no_seat():
     text = {k: v["text"] for part in ("bus", "added") for k, v in K.events()[part].items() if v.get("text")}
     assert text["AddLog"] == ["message"] and text["SpellResolved"] == ["stackDescription"]
     for kind, fields in text.items():
-        assert set(fields) <= set(K.events()["bus"][kind]["fields"])
+        assert set(fields) <= set({**K.events()["bus"], **K.events()["added"]}[kind]["fields"])
     view = K.SeatView(FRAME[0], 0)
     ev = {"k": "ev", "c": 0, "s": -1, "t": 1, "ph": "MAIN1", "kind": "SpellResolved",
           "f": {"spell": {"e": 11, "n": "Change the Equation"}, "hasFizzled": False,
@@ -617,7 +617,103 @@ def test_a_card_first_met_in_an_option_is_refused():
     ask = {"k": "dec", "s": 0, "t": 1, "ph": "MAIN1", "p": 0, "cb": "orderSimultaneousSa(List)", "form": "order",
            "min": 2, "max": 2, "obs": obs,
            "opts": [{"id": {"ak": "a102067aec1e63db", "e": 235}}, {"id": {"ak": "a102067aec1e63db", "e": 236}}]}
-    with pytest.raises(ValueError, match="has not been shown"):
+    before = (dict(view._alias), dict(view._sg), dict(view._order), view._draw.getstate())
+    with pytest.raises(K.Refusal, match="has not been shown"):
         view.ask(ask)
+    # The view is as it was: a refusal is counted and the view is not half made.
+    assert before == (view._alias, view._sg, view._order, view._draw.getstate())
     ask["opts"] = [{"id": {"ak": "a102067aec1e63db"}, "occ": {"n": n}} for n in (0, 1)]
     assert [o["occ"]["n"] for o in K.SeatView(FRAME[0], 0).ask(ask)["opts"]] == [0, 1]
+
+
+# --- what the review of version 3 found (interface version 4) -------------------
+
+
+def _ev(kind, f, **more):
+    return {"k": "ev", "c": 0, "s": 0, "t": 3, "ph": "MAIN1", "kind": kind, "f": f, **more}
+
+
+def test_only_a_move_tells_a_seat_that_a_hidden_card_took_part():
+    """The bus says a card's stats changed for cards in hands and libraries
+    too. A marker for each would tell a seat how many of the other seat's
+    hidden cards change with the board, which no player could know."""
+    hidden = {"e": 44, "n": "Barrowgoyf", "see": [1]}
+    seen = {"e": 9, "n": "Thundering Falls"}
+    view = K.SeatView(FRAME[0], 0)
+    got = view.event(_ev("CardStatsChanged", {"cards": [dict(hidden), dict(seen), dict(hidden)], "transform": False}))
+    assert [c.get("n") for c in got["f"]["cards"]] == ["Thundering Falls"] and "hid" not in json.dumps(got)
+    assert view.event(_ev("CardStatsChanged", {"cards": [dict(hidden)], "transform": False})) is None
+    # A hidden card that stands alone in a field: the event is not the seat's.
+    assert view.event(_ev("CardTapped", {"card": dict(hidden), "tapped": True})) is None
+    assert view.event(_ev("PlayerLivesChanged", {"player": {"pi": 1}, "oldLives": 40, "newLives": 38})) is not None
+    # An event the seat is not given leaves nothing behind, an action's number included.
+    acts = dict(view._acts)
+    assert view.event(_ev("CardTapped", {"card": dict(hidden), "tapped": True}, act=77)) is None and view._acts == acts
+    # A move is public: the seat is told a card it may not see moved.
+    moved = view.event(_ev("CardChangeZone", {"card": dict(hidden), "from": {"z": "library", "pi": 1},
+                                              "to": {"z": "hand", "pi": 1}}))
+    assert moved["f"]["card"] == {"hid": 1}
+    other = K.SeatView(FRAME[0], 1).event(_ev("CardStatsChanged", {"cards": [dict(hidden)]}))
+    assert other["f"]["cards"][0]["n"] == "Barrowgoyf"
+    kinds = {**K.events()["bus"], **K.events()["added"]}
+    assert not kinds["CardStatsChanged"].get("hid") and kinds["CardChangeZone"]["hid"] and kinds["Shown"]["hid"]
+
+
+def test_a_values_printed_text_reaches_no_seat():
+    """The engine's notice of a value is a printed sentence that may hold the
+    players' lobby names, and those hold the deck ids."""
+    ev = _ev("Value", {"source": {"e": 9, "n": "Thundering Falls"},
+                       "value": "Heur(1)-dc-864203 picked Heur(2)-dc-863947", "val": [{"pi": 1}]})
+    got = K.SeatView(FRAME[0], 0).event(ev)
+    assert "dc-86" not in json.dumps(got) and got["f"]["val"] == [{"pi": 1}]
+
+
+def test_cards_first_met_in_an_event_take_no_alias_from_the_engines_order():
+    """A seat shown another seat's hand is given the cards in the order they
+    entered it. The aliases, and so every later observation, would carry it."""
+    cards = [{"e": 300 + i, "n": n} for i, n in enumerate(["Sauron's Ransom", "Force Spike", "Change the Equation"])]
+    ev = _ev("Shown", {"cards": cards, "zone": "hand", "owner": {"pi": 1}, "how": "look"}, see=[0])
+    a, b = K.SeatView(FRAME[0], 0), K.SeatView(FRAME[0], 0)
+    a.event(copy.deepcopy(ev))
+    ev["f"]["cards"].reverse()
+    b.event(ev)
+    assert a._alias == b._alias and a.history() == [] == b.history()
+    ev["f"]["cards"].reverse()
+    a.feed(copy.deepcopy(ev))
+    ev["f"]["cards"].reverse()
+    b.feed(ev)
+    # The list itself reaches the seat in the order of its aliases, not the engine's.
+    assert a.history() == b.history() and len(a.history()[0]["f"]["cards"]) == 3
+    # Cards that look alike are told apart by the game's seeded draw, not by their place.
+    twins = [{"e": 400, "n": "Island"}, {"e": 401, "n": "Island"}]
+    got = set()
+    for seed in range(40):
+        v = K.SeatView({**FRAME[0], "seed": seed}, 0)
+        v.event(_ev("Shown", {"cards": copy.deepcopy(twins), "zone": "hand", "owner": {"pi": 1}, "how": "look"}))
+        got.add(v._alias[(400, 0)] < v._alias[(401, 0)])
+    assert got == {True, False}
+
+
+def test_a_showing_hides_no_card_from_the_seat_it_shows_it_to():
+    f = frame()
+    ev = next(r for r in f if r["k"] == "ev" and r["kind"] == "Shown" and r.get("see") == [1])
+    assert K.check_frame(f) == []
+    ev["f"]["cards"][0]["see"] = [0]
+    assert any("hides from a seat it shows them to" in b for b in K.check_frame(f))
+
+
+def test_the_frames_check_and_the_reader_agree_on_what_is_refused():
+    """A frame that passes `check_frame` is one the reader makes every seat's
+    input from, so the store's checker and the trainer cannot disagree. An
+    ability option whose source the seat has never met passes the option rule
+    of point 13, which exempts an ability's host, and is refused by the reader."""
+    f = frame()
+    ask = by_s(f, 10)
+    for i, o in enumerate(ask["opts"]):
+        o["id"]["e"] = 700 + i
+    assert K.unshown_options(ask) == []
+    assert any("has not been shown" in b for b in K.check_frame(f))
+    with pytest.raises(K.Refusal):
+        view = K.SeatView(f[0], 0)
+        for r in f[1:]:
+            view.ask(r) if r["k"] == "dec" else view.feed(r)

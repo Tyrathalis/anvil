@@ -25,7 +25,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
 
-INTERFACE_VERSION = 3
+INTERFACE_VERSION = 4
 STORE_SCHEMA = 4
 HERE = Path(__file__).resolve().parent
 
@@ -332,6 +332,23 @@ def unshown_options(dec: dict[str, Any]) -> list[int]:
             and o["id"]["e"] not in (stack if o["id"].get("ns") == "stack" else shown)]
 
 
+def refusals(records: list[dict[str, Any]]) -> list[str]:
+    """What stops the reader from making a seat's input of the frame. A frame
+    that passes `check_frame` is one `SeatView` reads for every seat."""
+    bad = []
+    for seat in range(len(records[0]["players"])):
+        view = SeatView(records[0], seat)
+        try:
+            for r in records[1:]:
+                if r["k"] == "dec":
+                    view.ask(r)
+                else:
+                    view.feed(r)
+        except ValueError as e:
+            bad.append(f"seat {seat}: {e}")
+    return bad
+
+
 def check_frame(records: list[dict[str, Any]]) -> list[str]:
     """What is wrong with a whole frame beyond its records' shapes."""
     bad: list[str] = []
@@ -417,6 +434,12 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"event {r['c']}: unknown kind {r['kind']!r}")
             if not game["events"]:
                 bad.append("an event in a frame whose header says it holds none")
+            if r["kind"] == "Shown":
+                to = set(r.get("see", range(len(game["players"]))))
+                unseen = [c.get("e") for c in r["f"].get("cards", [])
+                          if isinstance(c, dict) and "see" in c and not to <= set(c["see"])]
+                if unseen:
+                    bad.append(f"event {r['c']}: shows cards {unseen} that it hides from a seat it shows them to")
         elif k == "mark" and r["m"] in ("commit", "undo"):
             if r["act"] not in acts:
                 bad.append(f"a {r['m']} of action {r['act']}, which has no ask")
@@ -428,6 +451,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     if stopped and open_asks:
         open_asks.pop()             # a stopped game may end on the ask it stopped at
     bad += [f"ask {s} has no answer" for s in open_asks]
+    if not bad:
+        bad += refusals(records)
     return bad
 
 
@@ -484,6 +509,13 @@ def _strip(value: Any, seat: int) -> Any:
 SHOWN_KINDS = ("Shown", "Value")
 
 
+class Refusal(ValueError):
+    """A frame the reader makes no seat's input from. `check_frame` reports
+    one as a fault of the frame. In training the game is void and in serving
+    the ask is answered `fault`, each counted by the reason; the view that
+    raised it is as it was before the record."""
+
+
 def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
     """The events of a frame, so far, as one seat may know them (contracts
     3.2.5, 3.2.6). An identity the seat may not see becomes `{"hid": 1}`. Of an
@@ -531,7 +563,10 @@ class SeatView:
     sees of them, with a draw seeded by the game between cards that look
     alike, and a card the seat lost sight of (`sg`, the count of times it
     did) comes back under a new alias. A reference the seat may not see (`see`) is hidden wherever it
-    stands, and an event's printed text (events.yaml, `text`) is not given. An ask's count across the seats and an action's id across the
+    stands, and an event's printed text (events.yaml, `text`) is not given. Only
+    an event of a kind marked `hid` tells a seat that a card it may not see
+    took part, and a list of cards in an event comes in the order of the
+    seat's aliases. An ask's count across the seats and an action's id across the
     seats are not given; an action is named by its place among the actions the
     seat has seen. Another seat's action reaches the history when it commits.
     An ask's options come in the order of their keys and not the engine's, and
@@ -552,6 +587,7 @@ class SeatView:
                         for k, v in kinds[part].items()}
         self._text = {k: set(v.get("text", ())) for part in ("bus", "added")
                       for k, v in kinds[part].items()}
+        self._hid = {k for part in ("bus", "added") for k, v in kinds[part].items() if v.get("hid")}
         self.header = {
             "fmt": game["fmt"], "seats": len(game["players"]),
             "knows_list": game["players"][seat]["knows_list"],
@@ -572,16 +608,84 @@ class SeatView:
     def _act(self, act: int) -> int:
         return self._acts.setdefault(act, len(self._acts))
 
-    def _unmet(self, v: Any) -> list[int]:
-        """The cards a value names to the seat that it has no alias for."""
+    def _unmet(self, v: Any, met: frozenset[int] = frozenset()) -> list[int]:
+        """The cards a value names to the seat that it has no alias for and
+        that are not among `met`, the cards the same record shows it."""
         if isinstance(v, list):
-            return [e for x in v for e in self._unmet(x)]
+            return [e for x in v for e in self._unmet(x, met)]
         if not isinstance(v, dict) or ("see" in v and self.seat not in v["see"]):
             return []
-        out = [e for x in v.values() for e in self._unmet(x)]
+        out = [e for x in v.values() for e in self._unmet(x, met)]
         e = v.get("e")
-        if isinstance(e, int) and (e, v["sg"][self.seat] if "sg" in v else self._sg.get(e, 0)) not in self._alias:
+        if isinstance(e, int) and e not in met and (
+                e, v["sg"][self.seat] if "sg" in v else self._sg.get(e, 0)) not in self._alias:
             out.append(e)
+        return out
+
+    def _meet(self, v: Any) -> None:
+        """Give aliases to the cards a value shows the seat for the first
+        time, by the observation's rule: in the order of what the seat sees
+        of them, and by the game's seeded draw between cards that look alike.
+        The engine's order of a list is then no part of an alias."""
+        fresh: dict[int, str] = {}
+
+        def walk(x: Any) -> None:
+            if isinstance(x, list):
+                for y in x:
+                    walk(y)
+            elif isinstance(x, dict) and not ("see" in x and self.seat not in x["see"]):
+                e = x.get("e")
+                if isinstance(e, int):
+                    self._lost(x)
+                    if (e, self._sg.get(e, 0)) not in self._alias and e not in fresh:
+                        fresh[e] = json.dumps({k: y for k, y in x.items()
+                                               if k not in ("e", "see", "sg", "eng", "si")
+                                               and not isinstance(y, (dict, list))}, sort_keys=True)
+                for y in x.values():
+                    walk(y)
+
+        walk(v)
+        self._alias_by_sight([(what, e) for e, what in fresh.items()])
+
+    def _alias_by_sight(self, fresh: list[tuple[str, int]]) -> None:
+        """Aliases for cards first seen together: in the order of what the
+        seat sees of them, and by a draw seeded by the game between cards
+        that look alike. The draws are made after the cards are put in order,
+        so only the order of alike cards among themselves meets a draw."""
+        fresh = sorted(fresh, key=lambda t: t[0])
+        for _, _, e in sorted((what, self._draw.random(), e) for what, e in fresh):
+            self._a(e)
+
+    def _on_stack(self, stack: Any) -> frozenset[int]:
+        """The cards the seat may see that an observation's stack names."""
+        return frozenset(st["e"] for st in stack
+                         if isinstance(st.get("e"), int) and not self._hidden(st))
+
+    def _hidden(self, v: Any) -> bool:
+        return isinstance(v, dict) and "see" in v and self.seat not in v["see"]
+
+    def _shown_only(self, f: dict[str, Any]) -> dict[str, Any] | None:
+        """An event's fields without the cards the seat may not see, for a
+        kind in which such a card is no part of what the seat is told: a list
+        loses them, and the event is not the seat's (None) when one stands
+        outside a list or when no card of the event is left."""
+        state = {"dropped": 0, "lone": False, "cards": 0}
+
+        def strip(v: Any) -> Any:
+            if isinstance(v, list):
+                state["dropped"] += sum(self._hidden(x) for x in v)
+                return [strip(x) for x in v if not self._hidden(x)]
+            if isinstance(v, dict):
+                if any(self._hidden(x) for x in v.values()):
+                    state["lone"] = True
+                if isinstance(v.get("e"), int):
+                    state["cards"] += 1
+                return {k: strip(x) for k, x in v.items()}
+            return v
+
+        out = strip(f)
+        if state["lone"] or (state["dropped"] and not state["cards"]):
+            return None
         return out
 
     def _ref(self, v: Any) -> Any:
@@ -609,11 +713,8 @@ class SeatView:
             if shown and (ent["e"], self._sg.get(ent["e"], 0)) not in self._alias:
                 what = {k: ent[k] for k in CARD_PUBLIC + (CARD_KNOWN if sees(ent, self.seat) else ())
                         if k in ent and k not in ("att", "atk", "blk", "cho")}
-                fresh.append((json.dumps(what, sort_keys=True), self._draw.random(), ent["e"]))
-        # Cards first seen together take aliases in the order of what the seat
-        # sees of them; cards that look alike, by a draw seeded by the game.
-        for _, _, e in sorted(fresh, key=lambda t: t[:2]):
-            self._a(e)
+                fresh.append((json.dumps(what, sort_keys=True), ent["e"]))
+        self._alias_by_sight(fresh)
         ents = []
         for ent in obs["ents"]:
             known = sees(ent, self.seat)
@@ -659,26 +760,34 @@ class SeatView:
         if dec["p"] != self.seat:
             return None
         _closed(dec, ASK_FIELDS, "ask")
+        # A card met for the first time in an option would take its alias in the engine's
+        # order of the options, and the seat's answer would carry that order. The frame is
+        # refused before the view takes anything from the record.
+        if len(dec.get("opts", ())) > 1:
+            obs = dec.get("obs") or {}
+            met = frozenset(c["e"] for c in obs.get("ents", ())
+                            if sees(c, self.seat) or c["z"] not in HIDDEN_ZONES)
+            met |= self._on_stack(obs.get("stack", ()))
+            new = self._unmet([[o["id"], o.get("occ"), o.get("f")] for o in dec["opts"]], met)
+            if new:
+                raise Refusal(f"ask {dec['s']}: an option names cards {sorted(set(new))} "
+                              "the seat has not been shown")
         out: dict[str, Any] = {k: dec[k] for k in ASK_KEPT if k in dec}
         if "act" in dec:
             out["act"] = self._act(dec["act"])
+        if dec.get("obs"):
+            out["obs"] = self.obs(dec["obs"])
+        self._meet([dec.get("subj"), dec.get("opts")])
         if "host" in dec:
             out["host"] = self._a(dec["host"])
         if "ak" in dec:
             out["ak"] = dec["ak"]
         if "subj" in dec:
             out["subj"] = self._ref(dec["subj"])
-        if dec.get("obs"):
-            out["obs"] = self.obs(dec["obs"])
         if "opts" in dec:
             shown = []
             for i, o in enumerate(dec["opts"]):
                 _closed(o, OPTION_FIELDS, "option")
-                # A card met for the first time in an option would take its alias in the
-                # engine's order of the options, and the seat's answer would carry that order.
-                new = self._unmet([o["id"], o.get("occ"), o.get("f")])
-                if new and len(dec["opts"]) > 1:
-                    raise ValueError(f"ask {dec['s']}: an option names cards {new} the seat has not been shown")
                 v = {"id": self._ref(o["id"])}
                 if o.get("occ"):
                     v["occ"] = self._ref(o["occ"])
@@ -724,12 +833,19 @@ class SeatView:
         extra = set(r["f"]) - allowed
         if extra:
             raise ValueError(f"event {r['kind']}: fields {sorted(extra)} have no rule")
+        # The engine's printed text is for people: it names cards by engine id.
+        text = self._text[r["kind"]]
+        f: dict[str, Any] | None = {k: v for k, v in r["f"].items() if k not in text}
+        if r["kind"] not in self._hid:
+            # Only a move tells a seat that a card it may not see took part (events.yaml, `hid`).
+            f = self._shown_only(f)
+            if f is None:
+                return None
         out = {k: r[k] for k in ("t", "ph", "kind") if k in r}
         if "act" in r:
             out["act"] = self._act(r["act"])
-        # The engine's printed text is for people: it names cards by engine id.
-        text = self._text[r["kind"]]
-        out["f"] = self._ref({k: v for k, v in r["f"].items() if k not in text})
+        self._meet(f)
+        out["f"] = _cards_in_order(self._ref(f))
         return out
 
     def feed(self, r: dict[str, Any]) -> None:
@@ -761,6 +877,20 @@ class SeatView:
 
     def history(self) -> list[dict[str, Any]]:
         return list(self._events)
+
+
+def _cards_in_order(v: Any) -> Any:
+    """A seat's view of an event with every list of cards in the order of the
+    seat's aliases, hidden cards last. The engine lists a shown hand in the
+    order the cards entered it and a set in the order of a hash; neither is
+    the seat's to see. A card's place in a library is in the observation."""
+    if isinstance(v, dict):
+        return {k: _cards_in_order(x) for k, x in v.items()}
+    if isinstance(v, list):
+        v = [_cards_in_order(x) for x in v]
+        if v and all(isinstance(x, dict) and (isinstance(x.get("e"), int) or x == {"hid": 1}) for x in v):
+            v.sort(key=lambda x: ("e" not in x, x.get("e", 0), json.dumps(x, sort_keys=True)))
+    return v
 
 
 def _closed(row: dict[str, Any], allowed: frozenset[str], what: str) -> None:

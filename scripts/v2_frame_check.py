@@ -4,17 +4,22 @@ The fork's frame writer (`-v2frame`, docs/design/v2-interface.md) writes one
 zstd frame a game. This reads a run's frames one game at a time and runs the
 contract's own reference functions on each: the schema on every record,
 `check_frame` on the whole frame, `SeatView` for every seat, and the swap
-test, which remakes the frame with everything a seat may not see changed and
-holds that seat's input equal. It also holds the hidden-card tracker to three
-rules a frame can show from outside (`knowledge`): a seat knows a hidden card
-only after it was disclosed to that seat, keeps no card of a library across
-its shuffle, keeps no card of another seat's hand across a departure it
-could not see, and meets a card it lost sight of as a new card. `consistency` holds a frame to the agreements the freeze's
-second review found `check_frame` does not look at.
+test, which remakes the frame with everything a seat may not know changed,
+and nothing hidden left equal to anything else hidden, and holds that seat's
+input equal. It also holds the hidden-card tracker to four rules a frame can
+show from outside (`knowledge`): a seat knows a hidden card only after it
+was disclosed to that seat, keeps no card of a library across its shuffle,
+keeps no card of another seat's hand across a departure it could not see,
+and meets a card it lost sight of as a new card. `consistency` holds a frame
+to the agreements the freeze's second review found `check_frame` does not
+look at. `writer_rules` and `input_scan` hold what the review of interface
+version 3 found: no engine id in a name or in a seat's input, no lobby or
+deck name in a seat's input, and no `Zone` event that names a card its move
+hides (docs/ops/opus-v2-interface-v3-review-2026-12-16.md).
 
-`--self-test` weakens the reader three ways on the first game and reports
-whether the swap catches each; a swap that passes a weakened reader proves
-nothing.
+`--self-test` weakens the reader thirteen ways over the first six games and
+reports whether the swap catches each; a swap that passes a weakened reader
+proves nothing.
 
     uv run python scripts/v2_frame_check.py data/runs/<run> [--games N] [--no-schema]
 
@@ -28,7 +33,10 @@ import argparse
 import collections
 import copy
 import io
+import itertools
 import json
+import random
+import re
 import sys
 from pathlib import Path
 from typing import Any, Iterator
@@ -87,7 +95,16 @@ def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
     round with the answer's picks moved to match, every label, printed text,
     engine object id and stack-entry id changed, and the name of every card
     renamed wherever the seat is not shown it. If the seat's input depends on
-    any of these, the two frames give it different inputs."""
+    any of these, the two frames give it different inputs.
+
+    A second pass breaks equality (the review of interface version 3): every
+    occurrence of a thing the seat may not know takes a fresh id, name and
+    ability key of its own, a hidden library card a random place and a random
+    list of the other seats who know it, and the other seats' unplaced lists
+    fresh names, so that a reader cannot pass by reading which hidden things
+    are the same thing. An event's lists of cards are turned round, an event
+    of a kind that is not a move loses the cards the seat may not see, and the
+    lobby names and deck names of the game record are changed."""
 
     def move(e: int) -> int:
         return 1_000_000 - e
@@ -119,12 +136,76 @@ def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
                 out[k] = walk(x, here)
         return out
 
-    text = {k: set(v.get("text", ())) for part in ("bus", "added") for k, v in C.events()[part].items()}
+    kinds = {k: v for part in ("bus", "added") for k, v in C.events()[part].items()}
+    text = {k: set(v.get("text", ())) for k, v in kinds.items()}
+    rnd = random.Random(7)
+    fresh_id = itertools.count(5_000_000)
+    seats = len(records[0]["players"])
+    others = [x for x in range(seats) if x != seat]
+
+    def unseen(v: Any) -> bool:
+        return isinstance(v, dict) and "see" in v and seat not in v["see"]
+
+    def fresh(v: Any) -> Any:
+        """Every reference the seat may not see, as a thing of its own."""
+        if isinstance(v, list):
+            return [fresh(x) for x in v]
+        if not isinstance(v, dict):
+            return v
+        if unseen(v):
+            out_v = dict(v)
+            if isinstance(out_v.get("e"), int):
+                out_v["e"] = next(fresh_id)
+            if "n" in out_v:
+                out_v["n"] = f"#hidden-{next(fresh_id)}"
+            if "ak" in out_v:
+                out_v["ak"] = f"{rnd.getrandbits(64):016x}"
+            if "sg" in out_v:
+                out_v["sg"] = [x if i == seat else rnd.randrange(5) for i, x in enumerate(out_v["sg"])]
+            return out_v
+        return {k: fresh(x) for k, x in v.items()}
+
+    def turn_lists(v: Any) -> Any:
+        """An event's lists of cards put in another order: their order is the
+        engine's. Cards that look alike keep their order among themselves. The
+        reader tells those apart by a draw that goes with the place in the list,
+        which says nothing of the order to a seat that does not know the draw,
+        but is not the same input when two alike cards change places."""
+        if isinstance(v, dict):
+            return {k: turn_lists(x) for k, x in v.items()}
+        if isinstance(v, list):
+            v = [turn_lists(x) for x in v]
+            if v and all(isinstance(x, dict) and isinstance(x.get("e"), int) for x in v):
+                v.sort(key=lambda x: json.dumps({k: y for k, y in x.items() if k not in ("e", "see", "sg", "eng", "si")
+                                                 and not isinstance(y, (dict, list))}, sort_keys=True), reverse=True)
+        return v
+
+    def shown_only(f: dict[str, Any]) -> dict[str, Any] | None:
+        """An event of a kind that is not a move, without the cards the seat
+        may not see; None when it has nothing left to tell the seat. Written
+        apart from the reader's own rule, which it tests."""
+        state = {"dropped": 0, "lone": False, "cards": 0}
+
+        def strip(v: Any) -> Any:
+            if isinstance(v, list):
+                state["dropped"] += sum(unseen(x) for x in v)
+                return [strip(x) for x in v if not unseen(x)]
+            if isinstance(v, dict):
+                state["lone"] = state["lone"] or any(unseen(x) for x in v.values())
+                state["cards"] += isinstance(v.get("e"), int)
+                return {k: strip(x) for k, x in v.items()}
+            return v
+
+        out_f = strip(f)
+        return None if state["lone"] or (state["dropped"] and not state["cards"]) else out_f
+
     turned: dict[int, int] = {}
     out = []
     for r in records:
         r = copy.deepcopy(r)
         if r["k"] == "game":
+            r["players"] = [{**pl, **{k: f"{k}-{i}-changed" for k in ("name", "deck") if k in pl}}
+                            for i, pl in enumerate(r["players"])]
             out.append(r)
             continue
         if r["k"] == "dec" and r.get("obs"):
@@ -133,19 +214,29 @@ def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
             for ent in obs["ents"]:
                 e = walk(ent, False, card=True)
                 if not SEES(ent, seat):
-                    e["n"] = name(ent["n"])
+                    e["n"] = f"#hidden-{next(fresh_id)}"
                     if "cho" in ent:
                         e["cho"] = walk(ent["cho"], True)
+                    if ent["z"] in C.HIDDEN_ZONES:
+                        e["e"] = next(fresh_id)
+                        if "top" in e and seat not in ent.get("ordv", ent.get("vis", [])):
+                            e["top"] = rnd.randrange(200)
+                        for k in ("vis", "ordv"):
+                            if k in e:
+                                e[k] = sorted(rnd.sample(others, rnd.randrange(len(others) + 1)))
                 ents.append(e)
-            ents.reverse()
-            obs["ents"] = ents
-            obs["players"] = walk(obs["players"], False)
-            obs["stack"] = [walk(st, False) for st in obs.get("stack", [])]
+            # another order; cards of one name keep theirs among themselves (see turn_lists)
+            order = sorted(range(len(ents)), reverse=True,
+                           key=lambda i: obs["ents"][i]["n"] if SEES(obs["ents"][i], seat) else "")
+            obs["ents"] = [ents[i] for i in order]
+            obs["players"] = fresh(walk(obs["players"], False))
+            obs["stack"] = fresh([walk(st, False) for st in obs.get("stack", [])])
             if "rest" in obs:
-                obs["rest"] = [x if x["s"] == seat else {**x, "n": sorted(name(s) for s in x["n"])}
+                obs["rest"] = [x if x["s"] == seat else
+                               {**x, "n": sorted(f"#hidden-{next(fresh_id)}" for _ in x["n"])}
                                for x in obs["rest"]]
             rest = {k: v for k, v in r.items() if k != "obs"}
-            r = {**walk(rest, r["p"] != seat), "obs": obs}
+            r = {**fresh(walk(rest, r["p"] != seat)), "obs": obs}
             if "abil" in r:
                 r["abil"] = [{**a, "host": "host", "txt": "text"} for a in r["abil"]]
         elif r["k"] == "dec":
@@ -165,7 +256,11 @@ def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
             for k in text.get(r["kind"], ()):       # printed text is for people: any change must go unseen
                 if k in f:
                     f[k] = name(str(f[k]))
-            r = {**r, "f": f}
+            if not hidden and not kinds.get(r["kind"], {}).get("hid"):
+                f = shown_only(f)                   # which hidden cards an event names is not the seat's
+                if f is None:
+                    continue
+            r = {**r, "f": turn_lists(fresh(f))}
         out.append(r)
     return out
 
@@ -361,15 +456,94 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
     return bad
 
 
-def self_test(records: list[dict[str, Any]]) -> list[str]:
-    """Whether the swap catches a reader weakened three ways. Each line
-    should say `caught`."""
+ENGINE_ID = re.compile(r"\(\d+\)")
+
+
+def writer_rules(records: list[dict[str, Any]]) -> list[str]:
+    """Rules for the fork's writer that the review of interface version 3
+    found broken: a name holds no engine id, and a `Zone` event names no card
+    to a seat that the move's own `CardChangeZone` hides from it."""
+    bad: list[str] = []
+    seats = range(len(records[0]["players"]))
+
+    def names(v: Any) -> Iterator[str]:
+        if isinstance(v, list):
+            for x in v:
+                yield from names(x)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                if k == "n" and isinstance(x, str):
+                    yield x
+                elif k == "n" and isinstance(x, list):
+                    yield from (y for y in x if isinstance(y, str))
+                else:
+                    yield from names(x)
+
+    block: list[dict[str, Any]] = []
+
+    def flush() -> None:
+        # the engine posts a zone's own events before the move's: each is held to the next move of its card
+        for i, z in enumerate(block):
+            zc = z["f"].get("card") if z["kind"] == "Zone" else None
+            if not (isinstance(zc, dict) and "n" in zc):
+                continue
+            r = next((x for x in block[i + 1:] if x["kind"] == "CardChangeZone"
+                      and isinstance(x["f"].get("card"), dict) and x["f"]["card"].get("e") == zc.get("e")), None)
+            if r is None:
+                continue
+            card = r["f"]["card"]
+            for s in seats:
+                if ("see" in r and s not in r["see"]) or "see" not in card or s in card["see"]:
+                    continue
+                shown = any(x["kind"] == "Shown" and s in x.get("see", [s])
+                            and any(c.get("e") == card["e"] and s in c.get("see", [s]) for c in x["f"]["cards"])
+                            for x in block)
+                if not shown and s in zc.get("see", [s]) and s in z.get("see", [s]):
+                    bad.append(f"event {z['c']}: a Zone event names to seat {s} a card whose move "
+                               f"({r['f']['from'].get('z')} to {r['f']['to'].get('z')}) is hidden from it")
+        block.clear()
+
+    for r in records[1:]:
+        if r["k"] in ("dec", "ev"):
+            where = f"ask {r['s']}" if r["k"] == "dec" else f"event {r['c']}"
+            ided = [n for n in names(r.get("obs", {}) if r["k"] == "dec" else r["f"]) if ENGINE_ID.search(n)]
+            if ided:
+                bad.append(f"{where}: a name holds an engine id ({ided[0]!r})")
+        if r["k"] == "ev":
+            block.append(r)
+        elif r["k"] == "dec":
+            flush()
+    flush()
+    return bad
+
+
+def input_scan(records: list[dict[str, Any]], seat: int, made: dict[str, Any]) -> list[str]:
+    """Strings a seat's input must not hold: an engine id in brackets, and a
+    lobby name or a deck name of the game record."""
+    flat = json.dumps(made, ensure_ascii=False)
+    bad = []
+    if ENGINE_ID.search(flat):
+        bad.append(f"seat {seat}: its input holds an engine id in brackets ({ENGINE_ID.search(flat).group(0)})")
+    for pl in records[0]["players"]:
+        for k in ("name", "deck"):
+            if pl.get(k) and str(pl[k]) in flat:
+                bad.append(f"seat {seat}: its input holds a player's {k}")
+    return bad
+
+
+SELF_TEST_GAMES = 6
+
+
+def self_test(games: list[list[dict[str, Any]]]) -> list[str]:
+    """Whether the swap catches a weakened reader, over the first games of
+    the run (not every game holds what a weakening reads). Each line should
+    say `caught`."""
     out = []
 
     def passes() -> bool:
         try:
             return all(seat_input(remake(records, s), s) == seat_input(records, s)
-                       for s in range(len(records[0]["players"])))
+                       for records in games for s in range(len(records[0]["players"])))
         except ValueError:      # a weakened reader that the reader's own guards stop is caught
             return False
 
@@ -420,6 +594,68 @@ def self_test(records: list[dict[str, Any]]) -> list[str]:
     C.SeatView.ask = engine_order
     out.append(f"a reader that keeps the engine's option order: {'NOT caught' if passes() else 'caught'}")
     C.SeatView.ask = order
+
+    # The weakenings of the review of interface version 3, which read which hidden things are equal.
+    obs = C.SeatView.obs
+
+    def linked(self: Any, v: Any) -> Any:                           # hidden references linked by engine id
+        if isinstance(v, list):
+            return [linked(self, x) for x in v]
+        if isinstance(v, dict):
+            if "see" in v and self.seat not in v["see"]:
+                tok = self.__dict__.setdefault("_tok", {})
+                return {"hid": 1, "tok": tok.setdefault(v["e"], len(tok))} if isinstance(v.get("e"), int) else {"hid": 1}
+            self._lost(v)
+            return {k: (self._a(x) if k == "e" and isinstance(x, int) else linked(self, x))
+                    for k, x in v.items() if k not in ("see", "sg", "eng", "si")}
+        return v
+
+    def keyed(self: Any, v: Any) -> Any:                            # the ability key kept in a hidden reference
+        if isinstance(v, list):
+            return [keyed(self, x) for x in v]
+        if isinstance(v, dict):
+            if "see" in v and self.seat not in v["see"]:
+                return {"hid": 1, **({"ak": v["ak"]} if "ak" in v else {})}
+            self._lost(v)
+            return {k: (self._a(x) if k == "e" and isinstance(x, int) else keyed(self, x))
+                    for k, x in v.items() if k not in ("see", "sg", "eng", "si")}
+        return v
+
+    def with_obs(extra: Any) -> Any:
+        def weak(self: Any, o: dict[str, Any]) -> Any:
+            made = obs(self, o)
+            made["extra"] = extra(self, o)
+            return made
+        return weak
+
+    def twins(self: Any, o: dict[str, Any]) -> Any:                 # which hidden hand cards share a name
+        return sorted(collections.Counter(c["n"] for c in o["ents"]
+                                          if not keep(c, self.seat) and c["z"] == "hand").values())
+
+    def shape(self: Any, o: dict[str, Any]) -> Any:                 # the copies in other seats' unplaced lists
+        return sorted((x["s"], x["o"], sorted(collections.Counter(x["n"]).values()))
+                      for x in o.get("rest", []) if x["s"] != self.seat)
+
+    def places(self: Any, o: dict[str, Any]) -> Any:                # a hidden library card's place and knowers
+        return sorted((c["c"], c.get("top", -1), c.get("vis", [])) for c in o["ents"]
+                      if c["z"] == "library" and not keep(c, self.seat))
+
+    for label, attr, weak in (
+            ("links hidden references by engine id", "_ref", linked),
+            ("keeps the ability key of a hidden reference", "_ref", keyed),
+            ("tells which hidden hand cards share a name", "obs", with_obs(twins)),
+            ("gives the copies in other seats' unplaced lists", "obs", with_obs(shape)),
+            ("keeps a hidden library card's place and who knows it", "obs", with_obs(places)),
+            ("keeps a hidden card's marker in every kind of event", "_shown_only", lambda self, f: f),
+            ("gives aliases in an event's list order", "_meet", lambda self, v: None)):
+        kept = getattr(C.SeatView, attr)
+        setattr(C.SeatView, attr, weak)
+        out.append(f"a reader that {label}: {'NOT caught' if passes() else 'caught'}")
+        setattr(C.SeatView, attr, kept)
+    in_order = C._cards_in_order
+    C._cards_in_order = lambda v: v
+    out.append(f"a reader that keeps the engine's order of an event's lists: {'NOT caught' if passes() else 'caught'}")
+    C._cards_in_order = in_order
     return out
 
 
@@ -441,6 +677,7 @@ def main() -> int:
     by_kind = {k: {"$schema": whole["$schema"], "$ref": f"#/$defs/{k}", "$defs": whole["$defs"]}
                for k in ("game", "dec", "ret", "ev", "mark", "end")}
     bad: collections.Counter[str] = collections.Counter()
+    held: list[list[dict[str, Any]]] = []
     examples: dict[str, list[str]] = collections.defaultdict(list)
     totals: collections.Counter[str] = collections.Counter()
     by_cb: collections.Counter[tuple[str, str, str]] = collections.Counter()
@@ -476,9 +713,12 @@ def main() -> int:
                 if tok.rstrip(":").isdigit() or tok.startswith("["):
                     key = key.replace(tok, "#")
             note("frame: " + key, f"{where}: {b[:160]}")
-        if a.self_test and games == 1:
-            for line in self_test(records):
-                print("self-test:", line)
+        if a.self_test and games <= SELF_TEST_GAMES:
+            held.append(records)
+            if games == SELF_TEST_GAMES:
+                for line in self_test(held):
+                    print("self-test:", line)
+                held.clear()
         for b in knowledge(records):
             key = b.split(": ", 1)[1]
             for tok in key.split():
@@ -491,6 +731,9 @@ def main() -> int:
                 if tok.rstrip(",").isdigit():
                     key = key.replace(tok, "#", 1)
             note("consistency: " + key, f"{where}: {b[:170]}")
+        for b in writer_rules(records):
+            key = re.sub(r"\d+|\(.*\)", "#", b.split(": ", 1)[1])
+            note("writer: " + key, f"{where}: {b[:200]}")
         end = records[-1]
         if end.get("k") == "end":
             totals["cause:" + end["cause"]] += 1
@@ -500,6 +743,9 @@ def main() -> int:
             mine = [seat_input(records, s) for s in range(len(records[0]["players"]))]
             totals["seat_asks"] += sum(len(m["asks"]) for m in mine)
             totals["seat_history"] += sum(len(m["history"]) for m in mine)
+            for s, made in enumerate(mine):
+                for b in input_scan(records, s, made):
+                    note("input: " + b.split(": ", 1)[1][:60], f"{where}: {b}")
         except Exception as e:  # noqa: BLE001
             note(f"seatview: {type(e).__name__}: {str(e)[:120]}", where)
             continue
@@ -527,7 +773,11 @@ def main() -> int:
                     totals["swap_ok"] += 1
                     totals["swap_names_changed"] += json.dumps(remade).count('"~')
                     other = 1 - s if len(mine) == 2 else None
-                    if other is not None and seat_input(remade, other) == mine[other]:
+                    try:
+                        same = other is not None and seat_input(remade, other) == mine[other]
+                    except C.Refusal:       # what the other seat sees was changed past reading: it moved
+                        same = False
+                    if same:
                         note("swap: the other seat's input did not move (the swap changed nothing it sees)", where)
             except Exception as e:  # noqa: BLE001
                 note(f"swap: {type(e).__name__}: {str(e)[:120]}", f"{where} seat {s}")

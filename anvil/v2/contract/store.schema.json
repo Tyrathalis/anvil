@@ -1013,7 +1013,7 @@
      "const": 4
     },
     "iv": {
-     "const": 3,
+     "const": 4,
      "description": "The interface version of anvil/v2/contract."
     },
     "g": {
