@@ -487,6 +487,15 @@ new line count and base; it still names #9038 as related, not closed.
 - **Where it is.** The fork does not carry the fix yet (`O-113`); the measurement's branch unshares the lists behind a diagnostic switch. The fix is one line, a new list for each cell.
 - **Not read.** Whether stock's simulation AI plays a copy as far as an untap step, and so whether a stock game shows it. A test needs a card with the keyword, a copy, and an untap step in the copy.
 
+### 12-17 — Tier 0.16 queued: asking what a mana ability makes marks it not undoable
+
+**Verdict: queued, not filed, and last in Tier 0: no wrong play on stock is shown.**
+
+- **The behaviour.** `GameActionUtil.generatedMana` answers what a mana ability would make, and on the way it calls `sa.setUndoable(false)` when the ability has a sub-ability or a computed amount (`GameActionUtil.java:897` and `:899`). The AI calls it through `generatedTotalMana` while it plans a payment (`ComputerUtilMana.java:766`, `:1489`, `:1492`), so a test payment that pays nothing leaves the mark. `SpellAbility.calculateScoreForManaAbility` adds 50 to an ability that is not undoable, so the AI's order of mana sources depends on which abilities it has asked about before. The lines are the same on upstream master `d39bff03e9`.
+- **The evidence.** A frame writer that ran the payability test at every priority ask of a heuristic seat changed 10 of 240 heuristic games, and putting the mark back after each test left 1 (`O-117`; [record](m14-running-record.md), 12-17 00:40). That is our test's calls moving the AI, not stock moving itself.
+- **The fix.** The mark is a fact of the ability's shape, so it can be set where the ability is built, or read from the shape in `isUndoable`, and `generatedMana` then writes nothing.
+- **Not read.** Whether a stock game plays differently for it. Stock's own planning sets the mark on the sources it considers, in an order that follows from the game, so stock is the same game every time; a test would have to show a worse payment and none is known.
+
 ### 11-20 — crash candidates from the M13 reads, none filed
 
 - **`SacrificeEffect.resolve`, `ArrayIndexOutOfBoundsException`.** A `SacEachValid` script without `SacMessage` builds one description and indexes it once per type. Every one of the four cards that use it (To the Slaughter, Structural Collapse, Perilous Predicament, Catch // Release) throws on its second type. The commonest crash of the merged era (about 0.2% of games). Fixed in the fork (`87d9411e7b`); a clear small PR.
