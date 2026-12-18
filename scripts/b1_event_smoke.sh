@@ -11,7 +11,7 @@
 set -u -o pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 WT=${WT:-$REPO/../forge-b1}; OUT=${OUT:-$REPO/data/runs/m14-b1/event-smoke}; mkdir -p "$OUT"
-JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-events.jar}; GAMES=${GAMES:-240}; WORKERS=${WORKERS:-12}
+JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-rules.jar}; GAMES=${GAMES:-240}; WORKERS=${WORKERS:-12}
 PAIRS=data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
 [[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }

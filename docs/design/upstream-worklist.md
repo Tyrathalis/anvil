@@ -496,12 +496,14 @@ new line count and base; it still names #9038 as related, not closed.
 - **The fix.** The mark is a fact of the ability's shape, so it can be set where the ability is built, or read from the shape in `isUndoable`, and `generatedMana` then writes nothing.
 - **Not read.** Whether a stock game plays differently for it. Stock's own planning sets the mark on the sources it considers, in an order that follows from the game, so stock is the same game every time; a test would have to show a worse payment and none is known.
 
-### 12-17 — two determinism candidates from Build 1's proofs, not filed
+### 12-17 — three determinism candidates from Build 1's proofs, not filed
 
-**Verdict: noted, not queued. Neither is a wrong play; both make one seed two games.**
+**Verdict: noted, not queued. None is a wrong play; each makes one seed two games. The fork carries a fix for each.**
 
-- **A hash that mixes in a class's identity.** `StaticAbility.hashCode` is `Objects.hash(StaticAbility.class, getId())` (`StaticAbility.java:76`), and a class's hash is its identity hash, which differs from one launch of the JVM to the next. `Card.mayPlay` is a `HashMap` keyed on it (`Card.java:177`), so the alike plays two cards grant are listed in an order that changes by launch, and the AI takes the first. One served game in 200 differed for it between two launches of one jar (`O-125`). By an Opus instance's reading `Trigger`, `SpellAbility` and `ReplacementEffect` hash the same way.
+- **A hash that mixes in a class's identity.** `StaticAbility.hashCode` and `Trigger.hashCode` are `Objects.hash(X.class, getId())`, and `ReplacementEffect`, `SpellAbility` and `LobbyPlayer` mix in `X.class.hashCode()`. A class's hash is its identity hash, which differs from one launch of the JVM to the next, so a hash map keyed on any of them is listed in an order that changes by launch: the alike plays two cards grant (`Card.mayPlay`), the replacement effects offered for one damage event. The AI takes the first. The fork hashes the class's name (`69eaf69919`), and one seed was then one game in 240 of 240 heuristic games over four launches.
+- **Forced attackers are added in the order threads finish.** `AiAttackController` runs its must-attack checks on a pool of one thread a processor, and each adds its attacker to the shared combat when it is done, so the order of attackers, the blocks and the order of attack triggers follow thread timing (two heuristic games in 240). The fork gives the pool one thread (`423bc5d380`). Upstream may prefer to collect the results and add them in order.
 - **The random AI profile draws from an unsorted folder listing.** `AiProfileUtil.getAvailableProfiles` returns `File.list()` of `res/ai` as the filesystem gives it, and Random (Every Match) draws from it by index. Two checkouts of one commit gave one seeded simulation two different games in 8 of 10 seeds, until the fork's forkcheck named its profiles (`29461f068d`). A sort of the listing fixes it.
+- **Beside these,** the AI's wall-time limit leaves its evaluation thread running next to the game thread when it fires on a JDK without `Thread.stop` (`AiController`, the "Game AI Eval" thread); the fork's research drivers do not use the limit (`b838359fed`).
 
 ### 11-20 — crash candidates from the M13 reads, none filed
 

@@ -16,14 +16,13 @@ The proof means nothing until its null holds, which is the same jar run twice.
 which no read uses. `compare` exits 0 when every game it counts is the same, 3 when one differs and 2
 when the two runs do not hold the same games.
 
-The null of 12-17 (the pin's jar twice, `null-a` and `null-b`) was 199 of 200 games the same. The one
-that differed, seat 0's game 30, had the same result and the same count of records. The heuristic seat's
-listing gave the alike land plays of its Icetill Explorers in another order, and the seat, which takes
-the first, played its land by another Explorer: the order of a hash map whose key hashes a class's
-identity, which two launches of one JVM do not share (`O-125`). With `--null`, a game that differs
-between the first run and a second run of its own jar is set aside and named, and the rest are counted:
-the seeds are fixed, so the game that is not stable is the same game every time. A game set aside is
-not shown to be the same, and the count says how many were.
+The null is exact since the fork commit `04b0f0696d`: its jar run twice (`rules`, `rules2`) is 200 of 200
+games the same. Before it the null of 12-17 (`08a27b571b`'s jar twice, `null-a` and `null-b`) was 199 of
+200: in seat 0's game 30 the heuristic seat's listing gave the alike land plays of its Icetill Explorers
+in another order, the order of a hash map whose key hashed a class's identity (`O-125`). With `--null`, a
+game that differs between the first run and a second run of its own jar is set aside and named, and the
+rest are counted; that is for a comparison with a jar older than `04b0f0696d` and should set nothing aside
+on a later one. A game set aside is not shown to be the same, and the count says how many were.
 """
 
 from __future__ import annotations

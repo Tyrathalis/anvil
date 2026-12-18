@@ -5,6 +5,8 @@
 #      trace hashes, or the commit is a boundary).
 #   2. The served proof: big-run/iter-405 through the old bridge, 100 games a seat, one worker on a server
 #      of its own, compared game by game with the pin's jar on the same seeds (scripts/served_proof.py).
+#      The pin's two runs are `rules` and `rules2` (04b0f0696d, 200 of 200 the same); SP_BASE and SP_NULL
+#      name others. Against a jar older than 04b0f0696d the null is not exact and --null sets a game aside.
 # The jar is data/runs/m14-b1/forge-b1-<tag>.jar (scripts/b1_build.sh). It runs in the fork worktree, which
 # must be clean and hold the jar's commit's resources: a worktree at a later commit is taken when
 # forge-gui/res is the same tree at both, and the run is then marked as an allowed mismatch.
@@ -15,7 +17,7 @@
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"; TAG=${1:?tag}; PORT=${2:-50293}
 WT=${WT:-$REPO/../forge-b1}; B1=$REPO/data/runs/m14-b1; OUT=$B1/prove-$TAG; mkdir -p "$OUT"
-JAR=$B1/forge-b1-$TAG.jar; FC=$REPO/data/forkcheck/run-b1-$TAG; N=${N_GAMES:-500}; SP_BASE=${SP_BASE:-null-a}
+JAR=$B1/forge-b1-$TAG.jar; FC=$REPO/data/forkcheck/run-b1-$TAG; N=${N_GAMES:-500}; SP_BASE=${SP_BASE:-rules}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
 [[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
 want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
@@ -48,7 +50,7 @@ if [[ -n "${fcpid:-}" ]]; then
 fi
 [[ $rc -eq 0 ]] || exit 1
 [[ -f "$FC/compare.txt" && -f "$OUT/served.done" ]] || { log "stages '$STAGES' done; the other proof is not run yet"; exit 0; }
-uv run python scripts/served_proof.py compare "$SP_BASE" "$TAG" --null "${SP_NULL:-null-b}" | tee "$OUT/served-compare.txt" | tee -a "$OUT/queue.log"
+uv run python scripts/served_proof.py compare "$SP_BASE" "$TAG" --null "${SP_NULL:-rules2}" | tee "$OUT/served-compare.txt" | tee -a "$OUT/queue.log"
 fc_ok=0; sp_ok=0
 grep -q "main-trace hashes identical: $N/$N" "$FC/compare.txt" && fc_ok=1
 grep -Eq "served proof .*: ([0-9]+)/\1 games the same" "$OUT/served-compare.txt" && sp_ok=1

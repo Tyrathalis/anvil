@@ -19,7 +19,7 @@ rows:
       `iter-173`, promoted 12-07 ([record](docs/design/m13-running-record.md), 12-07). The reads are masked,
       on the era's ability tables, from the run `era4-refs` of 12-16
       ([packet](docs/generated/arms/era4-refs.md)); no bar was set on them. `iter-405` on that commit reads
-      0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on precons, 5,000 games each. An arm on the pin `33320f3940` is read
+      0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on precons, 5,000 games each. An arm on the pin `04b0f0696d` is read
       against these: the pin plays the same games without lookahead and Monte Carlo (the pin's row). Neither
       checkpoint has a Monte Carlo or a with-lookahead figure in this era. Across the
       boundary, on the same seeds, the plain reads did not move (−0.08 ± 0.69pp for this checkpoint, −0.60 ±
@@ -63,19 +63,22 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`33320f3940`"
+    value: "`04b0f0696d`"
     note: >-
-      `master`, pushed, on upstream `d39bff03e9`; moved 12-17 from `08a27b571b` by M14 Build 1's first four
-      commits ([lineage](docs/design/fork-lineage.md)). It is not a boundary for games without lookahead and
-      without the Monte Carlo opponent: each commit's jar matched the era's forkcheck baseline on 500 of 500
-      seeds, and 199 of 200 served games of `iter-405`, where the pin's jar against itself is also 199 of
-      200 (`O-125`). The figures in the checkpoint row above stand. A game that plays a `GameCopier` copy
-      (lookahead, Monte Carlo) can differ from `08a27b571b`, by the copy fix `f3f123279f`; neither has a
-      figure on this era. The served jar is `data/runs/m14-b1/forge-b1-events.jar`, and the jar names its
-      commit: the harness refuses a jar that is not the commit of the checkout its workers run in
-      (`--allow-jar-mismatch` overrides, on the record). The era began 12-15 at `08a27b571b`, a dataset
-      boundary ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)); no figure read on
-      `a56adb3c27` or earlier compares with one on this era.
+      `master`, pushed, on upstream `d39bff03e9`; moved twice on 12-17 from `08a27b571b`, by M14 Build 1's
+      first eight commits ([lineage](docs/design/fork-lineage.md)). It is not a boundary for games without
+      lookahead and without the Monte Carlo opponent: each commit's jar matched the era's forkcheck baseline
+      on 500 of 500 seeds and the old pin's served games of `iter-405` in every game the old pin repeats.
+      The figures in the checkpoint row above stand. Since this pin one jar plays one seed the same way at
+      every launch: 240 of 240 heuristic games in four launches and 200 of 200 served games in two, where
+      `08a27b571b` differed in about one game in 100 (hash order, the order of forced attackers, the AI's
+      wall-time limit). A game that plays a `GameCopier` copy (lookahead, Monte Carlo) can differ from
+      `08a27b571b`, by the copy fix `f3f123279f`; neither has a figure on this era. The served jar is
+      `data/runs/m14-b1/forge-b1-rules.jar`, and the jar names its commit: the harness refuses a jar that
+      is not the commit of the checkout its workers run in (`--allow-jar-mismatch` overrides, on the
+      record). The era began 12-15 at `08a27b571b`, a dataset boundary
+      ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)); no figure read on `a56adb3c27` or
+      earlier compares with one on this era.
       History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
   - id: fork-checkout
     thing: Fork checkout
