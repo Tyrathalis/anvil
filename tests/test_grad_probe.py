@@ -167,7 +167,7 @@ def test_the_auxiliary_heads_and_the_retired_scheduler_are_no_policy_head():
     rep = _report()
     names = ["trunk", "pass_head", "x_head", "plan_act_head", "sched_query"]
     gram = {m: torch.full((2, 2), float(i + 1)) for i, m in enumerate(names)}
-    gram["all"] = sum(gram[m] for m in names)
+    gram["all"] = torch.stack([gram[m] for m in names]).sum(0)
     grams, sizes, members = rep.derive({"gram": gram, "group_sizes": {m: 10 * (i + 1) for i, m in enumerate(names)}})
     assert members["aux"] == ["plan_act_head", "sched_query"] and members["other_heads"] == ["x_head"]
     assert members["heads"] == ["pass_head", "x_head"] and sizes["heads"] == 20 + 30 and sizes["aux"] == 40 + 50

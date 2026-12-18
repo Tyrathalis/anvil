@@ -151,6 +151,7 @@ def test_win_or_loss_games_split_the_same_way():
 def test_one_run_gives_no_run_figure_and_says_what_the_deck_figure_holds():
     rng = np.random.default_rng(6)
     got = []
+    s: dict = {}
     for _ in range(300):
         ys, rs, ds = make(rng, runs=1, decks=60)
         s = variance.split(ys, rs, ds)

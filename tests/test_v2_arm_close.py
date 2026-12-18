@@ -10,6 +10,7 @@ import json
 import math
 import random
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ def plan(n: int = 40) -> list[tuple[int, int, tuple[str, str], int]]:
     return [(i, 1000 + i, DECKS[i % 4], i % 2) for i in range(n)]
 
 
-def frames_run(repo: Path, name: str, wins: dict[int, bool | None], n: int = 40, fork: str = R.FORK,
+def frames_run(repo: Path, name: str, wins: Mapping[int, bool | None], n: int = 40, fork: str = R.FORK,
                faults: frozenset[int] = frozenset(), skip: frozenset[int] = frozenset()) -> str:
     """Frames where the model wins game i when `wins[i]`, and the game has no
     end record when it is None."""
@@ -49,7 +50,7 @@ def frames_run(repo: Path, name: str, wins: dict[int, bool | None], n: int = 40,
     return f"data/runs/{name}"
 
 
-def rows_run(repo: Path, name: str, wins: dict[int, bool | None], n: int = 40, **kw) -> list[str]:
+def rows_run(repo: Path, name: str, wins: Mapping[int, bool | None], n: int = 40, **kw) -> list[str]:
     """The reference through the old bridge: one run a seat, as a read has."""
     out = []
     for s in (0, 1):
