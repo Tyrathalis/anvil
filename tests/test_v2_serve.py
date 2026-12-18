@@ -258,3 +258,104 @@ def test_a_heuristics_stored_game_is_served_as_if_the_model_were_asked():
     assert {decs(fr)[a.seq]["p"] for a in asks} == {0, 1}
     srv = server()
     assert all(a.answered for a in play(srv, fr))
+
+
+# --- nothing a worker sends raises out of the server (the outside review of 12-17, finding 1) --
+
+
+def _first_ask() -> tuple[bytes, serve.Ask, list[dict]]:
+    fr = frame()
+    game, asks, _ = serve.session_of(fr, "g")
+    return game, asks[0], [json.loads(ln) for ln in asks[0].records.splitlines()]
+
+
+def _with_last(recs: list[dict], **change) -> bytes:
+    recs = copy.deepcopy(recs)
+    for k, v in change.items():
+        if v is ...:
+            recs[-1].pop(k, None)
+        else:
+            recs[-1][k] = v
+    return "\n".join(json.dumps(r) for r in recs).encode()
+
+
+MALFORMED = {
+    "a line that is a number": lambda recs: b"7",
+    "a line that is a list": lambda recs: b"[1, 2]",
+    "nesting past the parser": lambda recs: b"[" * 100000,
+    "no max": lambda recs: _with_last(recs, max=...),
+    "a number ask with no range": lambda recs: _with_last(recs, form="number"),
+    "a maximum that is text": lambda recs: _with_last(recs, max="2"),
+    "a form of tomorrow": lambda recs: _with_last(recs, form="weird"),
+    "one option twice": lambda recs: _with_last(recs, opts=[recs[-1]["opts"][0]] * 2),
+    "options that are no list": lambda recs: _with_last(recs, opts=3),
+    "an observation that is no object": lambda recs: _with_last(recs, obs=[1]),
+    "a seat that is text": lambda recs: _with_last(recs, p="zero"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(MALFORMED))
+def test_a_malformed_ask_is_a_fault_and_costs_no_other_ask_its_answer(name):
+    game, good, recs = _first_ask()
+    srv = server()
+    srv.open("bad", game)
+    srv.open("ok", game)
+    bad = serve.Ask("bad", good.seq, MALFORMED[name](recs), good.first)
+    beside = serve.Ask("ok", good.seq, good.records, good.first)
+    answers = srv.answer([bad, beside])
+    assert [a.game_id for a in answers] == ["bad", "ok"]
+    assert answers[0].fault in ("record", "model_error", "server_decline"), answers[0]
+    assert answers[1].answered and answers[1].picks is not None
+    assert sum(srv.faults.values()) == 1
+
+
+def test_an_observation_of_a_shape_no_rule_expects_is_a_fault():
+    game, good, recs = _first_ask()
+    for change in ({"ap": None}, {"turn": [1]}):
+        srv = server()
+        srv.open("g", game)
+        mine = copy.deepcopy(recs)
+        mine[-1]["obs"]["glob"].update(change)
+        raw = "\n".join(json.dumps(r) for r in mine).encode()
+        (ans,) = srv.answer([serve.Ask("g", good.seq, raw, good.first)])
+        assert ans.fault in ("record", "model_error")
+
+
+def test_a_position_whose_forward_pass_fails_is_a_fault_and_its_batch_is_answered(monkeypatch):
+    game, good, _ = _first_ask()
+    srv = server()
+    for g in ("a", "b", "c"):
+        srv.open(g, game)
+    real = serve.decode.act
+    marked = {}
+
+    def act(net, encoded, asks, **kw):
+        if any(id(e) == marked.get("enc") for e in encoded):
+            raise ZeroDivisionError("a fault of the network's own")
+        return real(net, encoded, asks, **kw)
+
+    real_read = srv._read
+
+    def read(ask):
+        got = real_read(ask)
+        if ask.game_id == "b" and isinstance(got, serve._Ready):
+            marked["enc"] = id(got.enc)
+        return got
+
+    monkeypatch.setattr(serve.decode, "act", act)
+    monkeypatch.setattr(srv, "_read", read)
+    answers = srv.answer([serve.Ask(g, good.seq, good.records, good.first) for g in ("a", "b", "c")])
+    assert [a.game_id for a in answers] == ["a", "b", "c"]
+    assert [a.fault for a in answers] == [None, "model_error", None]
+    assert all(g.held == answers[0].held for g in srv.games.values())     # every game is where its worker is
+
+
+@pytest.mark.parametrize("record", [b"5", b"{}", json.dumps({"k": "game", "sv": 4, "iv": 4}).encode(),
+                                    json.dumps({"k": "game", "sv": 4, "iv": 4, "players": 3}).encode(),
+                                    b"not json"])
+def test_a_game_record_the_server_cannot_open_is_refused_as_one_error(record):
+    srv = server()
+    with pytest.raises(ValueError):
+        srv.open("g", record)
+    assert "g" not in srv.games
+    assert srv.answer([serve.Ask("g", 0, b"{}", 1)])[0].fault == "record"

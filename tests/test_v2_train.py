@@ -10,7 +10,9 @@ engine's and is not in these tests.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
+import shutil
 
 import pytest
 import torch
@@ -276,3 +278,79 @@ def test_an_optimiser_restored_on_the_gpu_takes_the_uninterrupted_runs_step(tmp_
         assert moments and all(m.device.type == "cuda" for m in moments)
     finally:
         torch.use_deterministic_algorithms(was)
+
+
+# --- a state that is not whole, after the outside review of 12-17 (finding 2) ------------------
+
+
+def test_a_manifest_does_not_say_for_itself_what_a_state_must_hold(tmp_path):
+    r = recipe()
+    c = corpus(r)
+    t = train.Trainer(small_net(), r, c)
+    first = t.iterate(tmp_path / "run")
+    second = t.iterate(tmp_path / "run")
+
+    def broken(name: str, change) -> None:
+        state = tmp_path / name / second.name
+        state.parent.mkdir()
+        shutil.copytree(second, state)
+        change(state)
+        with pytest.raises(train.StateError):
+            train.Trainer.load(state, c, net=small_net())
+
+    def manifest(state, edit) -> None:
+        m = json.loads((state / train.MANIFEST).read_text())
+        edit(m)
+        (state / train.MANIFEST).write_text(json.dumps(m))
+
+    # another iteration's checkpoint under a manifest that names nothing
+    def swap_and_empty(state):
+        (state / "model.pt").write_bytes((first / "model.pt").read_bytes())
+        manifest(state, lambda m: m.update(files={}, reads=[]))
+
+    def drop_opt(state):
+        (state / "opt.pt").write_bytes((first / "opt.pt").read_bytes())
+        manifest(state, lambda m: (m["files"].pop("opt.pt"), m["reads"].remove("opt.pt")))
+
+    def truncate(state):
+        (state / "opt.pt").write_bytes((state / "opt.pt").read_bytes()[:100])
+        manifest(state, lambda m: m["files"].update({"opt.pt": train.sha256(state / "opt.pt")}))
+
+    broken("empty", swap_and_empty)
+    broken("dropped", drop_opt)
+    broken("truncated", truncate)                 # the hash is the file's, and the file does not read
+    broken("garbled", lambda state: (state / train.MANIFEST).write_text("[]"))
+    train.Trainer.load(second, c, net=small_net())          # the untouched state still loads
+
+
+def test_a_corpus_encoded_with_other_tables_or_another_window_is_not_the_states_corpus(tmp_path):
+    r = recipe()
+    c = corpus(r)
+    state = train.Trainer(small_net(), r, c).iterate(tmp_path / "run")
+    other_tables = encode.Tables({"Counterspell": 0, "Thundering Falls": 1, "Change the Equation": 2},
+                                 {"71137e6fc3d17b5a": 0, "6263bd32bff0e2ec": 1})
+    permuted = train.Corpus.from_frames(frames(), other_tables, r, ref={"run": "fixture"})
+    assert len(permuted.examples) == len(c.examples)
+    with pytest.raises(train.StateError, match="not the stores"):
+        train.Trainer.load(state, permuted, net=small_net())
+    windowed = train.Corpus.from_frames(frames(), tables(), recipe(max_history=3), ref={"run": "fixture"})
+    with pytest.raises(train.StateError, match="not the stores"):
+        train.Trainer.load(state, windowed, net=small_net())
+    narrow = train.Corpus.from_frames(frames(), tables(), r, limits=encode.Limits(span=8, tokens=4096),
+                                      ref={"run": "fixture"})
+    with pytest.raises(train.StateError, match="not the stores"):
+        train.Trainer.load(state, narrow, net=small_net())
+
+
+def test_a_network_and_a_corpus_of_different_tables_do_not_start_a_run():
+    r = recipe()
+    big = encode.Tables({f"card {i}": i for i in range(9)}, {"6263bd32bff0e2ec": 0})
+    c = train.Corpus.from_frames(frames(), big, r, ref={"run": "fixture"})
+    with pytest.raises(train.StateError, match="larger than the network"):
+        train.Trainer(small_net(), r, c)
+    named = encode.Tables(tables().card_row, tables().abil_row, card_stem="tables/a", abil_stem="tables/x")
+    c = train.Corpus.from_frames(frames(), named, r, ref={"run": "fixture"})
+    net = small_net()
+    net.cfg = dataclasses.replace(net.cfg, card_stem="tables/b", abil_stem="tables/x")
+    with pytest.raises(train.StateError, match="encoded against tables/a"):
+        train.Trainer(net, r, c)

@@ -58,7 +58,7 @@ items:
     source: ADR-0139, v2-scoping table; the user, 11-30; m13-plan routed table
     destination: m14-build2
     state: open
-    note: "Under an hour of box time, and still not run. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2 - read on v2's server, since the clone's proof (contracts 4.5) needs a served game to be the same game twice. **12-17, Build 2** - read on v2's server over stored games ([record](docs/design/m14-running-record.md), 12-17; `scripts/v2_serve_check.py`, `data/runs/v2-serve-check-20261217/summary.json`). On 24 real games sent as a worker sends them, 10,936 answered asks, no whole answer differed between the server alone and the batched server, or between two batch compositions, greedy or sampled at temperature 1; that bounds the rate under 2.7 in 10,000 asks at 95%, which is still up to 6% of seat-games of 229 asks. The log probabilities differ by up to 2.1e-6. The batch-independent mode exists (`Server(alone=True)`, one position a batch with deterministic operations) and was identical twice in every number. The network was a 300-step fit in single precision. Left - the same read with the engine in the loop, when the fork's worker serves, and the read under any reduced precision before it is served."
+    note: "Under an hour of box time, and still not run. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 2 - read on v2's server, since the clone's proof (contracts 4.5) needs a served game to be the same game twice. **12-17, Build 2** - read on v2's server over stored games ([record](docs/design/m14-running-record.md), 12-17; `scripts/v2_serve_check.py`, `data/runs/v2-serve-check-20261217/summary.json`). On 24 real games sent as a worker sends them, 10,936 answered asks, no whole answer differed between the server alone and the batched server, or between two batch compositions, greedy or sampled at temperature 1; that bounds the rate under 2.7 in 10,000 asks at 95%, which is still up to 6% of seat-games of 229 asks. The log probabilities differ by up to 2.1e-6. The batch-independent mode exists (`Server(alone=True)`, one position a batch with deterministic operations) and was identical twice in every number. The network was a 300-step fit in single precision. The read was run again after the encoder changed, on a network fitted on the changed encoding, with the same result and a largest difference of 3.4e-6 (`data/runs/v2-serve-check-20261217b/summary.json`). Left - the same read with the engine in the loop, when the fork's worker serves, and the read under any reduced precision before it is served."
   - id: O-016
     item: The replay's fork point; forcing one named option against another beyond the pair mode; attacks and blocks.
     source: ADR-0139, v2-scoping table and decision 5; m13-plan routed table; ADR-0125, layer 1
@@ -508,7 +508,7 @@ items:
     note: "One game in 240. `anvil.outcome.classify_end` reads the spelling as a loop cap with the callback as its detail, so the game scores as a cap and is not void. The callback is `chooseCardsForConvokeOrImprovise`, one the catalogue marks probed. The fork's controller should write the reason and the callback where the schema has them."
   - id: O-142
     item: In 240 real games 3.9% of card-name leaves and 5.4% of ability-key leaves are outside the embedding tables, and the encoder gives each a hashed symbol of its own in place of text.
-    source: M14 Build 2, 12-17 (`data/runs/v2-reader-check-20261217b/summary.json`)
+    source: M14 Build 2, 12-17 (`data/runs/v2-reader-check-20261217c/summary.json`)
     destination: m14-build3
     state: open
     note: "The names are tokens, emblems and effects, dungeons, and the two-part spelling of a split card; the keys are the prototype's. The fallback is counted at every position and loses the text, not the identity. Before the first rung the ability table is rebuilt on the fork's final keys (`O-105`), and the names are read again by kind to see whether a token's own text is worth a table."
@@ -519,7 +519,7 @@ items:
     state: open
     note: "`scripts/v2_reader_check.py` is run again on the first real frames that hold them, with the mutation audit, and the outcome source's step is run on the first store of a model's own games. Each of these asks is one rule table or one branch in `anvil/v2/encode.py` and `anvil/v2/batch.py`."
   - id: O-144
-    item: Build 2's design decisions that the user has not ruled on - fifteen, each with the session's recommendation.
+    item: Build 2's design decisions that the user has not ruled on - seventeen, each with the session's recommendation.
     source: M14 Build 2, 12-17 ([v2-network.md](docs/design/v2-network.md), last section)
     destination: user
     state: open

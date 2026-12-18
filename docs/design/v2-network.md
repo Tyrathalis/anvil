@@ -1,13 +1,13 @@
 # v2's reader, network, trainer and server
 
-**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The decisions in the last section are the build session's and the user has not ruled on them.
+**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The decisions in the last section are the build session's and the user has not ruled on them. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](../ops/opus-v2-build2-review-2026-12-17.md)).
 
 ## The path of a position
 
 One piece of code makes a seat's input for training and for serving.
 
 1. **`store.SeatReader`** is fed a game's records in order and holds the contract's `SeatView` for one seat. At each of the seat's asks it gives a `Position`: the view's ask with its observation, the events the seat saw in the last cycle of turns, and the seat's earlier answers that no event shows yet. Nothing of a frame reaches a position but through the view.
-2. **`encode.Encoder`** turns a position into arrays. Every token is a bag of typed leaves, and a leaf is a symbol, a number, a card name, a pointer at another token, or an ability key. A leaf's field path is hashed to two rows of one table of 8,192, so the code holds no game vocabulary. A closed record is read against a rule table, and a field with no rule raises `Unread`; an open value is read by its JSON type. A position over a registered limit raises `OverLimit` and is refused whole.
+2. **`encode.Encoder`** turns a position into arrays. Every token is a bag of typed leaves, and a leaf is a symbol, a number, a card name, a pointer at another token, or an ability key. A leaf's field path is hashed to two rows of one table of 8,192, so the code holds no game vocabulary. A closed record is read against a rule table, and a field with no rule, or a value of a shape its rule does not expect, raises `Unread`; an open value is read by its JSON type. A token is the sum of its leaves, so a list of records keeps each element's place in its path, up to 32 places, and a list of plain values is a set. A symbol is written with its value's type. A position over a registered limit raises `OverLimit` and is refused whole. Two encodings are one input when each token holds the same leaves (`encode.same_input`), and the instruments compare by that.
 3. **`batch.collate`** pads positions into a batch and lists every decoder step of every answer.
 4. **`net.V2Net`** sums each token's leaves, runs a transformer trunk (width 512, 10 layers, 8 heads at full size), and scores the candidates of one pick at a time.
 
@@ -26,13 +26,13 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 
 - **`sources.py`** holds the decision record and the three sources as directions on the scores, with the one loss expression of contracts 4.4.3. Everything runs in double precision through one softmax. V-trace takes λ explicitly.
 - **`train.Trainer`** steps the imitation and the outcome sources. Every draw is `sample(salt, iteration, step)`, so a run's state is its files and its counters. The engine source's direction is tested and is not wired into a step; its search rows are Build 5's.
-- **A whole state** is one directory `iter-NNNN` with the checkpoint, the optimiser's state, a state record and a manifest of hashes written last. `train.clone` copies it whole, with a new salt when one is given.
+- **A whole state** is one directory `iter-NNNN` with the checkpoint, the optimiser's state, a state record and a manifest of hashes written last. `train.clone` copies it whole, with a new salt when one is given. The files a state must hold are named in the code, and a store's reference holds the digests of the tables, the limits, the span and the history window its positions were encoded with, so a corpus made otherwise is not the state's corpus. The manifest guards against accident and is not signed.
 - **Gradient-norm rows** are each term's gradient on the whole batch at the loss's own normalisation, by family.
 
 ## Serving
 
 - **`serve.Server`** is the session's logic on plain messages, and `transport.Bridge` wraps it in the wire's gRPC service. It reads the wire's records with `SeatReader`, so a served position is the trained one.
-- **A fault is a reply.** `record`, `trivial_ask`, `unfit`, `memory`, `model_error` and `server_decline` are each raised by a named condition and counted by callback and reason. A task is served only when the checkpoint's fit record says `served`.
+- **A fault is a reply.** `record`, `trivial_ask`, `unfit`, `memory`, `model_error` and `server_decline` are each raised by a named condition and counted by callback and reason. A task is served only when the checkpoint's fit record says `served`. Nothing a worker sends raises out of the server: every record is read inside a guard, an ask is checked with `contract.check_ask` before it is read, and a batch whose forward pass fails is tried again one position at a time.
 - **A sampled answer** is drawn from a generator seeded by the salt, the game's seed, the seat and the ask's count.
 - **`alone=True`** serves each position in a batch of its own with deterministic operations, and is the same twice in every number. The batched mode's answers were the same in 10,936 of 10,936 asks; its log probabilities move in the sixth decimal.
 
@@ -68,3 +68,5 @@ Each is how the code stands, with the build session's recommendation.
 13. **A fault's attempted picks count for nothing in the outcome source, and its transition is a step of the environment.** Recommended: keep.
 14. **`anvil.outcome.classify_end` reads a loop cap written as `loop:<callback>` in the reason.** Recommended: keep the reader tolerant and fix the writer's spelling (`O-141`).
 15. **The alone mode is the proof mode and the batched mode is the default.** Recommended: keep, and run the clone's generation proof alone.
+16. **A list of records keeps its places up to 32, and a list of plain values is a set.** Past 32 the places share one path and are counted: in 240 games that is the cards of a `Shown` event and an option's targets, whose names a pointer or the set already gives. A card's list of the attackers it blocks is read as a set. Recommended: keep; give a record a token of its own only where a rung's bars point at a list.
+17. **A number in a token is given in single precision.** A value over 2^24 loses its low bits there; the number candidates, which decide an answer, are exact. Recommended: keep.

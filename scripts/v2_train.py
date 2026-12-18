@@ -75,7 +75,13 @@ def main() -> int:
         train.clone(args.clone_of, run, given.get("salt"))
     state = train.latest(run)
     if state is not None:
-        recipe = train.Recipe(**json.loads((state / "state.json").read_text())["recipe"])
+        rec = json.loads((state / "state.json").read_text())
+        recipe = train.Recipe(**rec["recipe"])
+        for flag, given_stem, stem in (("--cards", args.cards, rec["net"]["card_stem"]),
+                                       ("--abilities", args.abilities, rec["net"]["abil_stem"])):
+            if str(given_stem) != str(stem):
+                print(f"the run's network reads {stem}; {flag} names {given_stem}", file=sys.stderr)
+                return 2
         differ = {k: (v, getattr(recipe, k)) for k, v in given.items() if getattr(recipe, k) != v}
         if differ:
             print(f"the run's recipe is registered whole; these flags differ from it: {differ}", file=sys.stderr)

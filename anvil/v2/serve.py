@@ -7,11 +7,15 @@ is the session's logic on plain messages; a transport wraps it.
 
 **A fault is a reply, never an exception and never a guess** (2.2.3). The
 server answers one of the wire's reasons and the worker applies the stock
-answer once:
+answer once. Nothing a worker sends raises out of `answer`: a record of any
+shape is read inside a guard, an ask is checked against the contract before
+it is read, and a batch whose forward pass fails is tried again one position
+at a time, so one bad ask costs no other ask its answer.
 
 - `record`: the records do not parse, do not continue the game where the
-  server holds it, do not end in the ask, or are refused by the seat's view.
-  The game is not read further.
+  server holds it, do not end in the ask, hold an ask `contract.check_ask`
+  does not allow, or are refused by the seat's view. The game is not read
+  further.
 - `trivial_ask`: an ask with one legal answer reached the server.
 - `unfit`: the checkpoint has no fit record that serves the ask's task. The
   server reads the record and infers nothing from the presence of parameters
@@ -144,10 +148,17 @@ class Server:
     def open(self, game_id: str, game_record: bytes) -> None:
         """GameOpen: the game's `game` record. A game is read for the seats its
         record gives the model."""
-        game = json.loads(game_record)
-        store.check_header(game)
-        seats = [i for i, p in enumerate(game["players"]) if p.get("ans") == MODEL]
-        self.games[game_id] = Game(game, {s: store.SeatReader(game, s, self.max_history) for s in seats})
+        try:
+            game = json.loads(game_record)
+            if not isinstance(game, dict) or game.get("k") != "game":
+                raise ValueError("not a game record")
+            store.check_header(game)
+            seats = [i for i, p in enumerate(game["players"]) if p.get("ans") == MODEL]
+            readers = {s: store.SeatReader(game, s, self.max_history) for s in seats}
+        except Exception as e:      # whatever a malformed record raises, the game is not opened
+            self.whys[f"open refused: {type(e).__name__}"] += 1
+            raise ValueError(f"the game record is not one the server can open: {type(e).__name__}") from e
+        self.games[game_id] = Game(game, readers)
 
     def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> None:
         """GameClose. The records after the last ask are read for nothing here."""
@@ -173,14 +184,24 @@ class Server:
             return self._fault(ask, "record", None, "the records do not continue the game")
         try:
             records = store.parse_records(ask.records)
-        except ValueError:
+        except Exception:           # a line that is no JSON, or nests past what the parser takes
             game.dead = "parse"
             return self._fault(ask, "record", None, "the records do not parse")
+        if not all(isinstance(r, dict) and isinstance(r.get("k"), str) for r in records):
+            game.dead = "shape"
+            return self._fault(ask, "record", None, "a line is not a record")
         last = records[-1] if records else None
         if last is None or last.get("k") != "dec" or last.get("s") != ask.seq:
             game.dead = "no_ask"
             return self._fault(ask, "record", None, "the records do not end in the ask")
-        cb = last.get("cb")
+        cb = last.get("cb") if isinstance(last.get("cb"), str) else None
+        try:
+            wrong = C.check_ask(last)
+        except Exception as e:
+            wrong = [type(e).__name__]
+        if wrong:
+            game.dead = "ask"
+            return self._fault(ask, "record", cb, "an ask the contract does not allow")
         pos = None
         try:
             for r in records:
@@ -188,7 +209,7 @@ class Server:
                     got = reader.take(r)
                     if r is last and seat == last.get("p"):
                         pos = got
-        except (C.Refusal, KeyError, TypeError, ValueError) as e:
+        except Exception as e:      # the view's refusal, or a record whose shape it cannot read
             game.dead = "refused"
             return self._fault(ask, "record", cb, f"refused: {type(e).__name__}")
         game.held += len(records)
@@ -206,6 +227,8 @@ class Server:
             return self._fault(ask, "memory", cb, str(e)[:80])
         except Unread as e:
             return self._fault(ask, "model_error", cb, f"unread: {str(e)[:80]}")
+        except Exception as e:      # a value of a shape no rule expects
+            return self._fault(ask, "model_error", cb, f"encode: {type(e).__name__}")
         if enc.n_tok > self.batch_tokens:
             return self._fault(ask, "memory", cb, "a position over the batch's limit by itself")
         return _Ready(ask, game, game.readers[seat], pos, enc, last)
@@ -243,25 +266,30 @@ class Server:
             else:
                 ready.append((i, got))
         place = {id(r): i for i, r in ready}
-        for group in self.batches([r for _, r in ready]):
+        groups = self.batches([r for _, r in ready])
+        while groups:
+            group = groups.pop(0)
             try:
                 with _deterministic(self.alone):
                     replies = decode.act(
                         self.net, [r.enc for r in group], [r.pos.ask for r in group],
                         span=self.limits.span, greedy=self.greedy, temperature=self.temperature,
                         seeds=[self.seed(r.game, r.pos.seat, r.ask.seq) for r in group])
-            except torch.OutOfMemoryError:
-                for r in group:
-                    out[place[id(r)]] = self._fault(r.ask, "memory", r.dec.get("cb"), "out of memory")
-                continue
-            except RuntimeError as e:
-                for r in group:
-                    out[place[id(r)]] = self._fault(r.ask, "model_error", r.dec.get("cb"),
-                                                    f"forward: {type(e).__name__}")
-                continue
-            for r, reply in zip(group, replies):
-                out[place[id(r)]] = self._reply(r, reply)
-        return [a for a in out if a is not None]
+                answers = [self._reply(r, reply) for r, reply in zip(group, replies)]
+            except Exception as e:
+                if len(group) > 1:
+                    # One position's failure is not its batch's: each is tried alone,
+                    # so every other ask of the batch still gets its answer.
+                    groups = [[r] for r in group] + groups
+                    continue
+                r = group[0]
+                reason = "memory" if isinstance(e, torch.OutOfMemoryError) else "model_error"
+                answers = [self._fault(r.ask, reason, r.dec.get("cb"), f"forward: {type(e).__name__}")]
+            for r, ans in zip(group, answers):
+                out[place[id(r)]] = ans
+        # Every ask has its reply, in its place: a fault where there is no answer.
+        return [a if a is not None else self._fault(asks[i], "model_error", None, "no reply was made")
+                for i, a in enumerate(out)]
 
     def _reply(self, r: _Ready, reply: decode.Reply) -> Answer:
         cb = r.dec.get("cb")

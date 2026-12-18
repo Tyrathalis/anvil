@@ -180,9 +180,7 @@ def test_asks_of_one_callback_with_no_event_between_are_one_declaration():
 
 
 def _same(a: encode.Encoded, b: encode.Encoded) -> bool:
-    return (a.n_tok, a.form, a.lo, a.hi, a.ask_tok) == (b.n_tok, b.form, b.lo, b.hi, b.ask_tok) and all(
-        np.array_equal(getattr(a, f), getattr(b, f))
-        for f in ("leaf_tok", "leaf_kind", "leaf_path", "leaf_num", "leaf_row", "opt_tok"))
+    return encode.same_input(a, b)
 
 
 def test_every_position_of_the_fixture_encodes_and_points_at_its_options():
@@ -289,8 +287,58 @@ def test_players_are_given_relative_to_the_seat():
         enc.paths.clear()
         e = enc.encode(pos)
         assert enc.paths["sym:player"] == 2
-        own = enc._path("player=p0")
+        own = enc._path("player='p0'")
         assert any((e.leaf_path == np.asarray(own)).all(1))
+
+
+def test_a_list_of_records_keeps_which_value_goes_with_which_record():
+    """A token is the sum of its leaves, so two records of one list must not
+    share their paths: commander damage of 20 from one commander and 1 from
+    another is not 1 and 20 (the outside review of 12-17, finding 3)."""
+    enc = encode.Encoder(tables())
+    pos = next(p for p in positions(0) if "obs" in p.ask)
+
+    def with_damage(pairs) -> encode.Encoded:
+        mine = copy.deepcopy(pos)
+        mine.ask["obs"]["players"][0]["cdmg"] = [{"e": e, "n": n} for e, n in pairs]
+        return enc.encode(mine)
+
+    one, other = with_damage([(1, 20), (2, 1)]), with_damage([(1, 1), (2, 20)])
+    assert not encode.same_input(one, other)
+    assert encode.same_input(one, with_damage([(1, 20), (2, 1)]))
+    # a list of plain values is a set: its order is no part of the input
+    def with_set(values) -> encode.Encoded:
+        mine = copy.deepcopy(pos)
+        mine.ask["obs"]["players"][0]["lost"] = values
+        return enc.encode(mine)
+
+    assert encode.same_input(with_set(["a", "b"]), with_set(["b", "a"]))
+    assert not encode.same_input(with_set(["a", "b"]), with_set(["a", "c"]))
+
+
+def test_a_value_of_a_shape_its_rule_does_not_expect_is_refused_as_unread():
+    enc = encode.Encoder(tables())
+    pos = next(p for p in positions(0) if "obs" in p.ask)
+    for where, change in (("glob", {"ap": None}), ("glob", {"turn": [1]}), ("players", {"cnt": [1]})):
+        mine = copy.deepcopy(pos)
+        target = mine.ask["obs"][where] if where == "glob" else mine.ask["obs"][where][0]
+        target.update(change)
+        with pytest.raises(encode.Unread):
+            enc.encode(mine)
+    enc.encode(pos)                                    # the encoder is whole after a refusal
+
+
+def test_a_symbol_keeps_its_values_type():
+    enc = encode.Encoder(tables())
+    pos = next(p for p in positions(0) if "obs" in p.ask)
+
+    def with_value(v) -> encode.Encoded:
+        mine = copy.deepcopy(pos)
+        mine.ask["obs"]["players"][0]["lost"] = v
+        return enc.encode(mine)
+
+    assert not encode.same_input(with_value(True), with_value("True"))
+    assert not encode.same_input(with_value(None), with_value("None"))
 
 
 # --- answers as decoder steps ---------------------------------------------------------

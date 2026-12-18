@@ -55,6 +55,7 @@ class Bridge(pb_grpc.SeatBridgeServicer):
         self.window = window
         self.deadline_ms = deadline_ms
         self.inbox: queue.Queue = queue.Queue()
+        self.errors = 0                       # exceptions the loop took in place of the server
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="v2-serve", daemon=True)
         self._thread.start()
@@ -128,10 +129,13 @@ class Bridge(pb_grpc.SeatBridgeServicer):
             elif kind == "game_open":
                 try:
                     self.server.open(key, msg.game_record)
-                except ValueError:
+                except Exception:
                     pass                      # its first ask is then the fault `record`
             elif kind == "game_close":
-                self.server.close(key, msg.records, msg.first)
+                try:
+                    self.server.close(key, msg.records, msg.first)
+                except Exception:
+                    self.errors += 1
             elif kind == "ask":
                 batch = [(key, msg, out)]
                 while len(batch) < self.max_batch:
@@ -144,7 +148,14 @@ class Bridge(pb_grpc.SeatBridgeServicer):
                         break
                     batch.append((f"{nxt[1]}/{nxt[2].game_id}", nxt[2], nxt[3]))
                 asks = [serve.Ask(k, m.seq, m.records, m.first) for k, m, _ in batch]
-                for ans, (_, m, o) in zip(self.server.answer(asks), batch):
+                try:
+                    answers = self.server.answer(asks)
+                except Exception:
+                    # The server's logic lets nothing out; if something gets out all the
+                    # same, the one thread that serves every worker must not end with it.
+                    self.errors += 1
+                    answers = [serve.Answer(a.game_id, a.seq, fault="model_error") for a in asks]
+                for ans, (_, m, o) in zip(answers, batch):
                     o.put(to_wire(ans, m.game_id))
 
 

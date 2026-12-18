@@ -18,6 +18,8 @@ place, the fit records, the guards' baselines, the wall used and the stores by
 reference, in order), with a manifest of every file's hash written last. The
 wall used is in the counters and is the one thing two identical runs differ in. A
 directory without its manifest is not a committed iteration and is never read.
+The manifest guards against a state that is damaged or mixed by accident; it
+is not signed, and a hand that rewrites it with new hashes is not caught.
 
 The engine source's direction is tested (`tests/test_v2_sources.py`) and is not
 wired into a step here: its search rows are Build 5's.
@@ -159,12 +161,14 @@ class Corpus:
     def from_frames(cls, frames: Iterable[store.Frame], tables: Tables, recipe: Recipe,
                     limits: Limits | None = None, ref: dict[str, Any] | None = None) -> "Corpus":
         corpus = cls()
-        encoder = Encoder(tables, limits or Limits(span=recipe.span))
+        limits = limits or Limits(span=recipe.span)
+        encoder = Encoder(tables, limits)
         n = 0
         for frame in frames:
             corpus.add(frame, encoder, recipe)
             n += 1
-        corpus.stores.append({**(ref or {}), "games": n, "examples": len(corpus.examples)})
+        corpus.stores.append({**(ref or {}), "games": n, "examples": len(corpus.examples),
+                              "encoding": encoding_reference(tables, limits, recipe)})
         return corpus
 
     @classmethod
@@ -184,6 +188,19 @@ def store_reference(run: str | Path, games: int | None = None) -> dict[str, Any]
     idx = sorted(run.glob("workers/*/v2.idx.jsonl"))
     return {"run": run.name, "limit": games,
             "index": {str(p.relative_to(run)): sha256(p) for p in idx}}
+
+
+def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[str, Any]:
+    """What a store's positions were encoded with. A corpus of the same games
+    made with other tables, other limits or another history window is another
+    corpus: its rows point elsewhere and its positions differ."""
+    def digest(rows: dict[str, int]) -> str:
+        return hashlib.sha256(json.dumps(sorted(rows.items())).encode()).hexdigest()
+
+    return {"card_stem": str(tables.card_stem or ""), "abil_stem": str(tables.abil_stem or ""),
+            "cards": digest(tables.card_row), "abilities": digest(tables.abil_row),
+            "n_cards": len(tables.card_row), "n_abilities": len(tables.abil_row),
+            "limits": asdict(limits), "span": recipe.span, "max_history": recipe.max_history}
 
 
 def sha256(path: Path) -> str:
@@ -211,6 +228,13 @@ class Trainer:
         self.recipe = recipe
         self.corpus = corpus
         self.device = torch.device(device)
+        for st in corpus.stores:
+            enc, cfg = st.get("encoding") or {}, self.net.cfg
+            if enc and (enc["n_cards"] > cfg.n_cards or enc["n_abilities"] > cfg.n_abil):
+                raise StateError("the corpus was encoded against tables larger than the network's")
+            for mine, theirs in ((enc.get("card_stem"), cfg.card_stem), (enc.get("abil_stem"), cfg.abil_stem)):
+                if mine and theirs and str(mine) != str(theirs):
+                    raise StateError(f"the corpus was encoded against {mine} and the network reads {theirs}")
         self.net.value_stopgrad = recipe.value_stopgrad
         self.net.alloc_stopgrad = recipe.alloc_stopgrad
         self.opt = torch.optim.AdamW(self.net.parameters(), lr=recipe.lr, weight_decay=recipe.weight_decay)
@@ -483,14 +507,19 @@ class Trainer:
             raise StateError("the corpus is not the stores this state was written on")
         if net is None:
             net = V2Net.from_config(rec["net"])
-        net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
+        try:
+            weights = torch.load(state / "model.pt", map_location="cpu", weights_only=True)
+            opt_state = torch.load(state / "opt.pt", map_location="cpu", weights_only=True)
+        except Exception as e:
+            raise StateError(f"{state}: a state file does not read ({type(e).__name__})") from e
+        net.load_state_dict(weights)
         self = cls(net, Recipe(**rec["recipe"]), corpus, device)
         # The optimiser's state is read on the CPU and the optimiser puts each
         # part where a fresh one keeps it: the moments beside their parameters
         # and the step count on the CPU. Read straight onto the GPU, the step
         # count lands there, and the next state's file differs from the
         # uninterrupted run's though every number in it is equal (`O-044`).
-        self.opt.load_state_dict(torch.load(state / "opt.pt", map_location="cpu", weights_only=True))
+        self.opt.load_state_dict(opt_state)
         self.counters = rec["counters"]
         self.fit = rec["fit"]
         self.guards = rec["guards"]
@@ -513,9 +542,15 @@ def check_manifest(state: Path) -> dict[str, Any]:
     path = state / MANIFEST
     if not path.exists():
         raise StateError(f"{state} has no manifest; it is not a committed iteration")
-    manifest = json.loads(path.read_text())
-    for name in manifest["reads"]:
-        if name not in manifest["files"]:
+    try:
+        manifest = json.loads(path.read_text())
+        files, reads = dict(manifest["files"]), list(manifest["reads"])
+    except Exception as e:
+        raise StateError(f"{state}: the manifest does not read ({type(e).__name__})") from e
+    # The manifest does not say for itself what a state must hold: the files
+    # the next iteration reads are named here, and each must be in it.
+    for name in set(STATE_FILES) | set(reads):
+        if name not in files:
             raise StateError(f"{state}: the manifest does not hold {name}")
     for name, want in manifest["files"].items():
         if not (state / name).exists() or sha256(state / name) != want:

@@ -127,3 +127,25 @@ def test_a_worker_of_another_interface_is_told_and_its_session_ends(served, hell
         next(w.replies)
     assert e.value.code() == grpc.StatusCode.FAILED_PRECONDITION
     w.close()
+
+
+def test_a_malformed_message_from_one_worker_stops_no_other_workers_serving(served):
+    """The outside review of 12-17, finding 1: one line `7` ended the serving thread."""
+    srv, port = served
+    fr = frame()
+    game, asks, _ = serve.session_of(fr, "g")
+    bad, good = Worker(port, worker_id="bad"), Worker(port, worker_id="good")
+    for w in (bad, good):
+        next(w.replies)
+    bad.send(game_open=pb.GameOpen(game_id="g", game_record=b"5"))
+    bad.send(game_open=pb.GameOpen(game_id="h", game_record=game))
+    assert bad.ask(ask=pb.Ask(game_id="g", seq=0, records=b"7", first=1)).answer.fault == pb.RECORD
+    assert bad.ask(ask=pb.Ask(game_id="h", seq=asks[0].seq, records=b"7", first=1)).answer.fault == pb.RECORD
+    bad.send(game_close=pb.GameClose(game_id="nope", records=b"\xff", first=9))
+    good.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+    a = asks[0]
+    got = good.ask(ask=pb.Ask(game_id="g", seq=a.seq, records=a.records, first=a.first)).answer
+    assert got.WhichOneof("answer") == "picks"
+    assert good.ask(ping=pb.Ping(nonce=3)).ping.nonce == 3
+    bad.close()
+    good.close()

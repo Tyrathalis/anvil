@@ -46,7 +46,7 @@ from anvil.v2.store import Position
 SYM, NUM, CARD, PTR, ABIL = 0, 1, 2, 3, 4
 KINDS = ("sym", "num", "card", "ptr", "abil")
 N_BUCKETS = 1 << 13           # the hashed symbol table's rows; two hashes a symbol
-LIST_INDEX_MAX = 8            # a positional list's places past this share one path
+LIST_INDEX_MAX = 32           # a positional list's places past this share one path
 
 
 class Unread(ValueError):
@@ -186,7 +186,8 @@ class Encoder:
         self._lr.append(row)
 
     def _sym(self, tok: int, path: str, value: Any) -> None:
-        self._leaf(tok, SYM, f"{path}={value}")
+        # The value is written with its type, so the text "True" is not the flag.
+        self._leaf(tok, SYM, f"{path}={value!r}")
 
     def _num(self, tok: int, path: str, value: float) -> None:
         self._leaf(tok, NUM, path, num=float(value))
@@ -251,7 +252,11 @@ class Encoder:
             for k, x in rest.items():
                 self._value(tok, f"{path}.{k}", x)
         elif isinstance(v, list):
-            if any(isinstance(x, list) for x in v):       # a list of tuples keeps its places
+            # A token is the sum of its leaves, so the fields of two records in
+            # one list would be told apart by nothing: a list of records or of
+            # tuples keeps each element's place in the path. A list of plain
+            # values is a set and has none.
+            if any(isinstance(x, (list, dict)) for x in v):
                 for i, x in enumerate(v):
                     if i >= LIST_INDEX_MAX:
                         self.counts["list_place_shared"] += 1
@@ -310,6 +315,17 @@ class Encoder:
     # --- a position -------------------------------------------------------------
 
     def encode(self, pos: Position) -> Encoded:
+        """A position as arrays, or a refusal: `OverLimit` over a registered
+        limit, `Unread` for a field with no rule or a value of a shape its
+        rule does not expect. Nothing else is raised and nothing is guessed."""
+        try:
+            return self._encode(pos)
+        except (Unread, OverLimit):
+            raise
+        except Exception as e:
+            raise Unread(f"a value of a shape no rule expects ({type(e).__name__}: {str(e)[:80]})") from e
+
+    def _encode(self, pos: Position) -> Encoded:
         self._lt, self._lk, self._lp, self._ln, self._lr = [], [], [], [], []
         self._n = 0
         self._seat, self._seats = pos.seat, pos.header["seats"]
@@ -463,3 +479,18 @@ def leaf_paths(view_value: Any, prefix: str = "") -> set[str]:
     else:
         out.add(prefix)
     return out
+
+
+def network_input(e: Encoded) -> tuple:
+    """A position as the network is given it. A token is the sum of its
+    leaves, so the order of a token's leaves is no part of the input: two
+    encodings are one input when each token holds the same leaves."""
+    order = np.lexsort((e.leaf_row, e.leaf_num, e.leaf_path[:, 1], e.leaf_path[:, 0], e.leaf_kind,
+                        e.leaf_tok))
+    return (e.n_tok, e.ask_tok, e.form, e.lo, e.hi, e.opt_tok.tobytes(), e.leaf_tok[order].tobytes(),
+            e.leaf_kind[order].tobytes(), e.leaf_path[order].tobytes(), e.leaf_num[order].tobytes(),
+            e.leaf_row[order].tobytes())
+
+
+def same_input(a: Encoded, b: Encoded) -> bool:
+    return network_input(a) == network_input(b)

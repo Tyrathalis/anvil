@@ -34,8 +34,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterator
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from anvil import outcome  # noqa: E402
@@ -55,10 +53,9 @@ NAMES_ONLY = ("ask.p", "ask.act", "act", "e", "header.stops")
 
 
 def _same(a: encode.Encoded, b: encode.Encoded) -> bool:
-    if (a.n_tok, a.form, a.lo, a.hi, a.ask_tok) != (b.n_tok, b.form, b.lo, b.hi, b.ask_tok):
-        return False
-    return all(np.array_equal(getattr(a, f), getattr(b, f))
-               for f in ("leaf_tok", "leaf_kind", "leaf_path", "leaf_num", "leaf_row", "opt_tok"))
+    """Whether two encodings are one input to the network. The arrays' order
+    within a token is no part of it: a token is the sum of its leaves."""
+    return encode.same_input(a, b)
 
 
 def _scalars(v: Any, path: tuple = ()) -> Iterator[tuple]:
