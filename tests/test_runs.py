@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 
 import pytest
 
@@ -954,6 +955,13 @@ def _cgroup(pid):
     return open(f"/proc/{pid}/cgroup").read().strip().rsplit("/", 1)[-1]
 
 
+def _proof_name(stem):
+    """A run name no other session's suite uses. The scope is `anvil-<name>-<supervisor pid>`, and
+    `_scopes` and `_stop_scopes` match it by the name, so a fixed name let one session's test count,
+    and stop, the scope of another session running the same test (the 12-12 reviews, `O-082`)."""
+    return f"proof-{stem}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+
+
 def _scopes(name, *more):
     out = subprocess.run(["systemctl", "--user", "list-units", f"anvil-{name}-*", "--no-legend", "--plain", *more],
                          capture_output=True, text=True).stdout
@@ -978,13 +986,14 @@ def test_the_supervisor_lives_in_the_runs_scope_and_an_orphan_is_seen_through_it
     """One cgroup for supervisor and command, named after the supervisor's pid.
     Kill the supervisor alone (proof B): the sweep reads `orphaned`. Kill the
     recorded pid as well and leave its child: still `orphaned`, through the scope."""
-    d = state / "proof-scope"
+    name = _proof_name("scope")
+    d = state / name
     try:
-        assert runs.main(["launch", "--name", "proof-scope", "--dir", str(d), "--resume-on-gone", "--tick-sec", "0.2",
+        assert runs.main(["launch", "--name", name, "--dir", str(d), "--resume-on-gone", "--tick-sec", "0.2",
                           "--", "sh", "-c", f"date +%s >> {d}/starts; sleep 600 & wait"]) == 0
-        st = runs.read_run("proof-scope")
+        st = runs.read_run(name)
         unit = st["scope"]
-        assert unit == f"anvil-proof-scope-{st['supervisor_pid']}.scope"
+        assert unit == f"anvil-{name}-{st['supervisor_pid']}.scope"
         assert _cgroup(st["supervisor_pid"]) == unit == _cgroup(st["pid"])
         assert _cgroup(os.getpid()) != unit  # not the launcher's
         assert os.getsid(st["pid"]) == st["pid"] != os.getsid(st["supervisor_pid"])
@@ -994,15 +1003,15 @@ def test_the_supervisor_lives_in_the_runs_scope_and_an_orphan_is_seen_through_it
         os.kill(st["supervisor_pid"], signal.SIGKILL)
         _wait_dead(st["supervisor_pid"])
         assert runs.main(["sweep"]) == 0
-        assert runs.read_run("proof-scope")["state"] == "orphaned"
+        assert runs.read_run(name)["state"] == "orphaned"
         os.kill(st["pid"], signal.SIGKILL)  # the shell goes; its `sleep` stays in the scope
         _wait_dead(st["pid"], st["pid_start"])
-        assert runs.command_alive(runs.read_run("proof-scope")) == f"scope {unit}"
-        assert runs.main(["relaunch", "--name", "proof-scope", "--no-selftest"]) == 3
-        assert (d / "starts").read_text().count("\n") == 1 and _scopes("proof-scope", "--state=active") == [unit]
+        assert runs.command_alive(runs.read_run(name)) == f"scope {unit}"
+        assert runs.main(["relaunch", "--name", name, "--no-selftest"]) == 3
+        assert (d / "starts").read_text().count("\n") == 1 and _scopes(name, "--state=active") == [unit]
         assert [a["kind"] for a in runs.read_alerts()] == ["orphaned"]
     finally:
-        _stop_scopes("proof-scope")
+        _stop_scopes(name)
 
 
 @needs_systemd
@@ -1010,13 +1019,14 @@ def test_a_relaunch_by_the_sweep_service_outlives_the_service(state):
     """Proof A: the sweep runs as a oneshot unit, the way the timer runs it, and
     relaunches a gone run. The relaunch used to end with the unit about 5 s
     later. Its supervisor now lives in the run's own scope."""
-    d = state / "proof-a"
+    name = _proof_name("a")
+    d = state / name
     repo = str(runs.Path(runs.__file__).resolve().parents[1])
     env = {k: os.environ[k] for k in ("ANVIL_STATE_DIR", "ANVIL_MEMSAMPLER", "ANVIL_CHECKIN", "ANVIL_NOTIFY_SILENT")}
     try:
-        assert runs.main(["launch", "--name", "proof-a", "--dir", str(d), "--resume-on-gone", "--no-selftest",
+        assert runs.main(["launch", "--name", name, "--dir", str(d), "--resume-on-gone", "--no-selftest",
                           "--tick-sec", "0.2", "--", "sh", "-c", f"date +%s >> {d}/starts; exec sleep 600"]) == 0
-        first = runs.read_run("proof-a")
+        first = runs.read_run(name)
         os.kill(first["supervisor_pid"], signal.SIGKILL)
         subprocess.run(["systemctl", "--user", "stop", first["scope"]], capture_output=True)  # what a reboot leaves
         unit = f"anvil-proof-sweep-{os.getpid()}"
@@ -1026,15 +1036,15 @@ def test_a_relaunch_by_the_sweep_service_outlives_the_service(state):
              sys.executable, "-m", "anvil.runs", "sweep"], capture_output=True, text=True, timeout=120)
         assert out.returncode == 0, out.stderr
         time.sleep(8)  # the old relaunch was dead 5 s after the unit finished
-        st = runs.read_run("proof-a")
+        st = runs.read_run(name)
         assert st["state"] == "running" and st["resume_count"] == 1, st
         assert st["supervisor_pid"] != first["supervisor_pid"] and runs._same_process(st["supervisor_pid"], None)
         assert runs._same_process(st["pid"], st["pid_start"])
         assert (d / "starts").read_text().count("\n") == 2
-        assert _scopes("proof-a", "--state=active") == [st["scope"]]
+        assert _scopes(name, "--state=active") == [st["scope"]]
         assert [a["kind"] for a in runs.read_alerts()] == ["relaunched"]
     finally:
-        _stop_scopes("proof-a")
+        _stop_scopes(name)
 
 
 # ---- the directory lock: two processes never work one loop dir, whatever started the second
