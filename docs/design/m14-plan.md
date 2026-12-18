@@ -57,7 +57,7 @@ Closed 12-16: the pin is `08a27b571b`, its ability tables are extended, and the 
 
 **Every fork commit is proved twice.** Trace hashes prove the heuristic seats unchanged (ADR-0025). A second proof plays `iter-405` through the old bridge on fixed seeds, one worker on an idle server, and compares observations and answers, since the hashes do not see a served seat. A commit that fails either is a boundary, and the references are read again on it.
 
-The fork's first three commits, in order:
+The fork's first three commits, in order (all three done 12-17, with the forkcheck's named profiles before them and the four commits of `O-123` to `O-125` after; [lineage](fork-lineage.md)):
 
 1. **The jar names its commit, and the harness refuses a jar that is not the checkout's** (`O-101`). The trace hashes' dependence on the JVM's directory is found here or worked around.
 2. **The event subscriber** (contracts 3.2.10), followed at once by a 100-game smoke that reports the stream's bytes, its longest sequence, memory, games an hour and the undo's cost.

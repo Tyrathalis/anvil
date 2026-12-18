@@ -566,3 +566,15 @@ items:
     destination: m14-build3
     state: open
     note: "As built the trainer marks a task served after `fit_min` decisions, default 1. The rung's arm file registers the bar and the floor before the read; a task under the floor is unserved and reported as short of data, and the corpus is sized so the rare tasks clear it (34 free-cast and 44 number decisions in 240 heuristic games). That a model answering part of an action and the heuristic the rest is worse than either alone is the fork session's concern and is not shown; it is checked when v2's controller is written (`O-096`, `O-104`)."
+  - id: O-129
+    item: At seed 20260821 the forkcheck's diagnostic note of where a copy's log first differs from its mainline's has differed from the baseline's in every run from the worktree `../forge-b1` since the first commit of 12-17 (`logdiff@220`, a damage line, where the baseline has `logdiff@225`, the outcome lines), while the mainline's and the copy's trace hashes are the baseline's.
+    source: the fork session's read of the forkcheck's rows, 12-17 ([record](docs/design/m14-running-record.md), 12-17 18:10)
+    destination: m14-build1
+    state: open
+    note: "`scripts/forkcheck/compare.py` reads the trace hashes and the fidelity classes and not the note, so no proof of the day saw it. Not traced. The first things to tell apart are the first commit (`29461f068d`, the forkcheck's named profiles and a seat built with a sleeve of 0) and the directory the JVM runs in; a run of the pin's jar from `../forge` settles which. If the copy's log differs from its mainline's in a line the trace does not hash, the trace's coverage is the finding. It goes with the copy's divergence (`O-100`)."
+  - id: O-130
+    item: The repeat-launch null that made one seed one game covers 240 heuristic games and 200 unsearched served games on pool decks; hash collections keyed on an enum or on an object with no hash of its own are still ordered by identity hash, and no game with lookahead, the Monte Carlo opponent or precons is in a null.
+    source: the fork session's close of `O-124` and `O-125`, 12-17 ([record](docs/design/m14-running-record.md), 12-17 18:10)
+    destination: m14-build1
+    state: open
+    note: "None showed in the 440 games, and the code was not searched for them. The null is the instrument - `scripts/b1_event_smoke.sh` with the off arm launched several times, and `scripts/served_proof.py` run twice - and it is run again on the first games v2's controller writes, on the first searched games of this era, and whenever the card pool grows. `-XX:+UnlockExperimentalVMOptions -XX:hashCode=2` tells a hash-order cause from any other; it is a diagnostic only, since it makes every identity-keyed map one bucket."
