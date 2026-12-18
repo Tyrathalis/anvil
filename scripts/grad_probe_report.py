@@ -8,6 +8,26 @@ number of trajectories at which two independent batches would agree at cosine
 mean gradients of the stores' game kinds (self-play, heuristic, Monte Carlo).
 With two or more probes, the cosine between their mean gradients.
 
+A probe stores one Gram matrix a top-level module, and a group here is a sum
+of them (GROUPS):
+
+  all          every probed parameter
+  trunk        the trunk
+  inputs       the card encoder and the assembler, which are not heads
+  value        the value head
+  prio         what the cast-or-pass choice at priority passes through after
+               the trunk: the pass head, the pointer and the candidate
+               embeddings
+  other_heads  every other module, which is every other policy head; the
+               report prints its members
+  heads        the policy heads: prio and other_heads
+  not_trunk    everything outside the trunk. Reports written before
+               2026-12-17 printed this under the name `heads`; it holds the
+               input encoders, which carried most of its signal
+               (docs/ops/neon-audit-2026-12-08.md, section 1.1)
+
+`--groups '*'` prints every group and every stored module.
+
 Exploratory instrument (M13, the 12-07 scoping); no ADR yet.
 """
 
@@ -37,10 +57,48 @@ def ratio(a: float, b: float) -> float:
     return a / b if b and b == b else float("nan")
 
 
+GROUPS = {
+    "inputs": ("cards", "assemble"),
+    "value": ("value_head",),
+    "prio": ("pass_head", "ptr_query", "ptr_key", "sa_emb", "cand_abil_proj", "kind_emb", "sa_proj"),
+}
+DEFAULT_GROUPS = "all,trunk,inputs,value,prio,other_heads,heads"
+
+
+def derive(r: dict) -> tuple[dict[str, torch.Tensor], dict[str, int], dict[str, list[str]]]:
+    """Every group's Gram matrix, its parameter count and its stored modules.
+
+    The modules' parameters are disjoint, so a group's Gram matrix is the sum
+    of its modules'. A group none of whose modules the probe holds is left out.
+    """
+    stored = [g for g in r["gram"] if g != "all"]
+    members = {g: [m for m in mods if m in stored] for g, mods in GROUPS.items()}
+    named = {m for mods in members.values() for m in mods} | {"trunk"}
+    members["other_heads"] = [m for m in stored if m not in named]
+    members["heads"] = members["prio"] + members["other_heads"]
+    members["not_trunk"] = [m for m in stored if m != "trunk"]
+    members["all"] = stored
+    grams = {m: r["gram"][m] for m in stored}
+    sizes = {m: int(r["group_sizes"][m]) for m in stored}
+    for g, mods in members.items():
+        if mods:
+            grams[g] = sum(r["gram"][m] for m in mods[1:]) + r["gram"][mods[0]]
+            sizes[g] = sum(int(r["group_sizes"][m]) for m in mods)
+    grams["all"] = r["gram"]["all"]            # as stored, so an old report's row reproduces to the last digit
+    members.update({m: [m] for m in stored})
+    return grams, sizes, members
+
+
+def label(path: str) -> str:
+    """A probe's name in the cosine table: its directory for `<name>/probe.pt`, else its file."""
+    p = Path(path)
+    return p.parent.name if p.name == "probe.pt" and p.parent.name else p.stem
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("probes", nargs="+")
-    ap.add_argument("--groups", default="all,trunk,heads")
+    ap.add_argument("--groups", default=DEFAULT_GROUPS)
     ap.add_argument("--kinds", action="store_true")
     ap.add_argument("--by", choices=("kind", "iter"), default="kind", help="what --kinds splits the stores by")
     ap.add_argument("--json", default=None)
@@ -56,40 +114,46 @@ def main() -> None:
         print(f"\n## {path}\n{meta['ckpt']}  term={meta['term']}  trajectories={int(ntot)}  "
               f"games={int(r['n_games'].sum())}  kl_mu={meta['kl_mu']:.4f}  skips={meta['skips']}  "
               f"tripwire={meta['tripwire_viol']}")
-        r["gram"]["heads"] = r["gram"]["all"] - r["gram"]["trunk"]
-        r["group_sizes"]["heads"] = sum(r["group_sizes"].values()) - r["group_sizes"]["trunk"]
-        groups = list(r["gram"]) if args.groups == "*" else args.groups.split(",")
+        grams, sizes, members = derive(r)
+        groups = list(grams) if args.groups == "*" else args.groups.split(",")
+        unknown = [g for g in groups if g not in grams and g not in GROUPS and g not in ("other_heads", "heads", "not_trunk")]
+        if unknown:
+            raise SystemExit(f"{path}: no group or stored module named {unknown}; the probe holds {sorted(grams)}")
         print("| group | params | S | S / se | sigma2 | cos of two halves | trajectories for cos 0.5 |")
         print("|---|---|---|---|---|---|---|")
         for g in groups:
-            if g not in r["gram"]:
+            if g not in grams:
                 continue
-            sn = signal_noise(r["gram"][g], n)
-            size = r["group_sizes"].get(g, sum(n_ for _, n_ in r["names"]))
+            sn = signal_noise(grams[g], n)
             need = sn["sigma2"] / sn["S"] if sn["S"] > 0 else float("inf")
             t = ratio(sn["S"], sn["S_se"])
-            print(f"| {g} | {size:,} | {sn['S']:.3e} | {t:+.1f} | {sn['sigma2']:.3e} | "
+            print(f"| {g} | {sizes[g]:,} | {sn['S']:.3e} | {t:+.1f} | {sn['sigma2']:.3e} | "
                   f"{expected_cosine(sn['S'], sn['sigma2'], ntot / 2):.3f} | {need:,.0f} |")
-            row = {"probe": path, "group": g, **sn, "cos_half": expected_cosine(sn["S"], sn["sigma2"], ntot / 2),
-                   "n_for_cos_half": need}
+            row = {"probe": path, "group": g, "params": sizes[g], "modules": members[g], **sn,
+                   "cos_half": expected_cosine(sn["S"], sn["sigma2"], ntot / 2), "n_for_cos_half": need}
             if args.kinds:
-                per = {kd: signal_noise(r["gram"][g], n, idx) for kd, idx in kinds.items()}
+                per = {kd: signal_noise(grams[g], n, idx) for kd, idx in kinds.items()}
                 parts = []
                 names = sorted(kinds)
                 for i, a in enumerate(names):
                     for b in names[i + 1:]:
-                        c = cross(r["gram"][g], n, kinds[a], kinds[b])
+                        c = cross(grams[g], n, kinds[a], kinds[b])
                         den = (per[a]["S"] * per[b]["S"]) ** 0.5 if per[a]["S"] > 0 and per[b]["S"] > 0 else float("nan")
                         parts.append(f"{a}·{b} {c / den:+.2f}")
                         row[f"cos_{a}_{b}"] = c / den
                 sig = ", ".join(f"{kd} S/se {ratio(per[kd]['S'], per[kd]['S_se']):+.1f} (n {int(per[kd]['n'])})" for kd in names)
                 print(f"|  | kinds | {sig} | | | {'; '.join(parts)} | |")
             out.append(row)
+        for g in ("prio", "other_heads"):
+            if g in groups and g in grams:
+                print(f"`{g}` is {', '.join(members[g])}.")
+        if r.get("skipped"):
+            print(f"Not probed (the optimizer does not move them): {len(r['skipped'])} tensors.")
     if len(args.probes) > 1:
         print("\n## Cosine between the probes' mean gradients (all probed parameters; noise not removed)")
         means = [torch.load(p + ".mean", map_location="cpu").double() for p in args.probes]
         for i, a in enumerate(means):
-            print(Path(args.probes[i]).parent.name.ljust(28), " ".join(
+            print(label(args.probes[i]).ljust(28), " ".join(
                 f"{float(a @ b / (a.norm() * b.norm())):+.3f}" for b in means))
     if args.json:
         Path(args.json).write_text(json.dumps(out, indent=1) + "\n")

@@ -77,3 +77,84 @@ def test_skipped_tensors_are_left_out():
     assert [n for n, _ in probe.params] == ["trunk.weight", "trunk.bias"]
     assert probe.n_params == 6 * 5 + 5
     assert probe.result()["skipped"] == ["head.bias", "head.weight"]
+
+
+class _Policy(torch.nn.Module):
+    """A net with the report's group structure: a trunk, the two input encoders, a value head,
+    two modules of the priority choice and two other heads."""
+
+    def __init__(self):
+        super().__init__()
+        self.trunk = torch.nn.Linear(6, 5)
+        self.cards = torch.nn.Linear(4, 3)
+        self.assemble = torch.nn.Linear(7, 4)
+        self.value_head = torch.nn.Linear(5, 1)
+        self.pass_head = torch.nn.Linear(5, 1)
+        self.ptr_query = torch.nn.Linear(5, 5)
+        self.x_head = torch.nn.Linear(5, 3)
+        self.tgt_query = torch.nn.Linear(5, 5)
+
+
+def _report():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import grad_probe_report
+
+    return grad_probe_report
+
+
+def test_the_reports_groups_are_sums_over_disjoint_modules_and_heads_holds_no_input_encoder():
+    rep = _report()
+    torch.manual_seed(3)
+    net = _Policy()
+    probe = GradProbe(net, n_stores=1, buckets=16)
+    span = {k: v for k, v in probe.groups.items()}
+    mu = torch.zeros(probe.n_params)
+    for s, e in span["pass_head"]:
+        mu[s:e] = 0.5                       # the only signal in a head is in the priority choice
+    for s, e in span["assemble"]:
+        mu[s:e] = 2.0                       # and the assembler carries far more
+    grads = mu + torch.randn(3000, probe.n_params)
+    _feed(probe, net, grads, lambda i: 0, lambda i: i)
+    res = probe.result()
+    grams, sizes, members = rep.derive(res)
+    sums = probe.sums.double()
+
+    def direct(mods):
+        cols = [c for m in mods for s, e in span[m] for c in range(s, e)]
+        x = sums[:, cols]
+        return x @ x.T
+
+    want = {"inputs": ["cards", "assemble"], "value": ["value_head"], "prio": ["pass_head", "ptr_query"],
+            "other_heads": ["x_head", "tgt_query"], "heads": ["pass_head", "ptr_query", "x_head", "tgt_query"],
+            "not_trunk": ["cards", "assemble", "value_head", "pass_head", "ptr_query", "x_head", "tgt_query"]}
+    for g, mods in want.items():
+        assert members[g] == mods
+        assert torch.allclose(grams[g], direct(mods), atol=1e-6)
+        assert sizes[g] == sum(e - s for m in mods for s, e in span[m])
+    # the groups partition the probe, and the old `heads` is everything outside the trunk
+    parts = grams["trunk"] + grams["inputs"] + grams["value"] + grams["heads"]
+    assert torch.allclose(parts, grams["all"], atol=1e-6) and grams["all"] is res["gram"]["all"]
+    assert torch.allclose(grams["not_trunk"], res["gram"]["all"] - res["gram"]["trunk"], atol=1e-6)
+    assert sizes["trunk"] + sizes["inputs"] + sizes["value"] + sizes["heads"] == sizes["all"] == probe.n_params
+    n = res["n_traj"]
+    t = {g: signal_noise(grams[g], n)["S"] / signal_noise(grams[g], n)["S_se"] for g in grams}
+    assert t["prio"] > 4 and t["heads"] > 4 and abs(t["other_heads"]) < 4 and abs(t["value"]) < 4
+    # the old group's signal is the assembler's, which is what hid the heads
+    s_old, s_in, s_heads = (signal_noise(grams[g], n)["S"] for g in ("not_trunk", "inputs", "heads"))
+    assert s_in / s_old > 0.95 and s_heads / s_old < 0.05
+    assert abs(s_heads - 0.25 * sum(e - s for s, e in span["pass_head"])) < 4 * signal_noise(grams["heads"], n)["S_se"]
+
+
+def test_a_probe_without_a_groups_modules_leaves_the_group_out_and_a_label_is_the_probes_directory():
+    rep = _report()
+    net = _Net()
+    probe = GradProbe(net, n_stores=1, buckets=2)
+    _feed(probe, net, torch.randn(8, probe.n_params), lambda i: 0, lambda i: i)
+    grams, sizes, members = rep.derive(probe.result())
+    assert set(grams) == {"all", "trunk", "head", "other_heads", "heads", "not_trunk"}
+    assert members["other_heads"] == ["head"] and sizes["heads"] == 5 * 3 + 3
+    assert rep.label("data/runs/m13-grad-probe/ns-i172-pg/probe.pt") == "ns-i172-pg"
+    assert rep.label("out/lam08.pt") == "lam08" and rep.label("probe.pt") == "probe"
