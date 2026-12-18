@@ -704,7 +704,11 @@ uv run python scripts/grad_probe_report.py <dir>/probe.pt
 ```
 
 The report prints, per parameter group, the squared norm of the mean gradient, the per-trajectory
-variance around it, and how many trajectories two independent batches need before they agree. A
+variance around it, and how many trajectories two independent batches need before they agree. The
+groups are the trunk, the input encoders (`inputs`), the value head, the priority choice (`prio`),
+every other policy head (`other_heads`), the two together (`heads`) and the auxiliary plan heads with
+the retired scheduler's modules (`aux`); `--groups '*'` prints every stored module too. A report from before 2026-12-17 printed everything outside the trunk as `heads`,
+which is `not_trunk` now. A
 mean within two standard errors of zero says the iteration's update is mostly noise there. On our
 plateau checkpoint the trunk read 0.3 standard errors from zero on 7,677 trajectories
 ([ADR-0139](../decisions/ADR-0139-m13-closeout.md)).
