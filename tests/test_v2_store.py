@@ -7,6 +7,7 @@ these tests show of those asks rests on it alone until the fork's controller wri
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 
 import numpy as np
@@ -277,6 +278,18 @@ def test_a_name_or_a_key_outside_its_table_is_counted_and_still_encoded():
     a, b = full.encode(pos), empty.encode(pos)
     assert a.n_leaves == b.n_leaves                    # the same leaves, as symbols of their own
     assert empty.counts["name_outside_table"] > 0 and (b.leaf_kind == encode.CARD).sum() == 0
+
+
+def test_a_split_card_is_read_by_its_first_face():
+    """The card table names a split card by its first face, and a frame spells it "A // B"."""
+    t = tables()
+    pos = next(p for p in positions(0) if "obs" in p.ask and any(c.get("n") in t.card_row for c in p.ask["obs"]["ents"]))
+    name = next(c["n"] for c in pos.ask["obs"]["ents"] if c.get("n") in t.card_row)
+    ask = json.loads(json.dumps(pos.ask).replace(json.dumps(name), json.dumps(f"{name} // Other Half")))
+    one, two = encode.Encoder(t), encode.Encoder(t)
+    a, b = one.encode(pos), two.encode(dataclasses.replace(pos, ask=ask))
+    assert (a.leaf_kind == encode.CARD).sum() == (b.leaf_kind == encode.CARD).sum() > 0
+    assert one.counts["name_outside_table"] == two.counts["name_outside_table"]
 
 
 def test_players_are_given_relative_to_the_seat():

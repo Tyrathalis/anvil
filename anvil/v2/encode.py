@@ -197,6 +197,9 @@ class Encoder:
 
     def _name(self, tok: int, path: str, name: str) -> None:
         row = self.tables.card_row.get(name)
+        if row is None and " // " in name:
+            # the card table names a split card by its first face (anvil.encoder.cardtext)
+            row = self.tables.card_row.get(name.split(" // ")[0])
         if row is None:
             self.counts["name_outside_table"] += 1
             self._sym(tok, path, name)

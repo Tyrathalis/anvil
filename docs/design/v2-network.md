@@ -1,6 +1,6 @@
 # v2's reader, network, trainer and server
 
-**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The decisions in the last section are the build session's and the user has not ruled on them. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](../ops/opus-v2-build2-review-2026-12-17.md)).
+**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The user ruled on the decisions in the last section 12-17: all seventeen stand as recommended, three with additions. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](../ops/opus-v2-build2-review-2026-12-17.md)).
 
 ## The path of a position
 
@@ -49,22 +49,22 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 
 Payment, cost-part and target asks, a model's own answers with their probabilities, a handover's and a fault's answers are in no real frame (`O-119`). The reader, the encoder and the decoder take them from the contract's hand-written fixture, and each is one rule table or one branch to change when the fork's controller writes real ones.
 
-## Decisions the user has not ruled on
+## The build's decisions, as ruled 12-17
 
-Each is how the code stands, with the build session's recommendation.
+Each is how the code stands, with the build session's recommendation. The user accepted every recommendation 12-17 ([record](m14-running-record.md), 12-17 16:45), with the additions marked **Ruled** under 5, 7 and 12.
 
 1. **Leaves with hashed field paths, and no game vocabulary in the code.** Recommended: keep. A new field needs one rule and no new table.
 2. **Options inside the trunk.** Every option attends to the state and to the other options, at the cost of a longer sequence (mean 170 tokens, at most 587 in 240 games). Recommended: keep; it is the simpler form and the measured lengths are small.
 3. **Pick memory as a sum with the place, not a recurrent cell.** Recommended: keep until a task's whole-answer agreement says otherwise.
 4. **Card text and a learned identity, with no structured card features.** Recommended: keep for the first rung, and read the rung's bars by card type before adding any.
-5. **A name or an ability key outside its table is a hashed symbol of its own, and is counted.** In 240 games 3.9% of card-name leaves and 5.4% of ability keys were outside. Recommended: keep the fallback, and rebuild the ability table on the fork's final keys (`O-105`) before the first rung.
+5. **A name or an ability key outside its table is a hashed symbol of its own, and is counted.** In 240 games 3.9% of card-name leaves and 5.4% of ability keys were outside. Recommended: keep the fallback, and rebuild the ability table on the fork's final keys (`O-105`) before the first rung. **Ruled:** kept. The fork's cleaning of the ability key is a prerequisite of the first rung, since a key that holds a card's engine id hashes to a new symbol in every game. A split card, which a frame spells "A // B", is read by its first face, as the card table names it. The first rung registers a bar on the share of leaves outside the tables (`O-142`).
 6. **The history's window is one cycle of turns of the kinds `events.yaml` marks, with the view's refusals.** Mean 37 events, at most 394. Recommended: keep.
-7. **An action's earlier answers are found by the ask's `act`, and where an ask has none, by adjacency:** the same callback, turn and phase with no event between. Recommended: replace the inference with an id on the asks of one engine call at interface version 5 (`O-140`).
+7. **An action's earlier answers are found by the ask's `act`, and where an ask has none, by adjacency:** the same callback, turn and phase with no event between. Recommended: replace the inference with an id on the asks of one engine call at interface version 5 (`O-140`). **Ruled:** version 5 carries the id. The change is made once, with the fork controller's first real frames, when the shapes of payment, cost and target asks are settled too; the inference stands until then.
 8. **A teacher's set is learned in the order of the view's places.** Recommended: keep; a set has no order of its own.
 9. **The stops list of the game header is not given to the network.** Recommended: keep; contracts 2.10.4 gives it to the environment.
 10. **The registered limits:** 2,048 tokens, 32,768 leaves, 1,024 pointers, a number span of 64 and a batch of 65,536 padded tokens. Recommended: keep; the largest position in 240 games is 587 tokens and 4,812 leaves.
 11. **Under imitation the value head's target is the seat's final score.** Recommended: keep for the first rung.
-12. **A fit record serves a task once the fit has read `fit_min` decisions of it, default 1.** Recommended: the first rung's read sets `served` by its bars, and the count stays as evidence.
+12. **A fit record serves a task once the fit has read `fit_min` decisions of it, default 1.** Recommended: the first rung's read sets `served` by its bars, and the count stays as evidence. **Ruled:** the rung's read sets it, against a bar of not dramatically worse than the teacher. A count floor stays under the bar, so a task with too few held-out decisions is unserved and reported as short of data, and the rung's corpus is sized for the rare tasks. Whether a task is served is decided for a whole action where the heuristic plans across callbacks (`O-145`).
 13. **A fault's attempted picks count for nothing in the outcome source, and its transition is a step of the environment.** Recommended: keep.
 14. **`anvil.outcome.classify_end` reads a loop cap written as `loop:<callback>` in the reason.** Recommended: keep the reader tolerant and fix the writer's spelling (`O-141`).
 15. **The alone mode is the proof mode and the batched mode is the default.** Recommended: keep, and run the clone's generation proof alone.
