@@ -42,7 +42,7 @@ def test_a_snapshot_jar_is_named_by_the_file_beside_it(tmp_path):
     # a note that is not a hash marks a build of no commit, and is told apart from no file at all
     (tmp_path / "old.commit").write_text("08a27b571b+sort(uncommitted)\n")
     assert jar_identity(jar) == {"commit": None, "dirty": False, "source": "bad-commit-file"}
-    assert "does not hold a commit hash" in problem(jar_identity(jar), B)
+    assert "does not hold a commit hash" in (problem(jar_identity(jar), B) or "")
     # the manifest wins over the file
     named = _jar(tmp_path / "new.jar", f"Anvil-Commit: {A}\r\nAnvil-Dirty: false\r\n")
     (tmp_path / "new.commit").write_text(B)
@@ -52,10 +52,10 @@ def test_a_snapshot_jar_is_named_by_the_file_beside_it(tmp_path):
 def test_a_jar_of_another_commit_or_of_a_dirty_checkout_is_a_problem():
     ok = {"commit": A, "dirty": False, "source": "manifest"}
     assert problem(ok, A) is None
-    assert "would play on that checkout's card scripts" in problem(ok, B)
-    assert "dirty" in problem({"commit": A, "dirty": True, "source": "manifest"}, A)
+    assert "would play on that checkout's card scripts" in (problem(ok, B) or "")
+    assert "dirty" in (problem({"commit": A, "dirty": True, "source": "manifest"}, A) or "")
     # an unnamed jar is refused too: its games would be recorded as the checkout's
-    assert "names no commit" in problem({"commit": None, "dirty": False, "source": "unnamed"}, A)
+    assert "names no commit" in (problem({"commit": None, "dirty": False, "source": "unnamed"}, A) or "")
     # a short hash in a .commit file is compared as a prefix
     assert problem({"commit": B[:10], "dirty": False, "source": "commit-file"}, B) is None
     assert same_commit(B[:10], B) and not same_commit("", B) and not same_commit(A[:10], B)
