@@ -1,6 +1,6 @@
-# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143; amended by ADR-0144 and ADR-0145)
+# M14 plan — v2: a model that answers every engine decision, trained on one signal at a time (OPENED 2026-12-16, ADR-0143; amended by ADR-0144, ADR-0145 and ADR-0146)
 
-**Doc status:** living · M14 plan. Opened 2026-12-16 by [ADR-0143](../decisions/ADR-0143-m14-charter.md) and amended the same day by [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), after reviews by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md). The user accepted both, each with one change: the main run is spent in blocks of rising length, and the blocks are counted in games. The user agreed the game counts the same day. Figures that are this session's are marked. The record is [m14-running-record.md](m14-running-record.md).
+**Doc status:** living · M14 plan. Opened 2026-12-16 by [ADR-0143](../decisions/ADR-0143-m14-charter.md) and amended the same day by [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), after reviews by [Astra](../ops/gpt-m14-plan-review-2026-12-16.md) and [Neon](../ops/neon-m14-plan-review-2026-12-16.md). The user accepted both, each with one change: the main run is spent in blocks of rising length, and the blocks are counted in games. The user agreed the game counts the same day. [ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), accepted 12-17, states the goal the milestone serves and moves the recipe's second run onto the precon pool. Figures that are this session's are marked. The record is [m14-running-record.md](m14-running-record.md).
 
 *Status: OPEN. Build 0 is closed ([ADR-0142](../decisions/ADR-0142-upstream-merge-20261215.md)), the undo's first measurement included ([findings](../ops/undo-measurement-2026-12-16.md)). Build 1's interface freeze is done at interface version 4: 240 real heuristic games written by a prototype frame writer pass every check the files hold, after an Opus instance's review of version 3 found leaks the swap test could not see ([v2-interface.md](v2-interface.md), "Real frames" and "The review of version 3"). The fork's first four commits were proved 12-17 as `33320f3940` ([lineage](fork-lineage.md)): the forkcheck's named profiles, the jar's identity (`O-101`), a copy's own hidden-keyword lists (`O-113`) and the event subscriber, off by default. Four more commits the same day make one jar play one seed the same way at every launch (`O-123` to `O-125`), and the pin is `04b0f0696d`. The undo is next (`O-095`). Build 2's Python side is merged 12-17: the reader, encoder, network, sources, trainer and server pass their tests and read 240 real games ([v2-network.md](v2-network.md)); the engine source's step, generation, the holdout and whatever needs the fork's worker are not built, and its seventeen decisions are ruled as recommended ([v2-network.md](v2-network.md)). The prototype is a reference: it moves 1 of 240 games (`O-117`) and misses plays in its listing (`O-118`), payment, cost and target asks are in no real frame yet (`O-119`), and five faults of its tracker are open (`O-122`).*
 
@@ -9,6 +9,8 @@
 **M14 builds v2 and takes it through its first rung and its main run on the pin `08a27b571b`.** v2 is a single option scorer that answers every decision the engine asks of its seat, with no heuristic behind it unless control is handed over in writing. It trains on one signal at a time from sources built to be swapped. The milestone's product is a v2 network with a ladder of comparable checkpoints, read against the old architecture's two references on the same pin, and a measured answer to whether the engine source beats continued outcome training from inside the climb.
 
 The deployable asset is still the network alone. The benchmark it builds toward is Commander precons, two-player first.
+
+**The goal the milestone serves is the recipe** ([ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), the user, 12-17): a simple and repeatable method that produces a model that plays Magic. M14 is the recipe's first run from an empty network. The first rung and the first block are on `cf2ca6ba`, and the recipe is then run again, unchanged, on the precon pool (Build 4).
 
 ## What is already agreed
 
@@ -28,6 +30,7 @@ The deployable asset is still the network alone. The benchmark it builds toward 
 | The main run is spent in shorter blocks of rising length, and nothing waits on v2 reaching the old architecture's level | Build 4 below | the user, 12-16 |
 | The amendments after the two reviews: the build order, a bar for each task, the main run's read, the fit with the source test, and the close | [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md) | the user, 12-16 |
 | The main run's checkpoints are counts of games; hours are its cost and the source test's clock | Build 4 below | the user, 12-16 |
+| The goal is the recipe, read on six lines; the pool is `cf2ca6ba` through the first block and the precon pool after it, on all 178 decks | [ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md) | the user, 12-17 |
 
 ## The facts it starts from
 
@@ -115,6 +118,7 @@ The main run starts from the end of the first rung with the search off. It is on
 - **The talk after a read** picks the next block as registered, a block of another count, or the main run's close at that checkpoint. A close after one block is allowed.
 - **The plateau** is two block-to-block gains in a row whose upper bound is under the margin registered at the calibration. Too little precision to tell is reported as that.
 - The rollout audit of the value head runs every iteration. The loop watches for unstable updates and confirms a loss of strength against a registered baseline (`O-056`); a 400-game in-loop read cannot see 2pp.
+- **After the first block the default next step is the recipe's second run, on the precon pool** ([ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), decisions 6 and 7). The first block's talk picks it unless the first block leaves v2's rate of gain unresolved beside the old architecture's, and the blocks of 28,800 and 57,600 games on `cf2ca6ba` are run only in that case. The second run starts from an empty network on all 178 precon decks, with its own first rung and no setting changed. It is registered before its launch: the recipe as one document, the band a repeat must land in, its reads on ADR-0140's reference opponents, and the decks held out of training (`O-070`). The pool is prepared beside Build 1 (`O-147`). Which run the source test's gate is taken from is settled at the same talk (`O-011`).
 - **Built beside the run:** the game that seats v2's controller against the old bridge's, with the two-server harness it needs in Python. The close's head to head needs it and the first reads do not.
 
 ### Build 5 — the engine source and the source test
@@ -125,7 +129,7 @@ The engine source is built on v2 beside the main run and never holds it up. Buil
 
 1. Builds 1 and 2 pass their proofs.
 2. The first rung closes as above.
-3. The main run has closed at a block's end on the user's word.
+3. The main run has closed at a block's end on the user's word. The recipe's second run, on the precon pool, has closed at a block's end on the user's word or is reported as not run, and its reads are reported apart from the verdict.
 4. The source test's gate has run once, and whatever it bought has closed by its own rules; or it is reported as not run.
 5. A closeout ADR reports three results apart, and a result that was not measured is reported as not measured:
    - **Completeness:** every ask answered, with faults under their ceilings.
@@ -147,7 +151,7 @@ Each stops the work for a talk with the user. None is a verdict. They are taken 
 
 The user agreed all nine, with a change to the sixth, and then the amendments to the second, third, fourth, sixth and ninth.
 
-1. **The pool stays `cf2ca6ba` for the whole milestone,** so that v2 is read against the references. Pool growth by precon era (`O-012`) is the milestone after. The precon read stays a guard on unseen cards.
+1. **The pool is `cf2ca6ba` through the first rung and the first block,** so that v2's rate of gain is read beside the old architecture's and against the references. The recipe's second run is on the precon pool (`O-012`; Build 4), by [ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), which amends the charter's hold for the whole milestone. On `cf2ca6ba` the precon read stays a guard on unseen cards.
 2. **Revealed cards are carried as known cards in the observation.** The design is owed at the interface freeze (`O-111`).
 3. **Every answer is decoded one pick at a time, the ordering and set surfaces included.** Two tests are owed: two answers that differ only in order, and agreement on whole answers. Contracts 4.1.6 requires of the scorer the memory of pick order it needs, which is not built, and payments were not in the pilot.
 4. **Card naming is imitated from a teacher that does not peek,** and a seat knows its own decklist by default (ADR-0145; Build 3, `O-110`).
@@ -159,4 +163,4 @@ The user agreed all nine, with a change to the sixth, and then the amendments to
 
 ## Not in M14 (each routed in the registry)
 
-Pool growth and the capacity probe (`O-012`), the precon benchmark's own document (`O-070`), the four-player track (`O-019`), the hidden-card head and the belief sampler (`O-018`), learned stops (`O-091`), a length term in the reward (`O-020`), a critic as a source and the gates' reruns (`O-017`), the masked student (`O-061`), the next-event head, the luck ledger's recertification until an Ante-corrected read is wanted (`O-094`), and the unscheduled list (`O-028`, `O-050`).
+The trunk-capacity probe unless the precon run falls short (`O-012`), the four-player track (`O-019`), the hidden-card head and the belief sampler (`O-018`), learned stops (`O-091`), a length term in the reward (`O-020`), a critic as a source and the gates' reruns (`O-017`), the masked student (`O-061`), the next-event head, the luck ledger's recertification until an Ante-corrected read is wanted (`O-094`), and the unscheduled list (`O-028`, `O-050`).

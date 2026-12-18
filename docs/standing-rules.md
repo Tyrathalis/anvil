@@ -75,6 +75,7 @@ Maintenance: when an ADR births a rule, add it here in the same commit batch; wh
 
 ## Scoping and routing
 
+- **Work is on the path if it moves one of the recipe's six lines or is needed by work that does.** The lines are complete, strong, playable, cheap, repeatable and simple. Everything else is parked by name in the registry and takes no session, and a read whose answer would not change the recipe is not run ([ADR-0146](decisions/ADR-0146-the-goal-is-the-recipe.md)).
 - **Capabilities over heuristic fallback** (user default): keep or add model capabilities unless dramatically weaker, on the compounding-surface hypothesis.
 - **Promote on cleared gate** (user default) unless the run itself is suspect.
 - **One decision mechanism per milestone; surfaces attribute through per-tag reads.** Search-acted surfaces under a margin-gated acting rule (with the natural line always in the option set) are exempt and may bundle without per-surface attribution ([ADR-0097](decisions/ADR-0097-m11-charter-adjudication.md), [ADR-0101](decisions/ADR-0101-architecture-review-m12-recharter.md)).

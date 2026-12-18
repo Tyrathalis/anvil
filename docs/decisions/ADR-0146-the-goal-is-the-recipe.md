@@ -1,8 +1,8 @@
 # ADR-0146: The goal is the recipe, a simple and repeatable method that produces a model that plays Magic; the next step is two-player Commander precons with a bot players can reach
 
 - **Date:** 2026-12-17
-- **Status:** proposed (decisions 1 to 3 are the user's words of 12-17; decisions 4 to 8 are this session's and wait on the user, `O-146`)
-- **Amends:** ADR-0143 (charter decision 1, the pool held for the whole milestone), if decision 6 is accepted
+- **Status:** accepted (the user, 2026-12-17: decisions 1 to 3 are the user's words, and decisions 4 to 8 were accepted as written)
+- **Amends:** ADR-0143 (charter decision 1, the pool held for the whole milestone)
 - **Design-doc anchor:** the opening and §13 of anvil-design-v2.md
 
 ## Context
@@ -45,3 +45,12 @@ The user asked on 12-17 for an audit of whether the project's goals had become u
 - **The holdout is defined before the pool grows.** Today's precon read is on decks and cards the model has not seen. A pool of all 178 decks leaves none, so `O-070`'s document names the decks held out of training and the read that takes the guard's place.
 - **On acceptance** `O-012` and `O-070` move from after M14 into it, the open items of Builds 1 and 5 are each asked whether the first run from an empty network needs them, and an item is raised for the playable seat. Until then the registry holds one item, `O-146`.
 - **No standing rule is born while this is proposed.** Decision 5 becomes one on acceptance.
+
+## Addendum, 2026-12-17: accepted
+
+The user accepted decisions 4 to 8 as written, the same evening. The acceptance carried out the consequences above.
+
+- **Decision 5 is a standing rule,** under "Scoping and routing" in [standing-rules.md](../standing-rules.md).
+- **The M14 plan carries the pool route:** charter decision 1, Build 4 and the done-when clauses ([m14-plan.md](../design/m14-plan.md)).
+- **The registry:** `O-146` is done. `O-012` and `O-070` are routed into M14. `O-147` is the precon pool's preparation, `O-148` the v2 seat in the playable build, `O-149` the Build 1 items the first run may not need, and `O-150` the design doc's marking.
+- **The triage of Builds 1 and 5 was done by the items' text only.** Five Build 1 items are candidates to leave the first run's path, and none is moved until the fork session confirms it (`O-149`). The source test stays, and which run its gate is taken from is settled at the first block's talk (`O-011`).
