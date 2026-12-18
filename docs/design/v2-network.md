@@ -36,6 +36,15 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 - **A sampled answer** is drawn from a generator seeded by the salt, the game's seed, the seat and the ask's count.
 - **`alone=True`** serves each position in a batch of its own with deterministic operations, and is the same twice in every number. The batched mode's answers were the same in 10,936 of 10,936 asks; its log probabilities move in the sixth decimal.
 
+## Reads
+
+- **`reads.py` scores a game through `anvil.outcome` and through nothing else.** A win is 1, a rules draw a half for each seat, a cap 0 for every seat, and a void or a stop has no score. A side is read from v2 frames (`game_end`), or from an old-bridge run's `games.jsonl` (`row_ends`) when the side is a reference that played through the old bridge. The two readers give the same outcome on a run that has both: 240 of 240 games of the frame run of 12-17.
+- **A paired read joins two sides on seed, decks and seat** and takes the difference over the keys both sides scored (`paired_rows`). It reports what the join lost by cause: keys on one side alone, and keys unscored on a side.
+- **A difference is restated with every lost game counted against the arm** (`restated_rows`). A void, unscored, missing or faulted game of the arm scores 0, and such a game of the reference scores 1 for the reference. A verdict that holds only without its lost games is invalid ([plan](m14-plan.md), done when 6). The restatement is the lowest the mean over every key can be. It is no bound on the plain figure: a key the arm lost and the reference lost the game of restates at 0, so a plain figure below zero can restate higher. A rule that the arm is below is registered on the plain figure.
+- **A figure has four errors, and its own takes a pairing key as one draw.** Fits read on one set of seeds share each deal, and fits paired with one reference share the reference's game, so their rows are not independent: with F fits on one reference the per-row error is short by about sqrt((F + 1) / 2). `se` is clustered on the key where a key is met twice and is the plain error otherwise, and every t is on it. `se_matchup` is clustered on the two decks. `se_decks` takes the decks as a sample: two games are dependent where they share a deck in either seat (`dyadic_se`). `se_rows` is printed where keys are shared, as the short error.
+- **`variance.split` separates a read's variance by source**: the game, the seed's deal where runs share seeds, the deck group, the run and the run by deck. It is a method of moments on half squared differences of pairs of games, with a delete-one-deck jackknife error. A design that cannot separate two sources gets their sum under one name and a line saying so; one run gives no run part, and the report says "not estimable". A component is not cut at zero, and an error of the mean is never under the one with fewer sources. The run part has no jackknife error, since deleting a deck says nothing of how few the fits are; its line gives the range a variance on that many fits is known to within. The deck group is the read seat's deck by default, since a matchup holds both seatings and a seat's score varies little between matchups of one deck. The split has one deck factor and a game has two decks, so its last error (every source, the deck groups too) is not the error of a mean with the decks as a sample; `se_decks` is.
+- **`average.py` averages a run's committed iterations** into a directory a reader loads and the trainer refuses to resume from. It reads which tensors are frozen from the network and refuses inputs whose frozen tensors, net, recipe, lineage, stores or run directory differ. `--last N` takes the last N committed iterations and refuses a window with an iteration missing from it. The trainer refuses an average by its kind.
+
 ## Instruments
 
 | Instrument | What it proves |
@@ -43,9 +52,13 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 | `scripts/v2_reader_check.py` | A run reads and encodes end to end with no refusal, no unread field and no position over a limit; a mutation audit finds no scalar dropped silently. |
 | `scripts/v2_serve_check.py` | How often the batched server's answer differs from the server alone, and that alone is the same twice. |
 | `scripts/v2_train.py` | The training driver on stored frames; `--clone-of` and `--salt` clone a run. |
-| `scripts/v2_game_score.py` | A run's score through `anvil.outcome`, with games by kind, caps by reason and voids by cause. |
+| `scripts/v2_game_score.py` | A read's score through `anvil.outcome`, with games by kind, caps by reason and voids by cause. Several fits, a reference, the restated difference and the variance split are printed when named. |
+| `scripts/v2_arm_close.py` | A v2 arm's closeout packet from its file under `docs/data/arms/`: every read recomputed, every pre-registered rule tested, and nothing published under `--strict` while a run, an expectation or a rule holds ([guide](../data/README.md)). |
+| `scripts/avg_ckpts.py` | The weight average of v2 iterations (directories, or `--last N <run>`) or of old checkpoints (files). |
 
 ## What rests on the fixture alone
+
+The reads are tested on frames written by hand and on the stock frame run, whose every seat is the engine's own: no real frame holds a model seat, a fault or a void. The drivers that launch a read's games wait on the fork's worker. The frame run's header states no pool and its manifest none either; a read takes a blank pool or format from the run's manifest, and a strict close holds a side that states no pool.
 
 Payment, cost-part and target asks, a model's own answers with their probabilities, a handover's and a fault's answers are in no real frame (`O-119`). The reader, the encoder and the decoder take them from the contract's hand-written fixture, and each is one rule table or one branch to change when the fork's controller writes real ones.
 
