@@ -6,7 +6,7 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-17
+as_of: 2026-12-18
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
@@ -65,7 +65,7 @@ rows:
     thing: Research fork pin
     value: "`edeae5948a`"
     note: >-
-      `master`, local and not yet pushed (the pushed pin is `04b0f0696d`), on upstream `d39bff03e9`; moved
+      `master`, pushed 12-18, on upstream `d39bff03e9`; moved
       12-17 23:50 by the seven commits of the undo of an action
       ([lineage](docs/design/fork-lineage.md)). It is not a boundary: nothing calls the undo outside the
       forkcheck's flags and the tests, and each commit's jar matched the era's forkcheck baseline on 500

@@ -291,3 +291,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Not done, not checked.** The undo is called by nothing but the proof and the tests. No bridged seat, mulligan, subgame or mark inside an action was undone. The damage control was not run again on the tip. The first three commits' jars were not put through the undo's proof, only the tip's. Nothing is pushed: Anvil `main` is ahead of its remote, and the fork's `master` and `v2-build1` are local at the pin. `../forge-b1c` is detached at `3bfcd2ed77`, and the reviewer's worktree `../forge-undo-review` is left for the user to prune.
   - **Surprised:** a proof with a whole-state comparison, a replay and 500 matching games read clean over three real holes, because the instrument's walk was written from the same rule as the walk it checked. An instance told to break it found them in 38 minutes. And the size of a hash table is state: two of the day's four misses were containers holding the right things in another order.
 
+
+## 2026-12-18
+
+- **12-18 08:10, the user accepted the undo's void limit, and the pin is pushed** (`O-157` done).
+  - **The limit, as proposed 12-17.** Live play holds when more than 1 in 10,000 attempted undos void, or when the undo voids more than 1 game in 200. Each figure is read only once three voids are counted, and any void in a proof run is a finding on its own. The [plan](m14-plan.md)'s hold condition carries it. It is first read in Build 3, where live play first undoes.
+  - **Pushed at the user's word.** The fork's `master` and `v2-build1` went from `04b0f0696d` to `edeae5948a` on `origin`, both fast-forwards, and a fetch reads both remote branches at the pin. Anvil's `main` is pushed with this entry. No run was live.
+  - **Not done.** Nothing else changed: no fork commit, no run, and the controller (`O-096`) is not started.

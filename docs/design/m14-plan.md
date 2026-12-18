@@ -141,7 +141,7 @@ The engine source is built on v2 beside the main run and never holds it up. Buil
 
 Each stops the work for a talk with the user. None is a verdict. They are taken in this order: validity and safety, then the source test's disposition, then the user's choice at a block's end.
 
-- **The undo voids more than its limit,** counted per attempted undo and per game, in live play in Builds 3 to 5. The limit is registered when an undo of a real action is first measured in the mainline. The mainline's first measurement, 12-17, read no void in 217,982 undone steps of heuristic play, and a limit is proposed to the user (`O-157`).
+- **The undo voids more than its limit,** counted per attempted undo and per game, in live play in Builds 3 to 5. The limit, registered 12-18 (the user; `O-157`): live play holds when more than 1 in 10,000 attempted undos void, or when the undo voids more than 1 game in 200. Each figure is read only once three voids are counted. Any void in a proof run is a finding on its own. The mainline's first measurement, 12-17, read no void in 217,982 undone steps of heuristic play, which puts the rate under 1.4 in 100,000 at 95%.
 - **A fault class passes its ceiling, or the clock's voids pass their limit.**
 - **The first rung is under its floor** after its diagnosis and second round.
 - **A block is losing:** two in-loop reads in a row, each paired with the rung's day-zero read on the same seeds, both at t of −2 or under; or a block-end read below the rung at −2 or under.

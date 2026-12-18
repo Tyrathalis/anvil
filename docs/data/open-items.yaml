@@ -647,8 +647,8 @@ items:
     state: open
     note: "`SpellAbility.hashCode` and `equals` go by id, and the AI's timeout tracker keys on the game's id. Research games run one to a JVM and the first run keeps no copy, so nothing meets it today. It is settled before the first copy that v2 keeps across an action, with `O-100`."
   - id: O-157
-    item: The undo's void limit, a hold condition of the plan - the session's proposal waits on the user.
+    item: The undo's void limit, a hold condition of the plan.
     source: "[plan](docs/design/m14-plan.md), hold conditions; the undo's proof, 12-17"
     destination: user
-    state: waiting-user
-    note: "The plan registers the limit when an undo is first measured in the mainline. Measured 12-17 on heuristic play - no void in 217,982 undone steps of 500 games, so under 1.4 in 100,000 at 95%. Proposed: live play holds when more than 1 in 10,000 attempted undos void or more than 1 game in 200 is voided by the undo, each read once three voids are counted, and any void in a proof run is a finding on its own. A mark cost a median of 27 ms and an undo 13 ms on about 76,000 objects, so how often the controller marks is a cost question for its design and not a limit. It holds no work up before Build 3."
+    state: done
+    note: "The plan registers the limit when an undo is first measured in the mainline. Measured 12-17 on heuristic play - no void in 217,982 undone steps of 500 games, so under 1.4 in 100,000 at 95%. Proposed: live play holds when more than 1 in 10,000 attempted undos void or more than 1 game in 200 is voided by the undo, each read once three voids are counted, and any void in a proof run is a finding on its own. A mark cost a median of 27 ms and an undo 13 ms on about 76,000 objects, so how often the controller marks is a cost question for its design and not a limit. It holds no work up before Build 3. **Done 12-18** - the user accepted the limit as proposed, and the plan's hold condition carries it."
