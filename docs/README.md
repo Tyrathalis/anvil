@@ -59,6 +59,7 @@
 - [playercontroller-override-plan.md](design/playercontroller-override-plan.md) — the 109-method decision surface
 - [quickstart-custom-pool.md](design/quickstart-custom-pool.md) — run the BC → self-play loop (and, optionally, the search) on your own decklists in a supported format, with the defaults that worked externally
 - [run-holdout-bank-read.md](design/run-holdout-bank-read.md) — the segment-boundary recipe for the second, frozen state-ranking holdout ([ADR-0124](decisions/ADR-0124-anchor-bank-refresh.md) 11-02 addendum); the per-bank `read.md` is this file filled in
+- [v2-network.md](design/v2-network.md) — describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](design/m14-running-record.md), 12-17. It builds to [contracts](design/v2-contracts.md) section 4 and the frozen [interface](design/v2-interface.md) at version 4. The decisions in the last section are the build session's and the user has not ruled on them. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](ops/opus-v2-build2-review-2026-12-17.md)).
 
 **Surveys (ecosystem intelligence, dated snapshots):**
 

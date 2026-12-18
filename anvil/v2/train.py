@@ -1,0 +1,600 @@
+"""v2's trainer and the run state that can be cloned whole (contracts 4.4 to 4.6; `O-098`, `O-044`).
+
+One trainer and one loss expression serve every source (`anvil.v2.sources`).
+A recipe is registered whole: its source, its constants, its sampling unit and
+its batch's shape are one record in the run's state, and changing the source
+is changing the recipe.
+
+**Nothing here draws from a random stream that is not a function of the
+recipe's salt and the run's counters.** The positions of step `k` of iteration
+`i` are `sample(salt, i, k)`. A run's state is therefore its files and its
+counters, and a clone with the same salt continues identically because it has
+nothing else to carry.
+
+**A whole state is written at every iteration, the first included.** It is one
+directory `iter-NNNN` holding the checkpoint, the optimiser's state and a
+state record (the recipe, the network's sizes, the counters, the schedule's
+place, the fit records, the guards' baselines, the wall used and the stores by
+reference, in order), with a manifest of every file's hash written last. The
+wall used is in the counters and is the one thing two identical runs differ in. A
+directory without its manifest is not a committed iteration and is never read.
+The manifest guards against a state that is damaged or mixed by accident; it
+is not signed, and a hand that rewrites it with new hashes is not caught.
+
+The engine source's direction is tested (`tests/test_v2_sources.py`) and is not
+wired into a step here: its search rows are Build 5's.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import time
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Iterable, Sequence
+
+import numpy as np
+import torch
+
+from anvil.v2 import batch as B
+from anvil.v2 import sources as S
+from anvil.v2 import store
+from anvil.v2.encode import Encoded, Encoder, Limits, OverLimit, Tables
+from anvil.v2.net import V2Net
+
+SOURCES = ("imitation", "outcome")
+TERMS = ("policy", "value")
+MANIFEST = "manifest.json"
+LINEAGE = "lineage.json"
+
+
+class StateError(ValueError):
+    """A run state that is not whole: a missing manifest, a hash that does not
+    match, or a store other than the one the state was written on."""
+
+
+# --- the recipe --------------------------------------------------------------------------
+
+
+@dataclass
+class Recipe:
+    """A recipe, registered whole (contracts 4.4.9)."""
+
+    source: str = "imitation"
+    salt: int = 0
+    # The sampling unit and the batch's shape. Imitation samples decisions;
+    # the outcome samples whole seat-games and reads each in order.
+    batch: int = 64
+    steps: int = 100                 # steps an iteration
+    chunk: int = 64                  # positions a forward pass of a whole game
+    # The constants are the recipe's and never a game's own length (4.4.10).
+    constant: float = 64.0           # the policy loss's divisor
+    value_constant: float = 64.0     # the value loss's divisor
+    value_coef: float = 1.0
+    entropy_floor: float = 0.0       # the outcome recipe's hinge: entropy under it is pushed up
+    entropy_coef: float = 0.0
+    lam: float = 0.97                # the charter, 12-16
+    rho_clip: float = 1.0
+    c_clip: float = 1.0
+    lr: float = 3e-4
+    warmup: int = 100                # steps of linear warm-up
+    weight_decay: float = 0.0
+    grad_clip: float = 1.0
+    value_stopgrad: bool = False
+    alloc_stopgrad: bool = True      # the allocation head's fit is Build 5's
+    span: int = 64
+    max_history: int | None = None
+    grad_rows_every: int = 50        # steps between gradient-norm rows; 0 is never
+    fit_min: int = 1                 # decisions of a task before its fit record says it is served
+
+    def __post_init__(self) -> None:
+        if self.source not in SOURCES:
+            raise ValueError(f"the trainer has no step for the source {self.source!r}")
+
+
+# --- the corpus --------------------------------------------------------------------------
+
+
+@dataclass
+class Example:
+    """One encoded position of a seat with its answer's steps."""
+
+    enc: Encoded
+    steps: list[B.Step]
+    ask: dict[str, Any]              # the view's ask without its observation, for a decoder
+    task: str | None
+    track: int                       # the seat-game it belongs to
+    by: str
+    weightless: bool                 # no source learns from this answer (4.4.12)
+    mu_logp: list[float] | None
+
+
+@dataclass
+class Track:
+    """One seat's game: its examples are `examples[first:first + count]`, in order."""
+
+    key: str
+    seat: int
+    score: float | None
+    end: str
+    first: int
+    count: int
+
+
+@dataclass
+class Corpus:
+    """Encoded seat-games, with the stores they came from by reference and in order."""
+
+    examples: list[Example] = field(default_factory=list)
+    tracks: list[Track] = field(default_factory=list)
+    stores: list[dict[str, Any]] = field(default_factory=list)
+    skipped: Counter = field(default_factory=Counter)
+
+    def add(self, frame: store.Frame, encoder: Encoder, recipe: Recipe) -> None:
+        """Add both seats of a game. A position with no observation is a forced
+        row the engine did not show and is left out; a position over a
+        registered limit is counted and its seat-game is left out whole, since
+        a trace with a hole is not the game's."""
+        for game in store.read_game(frame, recipe.max_history):
+            rec = S.game_record(frame, game, recipe.span)
+            rows = []
+            try:
+                for d in rec.decisions:
+                    if not d.observed:
+                        self.skipped["no_observation"] += 1
+                        continue
+                    ask = {k: v for k, v in d.pos.ask.items() if k != "obs"}     # the arrays hold it
+                    rows.append(Example(encoder.encode(d.pos), d.steps, ask, d.pos.task,
+                                        len(self.tracks), d.by, d.weightless, d.mu_logp))
+            except OverLimit:
+                self.skipped["seat_game_over_limit"] += 1
+                continue
+            self.tracks.append(Track(rec.key, rec.seat, rec.score, rec.end_kind,
+                                     len(self.examples), len(rows)))
+            self.examples.extend(rows)
+
+    @classmethod
+    def from_frames(cls, frames: Iterable[store.Frame], tables: Tables, recipe: Recipe,
+                    limits: Limits | None = None, ref: dict[str, Any] | None = None) -> "Corpus":
+        corpus = cls()
+        limits = limits or Limits(span=recipe.span)
+        encoder = Encoder(tables, limits)
+        n = 0
+        for frame in frames:
+            corpus.add(frame, encoder, recipe)
+            n += 1
+        corpus.stores.append({**(ref or {}), "games": n, "examples": len(corpus.examples),
+                              "encoding": encoding_reference(tables, limits, recipe)})
+        return corpus
+
+    @classmethod
+    def from_run(cls, run: str | Path, tables: Tables, recipe: Recipe,
+                 limits: Limits | None = None, games: int | None = None) -> "Corpus":
+        return cls.from_frames(store.frames(run, games), tables, recipe, limits,
+                               store_reference(run, games))
+
+    def reference(self) -> list[dict[str, Any]]:
+        return self.stores
+
+
+def store_reference(run: str | Path, games: int | None = None) -> dict[str, Any]:
+    """A store by reference: its name, its index files' hashes in order, and
+    how many of its games were read."""
+    run = Path(run)
+    idx = sorted(run.glob("workers/*/v2.idx.jsonl"))
+    return {"run": run.name, "limit": games,
+            "index": {str(p.relative_to(run)): sha256(p) for p in idx}}
+
+
+def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[str, Any]:
+    """What a store's positions were encoded with. A corpus of the same games
+    made with other tables, other limits or another history window is another
+    corpus: its rows point elsewhere and its positions differ."""
+    def digest(rows: dict[str, int]) -> str:
+        return hashlib.sha256(json.dumps(sorted(rows.items())).encode()).hexdigest()
+
+    return {"card_stem": str(tables.card_stem or ""), "abil_stem": str(tables.abil_stem or ""),
+            "cards": digest(tables.card_row), "abilities": digest(tables.abil_row),
+            "n_cards": len(tables.card_row), "n_abilities": len(tables.abil_row),
+            "limits": asdict(limits), "span": recipe.span, "max_history": recipe.max_history}
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+# --- the trainer -------------------------------------------------------------------------
+
+
+def sample(salt: int, iteration: int, step: int, pool: Sequence[int], k: int) -> list[int]:
+    """The members of `pool` a step reads: a function of the salt and the
+    counters and of nothing else."""
+    rng = np.random.default_rng([int(salt), int(iteration), int(step)])
+    k = min(k, len(pool))
+    return [pool[i] for i in rng.choice(len(pool), size=k, replace=False)]
+
+
+class Trainer:
+    def __init__(self, net: V2Net, recipe: Recipe, corpus: Corpus, device: str | torch.device = "cpu"):
+        self.net = net.to(device)
+        self.recipe = recipe
+        self.corpus = corpus
+        self.device = torch.device(device)
+        for st in corpus.stores:
+            enc, cfg = st.get("encoding") or {}, self.net.cfg
+            if enc and (enc["n_cards"] > cfg.n_cards or enc["n_abilities"] > cfg.n_abil):
+                raise StateError("the corpus was encoded against tables larger than the network's")
+            for mine, theirs in ((enc.get("card_stem"), cfg.card_stem), (enc.get("abil_stem"), cfg.abil_stem)):
+                if mine and theirs and str(mine) != str(theirs):
+                    raise StateError(f"the corpus was encoded against {mine} and the network reads {theirs}")
+        self.net.value_stopgrad = recipe.value_stopgrad
+        self.net.alloc_stopgrad = recipe.alloc_stopgrad
+        self.opt = torch.optim.AdamW(self.net.parameters(), lr=recipe.lr, weight_decay=recipe.weight_decay)
+        self.counters: dict[str, Any] = {"iteration": 0, "step": 0, "examples": 0, "picks": 0, "wall": 0.0}
+        self.fit: dict[str, dict[str, Any]] = {}
+        self.guards: dict[str, Any] = {}           # the guards' baselines; none is registered yet
+        self.lineage: list[dict[str, Any]] = []     # the clones behind this run, oldest first
+        self.rows: list[dict[str, Any]] = []       # gradient-norm rows since the last save
+        self.log: list[dict[str, Any]] = []
+        self._decisions = [i for i, e in enumerate(corpus.examples) if self.learns(e)]
+        # The outcome reads the scored games of the seats the model played.
+        self._tracks = [i for i, t in enumerate(corpus.tracks) if t.score is not None and any(
+            self.learns(e) for e in corpus.examples[t.first:t.first + t.count])]
+
+    def learns(self, e: Example) -> bool:
+        """Whether the recipe's source learns from an answer: imitation from a
+        teacher's, the outcome from the model's own. A fault, a forced ask, a
+        handover and a coverage answer are in neither (4.4.12)."""
+        if e.weightless:
+            return False
+        return e.by in S.TEACHERS if self.recipe.source == "imitation" else e.by == S.MODEL
+
+    # --- the schedule ------------------------------------------------------------------
+
+    def lr_at(self, step: int) -> float:
+        r = self.recipe
+        return r.lr * min(1.0, (step + 1) / max(1, r.warmup))
+
+    # --- one step's terms ----------------------------------------------------------------
+
+    def _forward(self, idx: Sequence[int]) -> tuple[B.Batch, dict[str, torch.Tensor]]:
+        ex = [self.corpus.examples[i] for i in idx]
+        b = B.collate([e.enc for e in ex], [e.steps for e in ex]).to(self.device)
+        return b, self.net(b)
+
+    def _value_target(self, idx: Sequence[int]) -> tuple[torch.Tensor, torch.Tensor]:
+        """The value head's own target under imitation: the seat's score, with
+        no weight in a game that has none."""
+        scores = [self.corpus.tracks[self.corpus.examples[i].track].score for i in idx]
+        target = torch.tensor([0.5 if s is None else s for s in scores], dtype=torch.float64)
+        weight = torch.tensor([0.0 if s is None else 1.0 for s in scores], dtype=torch.float64)
+        return target.to(self.device), weight.to(self.device)
+
+    def imitation_terms(self, idx: Sequence[int]) -> dict[str, torch.Tensor]:
+        r = self.recipe
+        b, out = self._forward(idx)
+        direction, weight = S.imitation(out["scores"], b.step_open, b.step_label)
+        target, vweight = self._value_target(idx)
+        return {"policy": S.policy_loss(out["scores"], direction, weight, r.constant),
+                "value": r.value_coef * S.value_loss(out["value"], target, vweight, r.value_constant),
+                "_picks": torch.tensor(float(b.step_label.shape[0])),
+                "_nll": self._nll(out["scores"], b, weight)}
+
+    @staticmethod
+    def _nll(scores: torch.Tensor, b: B.Batch, weight: torch.Tensor) -> torch.Tensor:
+        """The summed surprise at the picks taken. It is a figure for the log:
+        the policy term is a surrogate whose value means nothing."""
+        lp = S.log_policy(scores.detach(), b.step_open).gather(1, b.step_label.unsqueeze(1)).squeeze(1)
+        return -(lp * weight.gt(0)).sum()
+
+    def _trace(self, track: Track) -> tuple[S.Trace, list[int]]:
+        """V-trace over one seat-game from the current network, with no gradient."""
+        r = self.recipe
+        idx = list(range(track.first, track.first + track.count))
+        values, ratios = [], []
+        with torch.no_grad():
+            for at in range(0, len(idx), r.chunk):
+                part = idx[at:at + r.chunk]
+                b, out = self._forward(part)
+                values.append(torch.sigmoid(out["value"].double()))
+                mu = torch.tensor([m for i in part for m in self._mu(i)], dtype=torch.float64,
+                                  device=self.device)
+                ratios.append(S.decision_log_ratio(out["scores"], b.step_open, b.step_label,
+                                                   b.step_pos, len(part), mu))
+        acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in idx], device=self.device)
+        assert track.score is not None
+        return S.vtrace(torch.cat(values), torch.cat(ratios), acted, track.score, r.lam,
+                        r.rho_clip, r.c_clip), idx
+
+    def _mu(self, i: int) -> list[float]:
+        e = self.corpus.examples[i]
+        if not self.learns(e):
+            return [0.0] * len(e.steps)
+        if e.mu_logp is not None and len(e.mu_logp) == 1 and e.enc.form == "number":
+            # A number is one step of the record's decoder, however many
+            # levels reach it: its one probability is the whole answer's.
+            return e.mu_logp + [0.0] * (len(e.steps) - 1)
+        if e.mu_logp is None or len(e.mu_logp) != len(e.steps):
+            raise StateError(f"a model's answer with no probability for each step (example {i}); "
+                             "the outcome source cannot read this store")
+        return e.mu_logp
+
+    def outcome_terms(self, track_idx: Sequence[int]) -> Iterable[dict[str, torch.Tensor]]:
+        """The outcome's terms, a chunk of a seat-game at a time. The trainer
+        sums their gradients before it steps, so a step reads whole games in
+        order however they are cut for memory."""
+        r = self.recipe
+        for t in track_idx:
+            trace, idx = self._trace(self.corpus.tracks[t])
+            for at in range(0, len(idx), r.chunk):
+                part = idx[at:at + r.chunk]
+                where = torch.arange(at, at + len(part), device=self.device)
+                b, out = self._forward(part)
+                acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in part],
+                                     device=self.device)
+                step_dec = where[b.step_pos]
+                direction, weight = S.outcome(out["scores"], b.step_open, b.step_label,
+                                              trace.advantage[step_dec], trace.ratio[step_dec])
+                weight = weight * acted[b.step_pos].double()
+                terms = {"policy": S.policy_loss(out["scores"], direction, weight, r.constant),
+                         "value": r.value_coef * S.value_loss(
+                             out["value"], trace.target[where],
+                             torch.ones(len(part), dtype=torch.float64, device=self.device),
+                             r.value_constant),
+                         "_picks": acted[b.step_pos].sum().float(),
+                         "_nll": self._nll(out["scores"], b, acted[b.step_pos].double())}
+                if r.entropy_coef:
+                    h = S.entropy(out["scores"], b.step_open)
+                    short = (r.entropy_floor - h).clamp(min=0.0) * acted[b.step_pos].double()
+                    terms["entropy"] = r.entropy_coef * short.sum() / r.constant
+                yield terms
+
+    def terms(self, iteration: int, step: int) -> tuple[list[int], Iterable[dict[str, torch.Tensor]]]:
+        r = self.recipe
+        if r.source == "imitation":
+            idx = sample(r.salt, iteration, step, self._decisions, r.batch)
+            return idx, [self.imitation_terms(idx)]
+        idx = sample(r.salt, iteration, step, self._tracks, r.batch)
+        return idx, self.outcome_terms(idx)
+
+    # --- a step --------------------------------------------------------------------------
+
+    def step(self) -> dict[str, float]:
+        r, c = self.recipe, self.counters
+        self.net.train()
+        for g in self.opt.param_groups:
+            g["lr"] = self.lr_at(c["step"])
+        self.opt.zero_grad(set_to_none=True)
+        idx, parts = self.terms(c["iteration"], c["step"])
+        want_rows = bool(r.grad_rows_every) and c["step"] % r.grad_rows_every == 0
+        sums: defaultdict[str, float] = defaultdict(float)
+        params = [p for p in self.net.parameters() if p.requires_grad]
+        total: list[torch.Tensor | None] = [None] * len(params)
+        by_term: dict[str, list[torch.Tensor | None]] = {}
+
+        def add(into: list[torch.Tensor | None], grads: Sequence[torch.Tensor | None]) -> None:
+            for k, g in enumerate(grads):
+                if g is not None:
+                    into[k] = g if into[k] is None else into[k] + g
+
+        for terms in parts:
+            sums["picks"] += float(terms.pop("_picks"))
+            sums["nll"] += float(terms.pop("_nll"))
+            for name, term in terms.items():
+                sums[name] += float(term.detach())
+            if want_rows:        # a gradient for each term, so each has its own norms
+                for name, term in terms.items():
+                    grads = torch.autograd.grad(term, params, retain_graph=True, allow_unused=True)
+                    add(by_term.setdefault(name, [None] * len(params)), grads)
+                    add(total, grads)
+            else:
+                loss = torch.stack([t for t in terms.values()]).sum()
+                add(total, torch.autograd.grad(loss, params, allow_unused=True))
+        for p, g in zip(params, total):
+            p.grad = g
+        norm = float(torch.nn.utils.clip_grad_norm_(params, r.grad_clip))
+        if want_rows:
+            self.rows.extend(self._grad_rows(params, by_term, c))
+        self.opt.step()
+        self._count(idx)
+        c["step"] += 1
+        row = {"iteration": c["iteration"], "step": c["step"], "grad_norm": norm,
+               "lr": self.opt.param_groups[0]["lr"], **dict(sums),
+               "nll_per_pick": sums["nll"] / max(1.0, sums["picks"])}
+        self.log.append(row)
+        return row
+
+    def _grad_rows(self, params: list[torch.nn.Parameter],
+                   term_grads: dict[str, list[torch.Tensor | None]],
+                   c: dict[str, Any]) -> list[dict[str, Any]]:
+        """The gradient-norm rows (contracts 4.6): each term's gradient on the
+        whole batch at the loss's own normalisation, by parameter family,
+        before clipping."""
+        family_of = {id(p): name for name, ps in self.net.families().items() for p in ps}
+        rows = []
+        for term, grads in term_grads.items():
+            sq: defaultdict[str, float] = defaultdict(float)
+            for p, g in zip(params, grads):
+                if g is not None:
+                    sq[family_of[id(p)]] += float(g.double().pow(2).sum())
+            rows.append({"iteration": c["iteration"], "step": c["step"], "term": term,
+                         **{name: sq[name] ** 0.5 for name in self.net.families()}})
+        return rows
+
+    def _count(self, idx: Sequence[int]) -> None:
+        c = self.counters
+        if self.recipe.source == "imitation":
+            examples = [self.corpus.examples[i] for i in idx]
+        else:
+            examples = [e for t in idx for e in self.corpus.examples[
+                self.corpus.tracks[t].first:self.corpus.tracks[t].first + self.corpus.tracks[t].count]
+                if self.learns(e)]
+        c["examples"] += len(examples)
+        for e in examples:
+            c["picks"] += len(e.steps)
+            if e.task is None:
+                continue
+            rec = self.fit.setdefault(e.task, {"source": self.recipe.source, "decisions": 0, "picks": 0})
+            rec["decisions"] += 1
+            rec["picks"] += len(e.steps)
+            rec["iteration"] = c["iteration"] + 1
+            rec["served"] = rec["decisions"] >= self.recipe.fit_min
+        if examples:
+            self.fit.setdefault("value", {"source": self.recipe.source, "decisions": 0})
+            self.fit["value"]["decisions"] += len(examples)
+            self.fit["value"]["served"] = True
+
+    # --- an iteration and its state --------------------------------------------------------
+
+    def iterate(self, run: str | Path) -> Path:
+        """Run one iteration's steps and write its whole state."""
+        start = time.monotonic()
+        for _ in range(self.recipe.steps):
+            self.step()
+        self.counters["iteration"] += 1
+        self.counters["wall"] += time.monotonic() - start
+        return self.save(run)
+
+    def state_record(self) -> dict[str, Any]:
+        return {"recipe": asdict(self.recipe), "net": self.net.cfg.to_json(),
+                "counters": self.counters,
+                "schedule": {"kind": "linear_warmup", "step": self.counters["step"],
+                             "lr_next": self.lr_at(self.counters["step"])},
+                "fit": self.fit, "guards": self.guards, "stores": self.corpus.reference()}
+
+    def save(self, run: str | Path) -> Path:
+        """Write iteration `counters.iteration`'s whole state; the manifest goes last."""
+        run = Path(run)
+        final = run / f"iter-{self.counters['iteration']:04d}"
+        tmp = run / f".{final.name}.tmp"
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        tmp.mkdir(parents=True)
+        torch.save(self.net.state_dict(), tmp / "model.pt")
+        torch.save(self.opt.state_dict(), tmp / "opt.pt")
+        (tmp / "state.json").write_text(json.dumps(self.state_record(), indent=1, sort_keys=True))
+        with open(tmp / "grad_norms.jsonl", "w") as f:
+            for row in self.rows:
+                f.write(json.dumps(row) + "\n")
+        with open(tmp / "steps.jsonl", "w") as f:
+            for row in self.log:
+                f.write(json.dumps(row) + "\n")
+        (tmp / LINEAGE).write_text(json.dumps(self.lineage, indent=1))
+        write_manifest(tmp)
+        if final.exists():
+            raise StateError(f"{final} is already written; a committed iteration is never rewritten")
+        os.replace(tmp, final)
+        self.rows, self.log = [], []
+        return final
+
+    @classmethod
+    def load(cls, state: str | Path, corpus: Corpus, device: str | torch.device = "cpu",
+             net: V2Net | None = None) -> "Trainer":
+        """Restore a trainer from a committed iteration. The corpus must be the
+        stores the state names, in their order."""
+        state = Path(state)
+        check_manifest(state)
+        rec = json.loads((state / "state.json").read_text())
+        if rec["stores"] != json.loads(json.dumps(corpus.reference())):
+            raise StateError("the corpus is not the stores this state was written on")
+        if net is None:
+            net = V2Net.from_config(rec["net"])
+        try:
+            weights = torch.load(state / "model.pt", map_location="cpu", weights_only=True)
+            opt_state = torch.load(state / "opt.pt", map_location="cpu", weights_only=True)
+        except Exception as e:
+            raise StateError(f"{state}: a state file does not read ({type(e).__name__})") from e
+        net.load_state_dict(weights)
+        self = cls(net, Recipe(**rec["recipe"]), corpus, device)
+        # The optimiser's state is read on the CPU and the optimiser puts each
+        # part where a fresh one keeps it: the moments beside their parameters
+        # and the step count on the CPU. Read straight onto the GPU, the step
+        # count lands there, and the next state's file differs from the
+        # uninterrupted run's though every number in it is equal (`O-044`).
+        self.opt.load_state_dict(opt_state)
+        self.counters = rec["counters"]
+        self.fit = rec["fit"]
+        self.guards = rec["guards"]
+        if (state / LINEAGE).exists():
+            self.lineage = json.loads((state / LINEAGE).read_text())
+        return self
+
+
+# --- the manifest and the clone ------------------------------------------------------------
+
+STATE_FILES = ("model.pt", "opt.pt", "state.json")     # what the next iteration reads
+
+
+def write_manifest(state: Path) -> None:
+    files = {p.name: sha256(p) for p in sorted(state.iterdir()) if p.name != MANIFEST}
+    (state / MANIFEST).write_text(json.dumps({"files": files, "reads": list(STATE_FILES)}, indent=1))
+
+
+def check_manifest(state: Path) -> dict[str, Any]:
+    path = state / MANIFEST
+    if not path.exists():
+        raise StateError(f"{state} has no manifest; it is not a committed iteration")
+    try:
+        manifest = json.loads(path.read_text())
+        files, reads = dict(manifest["files"]), list(manifest["reads"])
+    except Exception as e:
+        raise StateError(f"{state}: the manifest does not read ({type(e).__name__})") from e
+    # The manifest does not say for itself what a state must hold: the files
+    # the next iteration reads are named here, and each must be in it.
+    for name in set(STATE_FILES) | set(reads):
+        if name not in files:
+            raise StateError(f"{state}: the manifest does not hold {name}")
+    for name, want in manifest["files"].items():
+        if not (state / name).exists() or sha256(state / name) != want:
+            raise StateError(f"{state}/{name} is not the file the manifest names")
+    return manifest
+
+
+def clone(state: str | Path, run: str | Path, salt: int | None = None) -> Path:
+    """Clone a run whole at a committed iteration into the run directory `run`.
+
+    Every file the manifest names is copied and checked. With no `salt`
+    every file the next iteration reads is the source's to the byte, and the
+    clone continues identically. With a new salt the state record's salt
+    alone changes, and the clone differs wherever the salt is read. The
+    lineage file says where a clone came from; no iteration reads it."""
+    state, run = Path(state), Path(run)
+    manifest = check_manifest(state)
+    dst = run / state.name
+    if dst.exists():
+        raise StateError(f"{dst} exists")
+    tmp = run / f".{state.name}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    for name in manifest["files"]:
+        shutil.copyfile(state / name, tmp / name)
+    if salt is not None:
+        rec = json.loads((tmp / "state.json").read_text())
+        rec["recipe"]["salt"] = int(salt)
+        (tmp / "state.json").write_text(json.dumps(rec, indent=1, sort_keys=True))
+    lineage = json.loads((tmp / LINEAGE).read_text()) if (tmp / LINEAGE).exists() else []
+    lineage.append({"state": str(state.resolve()), "manifest": sha256(state / MANIFEST), "salt": salt})
+    (tmp / LINEAGE).write_text(json.dumps(lineage, indent=1))
+    write_manifest(tmp)
+    os.replace(tmp, dst)
+    check_manifest(dst)
+    return dst
+
+
+def latest(run: str | Path) -> Path | None:
+    """The last committed iteration of a run directory."""
+    done = [p for p in sorted(Path(run).glob("iter-*")) if (p / MANIFEST).exists()]
+    return done[-1] if done else None
+
+
+__all__ = ["Corpus", "Example", "Recipe", "StateError", "Track", "Trainer", "clone", "latest",
+           "check_manifest", "sample", "store_reference"]

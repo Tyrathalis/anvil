@@ -1,0 +1,302 @@
+"""The decision record and the training sources (contracts 4.4, `O-079`, `O-098`).
+
+v2 trains its policy on one signal at a time, from sources built to be swapped.
+**A source gives the trainer a direction on the scores, and one expression turns
+every source's direction into the loss** (4.4.3):
+
+    loss = - sum over picks of  weight * <direction, scores>  / constant
+
+The direction and the weight are held constant. A direction is over a pick's
+open candidates, sums to zero and is zero on a closed one; a weight is not
+negative. The constant is the recipe's and never a game's own length (4.4.10).
+
+- **Imitation** (4.4.7): the teacher minus the current policy.
+- **The outcome** (4.4.4): the advantage times the pick taken minus the current
+  policy, weighted by one clipped importance ratio for the whole decision. The
+  advantage is V-trace's with an explicit lambda (4.4.11).
+- **The engine** (4.4.5): a target minus the current policy, where the target
+  is a fixed reference with its mass on the searched options redistributed
+  among them by their values at a temperature (`lookahead_target.tilt_batch`).
+  A two-option comparison is its case with two searched options (4.4.6).
+
+Everything here runs in double precision through one shared softmax
+(`policy`), so a divergence source is exactly zero where the student equals
+its target (4.4.13).
+
+The decision record (4.4.1) is what every source reads: a seat's game as
+`GameRecord`, each ask a `Decision` with the picks in order and the candidates
+open at each. A fault, a forced ask, a handover and a coverage answer have
+weight zero in every source (4.4.12).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Sequence
+
+import torch
+
+from anvil.v2 import batch as B
+from anvil.v2.store import Frame, Position, SeatGame
+
+NEG = -1e9
+TEACHERS = ("stock",)             # the answerers whose answers an imitation source may learn from
+MODEL = "model"
+
+
+# --- the decision record -------------------------------------------------------------
+
+
+@dataclass
+class Decision:
+    """One ask of a seat with what was answered (contracts 4.4.1).
+
+    `steps` are the decoder's steps of the applied answer, each with the
+    candidates open at it. `mu_logp` is the generating network's log
+    probability of each step, at its sampling temperature. `weightless` is
+    true for an answer no source may learn from."""
+
+    pos: Position
+    index: int                               # the ask's place among the seat's asks
+    by: str
+    applied: dict[str, Any]
+    tried: dict[str, Any] | None
+    steps: list[B.Step]
+    mu_logp: list[float] | None = None
+    temperature: float | None = None
+    greedy: bool = False
+
+    @property
+    def weightless(self) -> bool:
+        return self.by not in (MODEL,) + TEACHERS or not self.pos.decision
+
+    @property
+    def observed(self) -> bool:
+        return "obs" in self.pos.ask
+
+
+@dataclass
+class GameRecord:
+    """One seat's game as the sources read it: its decisions in order, its end
+    kind and its score (ADR-0141), and the provenance the conventions ask for."""
+
+    key: str
+    seat: int
+    decisions: list[Decision]
+    end_kind: str
+    end_cause: str
+    score: float | None
+    provenance: dict[str, Any] = field(default_factory=dict)
+
+
+def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
+    """A seat's decision record from its read game. A teacher's set has no
+    order of its own, so its picks are put in the order of the view's places."""
+    g = frame.game
+    decisions = []
+    for i, pos in enumerate(game.positions):
+        if pos.answer is None:
+            continue                          # a stopped game's open ask
+        by, ans = pos.answer["by"], pos.answer["ans"]
+        if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
+            ans = {"picks": sorted(ans["picks"])}
+        mdl = pos.mdl or {}
+        decisions.append(Decision(
+            pos, i, by, ans, pos.tried, B.answer_steps(pos.ask, ans, span),
+            mdl.get("logp"), mdl.get("temp"), bool(mdl.get("greedy"))))
+    seat = g["players"][game.seat]
+    return GameRecord(
+        game.frame_key, game.seat, decisions, game.outcome.kind, game.outcome.cause, game.score,
+        {"source": frame.run, "worker": frame.worker, "game": frame.g, "seed": g.get("seed"),
+         "fork_commit": g.get("fork_commit"), "pool": g.get("pool"), "fmt": g.get("fmt"),
+         "answerer": seat.get("ans"), "deck": seat.get("deck"),
+         "answerers": [p.get("ans") for p in g["players"]], "handover": g.get("handover"),
+         "interface": g.get("iv"), "store_schema": g.get("sv")})
+
+
+# --- one shared softmax ------------------------------------------------------------------
+
+
+def log_policy(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    """The log of a policy over each step's open candidates, in double
+    precision. The current policy, a teacher's and a reference's all come
+    through here, so two that are equal are equal to the last bit."""
+    s = scores.double().masked_fill(~open_, float("-inf"))
+    return torch.log_softmax(s, -1)
+
+
+def policy(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    """The current policy, held constant; zero on a closed candidate. (S, C)."""
+    return log_policy(scores.detach(), open_).exp()
+
+
+def one_hot(label: torch.Tensor, width: int) -> torch.Tensor:
+    return torch.nn.functional.one_hot(label, width).double()
+
+
+# --- the sources' directions -------------------------------------------------------------
+
+
+def imitation(scores: torch.Tensor, open_: torch.Tensor, teacher: torch.Tensor,
+              teacher_scores: bool = False) -> tuple[torch.Tensor, torch.Tensor]:
+    """The teacher minus the current policy (4.4.7). `teacher` is the
+    teacher's one answer as labels (S,), or, with `teacher_scores`, its own
+    scores over the candidates (S, C), read through the shared softmax. The
+    weight is one for every pick."""
+    if teacher_scores:
+        target = log_policy(teacher.detach(), open_).exp()
+    else:
+        target = one_hot(teacher, scores.shape[1])
+    direction = (target - policy(scores, open_)).masked_fill(~open_, 0.0)
+    return direction, torch.ones(scores.shape[0], dtype=torch.float64, device=scores.device)
+
+
+def outcome(scores: torch.Tensor, open_: torch.Tensor, label: torch.Tensor,
+            advantage: torch.Tensor, ratio: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """The advantage times the pick taken minus the current policy (4.4.4).
+    `advantage` and `ratio` are a step's decision's: every pick of a decision
+    takes the decision's one advantage and its one clipped ratio. A negative
+    advantage is a direction away from the pick; the weight is the ratio."""
+    step = one_hot(label, scores.shape[1]) - policy(scores, open_)
+    direction = (advantage.detach().double().unsqueeze(-1) * step).masked_fill(~open_, 0.0)
+    return direction, ratio.detach().double()
+
+
+def engine_target(reference_scores: torch.Tensor, open_: torch.Tensor, searched: torch.Tensor,
+                  values: torch.Tensor, temperature: float) -> torch.Tensor:
+    """The engine source's target (4.4.5): the reference policy with its mass
+    on the searched candidates redistributed among them by their values at the
+    temperature; on every other candidate, and at a step with fewer than two
+    searched candidates, the reference itself. The reference is given as its
+    scores, in full precision, and is read through the shared softmax."""
+    from anvil.training.lookahead_target import tilt_batch
+
+    lp = log_policy(reference_scores.detach(), open_)
+    return tilt_batch(lp, values.double(), searched & open_, temperature)
+
+
+def engine(scores: torch.Tensor, open_: torch.Tensor, reference_scores: torch.Tensor,
+           searched: torch.Tensor, values: torch.Tensor,
+           temperature: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """A target minus the current policy (4.4.5). The reference is fixed for a
+    round and is never the current policy."""
+    target = engine_target(reference_scores, open_, searched, values, temperature)
+    direction = (target - policy(scores, open_)).masked_fill(~open_, 0.0)
+    return direction, torch.ones(scores.shape[0], dtype=torch.float64, device=scores.device)
+
+
+def policy_loss(scores: torch.Tensor, direction: torch.Tensor, weight: torch.Tensor,
+                constant: float) -> torch.Tensor:
+    """The trainer's one policy loss (4.4.3). Its negative gradient on a
+    pick's scores is the weight times the direction over the constant."""
+    d = (weight.detach().double().unsqueeze(-1) * direction.detach().double())
+    return -(d * scores.double().masked_fill(d == 0, 0.0)).sum() / constant
+
+
+# --- the outcome's return ------------------------------------------------------------------
+
+
+@dataclass
+class Trace:
+    """V-trace over one seat's positions (4.4.11): the value targets and the
+    advantages, and the clipped ratio that weights each decision."""
+
+    target: torch.Tensor          # (T,) the value head's target at each position
+    advantage: torch.Tensor       # (T,)
+    ratio: torch.Tensor           # (T,) the clipped ratio on the policy's step
+
+
+def vtrace(values: torch.Tensor, log_ratio: torch.Tensor, acted: torch.Tensor, score: float,
+           lam: float, rho_clip: float = 1.0, c_clip: float = 1.0) -> Trace:
+    """V-trace with an explicit lambda over one seat's positions in order.
+
+    `values` (T,) are the current value head's at each position. `log_ratio`
+    (T,) is the log of the current policy's probability of the whole decision
+    over the generating network's, the sum over its picks. `acted` (T,) marks
+    the model's own decisions; anywhere else the transition is a step of the
+    environment and has no ratio (a fault, a forced ask, a handover, a
+    skipped priority ask). The only reward is the seat's score at the end
+    (ADR-0141), and there is no discount.
+
+    The trace coefficient is lambda times the clipped ratio, the ratio on the
+    temporal-difference term is clipped apart from it, and the advantage
+    bootstraps from the next value mixed with the next trace target by
+    lambda, which on policy makes it the lambda-return minus the value."""
+    v = values.detach().double()
+    n = v.shape[0]
+    ratio = torch.where(acted, log_ratio.detach().double().exp(), torch.ones_like(v))
+    rho = ratio.clamp(max=rho_clip)
+    c = lam * ratio.clamp(max=c_clip)
+    nxt = torch.cat([v[1:], v.new_tensor([score])])           # the value after each position
+    delta = rho * (nxt - v)
+    target = torch.empty_like(v)
+    ahead = v.new_tensor(0.0)                                  # v_{t+1} - V_{t+1}; zero at the end
+    for t in range(n - 1, -1, -1):
+        ahead = delta[t] + c[t] * ahead
+        target[t] = v[t] + ahead
+    nxt_target = torch.cat([target[1:], v.new_tensor([score])])
+    advantage = lam * nxt_target + (1.0 - lam) * nxt - v
+    return Trace(target, advantage, rho)
+
+
+def lambda_return(values: Sequence[float], score: float, lam: float) -> list[float]:
+    """The lambda-return of each position by its definition, for the test
+    that V-trace on policy is this: the last position's return is the score,
+    and each earlier one mixes the next value with the next return by lambda."""
+    n = len(values)
+    out = [float(score)] * n
+    for t in range(n - 2, -1, -1):
+        out[t] = (1.0 - lam) * values[t + 1] + lam * out[t + 1]
+    return out
+
+
+def decision_log_ratio(scores: torch.Tensor, open_: torch.Tensor, label: torch.Tensor,
+                       step_of: torch.Tensor, n_decisions: int,
+                       mu_logp: torch.Tensor) -> torch.Tensor:
+    """For each decision, the log of the current policy's probability of its
+    whole answer over the generating network's: one ratio for the decision,
+    the product over its picks (4.4.4). `step_of` (S,) names each step's
+    decision and `mu_logp` (S,) is the generator's log probability of it."""
+    lp = log_policy(scores.detach(), open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    out = torch.zeros(n_decisions, dtype=torch.float64, device=scores.device)
+    return out.index_add(0, step_of, lp - mu_logp.double())
+
+
+def value_loss(logit: torch.Tensor, target: torch.Tensor, weight: torch.Tensor,
+               constant: float) -> torch.Tensor:
+    """The value head's own loss (4.4.14): the cross-entropy between the
+    seat's score target, a number from 0 to 1, and the head's sigmoid."""
+    t = target.detach().double().clamp(0.0, 1.0)
+    loss = torch.nn.functional.binary_cross_entropy_with_logits(logit.double(), t, reduction="none")
+    return (loss * weight.double()).sum() / constant
+
+
+def entropy(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    """Each step's entropy over its open candidates. (S,)."""
+    lp = log_policy(scores, open_)
+    return -(lp.exp() * lp.masked_fill(~open_, 0.0)).sum(-1)
+
+
+# --- the gradient probe's positive control ---------------------------------------------------
+
+
+def sharpening(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    """The direction on a step's scores that sharpens its policy: the scores
+    less their mean under the policy, zero on a closed candidate. It is what
+    scaling every score up by a little does to them. (S, C)."""
+    p = policy(scores, open_)
+    s = scores.detach().double().masked_fill(~open_, 0.0)
+    return (s - (p * s).sum(-1, keepdim=True)).masked_fill(~open_, 0.0)
+
+
+def sharpening_projection(scores: torch.Tensor, open_: torch.Tensor, direction: torch.Tensor,
+                          weight: torch.Tensor) -> torch.Tensor:
+    """Each step's weighted direction along the sharpening direction (`O-076`).
+
+    For the outcome's direction with picks drawn from the policy, its mean is
+    the covariance, under the policy, of the advantage with the scores: zero
+    when the advantage tells the picks nothing, positive when the policy
+    already leans the way the outcomes pay. It is the probe's positive
+    control because it is one number a pick, with a known sign, where the
+    whole gradient is a mean hidden in its own variance. (S,)."""
+    return weight.double() * (direction.double() * sharpening(scores, open_)).sum(-1)

@@ -91,6 +91,37 @@ def classify(row: dict | None) -> Outcome:
     return Outcome(WIN, "", seat, tuple(1.0 if s == seat else 0.0 for s in range(SEATS)))
 
 
+def classify_end(end: dict | None, seats: int = SEATS) -> Outcome:
+    """The outcome of one v2 game from its frame's `end` record (anvil/v2/contract, store schema 4), which
+    the engine writes with the cause (ADR-0141, decision 9). A frame with no `end` record is a void game.
+    A win needs the one winner the unique-winner rule gives; a cap's cause keeps the loop guard's callback
+    as `loop:<callback>`."""
+    if not end:
+        return _void("no_record")
+    if seats != SEATS:
+        return _void("seats")
+    cause = end.get("cause") or ""
+    reason = end.get("reason") or ""
+    if cause == "win":
+        seat = end.get("winner", -1)
+        if not isinstance(seat, int) or not 0 <= seat < seats:
+            return _void("winner_unreadable")
+        return Outcome(WIN, "", seat, tuple(1.0 if s == seat else 0.0 for s in range(seats)))
+    if cause == "rules_draw":
+        if end.get("winner", -1) != -1:
+            return _void("draw_with_winner")
+        return Outcome(RULES_DRAW, "", None, (0.5,) * seats)
+    if cause == "cap":
+        head, _, detail = reason.partition(":")
+        if head not in CAP_REASONS:
+            return _void(f"unknown_cap:{reason}")
+        detail = detail or ((end.get("loop") or {}).get("cb") or "" if head == "loop" else "")
+        return Outcome(CAP, f"{head}:{detail}" if detail else head, None, (0.0,) * seats)
+    if cause == "stop":
+        return Outcome(STOP, reason)
+    return _void(reason or cause or "no_cause")
+
+
 def seat_score(row: dict | None, seat: int) -> float | None:
     """One seat's score, or None when the game has none (void, or a stop)."""
     scores = classify(row).scores

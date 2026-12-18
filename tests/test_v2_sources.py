@@ -1,0 +1,445 @@
+"""The training sources against the losses they replace (contracts 4.4.13).
+
+Each adapter's weighted direction, under the same reduction, is minus the
+gradient on the scores of the loss it replaces: with the student moved off
+the reference, with negative advantages, with closed candidates, at a
+yes-or-no ask and over games of unequal length. v2 has no single-score ask:
+a yes-or-no ask is a pick between two candidates, and the tests hold a step
+with exactly two open. Rule 10's constant, a deliberate difference, has its
+own test.
+"""
+
+from __future__ import annotations
+
+import pytest
+import torch
+
+from anvil.v2 import contract as C
+from anvil.v2 import sources as S
+from anvil.v2 import store
+
+FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
+CONSTANT = 37.0
+
+
+def case(seed: int = 0, steps: int = 9, width: int = 7):
+    """Scores in single precision as the network gives them, with closed
+    candidates, a yes-or-no step with two open and a step with one open."""
+    g = torch.Generator().manual_seed(seed)
+    scores = torch.randn(steps, width, generator=g) * 2.0
+    open_ = torch.rand(steps, width, generator=g) > 0.3
+    open_[:, 0] = True
+    open_[1] = False
+    open_[1, :2] = True                       # a yes-or-no ask
+    open_[2] = False
+    open_[2, 3] = True                        # one candidate left
+    label = torch.stack([torch.multinomial(o.float(), 1, generator=g)[0] for o in open_])
+    return scores.requires_grad_(True), open_, label, g
+
+
+def minus_grad(loss: torch.Tensor, scores: torch.Tensor) -> torch.Tensor:
+    (g,) = torch.autograd.grad(loss, scores)
+    return -g.double()
+
+
+def masked(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
+    return scores.double().masked_fill(~open_, float("-inf"))
+
+
+def check_direction(direction: torch.Tensor, weight: torch.Tensor, open_: torch.Tensor):
+    assert direction.dtype == torch.float64 and not direction.requires_grad
+    assert torch.all(direction[~open_] == 0.0)
+    assert torch.allclose(direction.sum(-1), torch.zeros(len(direction), dtype=torch.float64), atol=1e-12)
+    assert torch.all(weight >= 0.0) and not weight.requires_grad
+
+
+def check_replaces(scores, open_, direction, weight, replaced: torch.Tensor):
+    """The adapter's weighted direction over the constant is minus the replaced
+    loss's gradient, and it is what the one policy loss sends to the scores."""
+    want = minus_grad(replaced, scores)
+    got = weight.unsqueeze(-1) * direction / CONSTANT
+    assert torch.allclose(got, want, atol=1e-10)
+    sent = minus_grad(S.policy_loss(scores, direction, weight, CONSTANT), scores)
+    assert torch.allclose(sent, want, atol=1e-7)          # the scores are single precision
+    assert torch.all(sent[~open_] == 0.0)
+
+
+# --- imitation ---------------------------------------------------------------------------
+
+
+def test_imitation_of_one_answer_is_the_cross_entropy():
+    scores, open_, label, _ = case()
+    direction, weight = S.imitation(scores, open_, label)
+    check_direction(direction, weight, open_)
+    replaced = torch.nn.functional.cross_entropy(masked(scores, open_), label, reduction="sum") / CONSTANT
+    check_replaces(scores, open_, direction, weight, replaced)
+
+
+def test_imitation_of_a_distribution_is_the_divergence_from_the_teacher():
+    scores, open_, _, g = case(1)
+    teacher = torch.randn(scores.shape, generator=g)
+    direction, weight = S.imitation(scores, open_, teacher, teacher_scores=True)
+    check_direction(direction, weight, open_)
+    t = S.log_policy(teacher, open_)
+    kl = (t.exp() * (t - S.log_policy(scores, open_)).masked_fill(~open_, 0.0)).sum() / CONSTANT
+    check_replaces(scores, open_, direction, weight, kl)
+
+
+# --- the outcome -------------------------------------------------------------------------
+
+
+def test_the_outcome_is_the_policy_gradient_with_negative_advantages():
+    scores, open_, label, g = case(2)
+    advantage = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    assert (advantage < 0).any() and (advantage > 0).any()
+    ratio = torch.rand(len(scores), generator=g, dtype=torch.float64)
+    direction, weight = S.outcome(scores, open_, label, advantage, ratio)
+    check_direction(direction, weight, open_)
+    logp = S.log_policy(scores, open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    replaced = -(ratio * advantage * logp).sum() / CONSTANT
+    check_replaces(scores, open_, direction, weight, replaced)
+    # a negative advantage is a direction away from the pick
+    away = advantage < 0
+    more = open_.sum(-1) > 1
+    assert torch.all(direction[away & more, label[away & more]] < 0)
+
+
+def _game(seed: int, picks: list[int], width: int = 6):
+    """One seat's game: `picks[t]` is how many picks decision t takes."""
+    g = torch.Generator().manual_seed(seed)
+    n = sum(picks)
+    scores = (torch.randn(n, width, generator=g) * 1.5).requires_grad_(True)
+    open_ = torch.rand(n, width, generator=g) > 0.25
+    open_[:, 0] = True
+    label = torch.stack([torch.multinomial(o.float(), 1, generator=g)[0] for o in open_])
+    step_of = torch.tensor([t for t, k in enumerate(picks) for _ in range(k)])
+    mu = S.log_policy(torch.randn(n, width, generator=g), open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    values = torch.rand(len(picks), generator=g, dtype=torch.float64)
+    return scores, open_, label, step_of, mu, values
+
+
+def _outcome_terms(game, score: float, lam: float):
+    scores, open_, label, step_of, mu, values = game
+    n_dec = len(values)
+    log_ratio = S.decision_log_ratio(scores, open_, label, step_of, n_dec, mu)
+    trace = S.vtrace(values, log_ratio, torch.ones(n_dec, dtype=torch.bool), score, lam)
+    direction, weight = S.outcome(scores, open_, label, trace.advantage[step_of], trace.ratio[step_of])
+    logp = S.log_policy(scores, open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    per_decision = torch.zeros(n_dec, dtype=torch.float64).index_add(0, step_of, logp)
+    replaced_sum = -(trace.ratio * trace.advantage * per_decision).sum()
+    return direction, weight, replaced_sum, log_ratio, trace
+
+
+def test_the_outcome_over_whole_decisions_and_games_of_unequal_length():
+    """Every pick of a decision takes the decision's one advantage and its one
+    clipped ratio, the product over its picks; two games of unequal length
+    under one constant are the replaced loss's gradient."""
+    short = _game(3, [1, 3, 1])
+    long = _game(4, [2, 1, 1, 4, 1, 1, 2, 1, 3])
+    total = torch.zeros((), dtype=torch.float64)
+    parts = []
+    for game, score in ((short, 1.0), (long, 0.0)):
+        direction, weight, replaced_sum, log_ratio, trace = _outcome_terms(game, score, 0.97)
+        scores, open_, label, step_of, mu, _ = game
+        check_direction(direction, weight, open_)
+        lp = S.log_policy(scores, open_).gather(1, label.unsqueeze(1)).squeeze(1).detach()
+        for t in range(len(log_ratio)):
+            assert log_ratio[t].item() == pytest.approx((lp - mu)[step_of == t].sum().item(), abs=1e-12)
+            assert trace.ratio[t].item() == pytest.approx(min(1.0, float(log_ratio[t].exp())), abs=1e-12)
+        assert (trace.ratio < 1).any()                     # the clip and the unclipped ratio both occur
+        assert (trace.advantage < 0).any()
+        total = total + replaced_sum / CONSTANT
+        parts.append((game, direction, weight))
+    grads = torch.autograd.grad(total, [p[0][0] for p in parts])
+    for (game, direction, weight), grad in zip(parts, grads):
+        assert torch.allclose(weight.unsqueeze(-1) * direction / CONSTANT, -grad.double(), atol=1e-10)
+
+
+def test_the_constant_is_the_recipes_and_never_a_games_length():
+    """Rule 10's deliberate difference from the loss replaced. The old trainer
+    divides a trajectory's loss by its own length times the trajectories in
+    the step; the constant gives every pick the same weight, so the two differ
+    by exactly a game's length over the constant, game by game."""
+    games = [_game(5, [1, 2, 1]), _game(6, [1] * 11)]
+    n_traj = len(games)
+    for game, score in zip(games, (1.0, 0.0)):
+        direction, weight, replaced_sum, _, _ = _outcome_terms(game, score, 0.97)
+        scores, open_ = game[0], game[1]
+        length = len(game[5])
+        old = minus_grad(replaced_sum / (length * n_traj), scores)
+        new = minus_grad(S.policy_loss(scores, direction, weight, CONSTANT), scores)
+        assert torch.allclose(new * CONSTANT, old * length * n_traj, atol=1e-5)
+        assert not torch.allclose(new, old, atol=1e-6)
+    # one pick with one advantage has one gradient, however many picks stand beside it
+    scores, open_, label, g = case(7)
+    adv = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    rho = torch.ones(len(scores), dtype=torch.float64)
+    direction, weight = S.outcome(scores, open_, label, adv, rho)
+    whole = minus_grad(S.policy_loss(scores, direction, weight, CONSTANT), scores)
+    alone = minus_grad(S.policy_loss(scores[:1], direction[:1], weight[:1], CONSTANT), scores)
+    assert torch.equal(whole[0], alone[0]) and torch.all(alone[1:] == 0.0)
+
+
+# --- the engine --------------------------------------------------------------------------
+
+
+def _engine_case(seed: int = 8):
+    scores, open_, _, g = case(seed)
+    reference = torch.randn(scores.shape, generator=g) * 1.5
+    values = torch.rand(scores.shape, generator=g, dtype=torch.float64)
+    searched = (torch.rand(scores.shape, generator=g) > 0.4) & open_
+    searched[0] = False                                    # a stored pick with no search
+    searched[3] = False
+    pair = torch.nonzero(open_[4])[:2, 0]                  # a two-option comparison
+    searched[4] = False
+    searched[4, pair] = True
+    return scores, open_, reference, values, searched, pair
+
+
+def test_the_engine_is_the_divergence_from_the_tilted_reference():
+    scores, open_, reference, values, searched, _ = _engine_case()
+    direction, weight = S.engine(scores, open_, reference, searched, values, 0.05)
+    check_direction(direction, weight, open_)
+    target = S.engine_target(reference, open_, searched, values, 0.05)
+    assert torch.allclose(target.sum(-1), torch.ones(len(target), dtype=torch.float64), atol=1e-12)
+    logt = torch.where(target > 0, target.clamp_min(1e-300).log(), torch.zeros_like(target))
+    kl = (target * (logt - S.log_policy(scores, open_).masked_fill(~open_, 0.0))).sum() / CONSTANT
+    check_replaces(scores, open_, direction, weight, kl)
+
+
+def test_the_engines_target_tilts_the_searched_and_keeps_the_reference_elsewhere():
+    scores, open_, reference, values, searched, pair = _engine_case()
+    ref = S.policy(reference, open_)
+    target = S.engine_target(reference, open_, searched, values, 0.05)
+    assert torch.all(target[~open_] == 0.0)
+    assert torch.equal(target[~searched], ref[~searched])            # every other candidate
+    for row in (0, 3):                                               # no search: the reference itself
+        assert torch.equal(target[row], ref[row])
+    many = searched.sum(-1) >= 2
+    assert many.sum() >= 3
+    mass_t = (target * searched).sum(-1)
+    mass_r = (ref * searched).sum(-1)
+    assert torch.allclose(mass_t[many], mass_r[many], atol=1e-12)    # redistributed among them
+    assert not torch.allclose(target[many], ref[many], atol=1e-6)
+    # a two-option comparison: the step's tilt is scaled by the mass the reference gives the pair
+    a, b = pair.tolist()
+    better, worse = (a, b) if values[4, a] > values[4, b] else (b, a)
+    assert target[4, better] > ref[4, better] and target[4, worse] < ref[4, worse]
+    step = target[4] - ref[4]
+    assert step[better].item() == pytest.approx(-step[worse].item(), abs=1e-12)
+    assert abs(step[better].item()) <= mass_r[4].item()
+
+
+def test_a_divergence_source_is_exactly_zero_where_the_student_equals_its_target():
+    """Exactly, not nearly: one softmax in double precision for both sides,
+    from scores the network gives in single precision."""
+    scores, open_, _, g = case(9, steps=64, width=33)
+    direction, weight = S.imitation(scores, open_, scores.detach().clone(), teacher_scores=True)
+    assert torch.all(direction == 0.0)
+    assert torch.all(minus_grad(S.policy_loss(scores, direction, weight, CONSTANT), scores) == 0.0)
+    # the engine at its reference, where the search finds its options equal or searches none
+    values = torch.full(scores.shape, 0.5, dtype=torch.float64)
+    for searched in (torch.zeros_like(open_), open_, open_ & (torch.rand(open_.shape, generator=g) > 0.5)):
+        direction, weight = S.engine(scores, open_, scores.detach().clone(), searched, values, 0.05)
+        assert torch.all(direction == 0.0)
+    # and not zero once the student has moved off it
+    moved = (scores.detach() + torch.randn(scores.shape, generator=g) * 1e-3).requires_grad_(True)
+    direction, _ = S.imitation(moved, open_, scores.detach(), teacher_scores=True)
+    assert (direction != 0.0).any()
+
+
+def test_the_policy_loss_holds_its_direction_and_weight_constant():
+    scores, open_, label, _ = case(10)
+    leaf = torch.ones(len(scores), dtype=torch.float64, requires_grad=True)
+    direction, weight = S.outcome(scores, open_, label, leaf * 0.3, leaf)
+    assert not direction.requires_grad and not weight.requires_grad
+    loss = S.policy_loss(scores, direction * leaf.unsqueeze(-1), leaf, CONSTANT)
+    (g_scores, g_leaf) = torch.autograd.grad(loss, [scores, leaf], allow_unused=True)
+    assert g_leaf is None and g_scores.abs().sum() > 0
+
+
+# --- the outcome's return ----------------------------------------------------------------
+
+
+def _reference_vtrace(v, rho, c, score):
+    """V-trace by its definition: v_t = V_t + sum_k (prod_{i<k} c_{t+i}) rho_{t+k} delta_{t+k}."""
+    n = len(v)
+    nxt = v[1:] + [score]
+    delta = [nxt[t] - v[t] for t in range(n)]
+    out = []
+    for t in range(n):
+        acc, coef = 0.0, 1.0
+        for k in range(t, n):
+            acc += coef * rho[k] * delta[k]
+            coef *= c[k]
+        out.append(v[t] + acc)
+    return out
+
+
+@pytest.mark.parametrize("lam", [0.0, 0.5, 0.97, 1.0])
+@pytest.mark.parametrize("length", [1, 2, 9])
+def test_vtrace_on_policy_is_the_lambda_return(lam, length):
+    g = torch.Generator().manual_seed(length)
+    values = torch.rand(length, generator=g, dtype=torch.float64)
+    acted = torch.ones(length, dtype=torch.bool)
+    for score in (0.0, 0.5, 1.0):
+        trace = S.vtrace(values, torch.zeros(length, dtype=torch.float64), acted, score, lam)
+        ret = torch.tensor(S.lambda_return(values.tolist(), score, lam), dtype=torch.float64)
+        assert torch.allclose(trace.target, ret, atol=1e-12)
+        assert torch.allclose(trace.advantage, ret - values, atol=1e-12)
+        assert torch.all(trace.ratio == 1.0)
+        if lam == 1.0:                                     # the Monte Carlo return
+            assert torch.allclose(trace.target, torch.full_like(values, score), atol=1e-12)
+        if lam == 0.0:                                     # one step
+            nxt = torch.cat([values[1:], torch.tensor([score], dtype=torch.float64)])
+            assert torch.allclose(trace.advantage, nxt - values, atol=1e-12)
+
+
+def test_vtrace_off_policy_clips_the_two_ratios_apart():
+    g = torch.Generator().manual_seed(11)
+    n, lam, score = 12, 0.97, 1.0
+    values = torch.rand(n, generator=g, dtype=torch.float64)
+    log_ratio = torch.randn(n, generator=g, dtype=torch.float64)
+    acted = torch.rand(n, generator=g) > 0.3
+    assert (~acted).any() and (log_ratio[acted] > 0).any() and (log_ratio[acted] < 0).any()
+    for rho_clip, c_clip in ((1.0, 1.0), (2.0, 1.0), (1.0, 0.5)):
+        trace = S.vtrace(values, log_ratio, acted, score, lam, rho_clip, c_clip)
+        ratio = [float(r.exp()) if a else 1.0 for r, a in zip(log_ratio, acted)]
+        rho = [min(rho_clip, r) for r in ratio]
+        c = [lam * min(c_clip, r) for r in ratio]
+        want = _reference_vtrace(values.tolist(), rho, c, score)
+        assert torch.allclose(trace.target, torch.tensor(want, dtype=torch.float64), atol=1e-12)
+        assert torch.allclose(trace.ratio, torch.tensor(rho, dtype=torch.float64), atol=1e-12)
+        nxt_t, nxt_v = want[1:] + [score], values.tolist()[1:] + [score]
+        adv = [lam * a + (1 - lam) * b - v for a, b, v in zip(nxt_t, nxt_v, values.tolist())]
+        assert torch.allclose(trace.advantage, torch.tensor(adv, dtype=torch.float64), atol=1e-12)
+    # a step of the environment has no ratio, whatever the record holds for it
+    wild = log_ratio.clone()
+    wild[~acted] = 50.0
+    a, b = S.vtrace(values, log_ratio, acted, score, lam), S.vtrace(values, wild, acted, score, lam)
+    assert torch.equal(a.target, b.target) and torch.equal(a.advantage, b.advantage)
+
+
+def test_vtrace_passes_no_gradient():
+    values = torch.rand(5, dtype=torch.float64, requires_grad=True)
+    log_ratio = torch.zeros(5, dtype=torch.float64, requires_grad=True)
+    trace = S.vtrace(values, log_ratio, torch.ones(5, dtype=torch.bool), 1.0, 0.97)
+    assert not trace.target.requires_grad and not trace.advantage.requires_grad and not trace.ratio.requires_grad
+
+
+def test_the_value_loss_is_the_cross_entropy_to_the_score():
+    logit = torch.tensor([0.3, -1.2, 2.0], requires_grad=True)
+    target = torch.tensor([1.0, 0.5, 0.0], dtype=torch.float64)
+    weight = torch.tensor([1.0, 1.0, 0.0], dtype=torch.float64)
+    loss = S.value_loss(logit, target, weight, 2.0)
+    (g,) = torch.autograd.grad(loss, logit)
+    want = (torch.sigmoid(logit.detach().double()) - target) * weight / 2.0
+    assert torch.allclose(g.double(), want, atol=1e-7)
+
+
+def test_entropy_is_over_the_open_candidates():
+    scores, open_, _, _ = case(12)
+    h = S.entropy(scores, open_)
+    assert h[2].item() == 0.0                              # one candidate left
+    assert torch.all(h <= torch.log(open_.sum(-1).double()) + 1e-12) and torch.all(h >= 0)
+    flat = S.entropy(torch.zeros_like(scores), open_)
+    assert torch.allclose(flat, torch.log(open_.sum(-1).double()), atol=1e-12)
+
+
+# --- the decision record -----------------------------------------------------------------
+
+
+def _frame() -> store.Frame:
+    import json
+
+    recs = [json.loads(line) for line in FIXTURE.read_text().splitlines() if line.strip()]
+    return store.Frame("fixture", "w", 0, recs)
+
+
+def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
+    frame = _frame()
+    for seat in (0, 1):
+        game = store.read_seat(frame, seat)
+        rec = S.game_record(frame, game, span=64)
+        assert rec.seat == seat and rec.end_kind == game.outcome.kind and rec.score == game.score
+        answered = [p for p in game.positions if p.answer is not None]
+        assert [d.pos for d in rec.decisions] == answered
+        assert [d.index for d in rec.decisions] == sorted(d.index for d in rec.decisions)
+        for key in ("source", "game", "seed", "fork_commit", "pool", "answerer", "interface", "store_schema"):
+            assert key in rec.provenance
+        for d in rec.decisions:
+            assert d.by == d.pos.answer["by"]
+            for step in d.steps:                           # the candidates open at each pick
+                assert step.label in step.open
+            if d.by == "model":
+                assert d.mu_logp is not None and d.temperature is not None
+            else:
+                assert d.mu_logp is None
+
+
+def test_a_fault_a_forced_ask_a_handover_and_coverage_have_no_weight():
+    frame = _frame()
+    seen = set()
+    for seat in (0, 1):
+        rec = S.game_record(frame, store.read_seat(frame, seat), span=64)
+        for d in rec.decisions:
+            seen.add(d.by)
+            assert d.weightless == (d.by in ("fault", "forced", "handover", "coverage") or not d.pos.decision)
+    assert {"fault", "forced", "model"} <= seen
+
+
+def test_a_teachers_set_is_put_in_the_views_order():
+    frame = _frame()
+    for seat in (0, 1):
+        rec = S.game_record(frame, store.read_seat(frame, seat), span=64)
+        for d in rec.decisions:
+            if d.by in S.TEACHERS and d.pos.ask["form"] == "set" and "picks" in d.applied:
+                assert d.applied["picks"] == sorted(d.pos.answer["ans"]["picks"])
+
+
+# --- the outcome's gradient probe: the sharpening projection as positive control (`O-076`) ----
+
+
+def _sampled_picks(seed: int, steps: int = 6000, width: int = 6):
+    g = torch.Generator().manual_seed(seed)
+    scores = torch.randn(steps, width, generator=g)
+    open_ = torch.rand(steps, width, generator=g) > 0.2
+    open_[:, :2] = True
+    label = torch.multinomial(S.policy(scores, open_), 1, generator=g).squeeze(1)     # on policy
+    return scores, open_, label, g
+
+
+def _t(x: torch.Tensor) -> float:
+    return float(x.mean() / (x.std() / len(x) ** 0.5))
+
+
+def test_the_sharpening_projection_detects_a_planted_signal_and_is_null_without_one():
+    scores, open_, label, g = _sampled_picks(13)
+    noise = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    ones = torch.ones(len(scores), dtype=torch.float64)
+    centred = S.sharpening(scores, open_).gather(1, label.unsqueeze(1)).squeeze(1)
+
+    def read(advantage: torch.Tensor) -> float:
+        direction, weight = S.outcome(scores, open_, label, advantage, ones)
+        return _t(S.sharpening_projection(scores, open_, direction, weight))
+
+    # the outcomes pay the picks the policy already prefers, under noise four times the signal
+    assert read(0.25 * centred + noise) > 5.0
+    assert read(-0.25 * centred + noise) < -5.0
+    # outcomes that tell the picks nothing: no mean, with or without a constant baseline left in
+    assert abs(read(noise)) < 3.0
+    assert abs(read(noise + 0.7)) < 3.0
+
+
+def test_the_sharpening_projection_is_the_gradient_along_scaling_the_scores():
+    scores, open_, label, g = _sampled_picks(14, steps=40)
+    advantage = torch.randn(len(scores), generator=g, dtype=torch.float64)
+    ratio = torch.rand(len(scores), generator=g, dtype=torch.float64)
+    direction, weight = S.outcome(scores, open_, label, advantage, ratio)
+    got = S.sharpening_projection(scores, open_, direction, weight).sum()
+    # d/d(eps) of the replaced objective, sum of ratio * advantage * log pi(pick), at scores * (1 + eps)
+    eps = torch.zeros((), dtype=torch.float64, requires_grad=True)
+    logp = S.log_policy(scores.double() * (1.0 + eps), open_).gather(1, label.unsqueeze(1)).squeeze(1)
+    (want,) = torch.autograd.grad((ratio * advantage * logp).sum(), eps)
+    assert got.item() == pytest.approx(want.item(), abs=1e-9)
+    assert torch.all(S.sharpening(scores, open_)[~open_] == 0.0)

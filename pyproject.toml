@@ -38,6 +38,7 @@ ignore = ["E741", "E731"]
 [tool.ruff.lint.per-file-ignores]
 "anvil/**/__init__.py" = ["F401"] # re-exports
 "anvil/bridge/pb/*" = ["ALL"]     # generated + grpc-stub hand-fix, never lint
+"anvil/v2/pb/*" = ["ALL"]         # generated from anvil/v2/contract/wire.proto, never lint
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
