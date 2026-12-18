@@ -19,11 +19,11 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import avg_ckpts  # noqa: E402
+
 from anvil.v2 import average as v2avg  # noqa: E402
 from anvil.v2 import train  # noqa: E402
 from anvil.v2.net import V2Net  # noqa: E402
 from tests.test_v2_train import corpus, recipe, small_net  # noqa: E402
-
 
 # --- the old trainers' checkpoint files -----------------------------------------------------
 

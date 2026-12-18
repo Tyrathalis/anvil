@@ -74,3 +74,98 @@ def test_a_paired_read_joins_on_seed_decks_and_seat_and_leaves_out_what_one_run_
     assert p["matchups"] == 2 and p["tally_b"]["caps"] == {"turn": 1}
     with pytest.raises(ValueError, match="share the pairing key"):
         reads.paired(a + [game(5, 1, ("a", "b"), 0, won(1))], b, "model")
+
+
+# --- faults, old-bridge references, the restatement and the split ------------------------------------
+
+from tests import _v2_runs as R  # noqa: E402
+
+
+def test_a_games_faults_are_read_from_its_end_record_and_counted():
+    faults = [{"cb": "x()", "why": "unfit", "n": 2}, {"cb": "y()", "why": "memory", "n": 1},
+              {"cb": "z()", "why": "unfit", "n": 1}]
+    g = game(0, 1, ("a", "b"), 0, {**won(0), "faults": faults})
+    assert g.faults == (("memory", 1), ("unfit", 3)) and g.faulted == 4
+    t = reads.tally([g, game(1, 2, ("a", "b"), 0, won(1))])
+    assert t["faulted_games"] == 1 and t["faults"] == {"memory": 1, "unfit": 3}
+
+
+def test_a_run_is_read_from_its_frames_or_from_its_rows_by_one_module(tmp_path):
+    """The same four games as frames and as an old-bridge run's rows: the
+    same outcomes, decks, seats and identity, so either side of a read can
+    be either."""
+    decks = ("dc-1", "dc-2")
+    frames = R.write_frames(tmp_path / "frames", [
+        [R.header(0, 11, decks, 0), R.end("win", 0)],
+        [R.header(1, 12, decks, 0), R.end("win", 1)],
+        [R.header(2, 13, decks, 0), R.end("cap", reason="turn")],
+        [R.header(3, 14, decks, 0)],                                     # no end record
+    ])
+    rows = R.write_rows(tmp_path / "rows", [
+        R.row(0, 11, decks, 0), R.row(1, 12, decks, 1),
+        R.row(2, 13, decks, None, status="draw", cap="turn"),
+        R.row(3, 14, decks, None, status="crash"),
+    ])
+    assert reads.has_frames(frames) and not reads.has_frames(rows)
+    a, b = list(reads.run_ends(frames)), list(reads.run_ends(rows))
+    assert [g.outcome.kind for g in a] == [g.outcome.kind for g in b] == ["win", "win", "cap", "void"]
+    assert [g.outcome.scores for g in a] == [g.outcome.scores for g in b]
+    assert all(x.decks == y.decks == decks and x.answerers == y.answerers == ("model", "stock") and x.seed == y.seed
+               for x, y in zip(a, b))
+    assert reads.identity(a) == reads.identity(b) == {"fork_commit": [R.FORK], "pool": ["cf2ca6ba"],
+                                                      "fmt": ["Commander"]}
+    assert a[3].outcome.cause == "no_record" and b[3].outcome.cause == "crash"
+    p = reads.paired(a, b, "model")
+    assert p["n"] == 3 and p["mean"] == 0.0 and p["unscored_in"] == {"a": 1}
+    # a run that bridged both seats has no model seat, and a source is frames or rows
+    both = R.write_rows(tmp_path / "both", [R.row(0, 11, decks, 0)], bridged="2")
+    assert next(reads.run_ends(both)).answerers == ("stock", "stock")
+    with pytest.raises(ValueError, match="frames or rows"):
+        reads.run_ends(rows, "guess")
+
+
+def test_a_paired_read_is_restated_with_every_lost_game_against_the_first_side():
+    faulted = {**won(0), "faults": [{"cb": "x()", "why": "unfit", "n": 1}]}
+    a = [game(0, 1, ("a", "b"), 0, won(0)),            # won; b lost: +1
+         game(1, 2, ("a", "b"), 0, faulted),           # won with a fault: counted as 0 against b's win: -1
+         game(2, 3, ("a", "b"), 0, None),              # void: 0 against b's 0: 0
+         game(3, 4, ("a", "b"), 0, won(0)),            # b is void: b scores 1: 0
+         game(4, 5, ("a", "b"), 0, won(0))]            # b never played it: b scores 1: 0
+    b = [game(0, 1, ("a", "b"), 0, won(1)), game(1, 2, ("a", "b"), 0, won(0)),
+         game(2, 3, ("a", "b"), 0, won(1)), game(3, 4, ("a", "b"), 0, None),
+         game(5, 6, ("a", "b"), 0, won(1))]            # a never played it: a scores 0 against b's 0: 0
+    p = reads.paired(a, b, "model")
+    # the figure: seeds 1 and 2, the fault's game scored as it was played
+    assert p["n"] == 2 and p["mean"] == pytest.approx(0.5) and p["unscored_in"] == {"a": 1, "b": 1}
+    r = p["restated"]
+    assert r["n"] == 6 and r["mean"] == pytest.approx((1 - 1 + 0 + 0 + 0 + 0) / 6)
+    assert r["counted_against"] == {"a_faulted": 1, "a_missing": 1, "a_unscored": 1, "b_missing": 1, "b_unscored": 1}
+    worst, clusters = reads.restated_rows(a, b, "model")
+    assert sorted(worst) == [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0] and set(clusters) == {("a", "b")}
+    # with nothing lost the restatement is the figure
+    clean = reads.paired(a[:1], b[:1], "model")
+    assert clean["restated"]["mean"] == clean["mean"] and clean["restated"]["counted_against"] == {}
+    assert math.isnan(reads.t_of(clean)) and reads.t_of({"mean": 0.02, "se": 0.01}) == pytest.approx(2.0)
+
+
+def test_the_split_groups_a_game_by_the_read_seats_deck_and_shares_seeds_across_runs():
+    def fit(wins: dict[int, int]) -> list[reads.GameEnd]:
+        return [game(i, seed, ("a", "b") if seed % 2 else ("c", "d"), seed % 2, won(w))
+                for i, (seed, w) in enumerate(sorted(wins.items()))]
+
+    one = fit({1: 1, 2: 0, 3: 0, 4: 1, 5: 1, 6: 0})
+    two = fit({1: 1, 2: 0, 3: 1, 4: 0, 5: 0, 6: 0})
+    rows = {name: reads.seat_rows(g, "model")[0] for name, g in (("one", one), ("two", two))}
+    s = reads.variance_split(rows)
+    # odd seeds seat the model second with deck b, even seeds first with deck c
+    assert s["unit"] == "deck" and s["decks"] == 2 and s["runs"] == 2 and s["seeds"] == 6
+    assert s["pairs"]["other_run_same_seed"] == 6
+    assert reads.variance_split(rows, "matchup")["decks"] == 2
+    assert reads.deck_unit(one[0], 1, "opponent") == ("a",) and reads.deck_unit(one[0], 1, "deck") == "b"
+    # one run shares no seed with another, so the split has no seed source
+    alone = reads.variance_split({"one": rows["one"]})
+    assert alone["seeds"] is None and alone["components"]["seed"] is None
+    pooled = reads.pooled(rows)
+    assert pooled["n"] == 12 and set(pooled["by_run"]) == {"one", "two"} and pooled["split"]["runs"] == 2
+    with pytest.raises(ValueError, match="matchup, deck or opponent"):
+        reads.deck_unit(one[0], 0, "pile")
