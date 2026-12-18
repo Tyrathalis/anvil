@@ -14,7 +14,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | Housekeeping, in a gap | 0 | 1 | 0 |
 | Before a named arm or change | 0 | 6 | 0 |
 | The upstream worklist | 0 | 1 | 0 |
-| The user's call | 0 | 6 | 0 |
+| The user's call | 1 | 6 | 0 |
 | Deferred with no slot | 0 | 0 | 3 |
 
 ## M14 Build 1, the fork
@@ -132,6 +132,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
+| `O-146` | ADR-0146's five proposals wait on the user's ruling - the six lines the recipe is read on, the rule for what is on the path, the pool route, tier 3 for the first precon run, and the design doc's marking of what is scheduled. | the vision audit, 12-17 ([ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), decisions 4 to 8) | waiting-user | The goal and the next step are the user's words of 12-17 and are in the design doc and `CLAUDE.md`. On acceptance `O-012` and `O-070` move from after M14 into it, the open items of Builds 1 and 5 are each asked whether the first run from an empty network needs them, an item is raised for a v2 seat in the playable build, and the precon pool's preparation starts beside Build 1. Nothing in the M14 plan changes until then. |
 | `O-039` | Survey finding R1. The standing watcher's full retirement. | ADR-0139, addendum 12-10 | open | `anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. |
 | `O-040` | Survey finding R4. Two remote-control units are loaded. | ADR-0139, addendum 12-10 | open | `anvil-rc-server.service` and `anvil-remote-control.service`. |
 | `O-041` | Stale launcher state. | ADR-0139, addendum 12-10 | open | 134 state files under `~/.local/state/anvil/runs/` and 132 unacked alerts of 568, checked 12-10. `prune` is not scheduled. |

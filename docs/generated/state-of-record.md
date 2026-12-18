@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-146` ADR-0146's five proposals wait on the user's ruling - the six lines the recipe is read on, the rule for what is on the path, the pool route, tier 3 for the first precon run, and the design doc's marking of what is scheduled. The goal and the next step are the user's words of 12-17 and are in the design doc and `CLAUDE.md`. On acceptance `O-012` and `O-070` move from after M14 into it, the open items of Builds 1 and 5 are each asked whether the first run from an empty network needs them, an item is raised for a v2 seat in the playable build, and the precon pool's preparation starts beside Build 1. Nothing in the M14 plan changes until then. Source: the vision audit, 12-17 ([ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md), decisions 4 to 8).
 
 The registry holds 68 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

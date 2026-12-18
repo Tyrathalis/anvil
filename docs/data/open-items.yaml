@@ -578,3 +578,11 @@ items:
     destination: m14-build1
     state: open
     note: "None showed in the 440 games, and the code was not searched for them. The null is the instrument - `scripts/b1_event_smoke.sh` with the off arm launched several times, and `scripts/served_proof.py` run twice - and it is run again on the first games v2's controller writes, on the first searched games of this era, and whenever the card pool grows. `-XX:+UnlockExperimentalVMOptions -XX:hashCode=2` tells a hash-order cause from any other; it is a diagnostic only, since it makes every identity-keyed map one bucket."
+
+  # The vision audit of 12-17
+  - id: O-146
+    item: ADR-0146's five proposals wait on the user's ruling - the six lines the recipe is read on, the rule for what is on the path, the pool route, tier 3 for the first precon run, and the design doc's marking of what is scheduled.
+    source: "the vision audit, 12-17 ([ADR-0146](docs/decisions/ADR-0146-the-goal-is-the-recipe.md), decisions 4 to 8)"
+    destination: user
+    state: waiting-user
+    note: "The goal and the next step are the user's words of 12-17 and are in the design doc and `CLAUDE.md`. On acceptance `O-012` and `O-070` move from after M14 into it, the open items of Builds 1 and 5 are each asked whether the first run from an empty network needs them, an item is raised for a v2 seat in the playable build, and the precon pool's preparation starts beside Build 1. Nothing in the M14 plan changes until then."

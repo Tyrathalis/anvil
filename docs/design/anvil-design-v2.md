@@ -4,6 +4,8 @@
 
 A neural agent for Magic: The Gathering built on the Forge rules engine: unified deckbuilding + piloting, a drill-driven data economy, luck-adjusted evaluation, coaching as a product surface, and mobile deployment as the upstream contribution. Non-commercial, GPL-aligned, designed to be contributed back to Forge.
 
+**Goal (the user, 2026-12-17).** The prize is the recipe: a simple and repeatable method that produces a model that plays Magic. A strong model is the recipe's evidence. The next step is two-player Commander precons with a bot that real players can reach. [ADR-0146](../decisions/ADR-0146-the-goal-is-the-recipe.md) is the record, and it proposes the lines the recipe is read on and the route to the precon pool.
+
 **Module naming scheme** (Magic vocabulary under the smithy umbrella):
 - **Anvil** — the project and the pilot agent
 - **Tutor** — the deckbuilder (searches the pool for what the deck needs)
