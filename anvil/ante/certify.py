@@ -23,6 +23,19 @@ the SEEDS, every standard error is clustered on the seed, and the bootstrap
 resamples seeds. Where a seed holds more than one game, `by_seed` is the read
 (docs/ops/neon-bars-review-2026-12-09.md, finding 1 of its code notes).
 
+The block holds two variance ratios, and they answer two questions.
+`var_ratio` is the per-game one, as at the top level, with an interval over
+seeds. `var_ratio_of_mean` is the ratio of the clustered variances of the
+MEAN, corrected over raw: it says how many seeds a corrected read saves, and
+it is the lower of the two where the corrections take out what a seed's
+games share. `var_ratio_insample` is the ratio at the beta fitted on the
+very games it corrects, with that fit repeated in each resample; it is 1
+minus a squared correlation, so it cannot pass 1 and flatters, and it is
+printed to bound the split-half figure from below and not as the read.
+A block on few seeds, or on one seed that holds most of the games, carries a
+`warning`; a store whose ledgers name no seed gets `by_seed_absent` and its
+reason in place of the block.
+
 Works on any obs store (zero-mean + variance ratio are mirror-agnostic; the
 50%-truth checks activate when every game is deck-vs-same-deck):
 
@@ -79,7 +92,7 @@ def by_seed(
     seed: a game's on-play rate reads its seed's other games, at a weight of
     (games a seed - 1) / (games - 1).
     """
-    uniq = sorted(set(seeds))
+    uniq = sorted(set(seeds), key=lambda s: (type(s).__name__, s))    # seeds of two types still sort
     rank = {s: i for i, s in enumerate(uniq)}
     cl = np.array([rank[s] for s in seeds])
     k, n = len(uniq), len(seeds)
@@ -120,10 +133,26 @@ def by_seed(
     def vr(z: np.ndarray) -> tuple[float, list[float]]:
         return round(float(z.var(ddof=1) / raw.var(ddof=1)), 4), ci(boot_cov(z, z) / rv)
 
-    # beta fitted again in every resample: the interval then carries the fit's own noise
+    # beta fitted on the games it corrects, again in every resample: the in-sample ratio, 1 - r^2
     c_rl, v_l = boot_cov(raw, lsum), boot_cov(lsum, lsum)
     with np.errstate(divide="ignore", invalid="ignore"):
         refit = np.where(v_l > 1e-12, (rv - c_rl**2 / v_l) / rv, 1.0)
+    v_full = lsum.var(ddof=1)
+    insample = 1.0 - (float(np.cov(raw, lsum)[0, 1]) ** 2 / (v_full * raw.var(ddof=1)) if v_full > 1e-12 else 0.0)
+
+    # the ratio of the clustered variances of the mean: seeds' sums about the mean, corrected over raw
+    n_draw = size[draw]
+
+    def boot_about(z: np.ndarray) -> np.ndarray:
+        s = sums(z)[draw]
+        return ((s - n_draw * (s.sum(axis=1) / cnt)[:, None]) ** 2).sum(axis=1)
+
+    about_raw = boot_about(raw)
+
+    def of_mean(z: np.ndarray, se_z: float, se_raw: float) -> tuple[float, list[float]]:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            b = boot_about(z) / about_raw
+        return round((se_z / se_raw) ** 2, 4) if se_raw > 0 else float("nan"), ci(b)
 
     def mean_se(z: np.ndarray) -> tuple[float, float]:
         return _cluster_mean_se(sums(z), size)
@@ -145,9 +174,17 @@ def by_seed(
     lm, lse = mean_se(luck)
     vr1, vr1_ci = vr(corrected)
     vrb, vrb_ci = vr(corrected_cv)
+    om1, om1_ci = of_mean(corrected, cse, rse)
+    omb, omb_ci = of_mean(corrected_cv, vse, rse)
+    share = float(size.max() / n)
+    warning = None
+    if k < 20 or share > 0.2:
+        warning = (f"{k} seeds, and the largest holds {100 * share:.0f}% of the games: the seed halves and the "
+                   "bootstrap over seeds say little")
     return {
         "seeds": k,
         "games_a_seed_max": int(size.max()),
+        "largest_seed_share": round(share, 4), "warning": warning,
         "raw_winrate": round(rm, 4), "raw_se": round(rse, 4),
         "corrected_winrate": round(cm, 4), "corrected_se": round(cse, 4),
         "corrected_cv_winrate": round(vm, 4), "corrected_cv_se": round(vse, 4),
@@ -156,7 +193,9 @@ def by_seed(
         "ledger_t": round(lm / lse, 2) if lse > 0 else None,
         "var_ratio": vr1, "var_ratio_ci90": vr1_ci,
         "var_ratio_cv": vrb, "var_ratio_cv_ci90": vrb_ci,
-        "var_ratio_cv_refit_ci90": ci(refit),
+        "var_ratio_of_mean": om1, "var_ratio_of_mean_ci90": om1_ci,
+        "var_ratio_of_mean_cv": omb, "var_ratio_of_mean_cv_ci90": omb_ci,
+        "var_ratio_insample": round(insample, 4), "var_ratio_insample_ci90": ci(refit),
         "classes": classes,
     }
 
@@ -276,7 +315,12 @@ def aggregate(ledgers: list[dict], bootstrap: int = 2000, seed: int = 0) -> dict
                     round(float(np.sqrt(((z[sub].mean(axis=1) - 0.5) ** 2).mean())), 4)
                 )
         out["convergence"] = curves
-    if all(L.get("seed") is not None for L in ledgers) and len({L["seed"] for L in ledgers}) >= 4:
+    unseeded = sum(1 for L in ledgers if L.get("seed") is None)
+    if unseeded:
+        out["by_seed_absent"] = f"{unseeded} of {len(ledgers)} ledgers name no seed"
+    elif len({L["seed"] for L in ledgers}) < 4:
+        out["by_seed_absent"] = "fewer than four seeds"
+    else:
         node = {
             c: (
                 np.array([sum(r["corr"] for r in L["nodes"] if r["cls"] == c) for L in ledgers]),
@@ -437,6 +481,8 @@ def _print_report(report: dict) -> None:
             f"± {r['corr_se_node']} (t={r['t_node']}), game-sum t={r['t_game']}, "
             f"|corr| mean {r['corr_abs_mean']}"
         )
+    if report.get("by_seed_absent"):
+        print(f"[ante] no seed-level block: {report['by_seed_absent']}; the figures above take every game as one draw")
     s = report.get("by_seed")
     if s:
         print(
@@ -446,9 +492,19 @@ def _print_report(report: dict) -> None:
         )
         print(
             f"[ante]   var ratio {s['var_ratio']} CI90 {s['var_ratio_ci90']} at beta=1; {s['var_ratio_cv']} "
-            f"CI90 {s['var_ratio_cv_ci90']} at beta_hat {s['beta_hat']} "
-            f"(beta fitted again in each resample: CI90 {s['var_ratio_cv_refit_ci90']})"
+            f"CI90 {s['var_ratio_cv_ci90']} at beta_hat {s['beta_hat']} (a game's variance, the interval over seeds)"
         )
+        print(
+            f"[ante]   var ratio of the mean, clustered on the seed: {s['var_ratio_of_mean']} CI90 "
+            f"{s['var_ratio_of_mean_ci90']} at beta=1; {s['var_ratio_of_mean_cv']} CI90 {s['var_ratio_of_mean_cv_ci90']} "
+            "at beta_hat"
+        )
+        print(
+            f"[ante]   in sample (beta fitted on the games it corrects; it cannot pass 1): {s['var_ratio_insample']} "
+            f"CI90 {s['var_ratio_insample_ci90']}"
+        )
+        if s.get("warning"):
+            print(f"[ante]   WARNING: {s['warning']}")
         print(f"[ante]   ledger mean {s['ledger_mean']:.6f} ± {s['ledger_se']:.6f} (t={s['ledger_t']})")
         for c, r in s["classes"].items():
             print(

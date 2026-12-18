@@ -116,7 +116,7 @@ def test_a_run_is_read_from_its_frames_or_from_its_rows_by_one_module(tmp_path):
                                                       "fmt": ["Commander"]}
     assert a[3].outcome.cause == "no_record" and b[3].outcome.cause == "crash"
     p = reads.paired(a, b, "model")
-    assert p["n"] == 3 and p["mean"] == 0.0 and p["unscored_in"] == {"a": 1}
+    assert p["n"] == 3 and p["mean"] == 0.0 and p["unscored_in"] == {"both": 1}
     # a run that bridged both seats has no model seat, and a source is frames or rows
     both = R.write_rows(tmp_path / "both", [R.row(0, 11, decks, 0)], bridged="2")
     assert next(reads.run_ends(both)).answerers == ("stock", "stock")
@@ -140,8 +140,9 @@ def test_a_paired_read_is_restated_with_every_lost_game_against_the_first_side()
     r = p["restated"]
     assert r["n"] == 6 and r["mean"] == pytest.approx((1 - 1 + 0 + 0 + 0 + 0) / 6)
     assert r["counted_against"] == {"a_faulted": 1, "a_missing": 1, "a_unscored": 1, "b_missing": 1, "b_unscored": 1}
-    worst, clusters = reads.restated_rows(a, b, "model")
+    worst, clusters, keys = reads.restated_rows(a, b, "model")
     assert sorted(worst) == [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0] and set(clusters) == {("a", "b")}
+    assert len(set(keys)) == 6 and all(k[1] == ("a", "b") for k in keys)
     # with nothing lost the restatement is the figure
     clean = reads.paired(a[:1], b[:1], "model")
     assert clean["restated"]["mean"] == clean["mean"] and clean["restated"]["counted_against"] == {}
@@ -169,3 +170,92 @@ def test_the_split_groups_a_game_by_the_read_seats_deck_and_shares_seeds_across_
     assert pooled["n"] == 12 and set(pooled["by_run"]) == {"one", "two"} and pooled["split"]["runs"] == 2
     with pytest.raises(ValueError, match="matchup, deck or opponent"):
         reads.deck_unit(one[0], 0, "pile")
+
+
+def test_the_restatement_is_the_worst_mean_over_every_key_and_no_bound_on_the_plain_figure():
+    """A key the arm lost restates at the arm's 0 against the reference's real
+    score. Where the reference lost that game the key restates at 0, so a
+    plain figure below zero restates higher (the Opus review of 12-17,
+    finding 2): a rule that the arm is below is registered on the plain figure."""
+    a = [game(i, i, ("a", "b"), 0, won(1)) for i in range(4)] + [game(4 + i, 4 + i, ("a", "b"), 0, None) for i in range(4)]
+    b = [game(i, i, ("a", "b"), 0, won(0)) for i in range(4)] + [game(4 + i, 4 + i, ("a", "b"), 0, won(1)) for i in range(4)]
+    p = reads.paired(a, b, "model")
+    assert p["mean"] == -1.0 and p["restated"]["mean"] == -0.5
+    assert p["restated"]["counted_against"] == {"a_unscored": 4}
+    # a game of the reference a fault answered in is the reference's win, and one void on both sides is counted once
+    fault = {**won(1), "faults": [{"why": "model_error", "n": 1}]}
+    a = [game(0, 0, ("a", "b"), 0, won(0)), game(1, 1, ("a", "b"), 0, None)]
+    b = [game(0, 0, ("a", "b"), 0, fault), game(1, 1, ("a", "b"), 0, None)]
+    p = reads.paired(a, b, "model")
+    assert p["n"] == 1 and p["mean"] == 1.0 and p["unscored_in"] == {"both": 1}
+    assert p["restated"]["counted_against"] == {"a_unscored": 1, "b_faulted": 1, "b_unscored": 1}
+    assert p["restated"]["mean"] == pytest.approx((0.0 + -1.0) / 2)
+
+
+def test_fits_paired_with_one_reference_are_not_independent_rows():
+    """Five fits against one reference share the reference's game on every
+    key, so the per-row error is short by sqrt(3). The figure's error takes a
+    key as one draw (the Opus review of 12-17, finding 1)."""
+    import random
+
+    rng = random.Random(5)
+    fits, keys_n, means, ses, rows_ses = 5, 400, [], [], []
+    pairs: dict = {}
+    for _ in range(60):
+        ref = [game(i, i, ("a", "b"), 0, won(int(rng.random() < 0.5))) for i in range(keys_n)]
+        pairs = {}
+        for f in range(fits):
+            arm = [game(i, i, ("a", "b"), 0, won(int(rng.random() < 0.5))) for i in range(keys_n)]
+            pairs[f"fit{f}"], _ = reads.paired_rows(arm, ref, "model")
+        fig = reads.pooled(pairs)
+        means.append(fig["mean"])
+        ses.append(fig["se"])
+        rows_ses.append(fig["se_rows"])
+    spread = math.sqrt(sum(m * m for m in means) / len(means))          # the true mean is zero
+    assert sum(ses) / len(ses) == pytest.approx(spread, rel=0.25)
+    assert sum(rows_ses) / len(rows_ses) == pytest.approx(spread / math.sqrt(3), rel=0.25)
+    # one fit has no key twice, and its error is the plain one
+    one = reads.pooled({"fit0": pairs["fit0"]})
+    assert "se_rows" not in one and one["se"] == reads.standard_error([v for v, _, _ in pairs["fit0"]])
+
+
+def test_the_error_with_the_decks_as_a_sample_counts_a_deck_on_both_sides_of_the_table():
+    """Every ordered pair of decks plays, and a deck's strength helps the seat
+    that plays it and hurts the seat that faces it, so the strengths cancel in
+    the mean. Clustering on the read seat's deck calls that mean several times
+    less certain than it is; the dyadic error does not (finding 6)."""
+    import random
+
+    rng = random.Random(7)
+    decks = [f"d{i}" for i in range(12)]
+    means, dyadic, own = [], [], []
+    for _ in range(150):
+        strength = {d: rng.gauss(0, 0.25) for d in decks}
+        values, pairs_, owners = [], [], []
+        for x in decks:
+            for y in decks:
+                if x != y:
+                    for _g in range(2):
+                        values.append(float(rng.random() < min(1.0, max(0.0, 0.5 + strength[x] - strength[y]))))
+                        pairs_.append((x, y))
+                        owners.append(x)
+        means.append(sum(values) / len(values))
+        dyadic.append(reads.dyadic_se(values, pairs_))
+        own.append(reads.clustered_se(values, owners))
+    centre = sum(means) / len(means)
+    spread = math.sqrt(sum((m - centre) ** 2 for m in means) / (len(means) - 1))
+    got = [d for d in dyadic if not math.isnan(d)]
+    assert len(got) > 100 and sum(got) / len(got) == pytest.approx(spread, rel=0.35)
+    assert sum(own) / len(own) > 2.5 * spread
+    assert math.isnan(reads.dyadic_se([1.0, 0.0], [("a", "b"), ("a", "b")]))
+
+
+def test_a_run_with_nothing_to_read_is_refused_and_not_read_as_no_games(tmp_path):
+    from tests import _v2_runs as R
+
+    rows = R.write_rows(tmp_path / "rows", [R.row(0, 1, ("a", "b"), 0)])
+    with pytest.raises(ValueError, match="no v2 frame"):
+        list(reads.run_ends(rows, "frames"))
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(ValueError, match="neither v2 frames nor"):
+        list(reads.run_ends(tmp_path / "empty"))

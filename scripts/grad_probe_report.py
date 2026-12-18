@@ -17,7 +17,13 @@ of them (GROUPS):
   value        the value head
   prio         what the cast-or-pass choice at priority passes through after
                the trunk: the pass head, the pointer and the candidate
-               embeddings
+               embeddings. A pay-class window trains the same pointer and
+               pass head, and the candidate embeddings also feed the retired
+               scheduler, so the group is the priority choice's only on a
+               probe with no pay window and no live scheduler (both real
+               probes of 12-05 to 12-08 are: those modules read exactly zero)
+  aux          the auxiliary plan heads and the retired scheduler's modules,
+               which are no policy head
   other_heads  every other module, which is every other policy head; the
                report prints its members
   heads        the policy heads: prio and other_heads
@@ -26,7 +32,7 @@ of them (GROUPS):
                input encoders, which carried most of its signal
                (docs/ops/neon-audit-2026-12-08.md, section 1.1)
 
-`--groups '*'` prints every group and every stored module.
+`--groups '*'` prints every group and every stored module; `*` may stand in a list.
 
 Exploratory instrument (M13, the 12-07 scoping); no ADR yet.
 """
@@ -62,7 +68,8 @@ GROUPS = {
     "value": ("value_head",),
     "prio": ("pass_head", "ptr_query", "ptr_key", "sa_emb", "cand_abil_proj", "kind_emb", "sa_proj"),
 }
-DEFAULT_GROUPS = "all,trunk,inputs,value,prio,other_heads,heads"
+AUX = ("plan_act_head", "plan_delta_head")       # and every module whose name starts with `sched_`
+DEFAULT_GROUPS = "all,trunk,inputs,value,prio,other_heads,heads,aux"
 
 
 def derive(r: dict) -> tuple[dict[str, torch.Tensor], dict[str, int], dict[str, list[str]]]:
@@ -73,6 +80,7 @@ def derive(r: dict) -> tuple[dict[str, torch.Tensor], dict[str, int], dict[str, 
     """
     stored = [g for g in r["gram"] if g != "all"]
     members = {g: [m for m in mods if m in stored] for g, mods in GROUPS.items()}
+    members["aux"] = [m for m in stored if m in AUX or m.startswith("sched_")]
     named = {m for mods in members.values() for m in mods} | {"trunk"}
     members["other_heads"] = [m for m in stored if m not in named]
     members["heads"] = members["prio"] + members["other_heads"]
@@ -115,8 +123,10 @@ def main() -> None:
               f"games={int(r['n_games'].sum())}  kl_mu={meta['kl_mu']:.4f}  skips={meta['skips']}  "
               f"tripwire={meta['tripwire_viol']}")
         grams, sizes, members = derive(r)
-        groups = list(grams) if args.groups == "*" else args.groups.split(",")
-        unknown = [g for g in groups if g not in grams and g not in GROUPS and g not in ("other_heads", "heads", "not_trunk")]
+        groups = []
+        for g in args.groups.split(","):
+            groups += [x for x in (list(grams) if g == "*" else [g]) if x not in groups]
+        unknown = [g for g in groups if g not in grams and g not in GROUPS and g not in ("aux", "other_heads", "heads", "not_trunk")]
         if unknown:
             raise SystemExit(f"{path}: no group or stored module named {unknown}; the probe holds {sorted(grams)}")
         print("| group | params | S | S / se | sigma2 | cos of two halves | trajectories for cos 0.5 |")
@@ -144,7 +154,7 @@ def main() -> None:
                 sig = ", ".join(f"{kd} S/se {ratio(per[kd]['S'], per[kd]['S_se']):+.1f} (n {int(per[kd]['n'])})" for kd in names)
                 print(f"|  | kinds | {sig} | | | {'; '.join(parts)} | |")
             out.append(row)
-        for g in ("prio", "other_heads"):
+        for g in ("prio", "other_heads", "aux"):
             if g in groups and g in grams:
                 print(f"`{g}` is {', '.join(members[g])}.")
         if r.get("skipped"):

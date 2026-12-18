@@ -20,12 +20,20 @@ reference, joined on seed, decks and seat). Its keys:
 
 A rule's `stat` is one of STATS. `t` and `delta_pp` are the paired difference over the pairs both sides scored;
 `t_restated` and `delta_restated_pp` are the same difference **with every lost game counted against the arm**
-(a void, unscored, missing or faulted game of the arm scores 0, a void or missing game of the reference scores 1
-for the reference), which is how the plan has a verdict restated. The shares are of the arm's games.
+(a void, unscored, missing or faulted game of the arm scores 0, and such a game of the reference scores 1 for the
+reference), which is how the plan has a verdict restated. The restatement is the lowest the mean over every key
+can be and is no bound on the plain figure, so a rule that the arm is BELOW is registered on `t` or `delta_pp`.
+Every t is on an error that takes the rows of one pairing key as one draw: fits read on one set of seeds, or
+paired with one reference, are not independent rows. `void_share`, `cap_share` and `fault_share` are of the arm's
+games; `lost_share` is the share of the join's keys that gave no pair.
+
+A read with fewer than two scored games, or fewer than two pairs, has no figure and writes no record.
 
 `--strict` is the close. It publishes nothing while anything holds: a read whose runs are not on disk and is not
-omitted, an omission with no reason, a read with no `expect` or one its runs do not meet, a side whose games were
-played on two fork commits, and a rule that is TRIGGERED with no resolution, UNREADABLE or NOT READ.
+omitted, an omission with no reason, a read with no `expect` or one its runs do not meet (the games a fit plays,
+each side's fork commit and the pool are all named, and a side that states no pool does not meet one), a side
+whose games were played on two fork commits, two sides of two formats, a key that one side of a paired read holds
+and the other does not, and a rule that is TRIGGERED with no resolution, UNREADABLE or NOT READ.
 
 Usage:
   uv run python scripts/v2_arm_close.py --arm <arm>
@@ -41,6 +49,7 @@ import json
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -102,9 +111,10 @@ def fits_of(side) -> dict[str, list[str]]:
 
 
 def load_games(runs: list[str], repo: Path) -> list[reads.GameEnd] | None:
-    """A fit's games, or None when a run is not on disk."""
+    """A fit's games, or None when a run is not on disk or holds neither frames nor an old-bridge run's rows."""
     paths = [repo / r for r in runs]
-    if not paths or not all(p.is_dir() for p in paths):
+    if not paths or not all(p.is_dir() and (reads.has_frames(p) or ((p / "run.json").exists()
+                                                                    and (p / "games.jsonl").exists())) for p in paths):
         return None
     return [g for p in paths for g in reads.run_ends(p)]
 
@@ -113,7 +123,7 @@ def _fin(x) -> float | None:
     return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else None
 
 
-def _clean(x):
+def _clean(x: Any) -> Any:
     """JSON without a number that is not finite: such a number is written as null."""
     if isinstance(x, float):
         return x if math.isfinite(x) else None
@@ -140,20 +150,23 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
     """A read's record and what holds its strict close. None when a run is not on disk."""
     answerer, unit = spec.get("answerer", "model"), spec.get("unit", "deck")
     a_fits = fits_of(spec["a"])
-    a_games = {fit: load_games(runs, repo) for fit, runs in a_fits.items()}
-    if any(g is None for g in a_games.values()):
+    a_loaded = {fit: load_games(runs, repo) for fit, runs in a_fits.items()}
+    a_games = {fit: g for fit, g in a_loaded.items() if g is not None}
+    if len(a_games) != len(a_loaded):
         return None, []
     rows = {fit: reads.seat_rows(g, answerer)[0] for fit, g in a_games.items()}
     no_seat = sum(reads.seat_rows(g, answerer)[1] for g in a_games.values())
     pooled = reads.pooled(rows, unit)
-    if not pooled["n"]:
-        return None, [f"{spec['id']}: no scored game of the {answerer} seat on side a"]
+    if pooled["n"] < 2:
+        return None, [f"{spec['id']}: " + ("no scored game" if not pooled["n"] else "one scored game")
+                      + f" of the {answerer} seat on side a"]
     tally = _merge_tally([reads.tally(g) for g in a_games.values()])
     games = tally["games"]
     ident_a = reads.identity([g for gs in a_games.values() for g in gs])
     rec: dict = {
         "answerer": answerer, "n_scored": pooled["n"], "score": pooled["mean"], "se": pooled["se"],
         "se_matchup": pooled["se_matchup"], "matchups": pooled["matchups"],
+        "se_decks": pooled["se_decks"], "se_rows": pooled.get("se_rows"),
         "games": games, "caps": tally["kinds"].get("cap", 0), "voids": tally["kinds"].get("void", 0),
         "kinds": tally["kinds"], "caps_by_reason": tally["caps"], "voids_by_cause": tally["voids"],
         "stops": tally["stops"], "faulted_games": tally["faulted_games"], "faults": tally["faults"],
@@ -179,22 +192,26 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
             held.append(f"{spec['id']}: fit {fit} holds {len(g)} games, not the {expect['games']} expected")
     if "a_fork_commit" in expect and ident_a["fork_commit"] != [str(expect["a_fork_commit"])[:10]]:
         held.append(f"{spec['id']}: side a's fork commit is {ident_a['fork_commit']}, not {expect['a_fork_commit']}")
-    if "pool" in expect and ident_a["pool"] not in ([str(expect["pool"])], [""]):
-        held.append(f"{spec['id']}: side a's pool is {ident_a['pool']}, not {expect['pool']}")
+    if "pool" in expect and ident_a["pool"] != [str(expect["pool"])]:
+        held.append(f"{spec['id']}: side a's pool is {_stated(ident_a['pool'])}, not {expect['pool']}")
     if no_seat:
         held.append(f"{spec['id']}: {no_seat} games of side a have no single {answerer} seat")
 
     if spec["kind"] == "v2-paired":
         b_fits = fits_of(spec["b"])
         shared = not isinstance(spec["b"], dict)
-        b_games = {fit: load_games(runs, repo) for fit, runs in b_fits.items()}
-        if any(g is None for g in b_games.values()):
+        b_loaded = {fit: load_games(runs, repo) for fit, runs in b_fits.items()}
+        b_games = {fit: g for fit, g in b_loaded.items() if g is not None}
+        if len(b_games) != len(b_loaded):
             return None, []
         pairs, infos = {}, {}
         for fit, g in a_games.items():
             pairs[fit], infos[fit] = reads.paired_rows(g, b_games["fit" if shared else fit], answerer)
         pp = reads.pooled(pairs, unit)
-        worst_v, worst_c, against, lost, joined = [], [], {}, 0, 0
+        if pp["n"] < 2:
+            return None, [f"{spec['id']}: {pp['n']} pair{'' if pp['n'] == 1 else 's'} scored on both sides (the join "
+                          f"held {sum(i['joined'] for i in infos.values())} keys); the two sides did not play the same games"]
+        worst_v, worst_c, worst_k, against, lost, joined = [], [], [], {}, 0, 0
         for fit, g in a_games.items():
             # the restatement, pooled over the fits from each fit's own keys
             info = infos[fit]
@@ -203,19 +220,21 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
                 against[k] = against.get(k, 0) + n
             lost += info["only_a"] + info["only_b"] + sum(info["unscored_in"].values())
             joined += info["joined"]
-            wv, wc = reads.restated_rows(g, b_games["fit" if shared else fit], answerer)
+            wv, wc, wk = reads.restated_rows(g, b_games["fit" if shared else fit], answerer)
             worst_v += wv
             worst_c += wc
-        restated = reads.figure(worst_v, worst_c)
+            worst_k += wk
+        restated = reads.restated_figure(worst_v, worst_c, worst_k)
         ident_b = reads.identity([g for gs in b_games.values() for g in gs])
         tally_b = _merge_tally([reads.tally(g) for g in b_games.values()])
         rec.update({
             "paired_n": pp["n"], "paired_delta": pp["mean"], "paired_se": pp["se"],
-            "paired_se_matchup": pp["se_matchup"], "t": reads.t_of(pp), "t_matchup": reads.t_of(pp, "se_matchup"),
+            "paired_se_matchup": pp["se_matchup"], "paired_se_decks": pp["se_decks"],
+            "paired_se_rows": pp.get("se_rows"), "t": reads.t_of(pp), "t_matchup": reads.t_of(pp, "se_matchup"),
             "paired_by_fit": pp["by_run"] if len(a_fits) > 1 else None, "paired_split": pp["split"],
             "shared_reference": shared and len(a_fits) > 1,
             "joined": joined, "lost": lost,
-            "unscored_in": {s: sum(i["unscored_in"].get(s, 0) for i in infos.values()) for s in ("a", "b")},
+            "unscored_in": {s: sum(i["unscored_in"].get(s, 0) for i in infos.values()) for s in ("a", "b", "both")},
             "only_a": sum(i["only_a"] for i in infos.values()), "only_b": sum(i["only_b"] for i in infos.values()),
             "restated": {"n": restated["n"], "delta": restated["mean"], "se": restated["se"],
                          "t": reads.t_of(restated), "counted_against": dict(sorted(against.items()))},
@@ -235,8 +254,13 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
             held.append(f"{spec['id']}: side b's fork commit is {ident_b['fork_commit']}, not {expect['b_fork_commit']}")
         if expect and not {"a_fork_commit", "b_fork_commit"} <= set(expect):
             held.append(f"{spec['id']}: expect names the fork commit of each side of a paired read")
-        if "pool" in expect and ident_b["pool"] not in ([str(expect["pool"])], [""]):
-            held.append(f"{spec['id']}: side b's pool is {ident_b['pool']}, not {expect['pool']}")
+        if "pool" in expect and ident_b["pool"] != [str(expect["pool"])]:
+            held.append(f"{spec['id']}: side b's pool is {_stated(ident_b['pool'])}, not {expect['pool']}")
+        if ident_a["fmt"] != ident_b["fmt"]:
+            held.append(f"{spec['id']}: side a's format is {_stated(ident_a['fmt'])} and side b's {_stated(ident_b['fmt'])}")
+        if rec["only_a"] or rec["only_b"]:
+            held.append(f"{spec['id']}: {rec['only_a']} keys are on side a alone and {rec['only_b']} on side b alone; "
+                        "the two sides did not play the same games")
         for fit, g in b_games.items():
             if "games" in expect and len(g) != expect["games"]:
                 held.append(f"{spec['id']}: the reference{'' if shared else ' of fit ' + fit} holds {len(g)} games, "
@@ -245,8 +269,30 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         held.append(f"{spec['id']}: expect names the fork commit of side a")
     if expect and "games" not in expect:
         held.append(f"{spec['id']}: expect names the games a fit plays")
+    if expect and "pool" not in expect:
+        held.append(f"{spec['id']}: expect names the pool")
     rec["rule_stats"] = stats          # not `stats`: the project map prints a record with that key as a report
     return rec, held
+
+
+def _stated(values: list[str]) -> str:
+    """A side's pools or formats as a hold prints them; a blank one is not stated by the run."""
+    return "not stated by its frames or its manifest" if values == [""] else str(values)
+
+
+def _differ(a: dict[str, list[str]], b: dict[str, list[str]]) -> list[str]:
+    return [f"{k} ({_stated(a[k])} and {_stated(b[k])})" for k in a if a[k] != b[k]]
+
+
+def _also(se: float | None, rows: float | None, scale: float, nd: int) -> str:
+    """The errors beside a figure's own: with the decks as a sample, and taking every row as independent."""
+    out = (f" It is ± {scale * se:.{nd}f} with the decks as a sample (two games are dependent where they share a "
+           "deck in either seat)." if se is not None and not math.isnan(se) else
+           " It has no error with the decks as a sample (fewer than three decks, or an estimate below zero).")
+    if rows is not None and not math.isnan(rows):
+        out += (f" Two rows of one pairing key are one draw in every error here; ± {scale * rows:.{nd}f} is the error "
+                "that takes the rows as independent, and it is short.")
+    return out
 
 
 def _pm(mean: float | None, se: float | None, scale: float = 1.0, nd: int = 4, sign: bool = False) -> str:
@@ -273,7 +319,7 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
         against = f"`{spec['ref']}`" + (f", {spec['opponent']}" if spec.get("opponent") else "")
         if r is None or "omitted" in r:
             what = (f"NO FIGURE: {why[spec['id']]}" if why and spec["id"] in why else "MISSING") if r is None \
-                else f"OMITTED: {r['omitted']}"
+                else f"OMITTED: {r['omitted']}" + (" (its runs are on disk and were not read)" if r.get("on_disk") else "")
             lines.append(f"| `{spec['id']}` | `{spec['ckpt']}` | {against} | {what} | | | | | | | | |")
             continue
         note = f" ({spec['note']})" if spec.get("note") else ""
@@ -293,7 +339,7 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
              f"{r['faulted_games']} games. Fork commit {r['identity']['a']['fork_commit']}, pool "
              f"{r['identity']['a']['pool']}.",
              f"- The {r['answerer']} seat's score is {_pm(r['score'], r['se'])} over {r['n_scored']} scored games, "
-             f"and ± {r['se_matchup']:.4f} clustered on {r['matchups']} matchups."]
+             f"and ± {r['se_matchup']:.4f} clustered on {r['matchups']} matchups." + _also(r["se_decks"], r["se_rows"], 1, 4)]
         if r.get("by_fit"):
             d.append("- By fit: " + "; ".join(f"`{fit}` {_pm(f['mean'], f['se'])} on {f['n']}" for fit, f in r["by_fit"].items()) + ".")
         if paired:
@@ -304,7 +350,8 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
                   f"- The paired difference is {_pm(r['paired_delta'], r['paired_se'], 100, 2, True)} points over "
                   f"{r['paired_n']} pairs, and ± {100 * r['paired_se_matchup']:.2f} clustered by matchup. The join "
                   f"held {r['joined']} keys; {r['only_a']} were on side a alone, {r['only_b']} on side b alone, and "
-                  f"{r['unscored_in']['a']} were unscored on side a and {r['unscored_in']['b']} on side b.",
+                  f"{r['unscored_in']['a']} were unscored on side a alone, {r['unscored_in']['b']} on side b alone "
+                  f"and {r['unscored_in']['both']} on both." + _also(r["paired_se_decks"], r["paired_se_rows"], 100, 2),
                   f"- Restated with every lost game against the arm: {_pm(rs['delta'], rs['se'], 100, 2, True)} "
                   f"points over {rs['n']} keys (counted against: {rs['counted_against'] or 'nothing'})."]
             if r.get("paired_by_fit"):
@@ -312,16 +359,17 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
                                                   for fit, f in r["paired_by_fit"].items()) + "."
                          + (" Every fit is paired with one reference, so the run source of the split is the fits' alone."
                             if r["shared_reference"] else ""))
-            if r["identity"]["a"] != r["identity"]["b"]:
-                d.append("- **The two sides were not played on one fork commit and pool.** A difference across a "
-                         "dataset boundary is not a comparison.")
+            differ = _differ(r["identity"]["a"], r["identity"]["b"])
+            if differ:
+                d.append(f"- **The two sides differ in {'; '.join(differ)}.** A difference across a dataset boundary "
+                         "is not a comparison; the read's `expect` says which commits were meant.")
         d += ["", "```"] + variance.lines(r["split"], r["unit"], 100, "score, in points")
         if paired:
             d += variance.lines(r["paired_split"], r["unit"], 100, "paired difference, in points")
         detail += d + ["```", ""]
-    lines += ["", "A read is restated with a void, unscored, missing or faulted game of the arm at 0 and a void or "
-              "missing game of the reference at 1 for the reference. A verdict that holds only without its lost "
-              "games is reported as invalid.", ""] + detail
+    lines += ["", "A read is restated with a void, unscored, missing or faulted game of the arm at 0 and such a game "
+              "of the reference at 1 for the reference. It is the lowest the mean over every key can be, not a bound "
+              "on the plain figure. A verdict that holds only without its lost games is reported as invalid.", ""] + detail
     lines += ["## Pre-registered rules", "", "| rule | source | outcome | test | if triggered |", "|---|---|---|---|---|"]
     lines += rule_rows
     lines += ["", "A TRIGGERED rule gets a resolution in the arm's file (acted or waived, by whom and why) before the "
@@ -343,7 +391,9 @@ def close(name: str, repo: Path, strict: bool = False, today: str | None = None
         if "omitted" in spec:
             if strict and not str(spec["omitted"] or "").strip():
                 held.append(f"{spec['id']}: omitted with no reason")
-            recs[spec["id"]] = {"omitted": spec["omitted"]}
+            named = [r for side in (spec.get("a"), spec.get("b")) if side for runs in fits_of(side).values() for r in runs]
+            recs[spec["id"]] = {"omitted": spec["omitted"],
+                                "on_disk": bool(named) and all((repo / r).is_dir() for r in named)}
             continue
         got, problems = read_one(spec, repo)
         if got is None:

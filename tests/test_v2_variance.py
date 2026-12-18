@@ -353,8 +353,30 @@ def test_the_jackknife_is_the_split_done_again_without_each_deck(shared):
             again[k].append(part["components"][k])
     m = len(decks)
     for k in variance.COMPONENTS:
-        if s["components"][k] is None:
-            assert s["se"][k] is None
+        if s["components"][k] is None or k == "run":
+            assert s["se"][k] is None        # deleting a deck says nothing of how few the runs are
             continue
         mean = sum(again[k]) / m
         assert s["se"][k] == pytest.approx(math.sqrt((m - 1) / m * sum((x - mean) ** 2 for x in again[k])), rel=1e-9)
+
+
+def test_an_error_of_the_mean_is_never_under_the_one_with_fewer_sources():
+    """With no run effect the run estimate is below zero in about half of all
+    reads. The component is printed as it comes; the error with the runs as a
+    sample is not put under the error over games by it (the Opus review of
+    12-17, finding 3)."""
+    rng = np.random.default_rng(31)
+    none = {**TRUE, "run": 0.0, "run_x_deck": 0.0, "deck": 0.0}
+    below = 0
+    for _ in range(200):
+        s = variance.split(*make(rng, runs=2, decks=20, true=none))
+        below += s["components"]["run"] < 0
+        assert s["se_runs"] >= s["se_games"] and s["se_all"] >= s["se_runs"]
+        assert s["se"]["run"] is None
+    assert 40 < below < 160
+    # and a part below zero prints no share of the mean's variance
+    while True:
+        s = variance.split(*make(rng, runs=2, decks=20, true=none))
+        if s["components"]["run"] < 0:
+            break
+    assert not any("% of the mean" in line for line in variance.lines(s))

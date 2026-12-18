@@ -48,12 +48,22 @@ because which sources are samples depends on the question:
 - `se_all`: every source the design shows, the decks too, for a figure meant
   to speak of decks like these and not of these decks (a held-out set).
 
+A component is printed uncut, and an error of the mean is not: a variance
+below zero is the noise of a component that is near zero, and adding it
+would put the error with the runs as a sample under the error over games.
+Each error is at least the one with fewer sources.
+
+The split has one deck factor. A game has two decks, so `se_all` under the
+unit "deck" takes a deck's games in the read seat as independent of its
+games across the table, and is not the error of a mean with the decks as a
+sample (`anvil.v2.reads.dyadic_se` is).
+
 The standard errors of the components are a delete-one-deck jackknife:
 decks are the units a read samples many of. Runs are few, and no resampling
-of two fits says what a third would do; the run component of R runs has
-R - 1 degrees of freedom, and `run_range95` is the factor range a variance
-on that many degrees of freedom is known to within (for 2 runs, 0.2 to
-about 1,000 times the estimate).
+of decks says what a third fit would do, so the run component has no
+jackknife error: it has R - 1 degrees of freedom for R runs, and
+`run_range95` is the factor range a variance on that many degrees of freedom
+is known to within (for 2 runs, 0.2 to about 1,000 times the estimate).
 """
 
 from __future__ import annotations
@@ -263,9 +273,14 @@ def split(values: Sequence[float], runs: Sequence[Hashable], decks: Sequence[Has
             for name, (_, lam) in plan.items():
                 loo[name].append(float(lam @ dv))
         for name, xs in loo.items():
-            if len(xs) == m:
+            if len(xs) == m and name != "run":      # deleting a deck says nothing of how few the runs are
                 mean = sum(xs) / m
                 se[name] = math.sqrt((m - 1) / m * sum((x - mean) ** 2 for x in xs))
+    v_games, v_runs = total(in_games, in_games), total(in_runs, in_runs)
+
+    def floored(v: float | None, *under: float | None) -> float | None:
+        return None if v is None else max([v] + [u for u in under if u is not None])
+
     n_runs = len(run)
     pure_run = comp["run"] is not None and "run" not in holds
     return {
@@ -273,9 +288,9 @@ def split(values: Sequence[float], runs: Sequence[Hashable], decks: Sequence[Has
         "pairs": {k: int(p) for k, (p, _) in kinds.items()},
         "components": comp, "se": se, "holds": holds,
         "of_the_mean": of_mean, "mean_variance": mean_variance,
-        "se_games": _root(total(in_games, in_games)),
-        "se_runs": _root(total(in_runs, in_runs)),
-        "se_all": _root(mean_variance),
+        "se_games": _root(v_games),
+        "se_runs": _root(floored(v_runs, v_games)),
+        "se_all": _root(floored(mean_variance, v_runs, v_games)),
         "not_estimable": [c for c in comps if c not in covered],
         "run_df": n_runs - 1 if pure_run else None,
         "run_range95": _chi2_range(n_runs - 1) if pure_run else None,
@@ -295,13 +310,15 @@ def lines(s: dict[str, Any], unit: str = "deck", scale: float = 1.0, what: str =
            f"run{'s' if s['runs'] != 1 else ''}, {s['decks']} {unit} groups"
            + (f", {s['seeds']} seeds" if s.get("seeds") else "") + "):"]
     total = s["mean_variance"]
+    parts = [p for p in s["of_the_mean"].values() if p is not None]
+    shares = bool(total and total > 0 and all(p >= 0 for p in parts))     # a share of a sum with a part below zero misleads
     for k in COMPONENTS:
         c, e, part = s["components"][k], s["se"][k], s["of_the_mean"][k]
         if c is None:
             continue
         sd = math.copysign(math.sqrt(abs(c)), c) * scale
         err = f" +/- {e * scale * scale:.4g}" if e is not None else ""
-        share = (f"; {100 * part / total:.0f}% of the mean's variance" if total and total > 0 and part is not None
+        share = (f"; {100 * part / total:.0f}% of the mean's variance" if shares and part is not None
                  else "")
         held = f" (holds {named(s['holds'][k])})" if k in s["holds"] else ""
         out.append(f"  {named(k)}: variance {c * scale * scale:.4g}{err} (sd {sd:+.3g}){share}{held}")
@@ -311,6 +328,9 @@ def lines(s: dict[str, Any], unit: str = "deck", scale: float = 1.0, what: str =
         out.append(f"  the mean's standard error: {num(s['se_games'])} over games; {num(s['se_runs'])} with the runs "
                    f"as a sample of the recipe; {num(s['se_all'])} with every source the design shows, the "
                    f"{unit} groups too")
+    if s["components"]["game"] is not None and unit != "matchup":
+        out.append(f"  a deck is met on both sides of the table, and the last error takes the {unit} groups as "
+                   "independent draws: the read's own error with the decks as a sample is the one to read")
     if s["run_range95"]:
         lo, hi = s["run_range95"]
         out.append(f"  the run figure rests on {s['runs']} runs ({s['run_df']} degree"

@@ -52,7 +52,8 @@ def test_the_top_level_figures_do_not_move_when_the_block_is_added():
         del g["seed"]
     without = certify.aggregate(bare, bootstrap=300)
     assert "by_seed" not in without
-    assert {k: v for k, v in with_seeds.items() if k != "by_seed"} == without
+    assert {k: v for k, v in with_seeds.items() if k != "by_seed"} == {k: v for k, v in without.items() if k != "by_seed_absent"}
+    assert without["by_seed_absent"] == f"{len(L)} of {len(L)} ledgers name no seed"
 
 
 def test_the_clustered_error_is_the_spread_of_the_mean_where_the_game_level_one_is_too_small():
@@ -120,7 +121,14 @@ def test_the_bootstrap_resamples_seeds_and_is_the_variance_over_the_drawn_games(
     beta = np.where(half == 0, s["beta_hat"][0], s["beta_hat"][1])
     assert s["beta_hat"][1] == pytest.approx(np.cov(raw[half == 0], lsum[half == 0])[0, 1] / lsum[half == 0].var(ddof=1), abs=1e-4)
     draws = np.random.default_rng([7, 1]).integers(0, len(order), size=(boots, len(order)))
-    ratios = {"one": [], "cv": [], "refit": []}
+    ratios = {"one": [], "cv": [], "refit": [], "mean": []}
+
+    def about(z, d):
+        """The seeds' sums about the drawn games' mean, squared and summed: the clustered variance of the mean, to a factor."""
+        idx = [i for j in d for i in of[order[j]]]
+        m = z[idx].mean()
+        return sum((z[of[order[j]]] - m).sum() ** 2 for j in d)
+
     for d in draws:
         idx = np.array([i for j in d for i in of[order[j]]])
         r, l_ = raw[idx], lsum[idx]
@@ -128,11 +136,23 @@ def test_the_bootstrap_resamples_seeds_and_is_the_variance_over_the_drawn_games(
         ratios["cv"].append((r - beta[idx] * l_).var(ddof=1) / r.var(ddof=1))
         b = np.cov(r, l_)[0, 1] / l_.var(ddof=1)
         ratios["refit"].append((r - b * l_).var(ddof=1) / r.var(ddof=1))
-    for key, name in (("one", "var_ratio_ci90"), ("cv", "var_ratio_cv_ci90"), ("refit", "var_ratio_cv_refit_ci90")):
+        ratios["mean"].append(about(raw - lsum, d) / about(raw, d))
+    for key, name in (("one", "var_ratio_ci90"), ("cv", "var_ratio_cv_ci90"), ("refit", "var_ratio_insample_ci90"),
+                      ("mean", "var_ratio_of_mean_ci90")):
         want = [float(np.quantile(ratios[key], q)) for q in (0.05, 0.95)]
         # beta_hat is printed to four places, so the fitted-beta interval agrees to about that
         assert s[name] == pytest.approx(want, abs=2e-4 if key == "cv" else 6e-5), name
     assert rep["var_ratio"] == s["var_ratio"]                  # at beta = 1 the point figure is the same
+    # the ratio of the mean's clustered variances is the square of the two clustered errors' ratio
+    def cluster_var(z):
+        m = z.mean()
+        return sum((z[of[sd]] - m).sum() ** 2 for sd in order)
+
+    assert s["var_ratio_of_mean"] == pytest.approx(cluster_var(raw - lsum) / cluster_var(raw), abs=6e-5)
+    assert s["var_ratio_of_mean_cv"] == pytest.approx(cluster_var(raw - beta * lsum) / cluster_var(raw), abs=3e-4)
+    b_all = np.cov(raw, lsum)[0, 1] / lsum.var(ddof=1)
+    assert s["var_ratio_insample"] == pytest.approx((raw - b_all * lsum).var(ddof=1) / raw.var(ddof=1), abs=6e-5)
+    assert s["var_ratio_insample_ci90"][1] <= 1.0
 
 
 def test_the_block_does_not_depend_on_the_order_of_the_games_and_small_reads_have_none():
@@ -142,5 +162,47 @@ def test_the_block_does_not_depend_on_the_order_of_the_games_and_small_reads_hav
     M = [L[i] for i in rng.permutation(len(L))]
     b = certify.aggregate(M, bootstrap=100)["by_seed"]
     assert a == b
-    assert "by_seed" not in certify.aggregate(ledgers(rng, 3, 4), bootstrap=10)
+    few = certify.aggregate(ledgers(rng, 3, 4), bootstrap=10)
+    assert "by_seed" not in few and few["by_seed_absent"] == "fewer than four seeds"
     certify._print_report({**certify.aggregate(L, bootstrap=10), "skips": {}})
+
+
+def test_the_ratio_of_the_mean_is_under_the_games_ratio_where_the_corrections_take_out_what_a_seed_shares():
+    """The Opus review of 12-17, finding 4: `var_ratio` in the seed block is a
+    game's variance ratio. What a corrected read saves in seeds is the ratio
+    of the clustered variances of the mean, and it is the lower one here,
+    where the luck is what a seed's games share."""
+    rng = np.random.default_rng(8)
+    L = []
+    for sd in range(300):
+        luck = rng.normal()                                    # the deal, shared by the seed's games
+        for _ in range(4):
+            nodes = [{"p": 0, "cls": "opener", "corr": 0.2 * float(luck)}]
+            L.append({"g": len(L), "seed": sd, "winner": 0 if luck + 2.0 * rng.normal() > 0 else 1, "on_play": None,
+                      "decks": ["a", "b"], "nodes": nodes})
+    s = certify.aggregate(L, bootstrap=200)["by_seed"]
+    assert s["var_ratio_of_mean"] < s["var_ratio"] - 0.03
+    assert s["var_ratio_of_mean_ci90"][0] < s["var_ratio_of_mean"] < s["var_ratio_of_mean_ci90"][1]
+    assert s["warning"] is None and s["largest_seed_share"] == pytest.approx(4 / 1200, abs=1e-4)
+
+
+def test_seeds_of_two_types_sort_and_a_ledger_with_no_seed_says_why_the_block_is_absent(capsys):
+    """Findings 6 and 7: one seed of another type lost the whole report, one
+    ledger with no seed dropped the block without a word, and a seed that
+    holds most of the games printed figures with no warning."""
+    rng = np.random.default_rng(9)
+    L = ledgers(rng, 30, 3)
+    same = certify.aggregate(L, bootstrap=20)["by_seed"]
+    L[0]["seed"] = str(L[0]["seed"])                           # one game moves to a seed of its own
+    mixed = certify.aggregate(L, bootstrap=20)["by_seed"]
+    assert mixed["seeds"] == same["seeds"] + 1
+    L[1]["seed"] = None
+    rep = certify.aggregate(L, bootstrap=20)
+    assert "by_seed" not in rep and rep["by_seed_absent"] == "1 of 90 ledgers name no seed"
+    certify._print_report({**rep, "skips": {}})
+    assert "no seed-level block: 1 of 90 ledgers name no seed" in capsys.readouterr().out
+    heavy = ledgers(rng, 4, 1) + [{**g, "seed": 7} for g in ledgers(rng, 60, 1)]
+    rep = certify.aggregate(heavy, bootstrap=20)
+    assert "5 seeds, and the largest holds 94% of the games" in rep["by_seed"]["warning"]
+    certify._print_report({**rep, "skips": {}})
+    assert "WARNING: 5 seeds" in capsys.readouterr().out

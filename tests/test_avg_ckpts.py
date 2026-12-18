@@ -10,6 +10,8 @@ train from.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -85,6 +87,12 @@ def test_checkpoints_of_two_runs_or_one_checkpoint_twice_are_refused(tmp_path):
         avg_ckpts.average([a, _ckpt(tmp_path / "c.pt", 1, surface_fit={"step": 5})])
     with pytest.raises(SystemExit, match="twice"):
         avg_ckpts.average([a, str(tmp_path / "." / "a.pt")])
+    # a hard link and a copy are the same checkpoint under another path (the Opus review of 12-17)
+    os.link(a, tmp_path / "hard.pt")
+    shutil.copy(a, tmp_path / "copy.pt")
+    for again in ("hard.pt", "copy.pt"):
+        with pytest.raises(SystemExit, match="by link or by copy"):
+            avg_ckpts.average([a, str(tmp_path / again), _ckpt(tmp_path / f"z-{again}", 2)])
     with pytest.raises(SystemExit, match="at least two"):
         avg_ckpts.average([a])
 
@@ -152,6 +160,32 @@ def test_an_average_is_not_a_state_to_train_from_and_is_never_rewritten(tmp_path
         v2avg.average([states[0], out], tmp_path / "avg2")       # an average is not an iteration
     with pytest.raises(v2avg.AverageError, match="fewer than 5"):
         v2avg.last_states(tmp_path / "run", 5)
+    # the refusal is the trainer's own and not the missing optimiser file's: with one copied in it still refuses
+    shutil.copy(states[-1] / "opt.pt", out / "opt.pt")
+    (out / train.MANIFEST).unlink()
+    train.write_manifest(out)
+    with pytest.raises(train.StateError, match="weight average"):
+        train.Trainer.load(out, corpus(r))
+    # a dangling link is a place something is, and nothing is written through it
+    (tmp_path / "dangling").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(v2avg.AverageError, match="exists"):
+        v2avg.average(states, tmp_path / "dangling")
+    assert not (tmp_path / "elsewhere").exists()
+
+
+def test_the_last_iterations_are_at_least_two_and_consecutive(tmp_path):
+    """`done[-0:]` is every iteration, and a window over a missing iteration
+    is not the run's last n (the Opus review of 12-17)."""
+    states = _run(tmp_path, n=4)
+    for n in (0, 1, -1):
+        with pytest.raises(v2avg.AverageError, match="at least two"):
+            v2avg.last_states(tmp_path / "run", n)
+    assert v2avg.last_states(tmp_path / "run", 3) == states[1:]
+    (states[2] / train.MANIFEST).unlink()
+    with pytest.raises(v2avg.AverageError, match="not consecutive"):
+        v2avg.last_states(tmp_path / "run", 3)
+    with pytest.raises(v2avg.AverageError, match="iter-0002, iter-0004"):
+        v2avg.last_states(tmp_path / "run", 2)
 
 
 def test_a_frozen_tensor_of_another_value_is_refused(tmp_path):
@@ -180,6 +214,20 @@ def test_iterations_of_two_runs_are_refused(tmp_path):
         v2avg.average([states[0], states[0]], tmp_path / "avg")
     with pytest.raises(v2avg.AverageError, match="at least two"):
         v2avg.average([states[0]], tmp_path / "avg")
+    # two fresh runs of one recipe have one recipe and one empty lineage: the directory tells them apart
+    twin = _run(tmp_path, name="twin")
+    with pytest.raises(v2avg.AverageError, match="run directories"):
+        v2avg.average([states[0], twin[1]], tmp_path / "avg")
+
+    def other_store(state: Path) -> None:
+        rec = json.loads((state / "state.json").read_text())
+        rec["stores"][0]["games"] = rec["stores"][0]["games"] + 1
+        (state / "state.json").write_text(json.dumps(rec, indent=1, sort_keys=True))
+
+    again = _run(tmp_path, name="again")
+    _rewrite(again[1], other_store)
+    with pytest.raises(v2avg.AverageError, match="the stores it was fitted on"):
+        v2avg.average(again, tmp_path / "avg")
 
     def other_tables(state: Path) -> None:
         rec = json.loads((state / "state.json").read_text())

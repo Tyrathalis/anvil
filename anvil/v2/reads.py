@@ -19,8 +19,23 @@ out; it is never scored a half. Beside the figure the read is **restated
 with every lost game counted against it** (the plan's rule for a verdict):
 a game of the first side that is void, unscored, missing or answered in part
 by a fault scores 0 for it, and a game of the second side that is void,
-unscored or missing scores 1 for the second side. A verdict that holds only
-without its lost games is not a verdict.
+unscored, missing or answered in part by a fault scores 1 for the second
+side. A verdict that holds only without its lost games is not a verdict.
+
+The restatement is the lowest the mean over EVERY key can be, and it is no
+bound on the plain figure, which is a mean over the scored pairs alone. A key
+the first side lost and the second side lost the game of restates at 0, so a
+plain figure below zero can restate higher. It is the test of a verdict that
+the first side is above; a rule that the first side is below is registered
+on the plain figure.
+
+A figure's `se` takes two games of one pairing key as one draw. The fits of
+an arm read on one set of seeds share each deal, and fits paired with one
+reference share the reference's game, so their rows are not independent:
+with F fits and one reference the per-row error is short by about
+sqrt((F + 1) / 2). `se` is clustered on the key wherever a key is met twice
+and is the plain standard error of the rows otherwise, where the two are the
+same number. `se_decks` is the error with the decks as a sample (`dyadic_se`).
 
 A read of several fits prints the split of its variance into game, deck and
 training run (`anvil.v2.variance`).
@@ -28,6 +43,7 @@ training run (`anvil.v2.variance`).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 from collections import Counter
@@ -91,10 +107,16 @@ def game_end(frame: store.Frame) -> GameEnd:
 
 def ends(run: str | Path) -> Iterator[GameEnd]:
     """Every game of a run directory with its end, reading the first and the
-    last record of each frame and none between."""
+    last record of each frame and none between. A pool or a format the frame's
+    header leaves blank is the run manifest's, where the run has one."""
     import zstandard
 
     run = Path(run)
+    if not has_frames(run):
+        raise ValueError(f"{run} holds no v2 frame")
+    stated: dict[str, str] = {}
+    if (run / "run.json").exists():
+        stated = dict(_ident(json.loads((run / "run.json").read_text()), "pool_version"))
     for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
         with open(idx_path.with_name("v2.zst"), "rb") as f:
             for line in idx_path.read_text().splitlines():
@@ -107,7 +129,12 @@ def ends(run: str | Path) -> Iterator[GameEnd]:
                 store.check_header(game)
                 last = json.loads(lines[-1]) if len(lines) > 1 else {}
                 records = [game] + ([last] if last.get("k") == "end" else [])
-                yield game_end(store.Frame(run.name, idx_path.parent.name, row["g"], records))
+                end = game_end(store.Frame(run.name, idx_path.parent.name, row["g"], records))
+                blank = [k for k, v in end.ident if not v and k != "fork_commit" and stated.get(k)]
+                if blank:
+                    end = dataclasses.replace(end, ident=tuple((k, v or stated.get(k, "")) if k in blank else (k, v)
+                                                               for k, v in end.ident))
+                yield end
 
 
 def has_frames(run: str | Path) -> bool:
@@ -120,6 +147,8 @@ def row_ends(run: str | Path) -> Iterator[GameEnd]:
     played; a run that bridged both seats or neither has no model seat. A deck
     is named as a frame names it, without the file's suffix."""
     run = Path(run)
+    if not (run / "run.json").exists() or not (run / "games.jsonl").exists():
+        raise ValueError(f"{run} holds neither v2 frames nor an old-bridge run's run.json and games.jsonl")
     manifest = json.loads((run / "run.json").read_text())
     seat = str(manifest.get("bridge_seats"))
     ident = _ident(manifest, "pool_version")
@@ -195,11 +224,57 @@ def clustered_se(values: Sequence[float], clusters: Sequence[Any]) -> float:
     return math.sqrt(g / (g - 1) * sum(s * s for s in sums.values())) / n
 
 
-def figure(values: Sequence[float], clusters: Sequence[Any]) -> dict[str, Any]:
+def dyadic_se(values: Sequence[float], decks: Sequence[Sequence[str]]) -> float:
+    """The standard error of the mean with the decks as a sample: two games
+    are dependent when they share a deck in any seat (the dyadic-robust
+    estimator of Aronow, Samii and Assenova, 2015, for two-seat games).
+
+    A deck is met in the read seat and across the table. Clustering on the
+    read seat's deck alone takes its games across the table as independent of
+    it: where a deck's strength helps the seat that plays it and hurts the
+    seat that faces it, the two cancel in a round robin and that error is far
+    too large, and where an arm's edge depends on the deck it faces it is too
+    small. This estimator sums the products of residuals over every pair of
+    games that share a deck, once a pair. It is NaN with fewer than three
+    decks, and where the sum comes out below zero."""
     n = len(values)
-    return {"n": n, "mean": sum(values) / n if n else float("nan"),
-            "se": standard_error(values), "se_matchup": clustered_se(values, clusters),
-            "matchups": len(set(clusters))}
+    if n == 0:
+        return float("nan")
+    mean = sum(values) / n
+    by_deck: dict[str, float] = {}
+    by_matchup: dict[tuple[str, ...], float] = {}
+    for v, ds in zip(values, decks, strict=True):
+        names = tuple(sorted(set(ds)))
+        for d in names:
+            by_deck[d] = by_deck.get(d, 0.0) + (v - mean)
+        if len(names) > 1:                    # such a pair of games shares two decks, and is counted once
+            by_matchup[names] = by_matchup.get(names, 0.0) + (v - mean)
+    if len(by_deck) < 3:
+        return float("nan")
+    total = sum(x * x for x in by_deck.values()) - sum(x * x for x in by_matchup.values())
+    return math.sqrt(total) / n if total >= 0 else float("nan")
+
+
+def figure(values: Sequence[float], clusters: Sequence[Any], keys: Sequence[Any] | None = None,
+           decks: Sequence[Sequence[str]] | None = None) -> dict[str, Any]:
+    """A mean with its errors. `se` is over games, with two rows of one key
+    taken as one draw (module docstring); `se_rows` is then the error that
+    takes every row as independent, and is short."""
+    n = len(values)
+    shared = keys is not None and len(set(keys)) < n
+    out = {"n": n, "mean": sum(values) / n if n else float("nan"),
+           "se": clustered_se(values, keys) if shared and keys is not None else standard_error(values),
+           "se_matchup": clustered_se(values, clusters), "matchups": len(set(clusters))}
+    if shared:
+        out["se_rows"] = standard_error(values)
+    if decks is not None:
+        out["se_decks"] = dyadic_se(values, decks)
+    return out
+
+
+def _fig(rows: Sequence[tuple[float, GameEnd, int]]) -> dict[str, Any]:
+    return figure([v for v, _, _ in rows], [g.matchup for _, g, _ in rows],
+                  [(g.seed, g.decks, seat) for _, g, seat in rows], [g.decks for _, g, _ in rows])
 
 
 def deck_unit(g: GameEnd, seat: int, unit: str) -> Any:
@@ -233,7 +308,7 @@ def seat_scores(games: Iterable[GameEnd], answerer: str) -> dict[str, Any]:
     neither, has no seat to read and is counted apart."""
     games = list(games)
     rows, unread = seat_rows(games, answerer)
-    return {"answerer": answerer, **figure([v for v, _, _ in rows], [g.matchup for _, g, _ in rows]),
+    return {"answerer": answerer, **_fig(rows),
             "no_single_seat": unread, "tally": tally(games), "identity": identity(games)}
 
 
@@ -264,11 +339,12 @@ def _keyed(games: Iterable[GameEnd], answerer: str) -> dict[tuple, GameEnd]:
 
 
 def _restate(left: Mapping[tuple, GameEnd], right: Mapping[tuple, GameEnd]
-             ) -> tuple[list[float], list[tuple[str, ...]], Counter]:
+             ) -> tuple[list[float], list[tuple[str, ...]], Counter, list[tuple]]:
     """Every key either side holds, the lost ones at their worst for the first
     side: its void, unscored, missing or faulted game scores 0, and the second
-    side's void, unscored or missing game scores 1 for the second side."""
-    worst, clusters, against = [], [], Counter()
+    side's void, unscored, missing or faulted game scores 1 for the second
+    side. The keys are returned in the rows' order."""
+    worst, clusters, against, keys = [], [], Counter(), []
     for key in sorted(set(left) | set(right), key=repr):
         ga, gb = left.get(key), right.get(key)
         seat = key[2]
@@ -289,19 +365,28 @@ def _restate(left: Mapping[tuple, GameEnd], right: Mapping[tuple, GameEnd]
         elif gb.outcome.scores is None:
             against["b_unscored"] += 1
             sb = 1.0
+        elif gb.faulted:
+            against["b_faulted"] += 1
+            sb = 1.0
         else:
             sb = gb.outcome.scores[seat]
         worst.append(sa - sb)
         clusters.append((ga or gb).matchup)             # type: ignore[union-attr]
-    return worst, clusters, against
+        keys.append(key)
+    return worst, clusters, against, keys
+
+
+def restated_figure(worst: Sequence[float], clusters: Sequence[Any], keys: Sequence[tuple]) -> dict[str, Any]:
+    """The restated rows as a figure; a key holds its decks second."""
+    return figure(worst, clusters, keys, [k[1] for k in keys])
 
 
 def restated_rows(a: Iterable[GameEnd], b: Iterable[GameEnd], answerer: str
-                  ) -> tuple[list[float], list[tuple[str, ...]]]:
-    """The restated differences of a paired read with their matchups, for a
-    caller that pools several pairings."""
-    worst, clusters, _ = _restate(_keyed(a, answerer), _keyed(b, answerer))
-    return worst, clusters
+                  ) -> tuple[list[float], list[tuple[str, ...]], list[tuple]]:
+    """The restated differences of a paired read with their matchups and their
+    keys, for a caller that pools several pairings (`restated_figure`)."""
+    worst, clusters, _, keys = _restate(_keyed(a, answerer), _keyed(b, answerer))
+    return worst, clusters, keys
 
 
 def paired_rows(a: Iterable[GameEnd], b: Iterable[GameEnd], answerer: str
@@ -315,13 +400,13 @@ def paired_rows(a: Iterable[GameEnd], b: Iterable[GameEnd], answerer: str
     for key in both:
         x, y = left[key].outcome, right[key].outcome
         if x.scores is None or y.scores is None:
-            lost["a" if x.scores is None else "b"] += 1
+            lost["both" if x.scores is None and y.scores is None else "a" if x.scores is None else "b"] += 1
             continue
         rows.append((x.scores[key[2]] - y.scores[key[2]], left[key], key[2]))
-    worst, clusters, against = _restate(left, right)
+    worst, clusters, against, keys = _restate(left, right)
     info = {"joined": len(both), "only_a": len(set(left) - set(right)), "only_b": len(set(right) - set(left)),
             "unscored_in": dict(lost),
-            "restated": {**figure(worst, clusters), "counted_against": dict(sorted(against.items()))},
+            "restated": {**restated_figure(worst, clusters, keys), "counted_against": dict(sorted(against.items()))},
             "tally_a": tally(left.values()), "tally_b": tally(right.values()),
             "identity": {"a": identity(left.values()), "b": identity(right.values())}}
     return rows, info
@@ -332,7 +417,7 @@ def paired(a: Iterable[GameEnd], b: Iterable[GameEnd], answerer: str) -> dict[st
     runs played and scored, joined on the seed, the decks in seat order and
     the seat. A key met twice in one run is refused: the join would be a guess."""
     rows, info = paired_rows(a, b, answerer)
-    return {"answerer": answerer, **figure([v for v, _, _ in rows], [g.matchup for _, g, _ in rows]), **info}
+    return {"answerer": answerer, **_fig(rows), **info}
 
 
 def t_of(fig: Mapping[str, Any], se: str = "se") -> float:
@@ -353,7 +438,13 @@ def variance_split(rows_by_run: Mapping[str, Sequence[tuple[float, GameEnd, int]
     The default unit is the read seat's own deck. A matchup holds the games
     of both seatings, where the seat's score moves in opposite directions, so
     a seat's score has almost no variance by matchup and most of its deck
-    variance by the deck it plays."""
+    variance by the deck it plays.
+
+    The model has one deck factor and a game has two decks. The split says
+    how much of the variance a unit's groups carry; its `se_all` takes those
+    groups as independent draws, which they are not where a deck is also met
+    across the table. The error of a mean with the decks as a sample is the
+    figure's `se_decks`, and the split's `se_all` is not to be read for it."""
     values, runs, decks, keys = [], [], [], []
     for run, rows in rows_by_run.items():
         for v, g, seat in rows:
@@ -369,10 +460,10 @@ def variance_split(rows_by_run: Mapping[str, Sequence[tuple[float, GameEnd, int]
 def pooled(rows_by_run: Mapping[str, Sequence[tuple[float, GameEnd, int]]], unit: str = "deck"
            ) -> dict[str, Any]:
     """Several runs' rows as one figure: the pooled mean with its errors over
-    games and by matchup, each run's own figure, and the variance split, whose
+    games (two runs' rows of one key are one draw), by matchup and with the
+    decks as a sample, each run's own figure, and the variance split, whose
     `se_runs` is the error to read when the runs are fits of one recipe."""
     every = [row for rows in rows_by_run.values() for row in rows]
-    return {**figure([v for v, _, _ in every], [g.matchup for _, g, _ in every]),
-            "by_run": {run: figure([v for v, _, _ in rows], [g.matchup for _, g, _ in rows])
-                       for run, rows in rows_by_run.items()},
+    return {**_fig(every),
+            "by_run": {run: _fig(rows) for run, rows in rows_by_run.items()},
             "split": variance_split(rows_by_run, unit)}

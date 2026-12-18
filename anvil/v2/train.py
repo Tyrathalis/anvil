@@ -503,6 +503,8 @@ class Trainer:
         state = Path(state)
         check_manifest(state)
         rec = json.loads((state / "state.json").read_text())
+        if rec.get("kind") == "average":
+            raise StateError(f"{state} is a weight average: a checkpoint to read, not a state to train from")
         if rec["stores"] != json.loads(json.dumps(corpus.reference())):
             raise StateError("the corpus is not the stores this state was written on")
         if net is None:

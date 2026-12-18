@@ -71,6 +71,17 @@ def _json_safe(x):
     return x
 
 
+def _decks(fig: dict, scale: float = 1.0, unit: str = "") -> str:
+    """A figure's error with the decks as a sample, and the short error where rows share keys."""
+    se = fig.get("se_decks")
+    out = (f"; +/- {scale * se:.{2 if unit else 4}f}{unit} with the decks as a sample" if se is not None and math.isfinite(se)
+           else "; no error with the decks as a sample")
+    if fig.get("se_rows") is not None:
+        out += (f"; a key two fits share is one draw (+/- {scale * fig['se_rows']:.{2 if unit else 4}f}{unit} taking "
+                "the rows as independent, which is short)")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fits", nargs="+", help="one fit each: its runs joined by commas")
@@ -90,12 +101,12 @@ def main() -> int:
         print(tally_line(fit, s["tally"]))
         if s["n"]:
             print(f"  the {args.answerer} seat's score: {s['mean']:.4f} +/- {s['se']:.4f} over {s['n']} games "
-                  f"(+/- {s['se_matchup']:.4f} clustered on {s['matchups']} matchups)")
+                  f"(+/- {s['se_matchup']:.4f} clustered on {s['matchups']} matchups{_decks(s)})")
         if s["no_single_seat"]:
             print(f"  {s['no_single_seat']} games have no single {args.answerer} seat and are not in the figure")
     p = out["pooled"]
     if len(out["fits"]) > 1 and p["n"]:
-        print(f"the {len(out['fits'])} fits pooled: {p['mean']:.4f} +/- {p['se']:.4f} over {p['n']} games")
+        print(f"the {len(out['fits'])} fits pooled: {p['mean']:.4f} +/- {p['se']:.4f} over {p['n']} games{_decks(p)}")
     if p["n"]:
         print("\n".join(variance.lines(p["split"], args.unit, 100, "score, in points")))
     if args.against:
@@ -103,18 +114,19 @@ def main() -> int:
             f = out["paired"]["pooled"]["by_run"][fit]
             r = info["restated"]
             print(f"{fit} paired with {info['against']}: {100 * f['mean']:+.2f} +/- {100 * f['se']:.2f}pp over "
-                  f"{f['n']} pairs (+/- {100 * f['se_matchup']:.2f}pp clustered on {f['matchups']} matchups), "
+                  f"{f['n']} pairs (+/- {100 * f['se_matchup']:.2f}pp clustered on {f['matchups']} matchups"
+                  f"{_decks(f, 100, 'pp')}), "
                   f"t {reads.t_of(f):+.2f}; joined {info['joined']}, only here {info['only_a']}, only there "
                   f"{info['only_b']}, unscored in {info['unscored_in'] or 'neither'}")
             print(f"  restated with every lost game against it: {100 * r['mean']:+.2f} +/- {100 * r['se']:.2f}pp "
                   f"over {r['n']} keys, t {reads.t_of(r):+.2f}; counted against {r['counted_against'] or 'nothing'}")
             ia, ib = info["identity"]["a"], info["identity"]["b"]
             if ia != ib:
-                print(f"  the sides were not played on one engine and pool: {ia} against {ib}")
+                print(f"  the sides differ in what they state of the engine, pool or format: {ia} against {ib}")
         q = out["paired"]["pooled"]
         if len(out["fits"]) > 1 and q["n"]:
             print(f"the {len(out['fits'])} pairings pooled: {100 * q['mean']:+.2f} +/- {100 * q['se']:.2f}pp over "
-                  f"{q['n']} pairs")
+                  f"{q['n']} pairs, t {reads.t_of(q):+.2f}{_decks(q, 100, 'pp')}")
             if out["paired"]["shared_reference"]:
                 print("  every fit is paired with one reference, so the run source below is the fits' alone")
         if q["n"]:

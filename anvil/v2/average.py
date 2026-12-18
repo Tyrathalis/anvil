@@ -10,9 +10,12 @@ What is checked before anything is averaged, because each was a way to get a
 file that loads and is not the average of one run:
 
 - every input is a committed iteration whose manifest holds (`train.check_manifest`);
-- the inputs name one architecture, one recipe (the salt included), one
-  encoding of their stores (tables, limits, span, history window) and one
-  lineage, and no iteration twice;
+- the inputs are in one run directory and name one architecture, one recipe
+  (the salt included), one encoding of their stores (tables, limits, span,
+  history window) and one lineage, no iteration twice, and stores that are
+  the last input's or its first ones. Two fresh runs of one recipe have the
+  same recipe and the same empty lineage, so the directory and the stores are
+  what tells them apart;
 - every tensor the trainer does not move (a buffer of the network, such as
   the pointer codes) is the same in every input **by value**, and is copied,
   not averaged;
@@ -72,7 +75,7 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
     out = Path(out)
     if len(states) < 2:
         raise AverageError("give at least two iterations")
-    if out.exists():
+    if out.exists() or out.is_symlink():
         raise AverageError(f"{out} exists; an average is never rewritten")
     recs, weights, manifests, lineages = [], [], [], []
     for s in states:
@@ -91,6 +94,14 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
     iterations = [r["counters"]["iteration"] for r in recs]
     if len(set(iterations)) != len(iterations):
         raise AverageError(f"an iteration is given twice ({iterations}); it would count twice in the mean")
+    if len({s.resolve().parent for s in states}) != 1:
+        raise AverageError(f"the inputs are in {len({s.resolve().parent for s in states})} run directories; "
+                           "these are not iterations of one run")
+    longest = max((r["stores"] for r in recs), key=len)
+    for s, r in zip(states, recs):
+        if r["stores"] != longest[:len(r["stores"])]:
+            raise AverageError(f"{s}: the stores it was fitted on are not the other inputs'; these are not "
+                               "iterations of one run")
 
     moved, frozen = frozen_keys(recs[0]["net"])
     first = weights[0]
@@ -140,11 +151,19 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
 
 
 def last_states(run: str | Path, n: int) -> list[Path]:
-    """The last `n` committed iterations of a run directory, oldest first."""
+    """The last `n` committed iterations of a run directory, oldest first.
+    They are consecutive: a window with an iteration missing from it is not
+    the run's last `n`."""
+    if n < 2:
+        raise AverageError(f"an average is of at least two iterations, not {n}")
     done = [p for p in sorted(Path(run).glob("iter-*")) if (p / train.MANIFEST).exists()]
     if len(done) < n:
         raise AverageError(f"{run} holds {len(done)} committed iterations, fewer than {n}")
-    return done[-n:]
+    last = done[-n:]
+    numbers = [int(p.name.split("-")[1]) for p in last]
+    if numbers != list(range(numbers[0], numbers[0] + n)):
+        raise AverageError(f"{run}: its last {n} committed iterations are not consecutive ({', '.join(p.name for p in last)})")
+    return last
 
 
 __all__ = ["AVERAGE_FILES", "AverageError", "average", "frozen_keys", "last_states"]

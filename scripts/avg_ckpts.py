@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 
 import torch
@@ -43,12 +44,20 @@ FITS = ("surface_fit", "target_refit", "pay_fit", "head_transplant")
 DROPPED = ("alloc_fit",)
 
 
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 22), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def average(paths: list[str]) -> dict:
     """The average of old-trainer checkpoint files, as the dict to save."""
     if len(paths) < 2:
         raise SystemExit("give at least two checkpoints")
-    if len({str(Path(p).resolve()) for p in paths}) != len(paths):
-        raise SystemExit("a checkpoint is given twice; it would count twice in the mean")
+    if len({str(Path(p).resolve()) for p in paths}) != len(paths) or len({_sha256(p) for p in paths}) != len(paths):
+        raise SystemExit("a checkpoint is given twice (by path, by link or by copy); it would count twice in the mean")
     ckpts = [torch.load(p, map_location="cpu", weights_only=False) for p in paths]
     first = ckpts[0]["model"]
     for p, c in zip(paths, ckpts):
@@ -105,7 +114,7 @@ def main() -> None:
         return
     if any(p.is_dir() for p in inputs):
         raise SystemExit("checkpoint files and v2 iteration directories are not averaged together")
-    if out.exists():
+    if out.exists() or out.is_symlink():
         raise SystemExit(f"{out} exists; an average is never rewritten")
     avg = average(a.ckpts)
     out.parent.mkdir(parents=True, exist_ok=True)

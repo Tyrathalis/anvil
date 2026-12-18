@@ -128,7 +128,7 @@ def test_a_verdict_that_holds_only_without_its_lost_games_is_caught_by_the_resta
         a_wins[i] = None
     a = frames_run(tmp_path, "arm", a_wins, faults=frozenset({2, 7}), skip=frozenset({30, 31}))
     b = rows_run(tmp_path, "ref", b_wins)
-    arm_file(tmp_path, [spec([a], b, expect={"games": 38, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK})],
+    arm_file(tmp_path, [spec([a], b, expect={"games": 38, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK, "pool": "cf2ca6ba"})],
              [{"id": "verdict", "source": "plan, done when 6", "read": "r1", "stat": "t", "min": 2, "then": "above"},
               {"id": "holds", "source": "plan, done when 6", "read": "r1", "stat": "t_restated", "max": 2,
                "then": "the verdict is invalid"}])
@@ -179,13 +179,16 @@ def test_the_strict_close_holds_what_is_missing_unexpected_or_mixed(tmp_path):
     assert held_for({**spec([a], b), "omitted": ""}) == ["r1: omitted with no reason"]
     assert held_for({**spec([a], b), "omitted": "the gate did not pass"}) == []
     assert any("holds 40 games, not the 39 expected" in h for h in held_for(
-        spec([a], b, expect={"games": 39, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK})))
-    assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": "08a27b571b", "b_fork_commit": R.FORK})) == [
+        spec([a], b, expect={"games": 39, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK, "pool": "cf2ca6ba"})))
+    assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": "08a27b571b", "b_fork_commit": R.FORK,
+                                         "pool": "cf2ca6ba"})) == [
         f"r1: side a's fork commit is ['{R.FORK}'], not 08a27b571b"]
-    assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": R.FORK})) == [
+    assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": R.FORK, "pool": "cf2ca6ba"})) == [
         "r1: expect names the fork commit of each side of a paired read"]
-    assert held_for(spec([a], b, expect={"a_fork_commit": R.FORK, "b_fork_commit": R.FORK})) == [
+    assert held_for(spec([a], b, expect={"a_fork_commit": R.FORK, "b_fork_commit": R.FORK, "pool": "cf2ca6ba"})) == [
         "r1: expect names the games a fit plays"]
+    assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK})) == [
+        "r1: expect names the pool"]
     assert held_for(spec([a], b, expect={"games": 40, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK,
                                          "pool": "other"})) == [
         "r1: side a's pool is ['cf2ca6ba'], not other", "r1: side b's pool is ['cf2ca6ba'], not other"]
@@ -197,9 +200,10 @@ def test_the_strict_close_holds_what_is_missing_unexpected_or_mixed(tmp_path):
     # a score read needs no reference
     assert held_for(spec([a])) == []
     # the two sides on two pins is said in the packet whatever the expectation
-    arm_file(tmp_path, [spec([other], b, expect={"games": 40, "a_fork_commit": "08a27b571b", "b_fork_commit": R.FORK})])
+    arm_file(tmp_path, [spec([other], b, expect={"games": 40, "a_fork_commit": "08a27b571b", "b_fork_commit": R.FORK,
+                                                 "pool": "cf2ca6ba"})])
     text, held, _, _ = close.close("v2-test", tmp_path, strict=True)
-    assert held == [] and "were not played on one fork commit and pool" in text
+    assert held == [] and "The two sides differ in fork_commit (['08a27b571b'] and ['04b0f0696d'])" in text
 
 
 def test_each_close_script_refuses_the_others_kinds_and_a_file_it_cannot_read(tmp_path, monkeypatch):
@@ -259,3 +263,68 @@ def test_the_script_publishes_a_record_and_a_packet_and_the_strict_close_publish
     rec = json.loads((tmp_path / "docs/data/reads/r1.json").read_text())
     assert rec["generated_by"] == "scripts/v2_arm_close.py" and rec["paired_n"] == 40
     assert (tmp_path / "docs/generated/arms/v2-test.md").read_text() == capsys.readouterr().out
+
+
+def test_the_strict_close_holds_sides_that_did_not_play_the_same_games(tmp_path):
+    """The Opus review of 12-17, findings 4, 5, 8, 9 and 11. A reference on
+    other seeds, a side with no pool stated, two formats and a read of one
+    pair each closed clean, and the one-pair record broke the project map."""
+    wins = {i: i % 2 == 0 for i in range(40)}
+    a = frames_run(tmp_path, "arm", wins)
+    b = frames_run(tmp_path, "ref", wins, skip=frozenset(range(30)))
+    full = {"games": 40, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK, "pool": "cf2ca6ba"}
+
+    def strict(s: dict):
+        arm_file(tmp_path, [s])
+        return close.close("v2-test", tmp_path, strict=True)
+
+    text, held, _, records = strict(spec([a], [b], expect=full))
+    assert any("30 keys are on side a alone and 0 on side b alone" in h for h in held)
+    # one pair is no figure: nothing is written for the project map to print
+    one = frames_run(tmp_path, "ref1", wins, skip=frozenset(range(1, 40)))
+    text, held, _, records = strict(spec([a], [one], expect=full))
+    assert records == [] and "NO FIGURE: 1 pair scored on both sides (the join held 1 keys)" in text
+    assert any("did not play the same games" in h for h in held)
+    lone = frames_run(tmp_path, "arm1", wins, skip=frozenset(range(1, 40)))
+    text, held, _, records = strict(spec([lone], expect={"games": 1, "a_fork_commit": R.FORK, "pool": "cf2ca6ba"}))
+    assert records == [] and held == ["r1: one scored game of the model seat on side a"]
+
+    # a side that states no pool does not meet the expected one, and the manifest's pool is read where the header's is blank
+    def bare(name: str, fmt: str = "Commander", manifest: dict | None = None) -> str:
+        games = []
+        for i, seed, decks, seat in plan(40):
+            games.append([{**R.header(i, seed, decks, seat, pool=""), "fmt": fmt}, R.end("win", seat if wins[i] else 1 - seat)])
+        run = R.write_frames(tmp_path / "data/runs" / name, games)
+        if manifest is not None:
+            (run / "run.json").write_text(json.dumps(manifest))
+        return f"data/runs/{name}"
+
+    ref = frames_run(tmp_path, "ref40", wins)
+    text, held, _, _ = strict(spec([bare("nopool")], [ref], expect=full))
+    assert held == ["r1: side a's pool is not stated by its frames or its manifest, not cf2ca6ba"]
+    assert "The two sides differ in pool (not stated by its frames or its manifest and ['cf2ca6ba'])" in text
+    text, held, _, _ = strict(spec([bare("manifest", manifest={"pool_version": "cf2ca6ba"})], [ref], expect=full))
+    assert held == [] and "The two sides differ" not in text
+    _, held, _, _ = strict(spec([bare("brawl", "Brawl", {"pool_version": "cf2ca6ba"})], [ref], expect=full))
+    assert held == ["r1: side a's format is ['Brawl'] and side b's ['Commander']"]
+    # a directory with nothing to read is missing, and an omitted read whose runs are on disk says so
+    (tmp_path / "data/runs/hollow").mkdir()
+    _, held, _, _ = strict(spec(["data/runs/hollow"], [ref], expect=full))
+    assert held == ["r1: MISSING (neither on file nor omitted)"]
+    text, held, _, _ = strict({**spec([a], [ref], expect=full), "omitted": "not run"})
+    assert held == [] and "OMITTED: not run (its runs are on disk and were not read)" in text
+
+
+def test_five_fits_on_one_reference_are_read_on_the_error_that_counts_the_reference_once(tmp_path):
+    """Finding 1: the packet's error and every t take a key as one draw."""
+    rng = random.Random(11)
+    fits = {f"f{k}": [frames_run(tmp_path, f"fit{k}", {i: rng.random() < 0.6 for i in range(40)})] for k in range(5)}
+    ref = frames_run(tmp_path, "ref", {i: rng.random() < 0.5 for i in range(40)})
+    arm_file(tmp_path, [spec(fits, [ref], expect={"games": 40, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK,
+                                                  "pool": "cf2ca6ba"})])
+    text, held, _, records = close.close("v2-test", tmp_path, strict=True)
+    rec = records[0][1]
+    assert held == [] and rec["paired_n"] == 200 and rec["shared_reference"]
+    assert rec["paired_se"] > 1.3 * rec["paired_se_rows"]
+    assert rec["t"] == pytest.approx(rec["paired_delta"] / rec["paired_se"])
+    assert rec["restated"]["se"] == pytest.approx(rec["paired_se"]) and "it is short" in text
