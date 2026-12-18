@@ -128,13 +128,16 @@ def replay_cmd(cmd_txt: str, jar: str | None, tape: Path, out: Path) -> list[str
     head = toks[: at + 1]
     if head[0] == "nice":
         head = head[3:]
+    drop = DROP
     if jar:
         head[head.index("-jar") + 1] = jar
+        # the stored commit is the first jar's, and a jar that names its own refuses another's (O-101)
+        drop = DROP | {"forkcommit"}
     kept: list[str] = []
     keep = True
     for t in toks[at + 1 :]:
         if t.startswith("-") and len(t) > 1 and not t[1].isdigit():
-            keep = t[1:] not in DROP
+            keep = t[1:] not in drop
         if keep:
             kept.append(t)
     return [*head, *kept, "-b", f"tape:{tape}", "-results", str(out / "games.jsonl"), "-obs", str(out / "obs.zst"),

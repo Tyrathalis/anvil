@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 from anvil.bridge.harness.gpu_yield import GpuYield
+from anvil.bridge.harness.jarid import provenance
 from anvil.bridge.harness.seeds import game_seed
 from anvil.runs import heartbeat
 from anvil.store.trajectories import OBS_SCHEMA_VERSION
@@ -266,6 +267,13 @@ class Run:
             sys.exit(
                 "jar hash mismatch vs manifest — the fork was rebuilt since this run "
                 "was created; start a new run (manifests are immutable)"
+            )
+        # a run made before the manifest named its resources carries no such field and is not checked
+        made_on = self.manifest.get("resources_commit")
+        if made_on and (now := _git(FORGE_DIR, "rev-parse", "HEAD")) != made_on:
+            sys.exit(
+                f"the fork checkout {FORGE_DIR} is at {now[:10]} and this run was created on {made_on[:10]}: "
+                "its workers would play the rest of its games on other card scripts"
             )
         return jar
 
@@ -744,6 +752,7 @@ def create(a, queue: "dict | None" = None) -> Path:
     jar = Path(a.jar).resolve() if getattr(a, "jar", None) else _find_jar()
     if not jar.exists():
         sys.exit(f"--jar {jar}: no such file")
+    engine = provenance(jar, FORGE_DIR, allow_mismatch=bool(getattr(a, "allow_jar_mismatch", False)))
     run_id = f"{a.purpose}-{_dt.datetime.now():%Y%m%d-%H%M%S}"
     run_dir = RUNS_DIR / run_id
     (run_dir / "workers").mkdir(parents=True)
@@ -818,8 +827,8 @@ def create(a, queue: "dict | None" = None) -> Path:
         "run_id": run_id,
         "purpose": a.purpose,
         "created": _dt.datetime.now().isoformat(timespec="seconds"),
-        "fork_commit": _git(FORGE_DIR, "rev-parse", "HEAD"),
-        "fork_dirty": bool(_git(FORGE_DIR, "status", "--porcelain")),
+        # the jar's commit, the checkout's, and a refusal when they differ (O-101, jarid.provenance)
+        **engine,
         "anvil_commit": _git(Path(__file__).parents[3], "rev-parse", "HEAD"),
         "jar": str(jar),
         "jar_sha256": _sha256(jar),

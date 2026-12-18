@@ -213,6 +213,13 @@ def main() -> None:
         "manifest pins path + sha either way)",
     )
     la.add_argument(
+        "--allow-jar-mismatch",
+        action="store_true",
+        help="run a jar that is not the commit of the fork checkout its workers run in (FORGE_DIR), or one "
+        "built from a dirty checkout; the manifest then holds both commits and the reason (O-101). "
+        "ANVIL_ALLOW_JAR_MISMATCH=1 does the same through a driver that does not pass flags on",
+    )
+    la.add_argument(
         "--seq-arms",
         choices=("nat", "all"),
         default=None,

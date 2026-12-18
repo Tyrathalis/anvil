@@ -87,7 +87,7 @@ def test_state_view_prints_reads_from_their_records(repo: Path) -> None:
     assert text.startswith("<!-- GENERATED")
     row = next(line for line in text.splitlines() if line.startswith("| Checkpoint |"))
     assert "**0.6126 ± 0.0069** plain on 4,998 games, paired −0.33 ± 0.72pp over `big/iter-1`" in row
-    assert "on the pin `abc123`" in row
+    assert "on the fork commit `abc123`" in row
     assert "[the ADR](../decisions/ADR-0002-b.md)" in row  # root links are rewritten for docs/generated
     assert "- `O-002` Delete the weights? About 95 GiB. Source: [pass](../ops/p.md)." in text
     assert "O-001" not in text  # only what waits on the user rides into CLAUDE.md

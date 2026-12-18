@@ -97,7 +97,7 @@ def state_cell(row: dict, repo: Path = REPO) -> str:
     refs = row.get("reads") or []
     if refs:
         pins = {json.loads((repo / "docs/data/reads" / f"{x['id']}.json").read_text()).get("fork_commit") for x in refs}
-        where = f" on the pin `{pins.pop()}`" if len(pins) == 1 and None not in pins else ""
+        where = f" on the fork commit `{pins.pop()}`" if len(pins) == 1 and None not in pins else ""
         parts.append(f"It reads{where}: " + "; ".join(read_phrase(x, repo) for x in refs) + ".")
     if row.get("note"):
         parts.append(" ".join(str(row["note"]).split()))

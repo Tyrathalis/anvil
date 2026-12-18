@@ -484,7 +484,7 @@ new line count and base; it still names #9038 as related, not closed.
 
 - **The bug.** `Card.copyFrom` puts each of the original card's hidden-keyword lists into the copy's table as the same list object (`Card.java:8238`). `Card.removeHiddenExtrinsicKeyword` removes from a list in place, and `Untap` calls it for "This card doesn't untap during your next untap step." on every card of the active player. A simulated game that reaches its untap step therefore takes the keyword off the real game's card, which then untaps a turn early. Both lines are the same on upstream master `d39bff03e9`.
 - **The evidence.** In the fork's forkcheck, playing a step in a copy at every fifth priority ask changed the mainline's later play in 11 of 500 games, and giving the copy lists of its own returned all 11 to the baseline's hashes ([findings](../ops/undo-measurement-2026-12-16.md), section 5). The keyword is in 127 card scripts.
-- **Where it is.** The fork does not carry the fix yet (`O-113`); the measurement's branch unshares the lists behind a diagnostic switch. The fix is one line, a new list for each cell.
+- **Where it is.** The fork carries the fix as `f3f123279f`, one line: `Card.copyFrom` makes a new list for each cell ([lineage](fork-lineage.md), 12-17). The 12-16 measurement's branch had it behind a diagnostic switch.
 - **Not read.** Whether stock's simulation AI plays a copy as far as an untap step, and so whether a stock game shows it. A test needs a card with the keyword, a copy, and an untap step in the copy.
 
 ### 12-17 — Tier 0.16 queued: asking what a mana ability makes marks it not undoable
@@ -495,6 +495,13 @@ new line count and base; it still names #9038 as related, not closed.
 - **The evidence.** A frame writer that ran the payability test at every priority ask of a heuristic seat changed 10 of 240 heuristic games, and putting the mark back after each test left 1 (`O-117`; [record](m14-running-record.md), 12-17 00:40). That is our test's calls moving the AI, not stock moving itself.
 - **The fix.** The mark is a fact of the ability's shape, so it can be set where the ability is built, or read from the shape in `isUndoable`, and `generatedMana` then writes nothing.
 - **Not read.** Whether a stock game plays differently for it. Stock's own planning sets the mark on the sources it considers, in an order that follows from the game, so stock is the same game every time; a test would have to show a worse payment and none is known.
+
+### 12-17 — two determinism candidates from Build 1's proofs, not filed
+
+**Verdict: noted, not queued. Neither is a wrong play; both make one seed two games.**
+
+- **A hash that mixes in a class's identity.** `StaticAbility.hashCode` is `Objects.hash(StaticAbility.class, getId())` (`StaticAbility.java:76`), and a class's hash is its identity hash, which differs from one launch of the JVM to the next. `Card.mayPlay` is a `HashMap` keyed on it (`Card.java:177`), so the alike plays two cards grant are listed in an order that changes by launch, and the AI takes the first. One served game in 200 differed for it between two launches of one jar (`O-125`). By an Opus instance's reading `Trigger`, `SpellAbility` and `ReplacementEffect` hash the same way.
+- **The random AI profile draws from an unsorted folder listing.** `AiProfileUtil.getAvailableProfiles` returns `File.list()` of `res/ai` as the filesystem gives it, and Random (Every Match) draws from it by index. Two checkouts of one commit gave one seeded simulation two different games in 8 of 10 seeds, until the fork's forkcheck named its profiles (`29461f068d`). A sort of the listing fixes it.
 
 ### 11-20 — crash candidates from the M13 reads, none filed
 

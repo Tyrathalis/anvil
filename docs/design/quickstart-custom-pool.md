@@ -344,7 +344,7 @@ The driver adds the allocation head's flags itself (`-searchalloc <threshold> -s
 the threshold re-derived each iteration from the serving checkpoint; `--search-alloc off` searches
 at the uniform rate instead). It also records the search's rows into each iteration's store
 (`search.jsonl`) and turns on the trainer's search terms (`--distill-frac` 0.05, `--alloc-frac`
-0.02). `--jar <path>` pins one Forge jar for the whole run. The jar does not bring its card scripts: workers run in `$FORGE_DIR/forge-gui` and read that checkout's scripts, profiles and strings, so for a jar of another commit point `FORGE_DIR` at a worktree at the jar's commit (`O-101`). Leaving out `-search` gives a game path
+0.02). `--jar <path>` pins one Forge jar for the whole run. The jar does not bring its card scripts: workers run in `$FORGE_DIR/forge-gui` and read that checkout's scripts, profiles and strings. A jar names its commit in its manifest since `6b04b31fa6` (an older snapshot has a `.commit` file beside it), and the harness and `run_forkcheck.sh` refuse a jar that is not the commit of the checkout at `FORGE_DIR`, a jar built from a dirty checkout and a jar that names no commit. So for a jar of another commit point `FORGE_DIR` at a worktree at the jar's commit; `--allow-jar-mismatch` (`ANVIL_ALLOW_JAR_MISMATCH=1` for a script) runs it anyway and writes both commits and the reason into `run.json`. `uv run python -m anvil.bridge.harness.jarid <jar> --forge-dir <checkout>` prints what a jar is. Leaving out `-search` gives a game path
 identical to the plain loop, byte for byte.
 
 **How to tell whether it is helping.** With a recipe the loop's periodic arms read twice
