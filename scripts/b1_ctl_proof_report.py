@@ -196,6 +196,14 @@ def main() -> int:
         bad.append(f"inject: {total(inject, 'marked')} marked is not {total(inject, 'committed')} committed"
                    f" and {refusals} refused")
 
+    # An action that stood after an injection landed is refused at its end by the proof. After a cancel the engine
+    # took the empty answer for an answer. After a throw the engine swallowed a refusal, which in play would leave
+    # a half-made action standing, so that one misses the bar (an independent review, 12-18).
+    stood = {k: v for k, v in arms["inject"][1]["at"].items() if k.startswith("stood after")}
+    swallowed = sum(v for k, v in stood.items() if k.startswith("stood after throw"))
+    if swallowed:
+        bad.append(f"inject: {swallowed} actions stood after a throw was injected into them")
+
     for name in ("inject",):
         sums = arms[name][1]
         print(f"\n{name}: refusals by reason")
@@ -205,6 +213,9 @@ def main() -> int:
             print(f"{name}: injections by place")
             for k, v in sorted(sums["at"].items(), key=lambda kv: (-kv[1], kv[0]))[:30]:
                 print(f"  {v:>8}  {k}")
+        print(f"{name}: actions that stood after an injection landed, each refused at its end: {sum(stood.values())}")
+        for k, v in sorted(stood.items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"  {v:>8}  {k}")
         after = {k: v for k, v in sums["field"].items() if k.startswith("after_undo")}
         print(f"{name}: fields that differ right after an undo: {len(after)}")
         for k, v in sorted(after.items(), key=lambda kv: -kv[1])[:20]:

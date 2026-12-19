@@ -1,0 +1,204 @@
+"""The corpus read of the option listing's two tests (registry O-072; contracts 2.4.4 and 2.4.6).
+
+The fork's listing closes an option when its mana is shown to be out of the seat's reach or its required targets
+cannot be chosen (`V2Check`), and leaves it open where it cannot tell. This reads what the fork counted of that,
+from the end record of each game's frame, in two kinds of run:
+
+  audit    a seat played by v2's controller with `-Danvil.v2.check.audit=<n>`: at every nth priority ask each
+           option the engine's play test passes, closed or open, is played under a mark with the heuristic
+           answering, read, and undone. `audit:<verdict>><outcome>` crosses the test's verdict with what came of
+           the option.
+  recorded heuristic seats with the frame writer on: a pick of the heuristic that a test had closed is counted,
+           and whether the play then stood (`shut_pick_stood:<why>`).
+
+The bar, written before the run (the record, 12-18): no option a test closed stands, in either kind of run. A
+closed option that stands is a fault of the test and is fixed before the pin moves. Exactness has no bar: it is
+reported, to size what an exact search would add.
+
+  uv run python scripts/b1_check_read.py sum <run> [<run> ...] [--require]
+  uv run python scripts/b1_check_read.py same <run-a> <run-b>
+
+`same` says whether two runs played the same games: each game's event records, the seat, moment and callback
+of every ask, how the game ended, and the harness's result row. It is how a change to the listing is shown to
+move no heuristic game. An ask's options, its observation (a forced ask carries none) and the action numbers are
+left out, since they are what the tests change.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import hashlib
+import json
+import sys
+from pathlib import Path
+from typing import Any, Iterator
+
+import zstandard
+
+PREFIXES = ("check_", "audit", "stock_pick", "shut_pick", "number_", "undo", "tgt_open", "listing_", "mark_failed",
+            "options_merged", "relisted", "action_threw")
+
+
+def frames(run: Path) -> Iterator[tuple[int, list[dict[str, Any]]]]:
+    """Each game's records, one game at a time."""
+    for idx_path in sorted(run.glob("workers/inv-*/v2.idx.jsonl")):
+        store = idx_path.with_name("v2.zst")
+        with store.open("rb") as f:
+            for line in idx_path.read_text().splitlines():
+                row = json.loads(line)
+                f.seek(row["off"])
+                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
+                yield row["g"], [json.loads(x) for x in raw.decode().splitlines()]
+
+
+def results(run: Path) -> dict[int, str]:
+    out: dict[int, str] = {}
+    path = run / "games.jsonl"
+    if path.exists():
+        for line in path.read_text().splitlines():
+            d = json.loads(line)
+            out[d["i"]] = json.dumps({k: v for k, v in sorted(d.items()) if k not in ("ms", "windows")})
+    return out
+
+
+def pct(a: int, b: int) -> str:
+    return f"{100.0 * a / b:.2f}%" if b else "n/a"
+
+
+def cmd_sum(args: argparse.Namespace) -> int:
+    n: collections.Counter[str] = collections.Counter()
+    games = 0
+    causes: collections.Counter[str] = collections.Counter()
+    priority = forced = 0
+    for run in args.runs:
+        for _, recs in frames(Path(run)):
+            games += 1
+            end = recs[-1]
+            if end.get("k") != "end":
+                causes["no_end_record"] += 1
+                continue
+            causes[str(end.get("cause")) + ("" if not end.get("reason") else ":" + str(end.get("reason")))] += 1
+            for k, v in end.get("n", {}).items():
+                if k.startswith(PREFIXES) or k in ("asks", "forced", "skipped"):
+                    n[k] += v
+            by: dict[int, dict[str, Any]] = {}
+            for r in recs:
+                if r.get("k") == "dec" and r.get("cb") == "chooseSpellAbilityToPlay()":
+                    by[r["s"]] = r
+                elif r.get("k") == "ret" and r.get("s") in by:
+                    priority += 1
+                    forced += r.get("by") == "forced"
+                    del by[r["s"]]
+    print(f"games {games}; ends {dict(causes)}")
+    print(f"asks {n['asks']}, forced {n['forced']}; priority asks {priority}, of them forced {forced} "
+          f"({pct(forced, priority)})")
+    shut = {k: v for k, v in n.items() if k.startswith("check_shut:")}
+    listed = n["check_open"] + sum(shut.values())
+    print(f"\noptions the engine's play test passed: {listed}; closed {sum(shut.values())} ({pct(sum(shut.values()), listed)})")
+    for k, v in sorted(shut.items(), key=lambda kv: -kv[1]):
+        print(f"  {v:>9}  {k[len('check_shut:'):]}")
+    unread = {k: v for k, v in n.items() if k.startswith("check_unread:")}
+    print(f"options whose mana the bound did not read: {sum(unread.values())} ({pct(sum(unread.values()), listed)})")
+    for k, v in sorted(unread.items(), key=lambda kv: -kv[1]):
+        print(f"  {v:>9}  {k[len('check_unread:'):]}")
+    faults = 0
+    audit = {k[len("audit:"):]: v for k, v in n.items() if k.startswith("audit:")}
+    if audit:
+        print(f"\naudit: {n['audit_asks']} priority asks tried whole ({n['audit_capped']} cut at the cap), "
+              f"{sum(audit.values())} options tried")
+        rows: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+        for k, v in audit.items():
+            verdict, _, outcome = k.rpartition(">")
+            rows[verdict][outcome] += v
+        outcomes = sorted({o for r in rows.values() for o in r})
+        print("  " + "verdict".ljust(16) + "".join(o.rjust(10) for o in outcomes))
+        for verdict in sorted(rows):
+            print("  " + verdict.ljust(16) + "".join(str(rows[verdict][o]).rjust(10) for o in outcomes))
+            if verdict != "open":
+                faults += rows[verdict]["stood"]
+        o = rows["open"]
+        tried_open = sum(o.values())
+        print(f"  open options that stood: {o['stood']} of {tried_open} ({pct(o['stood'], tried_open)}); refused at "
+              f"payment {o['pay']} ({pct(o['pay'], tried_open)}), at targets {o['tgt']} ({pct(o['tgt'], tried_open)})")
+        why = {k[len("audit_open_unpaid:"):]: v for k, v in n.items() if k.startswith("audit_open_unpaid:")}
+        print("  open options refused at payment, by why the bound left them open:")
+        for k, v in sorted(why.items(), key=lambda kv: -kv[1]):
+            print(f"    {v:>8}  {k}")
+        a = n["audit_asks"]
+        print(f"  asks where nothing stands: {n['audit_ask:nothing_stands']} ({pct(n['audit_ask:nothing_stands'], a)}); "
+              f"where nothing is open: {n['audit_ask:nothing_open']} ({pct(n['audit_ask:nothing_open'], a)}); "
+              f"kept from being forced: {n['audit_ask:kept_from_forced']} ({pct(n['audit_ask:kept_from_forced'], a)})")
+        print(f"  asks with a closed option that stood: {n['audit_ask:unsound']}")
+    picks = {k: v for k, v in n.items() if k.startswith(("stock_pick", "shut_pick"))}
+    if picks:
+        print("\nthe heuristic's picks the listing did not offer:")
+        for k, v in sorted(picks.items()):
+            print(f"  {v:>9}  {k}")
+        faults += sum(v for k, v in picks.items() if k.startswith("shut_pick_stood"))
+    # A recorded answer above the maximum the bound gave a keyword cost's count: the bound was too low.
+    over = sum(v for k, v in n.items() if k.startswith("number_outside:chooseNumberForKeywordCost"))
+    if over:
+        print(f"\na keyword cost's count the heuristic gave above the bound: {over}")
+        faults += over
+    rest = {k: v for k, v in n.items() if k.startswith(("undo", "number_", "tgt_open", "check_error", "check_twin",
+                                                         "listing_", "mark_failed", "action_threw", "relisted"))}
+    print("\nother counts:")
+    for k, v in sorted(rest.items()):
+        print(f"  {v:>9}  {k}")
+    voids = sum(v for k, v in causes.items() if "undo_void" in k)
+    print(f"\nRESULT: faults of the tests {faults}; games void {voids}")
+    if args.require and (faults or voids or not games):
+        return 3
+    return 0
+
+
+def cmd_same(args: argparse.Namespace) -> int:
+    def games(run: Path) -> dict[int, str]:
+        out: dict[int, str] = {}
+        for g, recs in frames(run):
+            h = hashlib.sha256()
+            for r in recs:
+                if r.get("k") == "ev":
+                    # an event names the action it fell in by its number among the listed asks, which the tests change
+                    h.update(json.dumps({k: v for k, v in r.items() if k != "act"}, sort_keys=True).encode())
+                elif r.get("k") == "dec":
+                    # an ask the tests force carries no observation, so the observation is not compared
+                    h.update(json.dumps([r.get(k) for k in ("s", "t", "ph", "p", "cb")], sort_keys=True).encode())
+                elif r.get("k") == "end":
+                    # the whole end but its counters, which the tests add to, and its wall time
+                    h.update(json.dumps({k: v for k, v in r.items() if k not in ("n", "ms")}, sort_keys=True).encode())
+            out[g] = h.hexdigest()
+        return out
+
+    a, b = Path(args.a), Path(args.b)
+    ga, gb = games(a), games(b)
+    ra, rb = results(a), results(b)
+    keys = sorted(set(ga) | set(gb))
+    ev = [g for g in keys if ga.get(g) != gb.get(g)]
+    res = [g for g in sorted(set(ra) | set(rb)) if ra.get(g) != rb.get(g)]
+    print(f"games {len(ga)} and {len(gb)}; events and asks the same in {len(keys) - len(ev)}/{len(keys)}; "
+          f"result rows the same in {len(set(ra) | set(rb)) - len(res)}/{len(set(ra) | set(rb))}")
+    if ev or res:
+        print(f"  events differ in games {ev[:40]}; results differ in games {res[:40]}")
+        return 3
+    return 0 if keys else 3
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("sum")
+    s.add_argument("runs", nargs="+")
+    s.add_argument("--require", action="store_true", help="exit 3 when a closed option stood or a game voided")
+    s.set_defaults(fn=cmd_sum)
+    c = sub.add_parser("same")
+    c.add_argument("a")
+    c.add_argument("b")
+    c.set_defaults(fn=cmd_same)
+    args = ap.parse_args()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
