@@ -350,8 +350,8 @@ def test_a_position_whose_forward_pass_fails_is_a_fault_and_its_batch_is_answere
     assert all(g.held == answers[0].held for g in srv.games.values())     # every game is where its worker is
 
 
-@pytest.mark.parametrize("record", [b"5", b"{}", json.dumps({"k": "game", "sv": 4, "iv": 4}).encode(),
-                                    json.dumps({"k": "game", "sv": 4, "iv": 4, "players": 3}).encode(),
+@pytest.mark.parametrize("record", [b"5", b"{}", json.dumps({"k": "game", "sv": 5, "iv": 5}).encode(),
+                                    json.dumps({"k": "game", "sv": 5, "iv": 5, "players": 3}).encode(),
                                     b"not json"])
 def test_a_game_record_the_server_cannot_open_is_refused_as_one_error(record):
     srv = server()

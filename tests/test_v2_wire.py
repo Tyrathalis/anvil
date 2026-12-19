@@ -269,3 +269,146 @@ def test_the_forks_copies_of_the_wire_and_of_the_catalogues_hash_are_the_contrac
     assert held and held.group(1) == C.catalogue_sha256(), "the fork was built with another callbacks.yaml"
     assert hashlib.sha256(proto.read_bytes()).hexdigest() == hashlib.sha256(
         (C.HERE / "wire.proto").read_bytes()).hexdigest()
+
+
+def test_a_loaded_servers_hello_names_its_iteration_and_the_hash_of_its_manifest(tmp_path, monkeypatch):
+    """A worker writes the checkpoint a seat was answered by from the hello. The server names a committed
+    iteration by its run directory and its own, and by the hash of the manifest that holds every file's."""
+    from anvil.v2 import encode, train
+    from tests import test_v2_train as T
+
+    r = T.recipe()
+    state = train.Trainer(T.small_net(), r, T.corpus(r)).iterate(tmp_path / "fit-a")
+    monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, card, abil: T.tables()))
+    srv = v2_serve.load(state, "cpu")
+    want = hashlib.sha256((state / train.MANIFEST).read_bytes()).hexdigest()
+    assert (srv.checkpoint, srv.checkpoint_sha256) == ("fit-a/iter-0001", want)
+    assert srv.limits.span == r.span and srv.greedy                       # the limits are the recipe's
+    rpc, bridge, port = transport.start(srv)
+    try:
+        w = Worker(port)
+        hello = next(w.replies).hello
+        assert (hello.checkpoint, hello.checkpoint_sha256) == ("fit-a/iter-0001", want)
+        w.close()
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+    # a state whose files are not its manifest's is not served
+    with open(state / "model.pt", "ab") as f:
+        f.write(b"x")
+    with pytest.raises(train.StateError):
+        v2_serve.load(state, "cpu")
+    # a server of recorded answers holds no network: it names its run and gives no hash
+    replay = v2_serve.Replay(write_frames(tmp_path / "run", [records()]))
+    assert replay.checkpoint == "replay:run" and replay.checkpoint_sha256 == ""
+
+
+# --- the reads of the proof at interface version 5 ------------------------------------------------
+
+
+def test_the_asks_read_counts_the_model_seats_asks_and_holds_the_tripwire(tmp_path, capsys):
+    recs = records()
+    run = write_frames(tmp_path / "run", [recs])
+    need = "payManaCost:source,getCostDecisionMaker:,getCostDecisionMaker:CostSac*,chooseTargetsFor:target"
+    assert b1_wire_report.main_of(["asks", str(run), "--need", need, "--require"]) == 0
+    out = capsys.readouterr().out
+    # a row a callback and step: asks, a game, then answered by the model, by nobody, by a fault
+    row = next(ln.split() for ln in out.splitlines() if ln.strip().startswith("declareAttackers:defender"))
+    assert row[1:6] == ["4", "4.00", "2", "0", "2"]
+    assert "asks of payManaCost:source the model answered: 2" in out
+    assert "whole_refused:declareAttackers(Player,Combat)" in out and "the games' pool: {'cf2ca6ba': 1}" in out
+    # an ask the frames must hold and do not
+    assert b1_wire_report.main_of(["asks", str(run), "--need", "chooseTargetsFor:divide", "--require"]) == 3
+    # the tripwire: a callback the heuristic answered on v2's seat is a miss unless the bar names it
+    recs[-1]["n"]["stock:chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)"] = 2
+    run = write_frames(tmp_path / "stock", [recs])
+    assert b1_wire_report.main_of(["asks", str(run), "--require"]) == 3
+    assert "NOT ALLOWED" in capsys.readouterr().out
+    assert b1_wire_report.main_of(["asks", str(run), "--stock-allowed", "chooseCardsPile", "--require"]) == 0
+    capsys.readouterr()
+
+
+def test_an_open_ask_is_a_void_games_last_and_no_other(tmp_path, capsys):
+    recs = records()
+    whole = write_frames(tmp_path / "whole", [recs])
+    ok = tmp_path / "ok.txt"
+    ok.write_text("games 1\nno problem found\n")
+    assert b1_wire_report.main_of(["open", str(whole), "--checker", str(ok), "--require"]) == 0
+    found = tmp_path / "found.txt"
+    found.write_text("games 1\nproblems: 2 of 1 kinds\n")
+    assert b1_wire_report.main_of(["open", str(whole), "--checker", str(found), "--require"]) == 3
+    # a void game ends on the ask it was lost in
+    cut = next(i for i, r in enumerate(recs) if r["k"] == "ret" and r["s"] == 9)
+    crash = {**recs[-1], "cause": "crash", "reason": "wire_void"}
+    void = write_frames(tmp_path / "void", [recs[:cut] + [crash]])
+    assert b1_wire_report.main_of(["open", str(void), "--require"]) == 0
+    assert "the ask a void game was lost in': 1" in capsys.readouterr().out
+    # an ask with no answer in a game that is whole, and one before a void game's last
+    hole = write_frames(tmp_path / "hole", [[r for r in recs if not (r["k"] == "ret" and r["s"] == 9)]])
+    assert b1_wire_report.main_of(["open", str(hole), "--require"]) == 3
+    early = write_frames(tmp_path / "early", [[r for r in recs[:cut] if not (r["k"] == "ret" and r["s"] == 3)] + [crash]])
+    assert b1_wire_report.main_of(["open", str(early), "--require"]) == 3
+    capsys.readouterr()
+
+
+def test_every_fault_the_fork_counts_has_a_row_stamped_fault(tmp_path, capsys):
+    recs = records()
+    run = write_frames(tmp_path / "run", [recs])
+    served = {"games": [{"g": "g0", "void": None, "faults": recs[-1]["faults"]}]}
+    counters = tmp_path / "counters.json"
+    counters.write_text(json.dumps(served))
+    assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 0
+    assert "rows stamped fault: 4, of them 1 that hold no answer" in capsys.readouterr().out
+    # a fault whose row is gone is a miss, whatever the ask could hold of the stock answer
+    less = [r for r in recs if not (r["k"] == "ret" and r["by"] == "fault" and r["s"] == 12)]
+    less[-1]["n"]["unrepresented:confirmTrigger(WrappedAbility)"] = 1
+    run = write_frames(tmp_path / "less", [less])
+    assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 3
+    assert "1 faults and 0 rows stamped with them" in capsys.readouterr().out
+
+
+def test_two_runs_games_are_the_same_in_every_byte_but_wall_time(tmp_path, capsys):
+    recs = records()
+    a = write_frames(tmp_path / "a", [recs])
+    timed = json.loads(json.dumps(recs))
+    timed[-1]["ms"] = 99
+    b = write_frames(tmp_path / "b", [timed])
+    assert b1_wire_report.main_of(["frames", str(a), str(b), "--wall-time-only", "--require"]) == 0
+    # the game record is compared whole: another network's name is another game record
+    timed[0]["players"][0]["ckpt"] = "another"
+    c = write_frames(tmp_path / "c", [timed])
+    assert b1_wire_report.main_of(["frames", str(a), str(c), "--require"]) == 0
+    assert b1_wire_report.main_of(["frames", str(a), str(c), "--wall-time-only", "--require"]) == 3
+    capsys.readouterr()
+
+
+def test_the_fit_read_says_which_tasks_a_state_serves(tmp_path, capsys):
+    state = tmp_path / "iter-0001"
+    state.mkdir()
+    (state / "state.json").write_text(json.dumps({"fit": {
+        "pay": {"decisions": 9, "served": True}, "cost": {"decisions": 0, "served": False}}}))
+    assert b1_wire_report.main_of(["fit", str(state), "--serves", "pay", "--require"]) == 0
+    assert b1_wire_report.main_of(["fit", str(state), "--serves", "pay,cost,target", "--require"]) == 3
+    assert "not served: ['cost', 'target']" in capsys.readouterr().out
+
+
+def test_an_injection_is_counted_at_an_ask_the_model_answers(tmp_path):
+    """The undo point's proof counts where its injections landed. A place is an ask the model answers when
+    the catalogue asks its callback and the heuristic answered none of that callback on v2's seat."""
+    import collections
+
+    import b1_ctl_proof_report as ctl
+
+    pay = "payManaCost(ManaCost,CostPartMana,SpellAbility,String,ManaConversionMatrix,boolean)"
+    cost = "getCostDecisionMaker(Player,SpellAbility,boolean,String)"
+    target = "chooseTargetsFor(SpellAbility)"
+    at = collections.Counter({f"throw {pay}": 5, f"cancel {cost}": 2, f"throw {target}": 3, "throw cost:CostTap()": 7,
+                              "depth 2": 9, f"end through {pay}": 4, f"stood after cancel {cost}": 1})
+    mine, mixed = ctl.at_model_asks(at, collections.Counter())
+    assert mine == {pay: 5, cost: 2, target: 3} and not mixed
+    mine, mixed = ctl.at_model_asks(at, collections.Counter({target: 11}))
+    assert mine == {pay: 5, cost: 2} and mixed == {target: 3}
+    recs = records()
+    recs[-1]["n"][f"stock:{target}"] = 4
+    stock, frames_read = ctl.stock_counts(write_frames(tmp_path / "run", [recs, [{**recs[0], "g": 1}] + recs[1:]]))
+    assert stock == {target: 8} and frames_read == 2

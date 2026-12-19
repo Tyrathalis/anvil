@@ -5,40 +5,43 @@
 #   bash scripts/b1_wire_proof.sh <tag> [games]          games defaults to 240
 #
 # The jar is data/runs/m14-b1/forge-b1-<tag>.jar (scripts/b1_build.sh); JAR=<path> names another. In every arm
-# seat 0 is v2's controller and seat 1 the heuristic, on the pairs and the seeds of the controller's proof, with
-# the draw clock far out. The arms, each a run under data/runs/wp-<tag>-<arm>-*:
+# seat 0 is v2's controller and seat 1 the heuristic, on the pairs and the seeds of the controller's proof, in
+# the pool POOL, with the draw clock far out. The arms, each a run under data/runs/wp-<tag>-<arm>-*:
 #
-#   random    -v2seat random, with no wire. Its frames are the frames BASE holds (the jar before the wire
-#             client, same answerer), record for record: the wire client moved nothing of a game it is not in.
+#   random    -v2seat random, with no wire. Its frames are what the replay arm is answered from and what the
+#             served network is fitted on. The frame checker finds no problem in them and its self-test
+#             holds, and they hold payment, cost-part and target asks that the seat answered, with no
+#             callback left to the heuristic on v2's seat but those STOCK_ALLOWED names (the tripwire).
 #   replay    -v2seat wire, against a server that answers each ask with the answer the random arm's frame
 #             holds for it (scripts/v2_serve.py --replay). The server counts every ask whose records are not
 #             that frame's own bytes, and the arm's frames are the random arm's: a game answered over the wire
 #             is the game its answers make, and the server was sent the frame byte for byte.
-#   served-a  -v2seat wire, against a network (a short imitation fit on STORE, made by the chain) served alone
-#   served-b  and sampled. The two play the same games; the server's dump of each game is the game's frame; and
-#             each game's fault counters are the same on both sides.
+#   served-a  -v2seat wire, against a network served alone and sampled. The network is a short fit the chain
+#   served-b  makes on the random arm's own frames, from the rows its seat answered (the outcome source, which
+#             learns from the model's rows and the log-probabilities the random answerer wrote), so its fit
+#             record serves the tasks of the asks those frames hold: the payment, the cost parts, the targets
+#             and the rest. A recorded heuristic seat's frames hold none of them. The two arms play the same
+#             games; the server's dump of each game is the game's frame; each game's fault counters are the
+#             same on both sides; and served-a's frames pass the frame checker and its self-test and hold
+#             the same asks answered by the network.
 #   faults    The same server with faults and losses put in answers' places by a schedule: the six reasons a
 #             server gives, four replies no ask takes, five ways to lose a session, a stream dropped as a game
 #             is opened, and a game the server does not hold. The rates are set apart for a priority ask, for
 #             another ask outside an action and for an ask inside one, so that each place holds some. A game
 #             is void exactly where the schedule lost it, as wire_void, of the kind that loss reads as and at
-#             the ask the schedule names; every other game's fault counters are the same on both sides; a
-#             game the server did not hold is played whole on the fault `record`; and the server's copy of
-#             each game is its frame, or the start of it where the game is void.
+#             the ask the schedule names; every other game's fault counters are the same on both sides, and
+#             every fault has a row stamped `fault`; a game the server did not hold is played whole on the
+#             fault `record`; and the server's copy of each game is its frame, or the start of it where the
+#             game is void.
 #   inner     The same server with faults and losses at the asks inside actions alone, and the listing's two
 #             tests off (-Danvil.v2.skip=pay), so that the engine refuses many of the actions the asks are in:
 #             a fault inside an action the undo then takes back, and a loss inside an action.
 #   restart   The same server with no schedule, stopped under its workers twice and started again. Every game
 #             is whole or void as wire_void, no worker's invocation has more void games than there were
-#             stops, and every game that is not void is the game served-a played, in every record. (A game
-#             after a void game in one worker has other engine ids, and another order of cards in a stats
-#             event, than in served-a, since both follow the worker's earlier games; the comparison takes
-#             them out, and no reader takes either.)
-#   In those three arms the frame checker reports the asks with no answer row, which the frame at version 4
-#   allows a stopped game alone. The read holds each to be the ask a void game was lost in, a faulted step
-#   of a declaration, or a fault whose stock answer the ask cannot hold, and the checker to report nothing
-#   else but a heuristic seat's cast that the engine rolled back, which the bar leaves to O-169
-#   (b1_wire_report.py open).
+#             stops, and every game that is not void is the game served-a played, in every byte but the end
+#             record's wall time, with nothing taken out.
+#   In the faults, inner and restart arms the frame checker finds no problem: every ask has an answer, a
+#   fault's among them, but the one ask a void game was lost in (b1_wire_report.py open).
 #
 # The flags-off arm of the bar is scripts/b1_prove.sh's, on the same jar. The chain exits 3 when a line of the
 # bar is missed. An arm that is on disk whole is read again and not played again. Launch:
@@ -52,8 +55,14 @@ WT=${WT:-$REPO/../forge-b1c}; B1=$REPO/data/runs/m14-b1
 OUT=${OUT:-$B1/wire-proof-$TAG}; mkdir -p "$OUT"
 JAR=${JAR:-$B1/forge-b1-$TAG.jar}
 PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
-BASE=${BASE:-$(ls -d "$REPO"/data/runs/wr-wire-a-random-2* 2>/dev/null | head -1)}
-STORE=${STORE:-$REPO/data/runs/ck-chk-i-rec-20261219-004312}
+POOL=${POOL:-cf2ca6ba}
+# the fit: the games of the random arm it reads, and its steps, each a batch of whole seat-games
+FIT_GAMES=${FIT_GAMES:-120}; FIT_STEPS=${FIT_STEPS:-40}; FIT_BATCH=${FIT_BATCH:-4}
+# what the frames of the random arm and of served-a must hold answered by v2's seat, and the callbacks the
+# heuristic may still answer there (the bar's tripwire names every other)
+FIT_SERVES=${FIT_SERVES:-priority,pay,cost,target}   # the tasks the fit record must serve
+NEED_ASKS=${NEED_ASKS:-payManaCost:source,getCostDecisionMaker:,chooseTargetsFor:target}
+STOCK_ALLOWED=${STOCK_ALLOWED:-chooseCardName,chooseCardsPile}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; PORT=${PORT:-50171}
 FAULT_RATE=${FAULT_RATE:-0.03}; VOID_RATE=${VOID_RATE:-0.002}; STOPS=${STOPS:-40 60}
 OTHER_FAULT_RATE=${OTHER_FAULT_RATE:-0.15}; INNER_FAULT_RATE=${INNER_FAULT_RATE:-0.3}
@@ -64,7 +73,6 @@ export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
 [[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
 [[ -f "$PAIRS" ]] || { log "no pairs file at $PAIRS"; exit 2; }
-[[ -d "$BASE" ]] || { log "no base run at $BASE"; exit 2; }
 if [[ -f "${JAR%.jar}.commit" ]]; then
   want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
   [[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
@@ -116,7 +124,7 @@ play() { # name, the driver's arguments, more JVM options: plays the games
   ANVIL_EXTRA_JVM_OPTS="$opts -Danvil.v2.audit.clock=$CLOCK" \
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" \
       --workers "$WORKERS" --bridge local-random --bridge-seats 0 --no-tape --purpose "wp-$TAG-$name" \
-      --seed-base "$SEED_BASE" --jar "$JAR" --forge-args "$args" > "$OUT/$name.log" 2>&1
+      --pool-version "$POOL" --seed-base "$SEED_BASE" --jar "$JAR" --forge-args "$args" > "$OUT/$name.log" 2>&1
   rc=$?
   log "arm $name ended rc=$rc"
   return $rc
@@ -134,8 +142,8 @@ has() { [[ " $ARMS " == *" $1 "* ]]; }
 
 if has random; then
   play random "-v2frame beside-results -v2seat random" || { log "RESULT: FAILED, the random arm did not finish"; exit 3; }
-  read_ random-frames report frames "$BASE" "$(latest random)" --require
-  read_ random-check uv run python scripts/v2_frame_check.py "$(latest random)"
+  read_ random-check uv run python scripts/v2_frame_check.py "$(latest random)" --self-test
+  read_ random-asks report asks "$(latest random)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --require
 fi
 
 if has replay; then
@@ -150,9 +158,13 @@ fi
 FIT=$OUT/fit
 if has served-a || has served-b || has faults || has inner || has restart; then
   if [[ ! -d "$FIT/iter-0001" ]]; then
-    uv run python scripts/v2_train.py --store "$STORE" --games 24 --run "$FIT" --iterations 1 > "$OUT/fit.log" 2>&1 \
+    [[ -n "$(latest random)" ]] || { log "the fit needs the random arm: its frames are the store"; exit 2; }
+    uv run python scripts/v2_train.py --store "$(latest random)" --games "$FIT_GAMES" --run "$FIT" --iterations 1 \
+        --source outcome --batch "$FIT_BATCH" --steps "$FIT_STEPS" --warmup 5 > "$OUT/fit.log" 2>&1 \
       || { log "RESULT: FAILED, the fit did not finish"; tail -n 5 "$OUT/fit.log" | tee -a "$OUT/queue.log"; exit 3; }
   fi
+  tail -n 1 "$OUT/fit.log" | tee -a "$OUT/queue.log"
+  read_ fit-serves report fit "$FIT/iter-0001" --serves "$FIT_SERVES" --require
   log "the network served is $FIT/iter-0001 sha256=$(sha256sum "$FIT/iter-0001/model.pt" | cut -c1-16)"
 fi
 model=(--state "$FIT/iter-0001" --alone --sample --salt 1)
@@ -164,7 +176,12 @@ for arm in served-a served-b; do
   unserve
   read_ $arm-received report received "$(latest $arm)" "$OUT/$arm.dump" --require
   read_ $arm-faults report faults "$(latest $arm)" "$OUT/$arm.counters.json" --games "$GAMES" --require
-  read_ $arm-check uv run python scripts/v2_frame_check.py "$(latest $arm)"
+  if [[ $arm == served-a ]]; then
+    read_ $arm-check uv run python scripts/v2_frame_check.py "$(latest $arm)" --self-test
+    read_ $arm-asks report asks "$(latest $arm)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --require
+  else
+    read_ $arm-check uv run python scripts/v2_frame_check.py "$(latest $arm)"
+  fi
 done
 if has served-a && has served-b; then
   read_ served-frames report frames "$(latest served-a)" "$(latest served-b)" --require
@@ -182,8 +199,9 @@ if has faults; then
   read_ faults-faults report faults "$(latest faults)" "$OUT/faults.counters.json" --games "$GAMES" --require \
     --need server_decline,model_error,unfit,trivial_ask,record,memory,invalid_reply,void:hang,void:late,void:drop,void:desync,void:cursor,void:open,unheld,inner,form:one,form:set,form:yes_no,form:order
   read_ faults-received report received "$(latest faults)" "$OUT/faults.dump" --counters "$OUT/faults.counters.json" --require
-  uv run python scripts/v2_frame_check.py "$(latest faults)" --show 100000 > "$OUT/faults-check.txt" 2>&1
+  read_ faults-check uv run python scripts/v2_frame_check.py "$(latest faults)"
   read_ faults-open report open "$(latest faults)" --checker "$OUT/faults-check.txt" --require
+  read_ faults-asks report asks "$(latest faults)"
 fi
 
 if has inner; then
@@ -195,7 +213,7 @@ if has inner; then
   unserve
   read_ inner-faults report faults "$(latest inner)" "$OUT/inner.counters.json" --games "$GAMES" --require \
     --need inner,inner-undone,void-inner
-  uv run python scripts/v2_frame_check.py "$(latest inner)" --show 100000 > "$OUT/inner-check.txt" 2>&1
+  read_ inner-check uv run python scripts/v2_frame_check.py "$(latest inner)"
   read_ inner-open report open "$(latest inner)" --checker "$OUT/inner-check.txt" --require
 fi
 
@@ -221,9 +239,11 @@ if has restart; then
   read_ restart-voids report voids "$(latest restart)" --games "$GAMES" --most $((WORKERS * NSTOPS)) --stops "$NSTOPS" --require
   read_ restart-received report received "$(latest restart)" "$OUT/restart.dump" --closes-lost $((WORKERS * NSTOPS)) --require
   if [[ -n "$(latest served-a)" ]]; then
-    read_ restart-frames report frames "$(latest served-a)" "$(latest restart)" --skip-void --ignore ids --require
+    read_ restart-frames report frames "$(latest served-a)" "$(latest restart)" --skip-void --wall-time-only --require
+  else
+    MISSED=$((MISSED + 1)); log "MISSED: restart-frames, there is no served-a arm to hold the restart arm's games to"
   fi
-  uv run python scripts/v2_frame_check.py "$(latest restart)" --show 100000 > "$OUT/restart-check.txt" 2>&1
+  read_ restart-check uv run python scripts/v2_frame_check.py "$(latest restart)"
   read_ restart-open report open "$(latest restart)" --checker "$OUT/restart-check.txt" --require
 fi
 

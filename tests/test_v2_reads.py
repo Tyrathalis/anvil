@@ -15,7 +15,7 @@ END_WON = {"k": "end", "cause": "win"}
 def game(g: int, seed: int, decks: tuple[str, str], model_seat: int | None, end: dict | None) -> reads.GameEnd:
     players = [{"deck": d, "ans": "model" if i == model_seat else "stock", "ckpt": None}
                for i, d in enumerate(decks)]
-    recs = [{"k": "game", "sv": 4, "iv": 4, "g": g, "seed": seed, "players": players}]
+    recs = [{"k": "game", "sv": 5, "iv": 5, "g": g, "seed": seed, "players": players}]
     if end is not None:
         recs.append(end)
     return reads.game_end(store.Frame("r", "w", g, recs))

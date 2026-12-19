@@ -49,7 +49,11 @@ def test_reader_gives_every_ask_of_the_seat_with_its_answer():
         assert [p.s for p in game.positions] == [r["s"] for r in own]
         for p in game.positions:
             assert p.answer is not None
-            assert C.check_answer(p.ask, p.answer["ans"]) == []
+            if "ans" in p.answer:
+                assert C.check_answer(p.ask, p.answer["ans"]) == []
+        # a fault that applied no answer the ask could hold is a position with no answer to learn
+        assert [(p.s, p.answer, p.why) for p in game.positions if "ans" not in (p.answer or {})] == (
+            [(20, {"by": "fault"}, "invalid_reply")] if seat == 0 else [])
 
 
 def test_reader_scores_the_game_through_the_outcome_module():
@@ -89,6 +93,22 @@ def test_an_actions_earlier_answers_reach_its_later_asks():
     assert [len(by_s[s].pending) for s in (4, 5, 6, 7)] == [0, 1, 2, 3]
     assert by_s[7].pending[0]["picks"][0]["id"].get("ak") == "6263bd32bff0e2ec"
     assert by_s[8].pending == []
+    # A payment's call is two asks with a colour's ask between: the action joins all three.
+    assert [len(by_s[s].pending) for s in (25, 26, 27, 28)] == [0, 1, 2, 3]
+    assert [x["cb"].split("(")[0] for x in by_s[28].pending] == [
+        "chooseSpellAbilityToPlay", "payManaCost", "chooseColor"]
+
+
+def test_a_calls_earlier_answers_reach_its_later_asks_until_a_redo():
+    """The attack of the fixture is declared three times. A step is given the answers of its own call. The
+    answers of a refused call reach no later ask, and a step that came to a fault left no answer."""
+    by_s = {p.s: p for p in positions(0)}
+    assert [len(by_s[s].pending) for s in (16, 17, 18)] == [0, 1, 2]
+    assert [x["step"] for x in by_s[18].pending] == ["attackers", "defender"]
+    assert [len(by_s[s].pending) for s in (19, 20)] == [0, 1]          # after the redo: the new call's own
+    assert by_s[20].pending[0]["catt"] == 1 and by_s[20].pending[0]["ci"] == 0
+    assert [len(by_s[s].pending) for s in (21, 22)] == [0, 1]          # the faulted step is no answer
+    assert by_s[29].pending == []                                       # another call starts with none
 
 
 def _event(kind: str, t: int, **f) -> dict:
@@ -102,7 +122,7 @@ def _ask(s: int, t: int, cb: str = "confirmAction(SpellAbility,PlayerActionConfi
            "ents": [], "stack": []}
     return {"k": "dec", "s": s, "t": t, "ph": "MAIN1", "p": 0, "cb": cb, "form": "yes_no",
             "opts": [{"id": {"lit": "no"}}, {"id": {"lit": "yes"}}], "min": 1, "max": 1, "obs": obs,
-            **more}
+            "call": s, "ci": 0, **more}
 
 
 def _feed(reader: store.SeatReader, recs: list[dict]) -> list[store.Position]:
@@ -158,23 +178,51 @@ def test_a_window_over_its_limit_is_counted_and_never_cut_silently():
     assert enc.paths["num:history.cut"] == 1           # and the network is told
 
 
-def test_asks_of_one_callback_with_no_event_between_are_one_declaration():
+def test_the_asks_of_one_engine_call_are_one_declaration():
     """A block is an ask for each creature and the engine judges it whole: no event tells the seat
-    what it answered for the first blocker when it is asked about the second."""
+    what it answered for the first blocker when it is asked about the second. The asks are joined by
+    their call and by nothing else: an event or an ask of another call may stand between them, and a
+    refused call's answers reach no later ask."""
     game = records()[0]
     blk = "declareBlockers(Player,Combat)"
 
-    def block(s: int) -> list[dict]:
+    def block(s: int, call: int, ci: int, **more) -> list[dict]:
         ask = _ask(s, 3, blk, form="set", step="blocker", min=0, max=1, subj={"e": 50 + s},
-                   opts=[{"id": {"e": 70}}, {"id": {"e": 71}}])
-        ask["obs"]["ents"] = [{"e": e, "n": "x", "z": "battlefield", "c": 0} for e in (51, 52, 53, 70, 71)]
+                   opts=[{"id": {"e": 70}}, {"id": {"e": 71}}], call=call, ci=ci, **more)
+        ask["obs"]["ents"] = [{"e": e, "n": "x", "z": "battlefield", "c": 0} for e in (51, 52, 53, 54, 55, 70, 71)]
         return [ask, {"k": "ret", "s": s, "by": "model", "ans": {"picks": [s % 2]},
                       "mdl": {"logp": [-0.1, 0.0], "temp": 1.0}}]
 
-    recs = block(1) + block(2) + [_event("Shuffle", 3, player={"pi": 0})] + block(3)
+    other = [_ask(9, 3, call=8), {"k": "ret", "s": 9, "by": "model", "ans": {"picks": [0]},
+                                  "mdl": {"logp": [-0.1], "temp": 1.0}}]
+    redo = {"k": "mark", "m": "redo", "s": 3, "t": 3, "call": 7, "p": 0, "why": "refused"}
+    recs = (block(1, 7, 0) + block(2, 7, 1) + [_event("Shuffle", 3, player={"pi": 0})] + other
+            + block(3, 7, 2) + [redo] + block(4, 10, 0, catt=1) + block(5, 10, 1, catt=1))
     pos = _feed(store.SeatReader(game, 0), recs)
-    assert [len(p.pending) for p in pos] == [0, 1, 0]
+    assert [len(p.pending) for p in pos] == [0, 1, 0, 2, 0, 1]
     assert pos[1].pending[0]["step"] == "blocker" and len(pos[1].pending[0]["picks"]) == 1
+    # another seat's redo of a call with the same id takes nothing from this seat
+    reader = store.SeatReader(game, 0)
+    pos = _feed(reader, block(1, 7, 0) + [{**redo, "p": 1}] + block(2, 7, 1))
+    assert [len(p.pending) for p in pos] == [0, 1]
+
+
+def test_an_actions_answers_go_with_the_mark_that_closes_it():
+    game = records()[0]
+    pri = "chooseSpellAbilityToPlay()"
+
+    def step(s: int, ai: int) -> list[dict]:
+        ask = _ask(s, 3, pri if ai == 0 else "confirmAction(SpellAbility,PlayerActionConfirmMode,String,List,Card,Map)",
+                   act=4, ai=ai, att=0)
+        if ai == 0:
+            ask.update(form="one", opts=[{"id": {"lit": "pass"}}, {"id": {"lit": "none"}}])
+        return [ask, {"k": "ret", "s": s, "by": "model", "ans": {"picks": [1]}, "mdl": {"logp": [-0.1], "temp": 1.0}}]
+
+    for mark in ("commit", "undo", "rollback"):
+        close = {"k": "mark", "m": mark, "s": 2, "t": 3, "act": 4, "att": 0, "p": 0, "why": "x"}
+        late = _ask(3, 3, act=4, ai=2, att=0)          # no frame holds it; the reader's rule is what is shown
+        pos = _feed(store.SeatReader(game, 0), step(1, 0) + step(2, 1) + [close, late])
+        assert [len(p.pending) for p in pos] == [0, 1, 0], mark
 
 
 # --- the encoder --------------------------------------------------------------------
@@ -231,7 +279,7 @@ def test_every_scalar_the_seat_is_given_changes_the_encoding():
     """Nothing is dropped silently: change one scalar of a position and the arrays change. The
     exemptions are names with no content of their own (scripts/v2_reader_check.py lists them)."""
     enc = encode.Encoder(tables())
-    exempt_last = {"e", "act", "p", "stops"}
+    exempt_last = {"e", "act", "call", "par", "p", "stops"}
     checked = 0
     for pos in positions(0):
         if "obs" not in pos.ask:
@@ -307,18 +355,21 @@ def test_players_are_given_relative_to_the_seat():
 def test_a_list_of_records_keeps_which_value_goes_with_which_record():
     """A token is the sum of its leaves, so two records of one list must not
     share their paths: commander damage of 20 from one commander and 1 from
-    another is not 1 and 20 (the outside review of 12-17, finding 3)."""
+    another is not 1 and 20 (the outside review of 12-17, finding 3). Each
+    entry is read under its commander's owner and place, so the list's order
+    is no part of the input."""
     enc = encode.Encoder(tables())
     pos = next(p for p in positions(0) if "obs" in p.ask)
 
-    def with_damage(pairs) -> encode.Encoded:
+    def with_damage(rows) -> encode.Encoded:
         mine = copy.deepcopy(pos)
-        mine.ask["obs"]["players"][0]["cdmg"] = [{"e": e, "n": n} for e, n in pairs]
+        mine.ask["obs"]["players"][0]["cdmg"] = [{"o": o, "k": k, "n": n} for o, k, n in rows]
         return enc.encode(mine)
 
-    one, other = with_damage([(1, 20), (2, 1)]), with_damage([(1, 1), (2, 20)])
+    one, other = with_damage([(0, 0, 20), (1, 0, 1)]), with_damage([(0, 0, 1), (1, 0, 20)])
     assert not encode.same_input(one, other)
-    assert encode.same_input(one, with_damage([(1, 20), (2, 1)]))
+    assert encode.same_input(one, with_damage([(1, 0, 1), (0, 0, 20)]))
+    assert not encode.same_input(with_damage([(1, 0, 5)]), with_damage([(1, 1, 5)]))     # a partner's damage
     # a list of plain values is a set: its order is no part of the input
     def with_set(values) -> encode.Encoded:
         mine = copy.deepcopy(pos)
@@ -327,6 +378,74 @@ def test_a_list_of_records_keeps_which_value_goes_with_which_record():
 
     assert encode.same_input(with_set(["a", "b"]), with_set(["b", "a"]))
     assert not encode.same_input(with_set(["a", "b"]), with_set(["a", "c"]))
+
+
+# --- the fields of interface version 5 ---------------------------------------------------
+
+
+def _paths(pos: store.Position) -> tuple[encode.Encoder, encode.Encoded]:
+    enc = encode.Encoder(tables(), track_paths=True)
+    return enc, enc.encode(pos)
+
+
+def test_a_stack_option_points_at_the_entry_at_its_place_and_no_other_of_its_host():
+    """Two entries of the fixture's stack have one host. Each option's pointer is to the entry at the
+    option's place, counted from the bottom of a stack the observation lists from the top."""
+    pos = next(p for p in positions(0) if p.s == 6)
+    enc, e = _paths(pos)
+    ents, stack = pos.ask["obs"]["ents"], pos.ask["obs"]["stack"]
+    path = np.asarray(enc._path("opt.id.e"))
+    rows = {}
+    for opt, tok in zip(pos.ask["opts"], e.opt_tok.tolist()):
+        at_tok = (e.leaf_tok == tok) & (e.leaf_kind == encode.PTR) & (e.leaf_path == path).all(1)
+        (rows[opt["id"]["at"]],) = e.leaf_row[at_tok].tolist()
+    assert rows == {at: len(ents) + len(stack) - 1 - at for at in (0, 1, 2)}
+    assert stack[len(stack) - 1 - 1]["e"] == stack[len(stack) - 1 - 2]["e"]      # the two of one host
+    # an entry's target that is another entry is the same pointer
+    target = np.asarray(enc._path("stack.tgt[0].e"))
+    aimed = e.leaf_row[(e.leaf_kind == encode.PTR) & (e.leaf_path == target).all(1)].tolist()
+    assert aimed == [len(ents) + len(stack) - 1 - 0]
+
+
+def test_what_is_left_to_pay_is_read_as_counts_and_not_by_place():
+    pos = next(p for p in positions(0) if p.s == 7)
+    enc, base = _paths(pos)
+    assert {k for k in enc.paths if "need" in k} == {
+        "num:ask.need.sy:mana:U", "num:ask.need.sy:mana:U/P", "num:ask.need.generic"}
+    turned = copy.deepcopy(pos)
+    turned.ask["need"].reverse()
+    assert encode.same_input(base, encode.Encoder(tables()).encode(turned))
+    twice = copy.deepcopy(pos)
+    twice.ask["need"].append({"sy": "U", "sp": "mana"})
+    assert not encode.same_input(base, encode.Encoder(tables()).encode(twice))
+    # every kind of source is an option the decoder can point at: an ability, mana in the pool, life
+    kinds = sorted(C.identity_kind(o["id"]) for o in pos.ask["opts"])
+    assert kinds == ["ability", "ability", "literal", "symbol"] and len(set(base.opt_tok.tolist())) == 4
+    assert enc.paths["sym:opt.id.sy:mana"] == 1 and enc.paths["sym:opt.id.lit"] == 1
+    assert enc.paths["num:opt.f.n"] == 1                # the merged sources' count
+
+
+def test_a_phased_out_permanent_and_commander_damage_reach_the_input():
+    pos = next(p for p in positions(0) if p.s == 16)
+    enc, base = _paths(pos)
+    assert enc.paths["sym:card.ph"] == 1
+    assert enc.paths["num:player.cdmg.p0.0"] == 1 and enc.paths["num:player.cdmg.p1.0"] == 1
+    here = copy.deepcopy(pos)
+    next(c for c in here.ask["obs"]["ents"] if c.get("ph")).pop("ph")
+    assert not encode.same_input(base, encode.Encoder(tables()).encode(here))
+    # the other seat reads the same damage under the other relative seat
+    theirs = next(p for p in positions(1) if "obs" in p.ask and any("cdmg" in x for x in p.ask["obs"]["players"]))
+    enc1, _ = _paths(theirs)
+    assert enc1.paths["num:player.cdmg.p0.0"] == 1 and enc1.paths["num:player.cdmg.p1.0"] == 1
+
+
+def test_the_settings_of_the_asks_and_a_calls_counts_reach_the_input():
+    pos = next(p for p in positions(0) if p.s == 20)
+    enc, _ = _paths(pos)
+    assert enc.paths["sym:header.asks.plain_taps"] == 1 and enc.paths["sym:header.asks.cost_order"] == 1
+    assert enc.paths["num:ask.ci"] == 1 and enc.paths["num:ask.catt"] == 1
+    assert enc.paths["sym:event.of_call"] >= 1          # the refused call's record is in the history
+    assert [e["kind"] for e in pos.history if "call" in e] == [store.REFUSED]
 
 
 def test_a_value_of_a_shape_its_rule_does_not_expect_is_refused_as_unread():
@@ -360,7 +479,7 @@ def test_a_symbol_keeps_its_values_type():
 def test_an_answers_steps_are_the_contracts_decoder_steps():
     for seat in (0, 1):
         for p in positions(seat):
-            if p.ask["form"] == "number" or not p.answer:
+            if p.ask["form"] == "number" or not p.answer or "ans" not in p.answer:
                 continue
             picks = p.answer["ans"]["picks"]
             steps = B.pick_steps(p.ask, picks)

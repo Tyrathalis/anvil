@@ -12,7 +12,7 @@ def header(g: int, seed: int, decks: tuple[str, str], model_seat: int | None, fo
            pool: str = "cf2ca6ba") -> dict:
     players = [{"deck": d, "ans": "model" if i == model_seat else "stock", "ckpt": "ck" if i == model_seat else None}
                for i, d in enumerate(decks)]
-    return {"k": "game", "sv": 4, "iv": 4, "g": g, "seed": seed, "fmt": "Commander", "pool": pool,
+    return {"k": "game", "sv": 5, "iv": 5, "g": g, "seed": seed, "fmt": "Commander", "pool": pool,
             "fork_commit": fork, "players": players}
 
 

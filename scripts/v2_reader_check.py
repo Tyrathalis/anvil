@@ -14,8 +14,8 @@ encoded by `anvil.v2.encode`. The proof has three parts.
 - **No field is dropped silently.** On a sample of positions, every scalar the
   seat was given is changed, one at a time, and the encoding must change. The
   scalars that are names and not content are listed and exempt: the seat's own
-  index, an action's ordinal, a card's alias where nothing points at it, and
-  the stops' list, which is the environment's.
+  index, an action's ordinal, an engine call's ordinal, a card's alias where
+  nothing points at it, and the stops' list, which is the environment's.
 
     uv run python scripts/v2_reader_check.py data/runs/<run> [--games N] [--audit N] [--out F]
 
@@ -45,11 +45,12 @@ ABIL_STEM = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
 
 # Scalars whose value is a name and no content. Changing one alone may leave the encoding
 # as it was: the seat's own index (every player is given relative to it), an action's
-# ordinal (only whether an event belongs to the open action is read), and an alias, which
+# ordinal (only whether an event belongs to the open action is read), an engine call's
+# ordinal and its parent's (the reader joins a call's answers by them), and an alias, which
 # says which token a reference points at and nothing when no reference names it. The stops'
 # list is the environment's: the seat is not asked at a stopped step and no source gives
 # the skip a probability (contracts 2.10.4), so the network is not given the list.
-NAMES_ONLY = ("ask.p", "ask.act", "act", "e", "header.stops")
+NAMES_ONLY = ("ask.p", "ask.act", "ask.call", "ask.par", "act", "call", "e", "header.stops")
 
 
 def _same(a: encode.Encoded, b: encode.Encoded) -> bool:
@@ -119,7 +120,7 @@ def audit(enc: encode.Encoder, pos: store.Position, silent: Counter, exempt: Cou
                 seen = True              # the encoder refused the changed value: it read it
                 break
         if not seen:
-            if label in NAMES_ONLY or label.endswith((".e", ".act", ".e.[]")) or path[-1] == "e":
+            if label in NAMES_ONLY or label.endswith((".e", ".act", ".call", ".e.[]")) or path[-1] == "e":
                 exempt[label] += 1
             else:
                 silent[label] += 1
@@ -160,6 +161,8 @@ def main() -> int:
                 by_form[pos.ask["form"]] += 1
                 if pos.answer is None:
                     n["unanswered"] += 1
+                elif "ans" not in pos.answer:
+                    n["faults_with_no_answer"] += 1    # a fault that applied no answer the ask could hold
                 else:
                     by_who[pos.answer["by"]] += 1
                     for b in C.check_answer(pos.ask, pos.answer["ans"]):

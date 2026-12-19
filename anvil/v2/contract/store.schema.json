@@ -1,8 +1,8 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "anvil/v2/contract/store.schema.json",
- "title": "A record of a v2 game frame, schema version 4",
- "description": "A game is one zstd frame of JSON lines, as in version 3: a game record, then dec, ret, ev and mark records in the order written, then an end record (contracts 3.1). Readers refuse a version they do not know. The wire carries these records as written (wire.proto).",
+ "title": "A record of a v2 game frame, schema version 5",
+ "description": "A game is one zstd frame of JSON lines: a game record, then dec, ret, ev and mark records in the order written, then an end record (contracts 3.1). Readers refuse a version they do not know. The wire carries these records as written (wire.proto).",
  "oneOf": [
   {
    "$ref": "#/$defs/game"
@@ -37,13 +37,39 @@
        "enum": [
         "stack"
        ]
+      },
+      "at": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "With ns stack: the entry's place in the observation's stack, counted from the bottom."
       }
      },
      "required": [
       "e"
      ],
      "additionalProperties": false,
-     "description": "entity: a card or permanent by its engine id; ns stack for a stack entry keyed by its host"
+     "description": "entity: a card or permanent by its engine id; ns stack for a stack entry, named by its place in the stack beside its host",
+     "allOf": [
+      {
+       "if": {
+        "required": [
+         "ns"
+        ]
+       },
+       "then": {
+        "required": [
+         "at"
+        ]
+       },
+       "else": {
+        "not": {
+         "required": [
+          "at"
+         ]
+        }
+       }
+      }
+     ]
     },
     {
      "type": "object",
@@ -104,7 +130,7 @@
       "sp"
      ],
      "additionalProperties": false,
-     "description": "symbol: a value in a vocabulary the engine publishes (a colour, a type, a card name)"
+     "description": "symbol: a value in a vocabulary the engine publishes (a colour, a type, a card name, a part of a mana cost or a unit of mana in the space mana)"
     },
     {
      "type": "object",
@@ -114,7 +140,8 @@
         "pass",
         "none",
         "yes",
-        "no"
+        "no",
+        "life"
        ]
       }
      },
@@ -122,7 +149,7 @@
       "lit"
      ],
      "additionalProperties": false,
-     "description": "literal"
+     "description": "literal; life is a payment's source where the engine lets life pay a part of the cost"
     }
    ]
   },
@@ -289,10 +316,6 @@
      "additionalProperties": false,
      "description": "What tells this option from another with the same identity (docs/design/v2-interface.md, identity). It holds no engine object id."
     },
-    "eng": {
-     "type": "integer",
-     "description": "The engine's own id of the object behind the option, for the fork and for diagnosis. No seat's view carries it."
-    },
     "lbl": {
      "type": "string",
      "description": "The printed label. For people; no v2 reader joins or matches on it."
@@ -369,6 +392,11 @@
       },
       "nt": {
        "type": "integer"
+      },
+      "n": {
+       "type": "integer",
+       "minimum": 2,
+       "description": "How many sources alike in everything the seat is shown this option stands for; the identity names the first of them in the frame's order."
       }
      },
      "required": [],
@@ -445,6 +473,10 @@
     },
     "fd": {
      "const": 1
+    },
+    "ph": {
+     "const": 1,
+     "description": "The permanent is phased out."
     },
     "pt": {
      "type": "array",
@@ -651,20 +683,26 @@
         "items": {
          "type": "object",
          "properties": {
-          "e": {
-           "type": "integer"
+          "o": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "k": {
+           "type": "integer",
+           "minimum": 0
           },
           "n": {
            "type": "integer"
           }
          },
          "required": [
-          "e",
+          "o",
+          "k",
           "n"
          ],
          "additionalProperties": false
         },
-        "description": "Combat damage taken from each commander."
+        "description": "Combat damage taken from each commander: o is the commander's owner, k its place among the owner's commanders in the game record's cmd, n the damage. A commander that has dealt none has no entry."
        }
       },
       "required": [
@@ -698,10 +736,6 @@
        },
        "lbl": {
         "type": "string"
-       },
-       "si": {
-        "type": "integer",
-        "description": "The engine's id of the stack entry; no seat's view carries it."
        },
        "occ": {
         "type": "object",
@@ -911,9 +945,32 @@
             "pi"
            ],
            "additionalProperties": false
+          },
+          {
+           "type": "object",
+           "properties": {
+            "e": {
+             "type": "integer"
+            },
+            "ns": {
+             "const": "stack"
+            },
+            "at": {
+             "type": "integer",
+             "minimum": 0
+            }
+           },
+           "required": [
+            "e",
+            "ns",
+            "at"
+           ],
+           "additionalProperties": false,
+           "description": "A stack entry: its host and its place in the observation's stack, counted from the bottom."
           }
          ]
-        }
+        },
+        "description": "What the entry targets: a card, a seat, or another entry of this stack by its host and its place counted from the bottom."
        }
       },
       "required": [
@@ -921,7 +978,8 @@
        "c"
       ],
       "additionalProperties": false
-     }
+     },
+     "description": "The stack from the top: the first entry resolves next. An option names an entry by its place counted from the bottom (identity, at)."
     },
     "rest": {
      "type": "array",
@@ -1010,10 +1068,10 @@
      "const": "game"
     },
     "sv": {
-     "const": 4
+     "const": 5
     },
     "iv": {
-     "const": 4,
+     "const": 5,
      "description": "The interface version of anvil/v2/contract."
     },
     "g": {
@@ -1114,6 +1172,25 @@
      "type": "boolean",
      "description": "False on a fork frame, which holds no events (contracts 3.2.9)."
     },
+    "asks": {
+     "type": "object",
+     "properties": {
+      "plain_taps": {
+       "type": "boolean",
+       "description": "A priority ask lists every mana ability; when false it leaves out one whose whole cost is a tap and whose whole effect is mana."
+      },
+      "cost_order": {
+       "type": "boolean",
+       "description": "The order in which the parts of a cost are paid is an ask; when false it is the engine's."
+      }
+     },
+     "required": [
+      "plain_taps",
+      "cost_order"
+     ],
+     "additionalProperties": false,
+     "description": "Two settings of what a seat is asked."
+    },
     "fork": {
      "type": "object"
     },
@@ -1133,7 +1210,8 @@
     "players",
     "caps",
     "handover",
-    "events"
+    "events",
+    "asks"
    ],
    "additionalProperties": false
   },
@@ -1220,6 +1298,70 @@
      "type": "integer",
      "minimum": 0,
      "description": "The attempt of the action, counted from 0."
+    },
+    "call": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The engine call the ask is a step of: one invocation of a callback of the seat's controller, counted from 0 for the game."
+    },
+    "ci": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The ask's place in that call, counted from 0."
+    },
+    "par": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The call inside which this ask's call was made, when there is one: a colour asked while a payment's call is open names the payment's call. The same on every ask of a call."
+    },
+    "catt": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The count of calls the engine refused whole before this one (mark redo); written only when above 0."
+    },
+    "need": {
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "sy": {
+          "type": "string"
+         },
+         "sp": {
+          "const": "mana"
+         }
+        },
+        "required": [
+         "sy",
+         "sp"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "num": {
+          "type": "integer",
+          "minimum": 1
+         }
+        },
+        "required": [
+         "num"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "contains": {
+      "required": [
+       "num"
+      ]
+     },
+     "minContains": 0,
+     "maxContains": 1,
+     "description": "On an ask that pays: the unpaid parts of the mana cost, a symbol in the space mana for each coloured, hybrid or Phyrexian part and one number for the generic amount, left out when it is 0."
     },
     "cond": {
      "type": "object",
@@ -1317,7 +1459,9 @@
     "ph",
     "p",
     "cb",
-    "form"
+    "form",
+    "call",
+    "ci"
    ],
    "additionalProperties": false,
    "allOf": [
@@ -1383,7 +1527,8 @@
      "type": "string"
     },
     "ans": {
-     "$ref": "#/$defs/answer"
+     "$ref": "#/$defs/answer",
+     "description": "The answer applied. A fault may hold none: a step whose declaration became the stock one, and an ask whose stock answer the ask cannot hold."
     },
     "try": {
      "$ref": "#/$defs/answer",
@@ -1416,8 +1561,7 @@
    "required": [
     "k",
     "s",
-    "by",
-    "ans"
+    "by"
    ],
    "additionalProperties": false,
    "allOf": [
@@ -1428,6 +1572,11 @@
         "const": "fault"
        }
       }
+     },
+     "else": {
+      "required": [
+       "ans"
+      ]
      },
      "then": {
       "required": [
@@ -1555,8 +1704,11 @@
      "enum": [
       "fork",
       "commit",
-      "undo"
-     ]
+      "undo",
+      "rollback",
+      "redo"
+     ],
+     "description": "commit and undo close an action; rollback closes an action the engine returned to its owner by its own procedure; redo closes a call the engine refused whole."
     },
     "s": {
      "type": "integer"
@@ -1571,13 +1723,18 @@
      "type": "integer",
      "minimum": 0
     },
+    "call": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "On a redo: the call whose asks are answered and did not stand."
+    },
     "p": {
      "type": "integer",
      "minimum": 0
     },
     "why": {
      "type": "string",
-     "description": "The engine's reason for refusing an undone action."
+     "description": "The engine's reason for refusing an undone action. On a redo, one of: refused, the engine's test of the whole refused the call; dead_end, a payment was left with no source; fault:<reason>, a step of the call came to a fault of that reason."
     }
    },
    "required": [
@@ -1594,7 +1751,8 @@
        "m": {
         "enum": [
          "commit",
-         "undo"
+         "undo",
+         "rollback"
         ]
        }
       }
@@ -1605,6 +1763,32 @@
        "att",
        "p"
       ]
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "const": "redo"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "call",
+       "p",
+       "why"
+      ],
+      "not": {
+       "required": [
+        "act"
+       ]
+      },
+      "properties": {
+       "why": {
+        "pattern": "^(refused|dead_end|fault:(server_decline|model_error|invalid_reply|unfit|trivial_ask|record|memory|reask_exhausted))$"
+       }
+      }
      }
     }
    ]

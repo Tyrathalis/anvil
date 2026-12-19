@@ -20,6 +20,9 @@ Two more servers are here for the wire client's proof, and neither holds a netwo
   stream as a game is opened, and `--open-refuse-rate` leaves a game unheld, as a game record the server
   cannot read does.
 
+The server's hello names the iteration it serves by its run directory and its own, with the hash of its
+manifest, and every close of a game is answered with the count of records the server holds of it.
+
 `--counters FILE` is the server's side of the fault counters, game by game (contracts 2.2.8), and `--dump DIR`
 holds each closed game's records as the server received them. SIGTERM writes the counters and stops; SIGUSR1
 asks every worker to finish its game and leave.
@@ -68,7 +71,10 @@ class _Replayed:
 class Replay:
     """The session's logic of `anvil.v2.serve.Server`, with a recorded run's answers in the network's place."""
 
+    checkpoint_sha256 = ""          # it holds no network
+
     def __init__(self, run: str | Path):
+        self.checkpoint = f"replay:{Path(run).name}"
         self.where: dict[int, tuple[Path, dict[str, Any]]] = {}
         for idx in sorted(Path(run).glob("workers/*/v2.idx.jsonl")):
             for line in idx.read_text().splitlines():
@@ -93,18 +99,20 @@ class Replay:
             self.stats["game_record_differs"] += 1
         self.games[game_id] = _Replayed(g, lines)
 
-    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> None:
+    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> int:
         game = self.games.pop(game_id, None)
+        held = serve.closed_count(game, records, first)
         if game is None:
-            return
+            return held
         if first is None:
             self.stats["abandoned"] += 1
-            return
+            return held
         got = records.splitlines(keepends=True)
         want = game.lines[first:]
         same = (not game.dead and first == game.held and len(got) == len(want) and got[:-1] == want[:-1]
                 and bool(got) and level(got[-1], set()) == level(want[-1], set()))
         self.stats["closed_the_same" if same else "closed_another_way"] += 1
+        return held
 
     def _fault(self, ask: serve.Ask, game: _Replayed | None, reason: str, what: str) -> serve.Answer:
         self.faults[("?", reason)] += 1
@@ -163,6 +171,14 @@ class Dumping:
     def games(self) -> dict[str, Any]:
         return self.base.games
 
+    @property
+    def checkpoint(self) -> str:
+        return getattr(self.base, "checkpoint", "")
+
+    @property
+    def checkpoint_sha256(self) -> str:
+        return getattr(self.base, "checkpoint_sha256", "")
+
     def open(self, game_id: str, game_record: bytes) -> None:
         self.got[game_id] = [game_record]
         self.base.open(game_id, game_record)
@@ -173,7 +189,7 @@ class Dumping:
                 self.got[a.game_id].append(a.records)
         return self.base.answer(asks)
 
-    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> None:
+    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> int:
         got = self.got.pop(game_id, None)
         if got is not None:
             # a game its stream left open is kept as what the server held of it when the stream ended
@@ -181,7 +197,7 @@ class Dumping:
             name = "".join(c if c.isalnum() or c in "-_" else "_" for c in worker)
             kind = "jsonl" if first is not None else "partial"
             (self.where / f"{name}-{gid}.{kind}").write_bytes(b"".join(got) + records)
-        self.base.close(game_id, records, first)
+        return self.base.close(game_id, records, first)
 
     def counters(self) -> dict[str, Any]:
         return self.base.counters()
@@ -332,13 +348,20 @@ class Counted(transport.Bridge):
 
 
 def load(state: str | Path, device: str, **kw: Any) -> serve.Server:
-    """A server of one committed iteration of a v2 training run."""
+    """A server of one committed iteration of a v2 training run. The hello
+    names it by its run directory and its own, and by the hash of its
+    manifest, which holds the hash of every file of the state."""
     import torch
 
+    from anvil.v2 import train
     from anvil.v2.encode import Limits, Tables
     from anvil.v2.net import V2Net
 
     state = Path(state)
+    train.check_manifest(state)
+    where = state.resolve()
+    kw.setdefault("checkpoint", f"{where.parent.name}/{where.name}")
+    kw.setdefault("checkpoint_sha256", train.sha256(state / train.MANIFEST))
     rec = json.loads((state / "state.json").read_text())
     net = V2Net.from_config(rec["net"])
     net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))

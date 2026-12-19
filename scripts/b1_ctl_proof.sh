@@ -36,7 +36,8 @@
 # The bar (scripts/b1_ctl_proof_report.py --require): every game's digest, status and count of asks is the same
 # in both arms, and so are its id counters and every static counter both arms list; no undo is unclean and none
 # leaves a difference in the whole state; the oracle arm meets no refusal and skips as many attempts as the
-# inject arm undid; the inject arm has refusals of the game's own and injects all three kinds; no line of the
+# inject arm undid; the inject arm has refusals of the game's own and injects all three kinds, with one injection
+# at the least landing at an ask the model answers (a payment's, a cost part's, a target's: O-167); no line of the
 # proof fails to parse; and the frame checker finds no problem in either arm's frames, whose undone actions the
 # hidden-card tracker was put back after. The chain exits 3 when the bar is missed.
 #
@@ -54,6 +55,7 @@ JAR=${JAR:-$B1/forge-b1-$TAG.jar}
 PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; WALK=${WALK:-5}
 START=${START:-0}   # the first game's index, to replay a stretch of the games
+POOL=${POOL:-cf2ca6ba}   # the pool the game records name: a launch from a pairs file passes none of its own
 export DISPLAY=${DISPLAY:-:0}
 export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
@@ -81,6 +83,7 @@ arm() { # name, proof mode, the driver's arguments: plays the games
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" --start-index "$START" \
       --workers "$WORKERS" \
       --bridge local-random --bridge-seats 0 --no-tape --purpose "cp-$TAG-$name" --seed-base "$SEED_BASE" \
+      --pool-version "$POOL" \
       --jar "$JAR" --forge-args "$args" > "$OUT/$name.log" 2>&1
   rc=$?
   log "arm $name ended rc=$rc"

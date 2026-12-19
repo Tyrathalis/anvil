@@ -8,4 +8,4 @@
 fails when the contract's file has moved on from it.
 """
 
-PROTO_SHA256 = "b5d18327d6e6ed34101e89c6638d64cd1e13df958a1807c2fe82e623dcda2411"
+PROTO_SHA256 = "e30dbf7921d51b9f7682c4ff021c285c1bcd3ce27282469f0437dd7f79c31604"

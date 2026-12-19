@@ -362,8 +362,9 @@ def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
         game = store.read_seat(frame, seat)
         rec = S.game_record(frame, game, span=64)
         assert rec.seat == seat and rec.end_kind == game.outcome.kind and rec.score == game.score
-        answered = [p for p in game.positions if p.answer is not None]
+        answered = [p for p in game.positions if p.answer is not None and "ans" in p.answer]
         assert [d.pos for d in rec.decisions] == answered
+        assert len(answered) == len(game.positions) - (1 if seat == 0 else 0)     # the fault with no answer
         assert [d.index for d in rec.decisions] == sorted(d.index for d in rec.decisions)
         for key in ("source", "game", "seed", "fork_commit", "pool", "answerer", "interface", "store_schema"):
             assert key in rec.provenance

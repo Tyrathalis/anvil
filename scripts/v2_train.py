@@ -1,6 +1,6 @@
 """v2's training driver on stored frames (`O-098`; contracts 4.4 to 4.6).
 
-Fits a v2 network on a store of version-4 frames by one registered recipe,
+Fits a v2 network on a store of frames by one registered recipe,
 and writes a whole state at every iteration, the first included. A run
 directory that already holds a committed iteration is continued from its
 last one; `--clone-of` starts the run as a clone of another run's committed
@@ -9,8 +9,10 @@ iteration, with `--salt` to make it differ.
     uv run python scripts/v2_train.py --store data/runs/<frames> --run data/training/<name> \
         --iterations 4 --device cuda
 
-The driver does not generate games: v2's worker on the fork does, and until
-it serves, the stores are the heuristic's games and the source is imitation.
+The driver does not generate games: v2's worker on the fork does. On a store
+of the heuristic's games the source is imitation. On a store whose seat a
+model answered, the fork's random answerer among them, `--source outcome`
+learns from the model's own rows and the log-probabilities written with them.
 A recipe flag given to a run that is continued is refused when it differs
 from the run's own recipe, since a recipe is registered whole.
 """
@@ -36,7 +38,7 @@ ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--store", required=True, help="a run directory of version-4 frames")
+    ap.add_argument("--store", required=True, help="a run directory of frames")
     ap.add_argument("--games", type=int, default=None, help="read only the store's first games")
     ap.add_argument("--run", required=True, help="the training run's directory")
     ap.add_argument("--iterations", type=int, default=1, help="iterations to add to the run")

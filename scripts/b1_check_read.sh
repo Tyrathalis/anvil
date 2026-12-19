@@ -37,6 +37,7 @@ JAR=${JAR:-$B1/forge-b1-$TAG.jar}
 PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; AUDIT=${AUDIT:-4}
 ARMS=${ARMS:-audit play play-off rec rec-off}
+POOL=${POOL:-cf2ca6ba}   # the pool the game records name: a launch from a pairs file passes none of its own
 export DISPLAY=${DISPLAY:-:0}
 export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
@@ -70,6 +71,7 @@ arm() { # name, bridged seats, JVM options, the driver's arguments
   ANVIL_EXTRA_JVM_OPTS="$opts -Danvil.v2.audit.clock=$CLOCK" \
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" \
       --workers "$WORKERS" --bridge local-random --bridge-seats "$seats" --no-tape --purpose "ck-$TAG-$name" \
+      --pool-version "$POOL" \
       --seed-base "$SEED_BASE" --jar "$JAR" --forge-args "$args" > "$OUT/$name.log" 2>&1
   rc=$?
   log "arm $name ended rc=$rc"

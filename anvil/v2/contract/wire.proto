@@ -37,6 +37,7 @@ message ServerMsg {
     Drain drain = 3;
     Ping ping = 4;
     EvalReply eval_reply = 5;
+    Closed closed = 6;
   }
 }
 
@@ -48,10 +49,17 @@ message WorkerHello {
   string catalogue_sha256 = 5;   // of callbacks.yaml as the fork was built with it
 }
 
+// The hello names the network the server answers with, and the worker writes
+// the game record's `ckpt` from it. `checkpoint` is the served iteration's
+// name, its run directory and its own; `checkpoint_sha256` is the hash of the
+// iteration's manifest, which holds the hash of every file of its state. A
+// server that holds no network names itself and sends no hash.
 message ServerHello {
   uint32 interface_version = 1;
   string catalogue_sha256 = 2;
   uint32 default_deadline_ms = 3;
+  string checkpoint = 4;
+  string checkpoint_sha256 = 5;
 }
 
 // A game opens with its `game` record.
@@ -138,10 +146,23 @@ message EvalReply {
 // the last of them its `end` record. The records after a game's last ask (its
 // answer, the asks no server saw, the events) reach the server here and
 // nowhere else. A game no server was asked about sends GameOpen and GameClose.
+// The server answers every close with Closed.
 message GameClose {
   string game_id = 1;
   bytes records = 2;             // JSON lines, as Ask.records
   uint64 first = 3;
+}
+
+// The reply to a GameClose. `held` is the count of the game's records the
+// server holds once it has taken the close: the worker's own count when
+// nothing was lost. A close whose `first` is not the count the server held, or
+// of a game the server does not hold or reads no further, is answered with
+// the count the server held before it (0 for a game it does not hold). A
+// close with no reply inside the deadline is counted by the worker, and the
+// game stands.
+message Closed {
+  string game_id = 1;
+  uint64 held = 2;
 }
 
 message Ping {

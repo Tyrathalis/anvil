@@ -64,6 +64,7 @@ def test_a_workers_session_gets_the_answers_the_server_gives(served):
     hello = next(w.replies)
     assert hello.hello.interface_version == C.INTERFACE_VERSION
     assert hello.hello.catalogue_sha256 == C.catalogue_sha256()
+    assert (hello.hello.checkpoint, hello.hello.checkpoint_sha256) == (srv.checkpoint, srv.checkpoint_sha256)
     assert w.ask(ping=pb.Ping(nonce=41)).ping.nonce == 41
     w.send(game_open=pb.GameOpen(game_id="g7", game_record=game))
     for a, expected in zip(asks, want):
@@ -76,7 +77,12 @@ def test_a_workers_session_gets_the_answers_the_server_gives(served):
             assert got.number == expected.number
         assert list(got.sampling.logp) == pytest.approx(expected.logp, abs=1e-12)
         assert got.sampling.greedy and got.sampling.temperature == 1.0
-    w.send(game_close=pb.GameClose(game_id="g7", records=rest, first=asks[-1].first))
+    # Every close is answered with the count of the game's records the server holds.
+    closed = w.ask(game_close=pb.GameClose(game_id="g7", records=rest, first=want[-1].held)).closed
+    assert (closed.game_id, closed.held) == ("g7", want[-1].held + len(rest.splitlines()))
+    assert closed.held == len(fr.records)
+    again = w.ask(game_close=pb.GameClose(game_id="g7", records=rest, first=want[-1].held)).closed
+    assert (again.game_id, again.held) == ("g7", 0)                   # a game the server does not hold
     failed = w.ask(eval=pb.Eval(game_id="g7", seq=0, want_value=True)).eval_reply
     assert failed.failed
     assert w.ask(ping=pb.Ping(nonce=1)).ping.nonce == 1               # the close was taken in its place

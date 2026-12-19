@@ -38,12 +38,29 @@ def test_catalogue_covers_every_engine_callback():
     assert set(K.catalogue()["callbacks"]) == engine
 
 
-def test_catalogue_covers_every_cost_part_and_counts_the_unread():
-    parts = K.catalogue()["cost_parts"]
+def test_catalogue_covers_every_cost_part_and_leaves_none_unread():
+    """Every cost part has its asks, read from the fork's cost decision: a part is a list of steps, each a
+    set of cards or one player, and an ask names its step as the part's name and the step's."""
+    cat = K.catalogue()
+    parts = cat["cost_parts"]
     assert set(parts) == set(K.engine_list("cost_parts"))
-    unread = sorted(p for p, v in parts.items() if v["form"] == "unread")
-    # A debt Build 1 pays down: the number only falls, and it ends at zero.
-    assert len(unread) <= 17, unread
+    cb = "getCostDecisionMaker(Player,SpellAbility,boolean,String)"
+    for name, part in parts.items():
+        assert set(part) <= {"asks", "via"} and isinstance(part["asks"], list), name
+        steps = [a["step"] for a in part["asks"]]
+        assert len(set(steps)) == len(steps), name
+        for a in part["asks"]:
+            assert (a["form"], a["ids"]) in (("set", ["entity"]), ("one", ["player"])), name
+            row = K.ask_row({"cb": cb, "step": f"{name}.{a['step']}"})
+            assert row == {"d": "ask", "step": f"{name}.{a['step']}", "form": a["form"], "ids": a["ids"],
+                           "task": "cost"}
+        if "via" in part:
+            assert any(k.startswith(part["via"] + "(") and cat["callbacks"][k]["d"] == "ask"
+                       for k in cat["callbacks"]), name
+        # the part's name alone, or a step the part does not have, is no ask
+        assert K.ask_row({"cb": cb, "step": name}) is None
+        assert K.ask_row({"cb": cb, "step": f"{name}.nothing"}) is None
+    assert sum(bool(p["asks"]) for p in parts.values()) == 23
 
 
 def test_event_list_covers_the_engine_bus():
@@ -110,13 +127,35 @@ def test_fixture_fits_the_schema_and_the_frame_rules():
     assert {r["form"] for r in FRAME if r["k"] == "dec"} == set(K.FORMS)
     assert {r["by"] for r in FRAME if r["k"] == "ret"} == {
         "model", "stock", "forced", "fault", "coverage"}
-    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {"commit", "undo"}
+    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {"commit", "undo", "redo", "rollback"}
+    # It holds every shape of interface version 5 (the program that writes it lists them).
+    decs = [r for r in FRAME if r["k"] == "dec"]
+    opts = [o for r in decs for o in r.get("opts", [])]
+    assert all(isinstance(r["call"], int) and isinstance(r["ci"], int) for r in decs)
+    assert any(r.get("catt") for r in decs) and any("par" in r for r in decs)
+    assert any("need" in r for r in decs if r["cb"].startswith("payManaCost("))
+    assert any(o["id"] == {"sy": "U", "sp": "mana"} for o in opts) and any(o["id"] == {"lit": "life"} for o in opts)
+    assert any((o.get("f") or {}).get("n", 0) >= 2 for o in opts)
+    assert any("at" in o["id"] for o in opts)
+    assert any(r["by"] == "fault" and "ans" not in r for r in FRAME if r["k"] == "ret")
+    ents = [c for r in decs if r.get("obs") for c in r["obs"]["ents"]]
+    assert any(c.get("ph") for c in ents)
+    assert any(len(p.get("cdmg", ())) == 2 for r in decs if r.get("obs") for p in r["obs"]["players"])
+    assert any(t.get("ns") == "stack" for r in decs if r.get("obs") for st in r["obs"]["stack"]
+               for t in st.get("tgt", ()))
+    assert FRAME[0]["asks"] == {"plain_taps": False, "cost_order": False}
+
+
+def test_the_fixture_is_what_its_program_writes():
+    out = subprocess.run([sys.executable, "scripts/v2_fixture.py", "--check"], capture_output=True, text=True,
+                         cwd=K.HERE.parents[2])
+    assert out.returncode == 0, out.stdout + out.stderr
 
 
 def test_a_reader_refuses_a_version_it_does_not_know():
     old = frame()
-    old[0]["sv"] = 3
-    assert K.check_frame(old) == ["schema version 3 is not 4"]
+    old[0]["sv"] = 4
+    assert K.check_frame(old) == ["schema version 4 is not 5"]
     with pytest.raises(jsonschema.ValidationError):
         K.validate(old[0])
 
@@ -279,8 +318,9 @@ def test_a_view_does_not_change_when_only_what_is_hidden_changes():
             return out
         return v
 
+    # Seat 1's rolled-back cast shows seat 0 the Swords at ask 23: it is hidden from seat 0 before that.
     for r in b:
-        if r["k"] == "dec" and r.get("obs"):
+        if r["k"] == "dec" and r.get("obs") and r["s"] < 23:
             r["obs"] = rename(r["obs"])
         if r["k"] == "ev" and r.get("see") == [1]:
             r["f"] = rename(r["f"])
@@ -360,9 +400,8 @@ def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
     differ in the cards hidden from seat 0, in every engine id, and in the
     labels give seat 0 the same asks, answers and history."""
     a, b = frame(), frame()
-    # Plains is not swapped here: seat 0 is shown it before the game ends.
-    swap = {"Swords to Plowshares": "Wrath of God",
-            "Hidden Agenda Card": "Another Card", "Tundra": "Scrubland"}
+    # Plains and Swords to Plowshares are not swapped here: seat 0 is shown them before the game ends.
+    swap = {"Hidden Agenda Card": "Another Card", "Tundra": "Scrubland"}
 
     def remake(v, key=None):
         if isinstance(v, list):
@@ -372,8 +411,6 @@ def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
             return {k: (x if hidden_list and k == "n" else remake(x, k)) for k, x in v.items()}
         if key in ("e", "host", "att") and isinstance(v, int):
             return 5000 - v          # every engine id moves, and so does their order
-        if key in ("eng", "si"):
-            return v + 77
         if key == "lbl":
             return "another label"
         if key == "n" and isinstance(v, str):
@@ -400,7 +437,7 @@ def test_a_seats_input_holds_no_engine_id_label_or_other_seats_ask():
     view = K.SeatView(FRAME[0], 0)
     order = view.ask(by_s(FRAME, 10))
     flat = json.dumps(order)
-    assert "lbl" not in flat and "eng" not in flat and "enters tapped" not in flat
+    assert "lbl" not in flat and "enters tapped" not in flat
     # Options come in the order of their keys; the frame's place is recovered.
     assert [json.dumps(o, sort_keys=True) for o in order["opts"]] == sorted(
         json.dumps(o, sort_keys=True) for o in order["opts"])
@@ -478,20 +515,39 @@ def test_an_alias_does_not_follow_a_card_the_seat_lost_sight_of():
 
 def test_a_seats_input_does_not_move_with_the_order_or_the_count_of_what_it_cannot_see():
     """The writer's order of an observation's cards, the count of asks across
-    the seats and the count of actions across the seats are the engine's, and
-    none of them reaches a seat."""
+    the seats, the count of actions across the seats and the count of engine
+    calls across the seats are the engine's, and none of them reaches a seat.
+    Neither does the engine's order of a cost's parts or of the commanders."""
     a, b = frame(), frame()
     for r in b:
         if r["k"] == "dec" and r.get("obs"):
-            r["obs"]["ents"].reverse()
+            # Cards of one name keep their order among themselves: the view tells alike cards apart by a draw
+            # that goes with their place, and an option that stands for alike sources names the first of them.
+            r["obs"]["ents"].sort(key=lambda c: c["n"], reverse=True)
+            for pl in r["obs"]["players"]:
+                if "cdmg" in pl:
+                    pl["cdmg"].reverse()
         if isinstance(r.get("s"), int) and r["s"] >= 4 and r["k"] in ("dec", "ret", "ev", "mark"):
             r["s"] += 100
         if "act" in r:
             r["act"] += 50
+        for k in ("call", "par"):
+            if k in r:
+                r[k] = r[k] * 3 + 70
+        if "need" in r:
+            r["need"].reverse()
     assert K.check_frame(b) == []
     assert seat_input(a, 0) == seat_input(b, 0)
     flat = json.dumps(seat_input(a, 0)[1:])
     assert '"s":' not in flat
+    # A call is named by its place among the seat's calls, and so is the call an ask's call was made inside.
+    view = K.SeatView(FRAME[0], 0)
+    asks = {r["s"]: view.ask(r) or {} for r in FRAME if r["k"] == "dec" and r["p"] == 0}
+    assert [asks[s]["call"] for s in (0, 1, 3, 4)] == [0, 1, 2, 3]
+    assert asks[26]["call"] == asks[28]["call"] == asks[27]["par"] != asks[27]["call"]
+    assert [asks[s]["ci"] for s in (26, 27, 28)] == [0, 0, 1] and "par" not in asks[26]
+    other = K.SeatView(FRAME[0], 1)
+    assert (other.ask(by_s(FRAME, 2)) or {})["call"] == 0       # seat 1's first call, whatever the frame's count
 
 
 def test_another_seats_undone_action_leaves_a_seat_nothing():
@@ -511,6 +567,9 @@ def test_another_seats_undone_action_leaves_a_seat_nothing():
     assert mid == ([], 0) and after == [] and aliases == 0
     mid, after, aliases = run("commit")
     assert mid == ([], 0) and len(after) == 1 and aliases == 1
+    # A rolled-back action did not stand and what it did happened: the seat keeps what it was given.
+    mid, after, aliases = run("rollback")
+    assert mid == ([], 0) and [e["kind"] for e in after] == ["LandPlayed"] and aliases == 1
 
 
 def test_a_budget_never_leads_the_decoder_to_a_dead_end():
@@ -541,7 +600,7 @@ def test_an_ask_with_nothing_to_choose_is_an_empty_forced_set():
     sacrifice). It is written as a forced set of nothing, whatever the row's form."""
     cb = next(k for k in K.catalogue()["callbacks"] if k.startswith("chooseSingleEntityForEffect("))
     dec = {"k": "dec", "s": 3, "t": 1, "ph": "MAIN1", "p": 0, "cb": cb, "form": "set", "opts": [],
-           "min": 0, "max": 0, "forced": True}
+           "min": 0, "max": 0, "forced": True, "call": 3, "ci": 0}
     K.validate(dec)
     assert K.check_ask(dec) == [] and K.check_answer(dec, {"picks": []}) == []
 
@@ -579,10 +638,12 @@ def test_an_option_points_at_a_card_the_observation_shows_the_seat():
     ask["opts"] = [{"id": {"e": hidden["e"]}}, {"id": {"e": 99999}}] + ask["opts"]
     assert K.unshown_options(ask) == [hidden["e"], 99999]
     assert any("its observation does not show the seat" in b for b in K.check_frame(f))
+    # An option on a stack entry points at the entry at its place, counted from the bottom.
     spell = by_s(frame(), 6)
-    assert K.unshown_options(spell) == []
-    spell["obs"]["stack"] = spell["obs"]["stack"][:1]
-    assert K.unshown_options(spell) == [149]
+    assert K.unshown_options(spell) == [] and K.misplaced_stack_refs(spell) == []
+    assert [K.stack_index(spell["obs"], o["id"]["at"]) for o in spell["opts"]] == [2, 1, 0]
+    spell["obs"]["stack"] = spell["obs"]["stack"][1:]
+    assert K.misplaced_stack_refs(spell) == [(149, 2)]
 
 
 def test_an_events_printed_text_reaches_no_seat():
@@ -615,7 +676,7 @@ def test_a_card_first_met_in_an_option_is_refused():
     view = K.SeatView(FRAME[0], 0)
     obs = copy.deepcopy(by_s(FRAME, 4)["obs"])
     ask = {"k": "dec", "s": 0, "t": 1, "ph": "MAIN1", "p": 0, "cb": "orderSimultaneousSa(List)", "form": "order",
-           "min": 2, "max": 2, "obs": obs,
+           "min": 2, "max": 2, "obs": obs, "call": 0, "ci": 0,
            "opts": [{"id": {"ak": "a102067aec1e63db", "e": 235}}, {"id": {"ak": "a102067aec1e63db", "e": 236}}]}
     before = (dict(view._alias), dict(view._sg), dict(view._order), view._draw.getstate())
     with pytest.raises(K.Refusal, match="has not been shown"):
@@ -717,3 +778,310 @@ def test_the_frames_check_and_the_reader_agree_on_what_is_refused():
         view = K.SeatView(f[0], 0)
         for r in f[1:]:
             view.ask(r) if r["k"] == "dec" else view.feed(r)
+
+
+# --- interface version 5: calls, marks, faults and the stack's places ---------------
+
+
+def mark(records, kind, n=0):
+    return [r for r in records if r["k"] == "mark" and r["m"] == kind][n]
+
+
+def swap_records(f, a, b):
+    i, j = f.index(a), f.index(b)
+    f[i], f[j] = f[j], f[i]
+
+
+# Each name is one rule of `check_frame`: the change that breaks it, and a word of what the check says.
+BROKEN_V5 = {
+    "no_call": (lambda f: by_s(f, 9).pop("call"), "no engine call"),
+    "no_step": (lambda f: by_s(f, 9).pop("ci"), "no engine call"),
+    "call_opens_late": (lambda f: by_s(f, 9).update(ci=1), "opens at step 1"),
+    "step_skipped": (lambda f: by_s(f, 18).update(ci=3), "follows step 1"),
+    "step_repeated": (lambda f: by_s(f, 18).update(ci=1), "follows step 1"),
+    "call_of_two_seats": (lambda f: by_s(f, 2).update(call=by_s(f, 1)["call"], ci=1), "is seat 0's call"),
+    "call_of_two_callbacks": (lambda f: by_s(f, 17).update(cb="declareBlockers(Player,Combat)", step="blocker"),
+                              "call of declareAttackers"),
+    "redo_of_no_call": (lambda f: mark(f, "redo").update(call=999), "which has no ask"),
+    "redo_of_another_seats_call": (lambda f: mark(f, "redo").update(p=1), "and the call is seat 0's"),
+    "redo_before_its_answer": (lambda f: swap_records(f, mark(f, "redo"), by_s(f, 18, "ret")), "have no answer"),
+    "redo_of_an_earlier_call": (lambda f: mark(f, "redo").update(call=by_s(f, 7)["call"]),
+                                "is no step of that call"),
+    "redo_twice": (lambda f: f.insert(f.index(mark(f, "redo")), dict(mark(f, "redo"))), "is closed twice"),
+    "ask_after_its_calls_redo": (lambda f: by_s(f, 19).update(call=by_s(f, 16)["call"], ci=3, catt=0),
+                                 "which a redo closed"),
+    "no_count_after_a_redo": (lambda f: [by_s(f, s).pop("catt") for s in (19, 20)],
+                              "attempt count 0 after 1 refused calls"),
+    "wrong_count_after_a_redo": (lambda f: [by_s(f, s).update(catt=2) for s in (19, 20)],
+                                 "attempt count 2 after 1 refused calls"),
+    "count_with_no_redo": (lambda f: by_s(f, 9).update(catt=1), "no refused call of its callback"),
+    "count_changes_in_a_call": (lambda f: by_s(f, 20).update(catt=3), "in a call whose count is 1"),
+    "no_answer_and_no_fault": (lambda f: by_s(f, 9, "ret").pop("ans"), "holds no answer and its answerer is model"),
+    "stack_place_outside": (lambda f: by_s(f, 6)["opts"][2]["id"].update(at=3), "names stack entries [(149, 3)]"),
+    "stack_host_disagrees": (lambda f: by_s(f, 6)["opts"][0]["id"].update(e=149, at=0),
+                             "names stack entries [(149, 0)]"),
+    "stack_target_outside": (lambda f: by_s(f, 6)["obs"]["stack"][0]["tgt"][0].update(at=5),
+                             "names stack entries [(27, 5)]"),
+    "ask_after_a_rollback": (lambda f: by_s(f, 24).update(act=3, ai=1), "of action 3, which is closed"),
+    "rollback_then_commit": (lambda f: f.insert(f.index(mark(f, "rollback")) + 1,
+                                                {**mark(f, "rollback"), "m": "commit"}), "is closed twice"),
+    "rollback_taken_out": (lambda f: f.remove(mark(f, "rollback")), "action 3 is a play and is not closed"),
+    "commit_taken_out": (lambda f: f.remove(mark(f, "commit")), "action 2 is a play and is not closed"),
+    "undo_taken_out": (lambda f: f.remove(mark(f, "undo")), "action 1 is a play and is not closed"),
+    "mark_of_another_seat": (lambda f: mark(f, "commit").update(p=1), "and the action is seat 0's"),
+    "mark_of_another_attempt": (lambda f: mark(f, "undo").update(att=4), "and the action is seat 0's, attempt 0"),
+    "mark_before_an_answer": (lambda f: swap_records(f, mark(f, "undo"), by_s(f, 7, "ret")),
+                              "which has an ask with no answer"),
+    "action_of_two_seats": (lambda f: by_s(f, 24).update(act=5, att=0), "in action 5"),
+    "parent_unknown": (lambda f: by_s(f, 27).update(par=999), "made inside call 999"),
+    "parent_is_itself": (lambda f: by_s(f, 27).update(par=by_s(f, 27)["call"]), "which no earlier ask is a step of"),
+    "parent_changes_in_a_call": (lambda f: by_s(f, 28).update(par=by_s(f, 4)["call"]), "at this step and inside call"),
+    "payment_says_no_need": (lambda f: by_s(f, 7).pop("need"), "does not say what is left to pay"),
+    "life_outside_a_payment": (lambda f: by_s(f, 4)["opts"].append({"id": {"lit": "life"}}),
+                               "literals ['life'] that the catalogue's row does not take"),
+    "pass_inside_a_payment": (lambda f: by_s(f, 7)["opts"].append({"id": {"lit": "none"}}),
+                              "literals ['none'] that the catalogue's row does not take"),
+    "no_settings_of_the_asks": (lambda f: f[0].pop("asks"), "does not name the settings of the asks"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN_V5))
+def test_a_frame_that_breaks_a_rule_of_version_5_is_refused(name):
+    change, says = BROKEN_V5[name]
+    f = frame()
+    assert K.check_frame(f) == []
+    change(f)
+    got = K.check_frame(f)
+    assert any(says in b for b in got), got
+
+
+def test_a_crashed_game_may_end_on_one_open_ask_and_no_more():
+    f = frame()
+    crash = {**f[-1], "cause": "crash", "reason": "wire_void"}
+    cut = f.index(by_s(f, 9, "ret"))
+    assert not any("no answer" in b for b in K.check_frame(f[:cut] + [crash]))
+    assert any("ask 9 has no answer" in b for b in K.check_frame(f[:cut] + [f[-1]]))
+    # two open asks: only the one the game was lost in may stand
+    two = [r for r in f[:f.index(by_s(f, 10, "ret"))] if not (r["k"] == "ret" and r["s"] == 9)]
+    assert [b for b in K.check_frame(two + [crash]) if "no answer" in b] == ["ask 9 has no answer"]
+    # a stopped or a crashed game may end inside the action it opened last, and no other game may
+    inside = f[:f.index(by_s(f, 7))]
+    assert not any("is not closed" in b for b in K.check_frame(inside + [crash]))
+    assert any("action 1 is a play and is not closed" in b for b in K.check_frame(inside + [f[-1]]))
+
+
+def test_a_fault_may_hold_no_answer_and_says_why():
+    f = frame()
+    ret = by_s(f, 20, "ret")
+    assert ret == {"k": "ret", "s": 20, "by": "fault", "why": "invalid_reply"}
+    K.validate(ret)
+    for bad in ({**ret, "by": "model", "mdl": {"logp": [-0.1], "temp": 1.0}}, {k: v for k, v in ret.items() if k != "why"},
+                {**ret, "by": "stock"}):
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+    view = K.SeatView(f[0], 0)
+    for r in f[1:f.index(ret)]:
+        view.ask(r) if r["k"] == "dec" else None if r["k"] == "ret" else view.feed(r)
+    assert view.answer(by_s(f, 20), ret) == {"by": "fault"}
+
+
+def test_the_marks_of_version_5_fit_the_schema_and_no_other_shape_does():
+    redo, rollback = mark(FRAME, "redo"), mark(FRAME, "rollback")
+    assert redo == {"k": "mark", "m": "redo", "s": 18, "t": 1, "call": by_s(FRAME, 16)["call"], "p": 0,
+                    "why": "refused"}
+    assert mark(FRAME, "redo", 1)["why"] == "fault:invalid_reply"
+    assert rollback == {"k": "mark", "m": "rollback", "s": 23, "t": 1, "act": 3, "att": 0, "p": 1, "why": "cannot_pay"}
+    K.validate({**redo, "why": "dead_end"})
+    for bad in ({**redo, "act": 3}, {k: v for k, v in redo.items() if k != "call"}, {**redo, "why": "tired"},
+                {**redo, "why": "fault:tired"}, {k: v for k, v in redo.items() if k != "why"},
+                {k: v for k, v in rollback.items() if k != "act"}):
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+
+
+def test_the_new_shapes_of_a_record_fit_the_schema_and_the_old_ones_do_not():
+    pay = by_s(frame(), 7)
+    K.validate(pay)
+    for change in (lambda d: d["opts"][0].update(eng=5), lambda d: d["obs"]["players"][0].update(cdmg=[{"e": 1, "n": 2}]),
+                   lambda d: d["obs"]["ents"][0].update(ph=0), lambda d: d["opts"][1]["f"].update(n=1),
+                   lambda d: d["need"].append({"num": 2}), lambda d: d["need"].append({"sy": "U", "sp": "color"}),
+                   lambda d: d["need"].append({"num": 0}), lambda d: d.update(catt=0), lambda d: d.pop("ci")):
+        bad = copy.deepcopy(pay)
+        change(bad)
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+    spell = by_s(frame(), 6)
+    for change in (lambda d: d["obs"]["stack"][0].update(si=4), lambda d: d["opts"][0]["id"].pop("at"),
+                   lambda d: d["opts"][0]["id"].pop("ns")):
+        bad = copy.deepcopy(spell)
+        change(bad)
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+    game = frame()[0]
+    for change in (lambda g: g.pop("asks"), lambda g: g["asks"].pop("cost_order"), lambda g: g["asks"].update(plain_taps=1)):
+        bad = copy.deepcopy(game)
+        change(bad)
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+    # two stack entries of one host are two options, told apart by their places
+    a, b = spell["opts"][1]["id"], spell["opts"][2]["id"]
+    assert a["e"] == b["e"] and K.identity_key(a) != K.identity_key(b) and K.check_ask(spell) == []
+
+
+def view_of(seat, upto=None):
+    """A seat's view fed the fixture, and each of its asks as the view gave it."""
+    view, asks = K.SeatView(FRAME[0], seat), {}
+    for r in FRAME[1:upto]:
+        if r["k"] == "dec":
+            got = view.ask(r)
+            if got is not None:
+                asks[r["s"]] = got
+        elif r["k"] != "ret":
+            view.feed(r)
+    return view, asks
+
+
+def test_a_seat_is_given_the_fields_of_version_5_each_by_its_rule():
+    view, asks = view_of(0)
+    assert view.header["asks"] == {"plain_taps": False, "cost_order": False}
+    # what is left to pay, in an order of its own
+    pay = asks[7]
+    assert pay["need"] == sorted(by_s(FRAME, 7)["need"], key=lambda x: json.dumps(x, sort_keys=True))
+    assert pay["need"] != by_s(FRAME, 7)["need"]
+    # a merged source's count, a unit of floating mana and life are options like any other
+    ids = [o["id"] for o in pay["opts"]]
+    assert {"sy": "U", "sp": "mana"} in ids and {"lit": "life"} in ids
+    assert [o["f"] for o in pay["opts"] if "f" in o] == [{"n": 2}]
+    # a stack entry's place is kept, and the stack is in the frame's order: the place names the same entry
+    spell = asks[6]
+    for o in spell["opts"]:
+        entry = spell["obs"]["stack"][K.stack_index(spell["obs"], o["id"]["at"])]
+        assert entry["e"] == o["id"]["e"] and o["id"]["ns"] == "stack"
+    assert sorted(o["id"]["at"] for o in spell["opts"]) == [0, 1, 2]
+    aimed = spell["obs"]["stack"][0]["tgt"][0]
+    assert aimed == {"e": spell["obs"]["stack"][2]["e"], "ns": "stack", "at": 0}
+    # a phased-out permanent is public, and commander damage comes by owner and place
+    board = asks[16]["obs"]
+    assert [c.get("n") for c in board["ents"] if c.get("ph")] == ["Teferi's Isle"]
+    assert board["players"][0]["cdmg"] == [{"o": 0, "k": 0, "n": 2}, {"o": 1, "k": 0, "n": 5}]
+    other, theirs = view_of(1)
+    assert [c.get("ph") for c in theirs[24]["obs"]["ents"] if c.get("ph")] == [1]
+    assert theirs[24]["obs"]["players"][0]["cdmg"] == board["players"][0]["cdmg"]
+    # the counts of a call are the seat's own
+    assert (asks[19]["ci"], asks[19]["catt"], asks[20]["ci"], asks[20]["catt"]) == (0, 1, 1, 1)
+    assert "catt" not in asks[16]
+
+
+def test_a_refused_call_is_told_to_the_seat_that_was_asked_and_to_no_other():
+    mine, asks = view_of(0)
+    refused = [e for e in mine.history() if e["kind"] == K.REFUSED and "call" in e]
+    assert [(e["call"], e["f"]["why"]) for e in refused] == [
+        (asks[16]["call"], "refused"), (asks[19]["call"], "fault:invalid_reply")]
+    theirs, _ = view_of(1)
+    assert not [e for e in theirs.history() if "call" in e]
+    assert all("call" not in e or e["kind"] == K.REFUSED for e in mine.history())
+    # the simple view of the events says the same
+    assert [e["call"] for e in K.view_events(FRAME, 0) if e["kind"] == K.REFUSED and "call" in e] == [
+        by_s(FRAME, 16)["call"], by_s(FRAME, 19)["call"]]
+    assert not [e for e in K.view_events(FRAME, 1) if "call" in e]
+
+
+def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
+    """Seat 1's cast is returned to its hand by the engine. Seat 0 saw the card on the stack and keeps both
+    moves, and the card it is later shown in seat 1's hand is the card it saw. Had the action been undone,
+    seat 0 would hold nothing of it."""
+    mine, asks = view_of(0)
+    moves = [e for e in mine.history() if e["kind"] == "CardChangeZone"]
+    assert [(e["f"]["from"]["z"], e["f"]["to"]["z"]) for e in moves] == [("hand", "stack"), ("stack", "hand")]
+    seen = moves[0]["f"]["card"]
+    assert seen["n"] == "Swords to Plowshares" and moves[1]["f"]["card"] == seen
+    assert [c["e"] for c in asks[25]["obs"]["ents"] if c.get("n") == "Swords to Plowshares"] == [seen["e"]]
+    assert not [e for e in mine.history() if e["kind"] == K.ROLLED_BACK]     # the acting seat's record alone
+    theirs, _ = view_of(1)
+    assert [e["f"] for e in theirs.history() if e["kind"] == K.ROLLED_BACK] == [{"why": "cannot_pay"}]
+    assert len([e for e in theirs.history() if e["kind"] == "CardChangeZone"]) == 2
+
+    undone = frame()
+    mark(undone, "rollback")["m"] = "undo"
+    view = K.SeatView(undone[0], 0)
+    for r in undone[1:]:
+        view.ask(r) if r["k"] == "dec" else None if r["k"] == "ret" else view.feed(r)
+    assert not [e for e in view.history() if e["kind"] == "CardChangeZone"]
+
+
+def test_the_frame_checks_self_test_holds_on_the_fixture():
+    """The weakened readers of version 5 and the broken marks are all caught on the fixture alone."""
+    v2_frame_check = frame_check()
+    lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
+    assert lines[0] == "the reader as it is: passes" and len(lines) == 36
+    # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
+    # frames. Every reader of version 5 and every broken mark is caught on the fixture.
+    first = next(i for i, ln in enumerate(lines) if "id of an engine call" in ln)
+    new = lines[first:]
+    assert len(new) == 22 and v2_frame_check.self_test_failed(new) == [], new
+    assert sum(ln.endswith(": caught") for ln in new) == 9 and sum(ln.endswith(": refused") for ln in new) == 13
+    assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
+                                            "a frame: NOT refused", "a frame: no frame of the self-test has a place"])
+
+
+def frame_check():
+    sys.path.insert(0, str(K.HERE.parents[2] / "scripts"))
+    try:
+        import v2_frame_check
+    finally:
+        sys.path.pop(0)
+    return v2_frame_check
+
+
+def test_a_call_refused_whole_with_no_redo_mark_is_a_problem_of_the_writer():
+    """The end record counts the calls the engine refused whole, callback by callback. Each is closed by a
+    `redo` that says `refused`: a refused declaration that left no mark would leave its answers in the
+    seat's later asks."""
+    check = frame_check()
+    assert check.writer_rules(frame()) == []
+    unmarked = [r for r in frame() if not (r["k"] == "mark" and r["m"] == "redo" and r["why"] == "refused")]
+    assert check.writer_rules(unmarked) == [
+        "the end record: 1 calls refused whole and 0 redo marks that say refused, of declareAttackers(Player,Combat)"]
+    uncounted = frame()
+    uncounted[-1]["n"].pop("whole_refused:declareAttackers(Player,Combat)")
+    assert any("0 calls refused whole and 1 redo marks" in b for b in check.writer_rules(uncounted))
+    # a redo for a fault or a dead end is no refusal of the engine's and is not counted
+    assert mark(frame(), "redo", 1)["why"] == "fault:invalid_reply"
+
+
+def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypatch):
+    """The self-test's first games may hold nothing a weakened reader reads wrongly. Each such reader is
+    tried on the run's later games, those readers alone, until a game catches it."""
+    check = frame_check()
+    lines = ["the reader as it is: passes", "a reader that a: caught", f"a reader that b: {check.NO_PLACE}",
+             "a reader that c: NOT caught", f"a reader that d: {check.NO_PLACE}"]
+    asked = []
+
+    def self_test(games, only=frozenset()):
+        asked.append((games[0], sorted(only)))
+        found = {"g1": {"a reader that b": "NOT caught"}, "g2": {"a reader that b": "caught", "a reader that c": "caught"}}
+        return [f"{label}: {found.get(games[0], {}).get(label, check.NO_PLACE)}" for label in sorted(only)]
+
+    monkeypatch.setattr(check, "self_test", self_test)
+    got, read = check.widen(lines, iter(["g1", "g2", "g3"]))
+    assert got == ["the reader as it is: passes", "a reader that a: caught", "a reader that b: caught, in a later game",
+                   "a reader that c: caught, in a later game", f"a reader that d: {check.NO_PLACE}"]
+    # every later game is read while a reader is open, each for the open readers alone
+    assert read == 3 and asked[0] == ("g1", ["a reader that b", "a reader that c", "a reader that d"])
+    assert asked[2] == ("g3", ["a reader that d"])
+    assert check.self_test_failed(got) == [f"a reader that d: {check.NO_PLACE}"]
+    # a place the swap passed stays a reader not caught, and nothing is read once every reader is caught
+    got, read = check.widen(lines[:3], iter(["g1"]))
+    assert got[2] == "a reader that b: NOT caught" and read == 1
+    assert check.widen(lines[:2], iter(["g1", "g2"])) == (lines[:2], 0)
+
+
+def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swap_passes():
+    """On the fixture alone some of the older weakenings have no place: no reference hidden from a seat
+    holds an ability key. The self-test says so, and says `NOT caught` only of a reader whose input differs."""
+    check = frame_check()
+    by = {ln.rsplit(": ", 1)[0]: ln.rsplit(": ", 1)[1] for ln in check.self_test([frame()])}
+    assert by["a reader that keeps the ability key of a hidden reference"] == check.NO_PLACE
+    assert by["a reader that gives engine ids"] == "caught"
+    only = check.self_test([frame()], only={"a reader that gives engine ids"})
+    assert only == ["a reader that gives engine ids: caught"]

@@ -41,18 +41,20 @@ class WorkerMsg(_message.Message):
     def __init__(self, hello: _Optional[_Union[WorkerHello, _Mapping]] = ..., game_open: _Optional[_Union[GameOpen, _Mapping]] = ..., ask: _Optional[_Union[Ask, _Mapping]] = ..., game_close: _Optional[_Union[GameClose, _Mapping]] = ..., ping: _Optional[_Union[Ping, _Mapping]] = ..., eval: _Optional[_Union[Eval, _Mapping]] = ...) -> None: ...
 
 class ServerMsg(_message.Message):
-    __slots__ = ("hello", "answer", "drain", "ping", "eval_reply")
+    __slots__ = ("hello", "answer", "drain", "ping", "eval_reply", "closed")
     HELLO_FIELD_NUMBER: _ClassVar[int]
     ANSWER_FIELD_NUMBER: _ClassVar[int]
     DRAIN_FIELD_NUMBER: _ClassVar[int]
     PING_FIELD_NUMBER: _ClassVar[int]
     EVAL_REPLY_FIELD_NUMBER: _ClassVar[int]
+    CLOSED_FIELD_NUMBER: _ClassVar[int]
     hello: ServerHello
     answer: Answer
     drain: Drain
     ping: Ping
     eval_reply: EvalReply
-    def __init__(self, hello: _Optional[_Union[ServerHello, _Mapping]] = ..., answer: _Optional[_Union[Answer, _Mapping]] = ..., drain: _Optional[_Union[Drain, _Mapping]] = ..., ping: _Optional[_Union[Ping, _Mapping]] = ..., eval_reply: _Optional[_Union[EvalReply, _Mapping]] = ...) -> None: ...
+    closed: Closed
+    def __init__(self, hello: _Optional[_Union[ServerHello, _Mapping]] = ..., answer: _Optional[_Union[Answer, _Mapping]] = ..., drain: _Optional[_Union[Drain, _Mapping]] = ..., ping: _Optional[_Union[Ping, _Mapping]] = ..., eval_reply: _Optional[_Union[EvalReply, _Mapping]] = ..., closed: _Optional[_Union[Closed, _Mapping]] = ...) -> None: ...
 
 class WorkerHello(_message.Message):
     __slots__ = ("interface_version", "store_schema", "worker_id", "fork_commit", "catalogue_sha256")
@@ -69,14 +71,18 @@ class WorkerHello(_message.Message):
     def __init__(self, interface_version: _Optional[int] = ..., store_schema: _Optional[int] = ..., worker_id: _Optional[str] = ..., fork_commit: _Optional[str] = ..., catalogue_sha256: _Optional[str] = ...) -> None: ...
 
 class ServerHello(_message.Message):
-    __slots__ = ("interface_version", "catalogue_sha256", "default_deadline_ms")
+    __slots__ = ("interface_version", "catalogue_sha256", "default_deadline_ms", "checkpoint", "checkpoint_sha256")
     INTERFACE_VERSION_FIELD_NUMBER: _ClassVar[int]
     CATALOGUE_SHA256_FIELD_NUMBER: _ClassVar[int]
     DEFAULT_DEADLINE_MS_FIELD_NUMBER: _ClassVar[int]
+    CHECKPOINT_FIELD_NUMBER: _ClassVar[int]
+    CHECKPOINT_SHA256_FIELD_NUMBER: _ClassVar[int]
     interface_version: int
     catalogue_sha256: str
     default_deadline_ms: int
-    def __init__(self, interface_version: _Optional[int] = ..., catalogue_sha256: _Optional[str] = ..., default_deadline_ms: _Optional[int] = ...) -> None: ...
+    checkpoint: str
+    checkpoint_sha256: str
+    def __init__(self, interface_version: _Optional[int] = ..., catalogue_sha256: _Optional[str] = ..., default_deadline_ms: _Optional[int] = ..., checkpoint: _Optional[str] = ..., checkpoint_sha256: _Optional[str] = ...) -> None: ...
 
 class GameOpen(_message.Message):
     __slots__ = ("game_id", "game_record")
@@ -171,6 +177,14 @@ class GameClose(_message.Message):
     records: bytes
     first: int
     def __init__(self, game_id: _Optional[str] = ..., records: _Optional[bytes] = ..., first: _Optional[int] = ...) -> None: ...
+
+class Closed(_message.Message):
+    __slots__ = ("game_id", "held")
+    GAME_ID_FIELD_NUMBER: _ClassVar[int]
+    HELD_FIELD_NUMBER: _ClassVar[int]
+    game_id: str
+    held: int
+    def __init__(self, game_id: _Optional[str] = ..., held: _Optional[int] = ...) -> None: ...
 
 class Ping(_message.Message):
     __slots__ = ("nonce",)

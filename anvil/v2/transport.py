@@ -4,11 +4,13 @@ One stream a worker. Everything a stream sends goes onto one queue in the
 order it arrives, and one thread reads the queue and is the only caller of
 the server's logic (`anvil.v2.serve.Server`), so the session state has one
 writer. Asks that are waiting together are answered as one batch; opens and
-closes are taken in their place between batches.
+closes are taken in their place between batches, and every close is answered
+with the count of the game's records the server holds (the wire, `Closed`).
 
 A worker whose interface version or catalogue hash is not the server's is
-told so and its session ends (the wire, `WorkerHello`). A value or an
-allocation ask is answered as failed: its use is Build 5's.
+told so and its session ends (the wire, `WorkerHello`). The server's hello
+names the network it answers with. A value or an allocation ask is answered
+as failed: its use is Build 5's.
 
 A stream's games are its own: a game is held under its worker's name and
 its stream's number, and when the stream ends, by the worker's leaving or
@@ -109,7 +111,9 @@ class Bridge(pb_grpc.SeatBridgeServicer):
                         worker["id"] = f"{h.worker_id}#{stream}"
                         out.put(pb.ServerMsg(hello=pb.ServerHello(
                             interface_version=C.INTERFACE_VERSION,
-                            catalogue_sha256=C.catalogue_sha256(), default_deadline_ms=self.deadline_ms)))
+                            catalogue_sha256=C.catalogue_sha256(), default_deadline_ms=self.deadline_ms,
+                            checkpoint=str(getattr(self.server, "checkpoint", "") or ""),
+                            checkpoint_sha256=str(getattr(self.server, "checkpoint_sha256", "") or ""))))
                     elif worker["id"] is None:
                         out.put(("abort", "a message before the worker's hello"))
                         return
@@ -165,9 +169,11 @@ class Bridge(pb_grpc.SeatBridgeServicer):
                 self._opened(out, key, msg)
             elif kind == "game_close":
                 try:
-                    self.server.close(key, msg.records, msg.first)
+                    count = int(self.server.close(key, msg.records, msg.first) or 0)
                 except Exception:
                     self.errors += 1
+                    count = 0
+                self._closed(out, key, msg, count)
             elif kind == "ask":
                 batch = [(key, msg, out)]
                 while len(batch) < self.max_batch:
@@ -197,6 +203,10 @@ class Bridge(pb_grpc.SeatBridgeServicer):
 
     def _opened(self, out: queue.Queue, key: str, game: pb.GameOpen) -> None:
         """A game was opened on a stream, or refused. Nothing is sent for it."""
+
+    def _closed(self, out: queue.Queue, key: str, close: pb.GameClose, held: int) -> None:
+        """Answer a game's close on its stream with the count the server holds."""
+        out.put(pb.ServerMsg(closed=pb.Closed(game_id=close.game_id, held=held)))
 
     def _send(self, out: queue.Queue, key: str, ask: pb.Ask, ans: serve.Answer) -> None:
         """Send an ask's answer on its stream. `key` is the game's name in the server."""

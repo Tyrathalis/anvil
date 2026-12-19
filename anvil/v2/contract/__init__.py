@@ -4,7 +4,7 @@ ADR-0144, point 1. The prose is docs/design/v2-contracts.md; these files are its
 executable form, and docs/design/v2-interface.md says what each fixes:
 
 - `wire.proto`: the bridge's wire schema, an envelope around store records.
-- `store.schema.json`: a game frame's records, schema version 4.
+- `store.schema.json`: a game frame's records, schema version 5.
 - `callbacks.yaml`: every engine callback and cost part, with its pick form and task.
 - `events.yaml`: the event kinds, the engine's and the ones the fork adds.
 - `engine_*.txt`: the engine's own lists at the pin (scripts/v2_engine_callbacks.py).
@@ -25,12 +25,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
 
-INTERFACE_VERSION = 4
-STORE_SCHEMA = 4
+INTERFACE_VERSION = 5
+STORE_SCHEMA = 5
 HERE = Path(__file__).resolve().parent
 
 FORMS = ("one", "yes_no", "set", "order", "number")
 YES_NO = [{"lit": "no"}, {"lit": "yes"}]
+# The literals an ask may offer unless its catalogue row names its own (`lits`).
+LITERALS = ("pass", "none", "yes", "no")
 
 
 @cache
@@ -83,7 +85,8 @@ def identity_key(ident: dict[str, Any]) -> tuple:
     if kind == "ability":
         return (kind, ident.get("e"), ident["ak"])
     if kind == "entity":
-        return (kind, ident["e"], ident.get("ns"))
+        # A stack entry is named by its place beside its host: two entries of one host are two options.
+        return (kind, ident["e"], ident.get("ns"), ident.get("at"))
     if kind == "symbol":
         return (kind, ident["sp"], ident["sy"])
     field = {"player": "pi", "number": "num", "literal": "lit"}[kind]
@@ -92,8 +95,8 @@ def identity_key(ident: dict[str, Any]) -> tuple:
 
 def option_key(opt: dict[str, Any]) -> tuple:
     """What one option of an ask is: its identity and, where two options share
-    one, what the engine holds that tells them apart (`occ`). The engine's
-    object id (`eng`) and the label never take part."""
+    one, what the engine holds that tells them apart (`occ`). The label never
+    takes part, and the frame holds no engine object id."""
     occ = opt.get("occ") or {}
     return (identity_key(opt["id"]), json.dumps(occ, sort_keys=True, separators=(",", ":")))
 
@@ -119,9 +122,13 @@ def ask_row(dec: dict[str, Any]) -> dict[str, Any] | None:
     if row is None:
         return None
     step = dec.get("step", "")
-    if row["d"] == "procedure" and step in catalogue()["cost_parts"]:
-        form = catalogue()["cost_parts"][step]["form"]
-        return {"d": "ask", "step": step, "form": form, "task": "cost", "ids": ["entity", "symbol"]}
+    part, _, name = step.partition(".")
+    if row["d"] == "procedure" and part in catalogue()["cost_parts"]:
+        # A cost part's ask: the step is the part's name and the step's, as CostSacrifice.cards.
+        for ask in catalogue()["cost_parts"][part]["asks"]:
+            if ask["step"] == name:
+                return {"d": "ask", **ask, "step": step, "task": "cost"}
+        return None
     for ask in row.get("asks", []):
         if ask["step"] == step:
             return {"d": row["d"], **ask}
@@ -197,6 +204,9 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
             bad.append(f"identity kinds {sorted(kinds)} outside {row['ids']}")
         if form == "yes_no" and [o["id"] for o in opts] != YES_NO:
             bad.append("a yes-or-no ask whose options are not no, yes")
+        lits = {o["id"]["lit"] for o in opts if "lit" in o["id"]} - set(row.get("lits") or LITERALS)
+        if row["d"] == "ask" and lits:
+            bad.append(f"literals {sorted(lits)} that the catalogue's row does not take")
         if form in ("one", "yes_no") and (dec["min"], dec["max"]) != (1, 1):
             bad.append("a single pick whose min and max are not 1")
         if form == "order" and not dec["min"] == dec["max"] == len(opts):
@@ -206,6 +216,8 @@ def check_ask(dec: dict[str, Any]) -> list[str]:
         budget = (dec.get("cond") or {}).get("budget")
         if budget and (form != "set" or len(budget["w"]) != len(opts)):
             bad.append("a budget that is not one weight for each option of a set")
+    if row.get("need") and "need" not in dec:
+        bad.append("an ask that pays and does not say what is left to pay")
     n = answers(dec)
     if n == 0:
         bad.append("no legal answer")
@@ -301,7 +313,9 @@ def unmarked_refs(dec: dict[str, Any]) -> list[int]:
             for x in v:
                 walk(x)
         elif isinstance(v, dict):
-            if isinstance(v.get("e"), int) and "see" not in v and v["e"] not in shown:
+            # A reference to a stack entry names it by its host and its place: the entry is public.
+            if (isinstance(v.get("e"), int) and "see" not in v and v.get("ns") != "stack"
+                    and v["e"] not in shown):
                 found.append(v["e"])
             for x in v.values():
                 walk(x)
@@ -320,16 +334,45 @@ def unshown_options(dec: dict[str, Any]) -> list[int]:
     observation: the seat is given no label, so a card that is not there would
     reach it as an option with nothing behind it. A choice among cards
     discloses them, so the fork shows a seat the cards of a hidden zone before
-    it asks (events.yaml, `Shown`). An option in the stack's namespace points
-    at an entry of the observation's stack in the same way. An ability's host
-    is not held to this: it may have left the game."""
+    it asks (events.yaml, `Shown`). An option in the stack's namespace is held
+    by `misplaced_stack_refs`. An ability's host is not held to this: it
+    may have left the game."""
     obs = dec.get("obs") or {}
     shown = {c["e"] for c in obs.get("ents", [])
              if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
-    stack = {st["e"] for st in obs.get("stack", [])}
     return [o["id"]["e"] for o in dec.get("opts", [])
             if isinstance(o["id"].get("e"), int) and "ak" not in o["id"]
-            and o["id"]["e"] not in (stack if o["id"].get("ns") == "stack" else shown)]
+            and o["id"].get("ns") != "stack" and o["id"]["e"] not in shown]
+
+
+def stack_index(obs: dict[str, Any], at: Any) -> int | None:
+    """The index, in an observation's stack, of the entry at place `at`. The
+    frame lists the stack from the top and an option counts from the bottom,
+    so that an entry keeps its place while others are put above it. None when
+    the place is outside the stack."""
+    n = len(obs.get("stack") or ())
+    return n - 1 - at if isinstance(at, int) and not isinstance(at, bool) and 0 <= at < n else None
+
+
+def misplaced_stack_refs(dec: dict[str, Any]) -> list[tuple[int, Any]]:
+    """The references in the stack's namespace, among an ask's options and its
+    stack entries' targets, that do not point at an entry of the ask's
+    observation: a place (`at`) outside the stack, or a host that is not the
+    host of the entry at that place. Each is given as its host and its place.
+    An ask with no observation has none: there is nothing to hold it to."""
+    obs = dec.get("obs")
+    if not obs:
+        return []                # a forced ask carries no observation to place its options in
+    refs = [o["id"] for o in dec.get("opts", [])]
+    refs += [t for st in obs.get("stack") or () for t in st.get("tgt") or ()]
+    out = []
+    for ident in refs:
+        if ident.get("ns") != "stack":
+            continue
+        i = stack_index(obs, ident.get("at"))
+        if i is None or obs["stack"][i].get("e") != ident.get("e"):
+            out.append((ident.get("e"), ident.get("at")))
+    return out
 
 
 def refusals(records: list[dict[str, Any]]) -> list[str]:
@@ -350,24 +393,52 @@ def refusals(records: list[dict[str, Any]]) -> list[str]:
 
 
 def check_frame(records: list[dict[str, Any]]) -> list[str]:
-    """What is wrong with a whole frame beyond its records' shapes."""
+    """What is wrong with a whole frame beyond its records' shapes.
+
+    Every ask is a step of one engine call (`call`, `ci`): a call is one seat's
+    and one callback's, and its steps count from 0 and rise by one, with the
+    asks of a call made inside it free to stand between them. A `redo` closes
+    a call the engine refused whole, once every ask of it is answered, and the
+    call that asks again carries the count of refused calls before it (`catt`).
+    A redo names the call of the ask before it, or a call that one was made
+    inside. An ask of the seat's callback right after the redo is the counted
+    call; the engine may also give the call up, and only a call of the same
+    turn and phase, before one of the seat's actions closes, may carry the
+    count. A call made
+    inside another names it (`par`), on every ask alike. An action is one
+    seat's and one attempt's. An `undo` or a `rollback` closes an action as a
+    `commit` does, for the action's seat and attempt and with every ask of it
+    answered, and every action that took an option other than the pass is
+    closed. Every ask has an answer, but for the one a stopped or a crashed
+    game ended on, and only a fault's answer may hold nothing."""
     bad: list[str] = []
     if not records or records[0].get("k") != "game":
         return ["the frame does not open with a game record"]
     game = records[0]
     if game.get("sv") != STORE_SCHEMA:
         return [f"schema version {game.get('sv')} is not {STORE_SCHEMA}"]
+    if not isinstance(game.get("asks"), dict):
+        return ["the game record does not name the settings of the asks"]
     if records[-1].get("k") != "end":
         bad.append("the frame does not close with an end record")
     kinds = set(events()["bus"]) | set(events()["added"])
     waiting: dict[int, dict[str, Any]] = {}
-    last_s, last_c, acts = -1, -1, set()
+    last_s, last_c = -1, -1
+    acts: dict[Any, dict[str, Any]] = {}                # an action's seat, attempt, first ask and asks
     closed: set[int] = set()
+    calls: dict[Any, dict[str, Any]] = {}               # a call's seat, callback, last step and attempt count
+    redone: set[int] = set()
+    last_call: int | None = None                        # the call of the last ask
+    refused: dict[tuple[int, str], dict[str, Any]] = {}  # (seat, callback) -> the refused calls a new call owes
     last_t = 0
     if sum(r.get("k") == "end" for r in records) > 1:
         bad.append("more than one end record")
     for r in records[1:]:
         k = r["k"]
+        if not (k == "mark" and r["m"] == "redo"):
+            # Only the record right after a redo must be the counted call, where it asks the callback again.
+            for key, owed in refused.items():
+                owed["next"] = owed["next"] and k == "dec" and (r["p"], r["cb"]) == key
         if k in ("dec", "ev", "mark") and isinstance(r.get("t"), int):
             if r["t"] < last_t:
                 bad.append(f"turn {r['t']} after turn {last_t}")
@@ -387,21 +458,40 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"ask {r['s']}: names cards {unmarked_refs(r)} the seat is not shown, with no `see`")
             if r.get("obs") and unshown_options(r):
                 bad.append(f"ask {r['s']}: offers cards {unshown_options(r)} its observation does not show the seat")
+            if misplaced_stack_refs(r):
+                bad.append(f"ask {r['s']}: names stack entries {misplaced_stack_refs(r)} that are not at "
+                           "those places of its observation's stack")
             rest = (r.get("obs") or {}).get("rest", [])
             if len({(x["s"], x["o"]) for x in rest}) != len(rest):
                 bad.append(f"ask {r['s']}: two lists of unplaced cards for one seat and owner")
             if any(x["n"] != sorted(x["n"]) for x in rest):
                 bad.append(f"ask {r['s']}: unplaced cards out of name order")
             if "act" in r:
-                acts.add(r["act"])
+                act = acts.setdefault(r["act"], {"p": r["p"], "att": r.get("att"), "first": r["s"], "asks": []})
+                act["asks"].append(r["s"])
                 if r["act"] in closed:
                     bad.append(f"ask {r['s']}: of action {r['act']}, which is closed")
+                if (r["p"], r.get("att")) != (act["p"], act["att"]):
+                    bad.append(f"ask {r['s']}: seat {r['p']}, attempt {r.get('att')}, in action {r['act']} "
+                               f"of seat {act['p']}, attempt {act['att']}")
+            bad += [f"ask {r['s']}: {b}" for b in _check_call(r, calls, redone, refused)]
+            last_call = r.get("call") if isinstance(r.get("call"), int) else None
         elif k == "ret":
             dec = waiting.pop(r["s"], None)
             if dec is None:
                 bad.append(f"answer {r['s']} has no open ask")
                 continue
-            bad += [f"answer {r['s']}: {b}" for b in check_answer(dec, r["ans"])]
+            ans = r.get("ans")
+            if acts.get(dec.get("act"), {}).get("first") == r["s"]:
+                # An action is a play unless its first answer is the pass alone.
+                picked = [dec["opts"][i]["id"] for i in (ans or {}).get("picks", ()) if i < len(dec.get("opts", ()))]
+                acts[dec["act"]]["play"] = ans is not None and picked != [{"lit": "pass"}]
+            if ans is None:
+                if r["by"] != "fault":
+                    bad.append(f"answer {r['s']}: holds no answer and its answerer is {r['by']}")
+                ans = {}
+            else:
+                bad += [f"answer {r['s']}: {b}" for b in check_answer(dec, ans)]
             seat = game["players"][dec["p"]]["ans"]
             row = ask_row(dec) or {}
             unforced = not (dec.get("forced") or dec.get("skip"))
@@ -412,13 +502,13 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"answer {r['s']}: the model answered a seat that is not its own")
             if r["by"] == "stock" and seat != "stock":
                 bad.append(f"answer {r['s']}: the heuristic answered the model's seat with no handover")
-            if r["by"] == "model" and "picks" in r["ans"] and len(
-                    r.get("mdl", {}).get("logp", [])) != decoder_steps(dec, r["ans"]["picks"]):
+            if r["by"] == "model" and "picks" in ans and len(
+                    r.get("mdl", {}).get("logp", [])) != decoder_steps(dec, ans["picks"]):
                 bad.append(f"answer {r['s']}: not one log probability for each step of the decoder")
             logp = r.get("mdl", {}).get("logp", [])
             if any(x > 0 for x in logp):
                 bad.append(f"answer {r['s']}: a log probability above 0")
-            if r["by"] == "model" and "picks" not in r["ans"] and len(logp) != 1:
+            if r["by"] == "model" and "picks" not in ans and len(logp) != 1:
                 bad.append(f"answer {r['s']}: not one log probability for a number")
             if r["by"] == "handover" and dec["cb"] not in game["handover"]:
                 bad.append(f"answer {r['s']}: a handover that the game record does not list")
@@ -440,19 +530,100 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                           if isinstance(c, dict) and "see" in c and not to <= set(c["see"])]
                 if unseen:
                     bad.append(f"event {r['c']}: shows cards {unseen} that it hides from a seat it shows them to")
-        elif k == "mark" and r["m"] in ("commit", "undo"):
-            if r["act"] not in acts:
+        elif k == "mark" and r["m"] in CLOSES:
+            act = acts.get(r["act"])
+            if act is None:
                 bad.append(f"a {r['m']} of action {r['act']}, which has no ask")
+            elif (r.get("p"), r.get("att")) != (act["p"], act["att"]):
+                bad.append(f"a {r['m']} of action {r['act']} for seat {r.get('p')}, attempt {r.get('att')}, "
+                           f"and the action is seat {act['p']}'s, attempt {act['att']}")
+            if act is not None and any(s in waiting for s in act["asks"]):
+                bad.append(f"a {r['m']} of action {r['act']}, which has an ask with no answer")
             if r["act"] in closed:
                 bad.append(f"action {r['act']} is closed twice")
             closed.add(r["act"])
-    stopped = records[-1].get("k") == "end" and records[-1].get("cause") == "stop"
+            # A refused call inside an action is not asked again once the action is closed.
+            for key in [key for key in refused if key[0] == r.get("p")]:
+                del refused[key]
+        elif k == "mark" and r["m"] == "redo":
+            call = calls.get(r.get("call"))
+            if call is None:
+                bad.append(f"a redo of call {r.get('call')}, which has no ask")
+            elif r["call"] in redone:
+                bad.append(f"call {r['call']} is closed twice")
+            else:
+                if call["p"] != r.get("p"):
+                    bad.append(f"a redo of call {r['call']} for seat {r.get('p')}, and the call is seat {call['p']}'s")
+                unanswered = sorted(s for s, d in waiting.items() if d.get("call") == r["call"])
+                if unanswered:
+                    bad.append(f"a redo of call {r['call']}, whose asks {unanswered} have no answer")
+                inside = last_call
+                while inside is not None and inside != r["call"]:
+                    inside = calls.get(inside, {}).get("par")
+                if inside is None:
+                    bad.append(f"a redo of call {r['call']}, and the ask before it is no step of that call "
+                               "or of a call made inside it")
+                redone.add(r["call"])
+                refused[(call["p"], call["cb"])] = {"n": call["catt"] + 1, "t": call["t"], "ph": call["ph"],
+                                                    "next": True}
+    ended = records[-1].get("cause") if records[-1].get("k") == "end" else None
     open_asks = sorted(waiting)
-    if stopped and open_asks:
-        open_asks.pop()             # a stopped game may end on the ask it stopped at
+    if ended in ENDS_ON_AN_ASK and open_asks:
+        open_asks.pop()             # a stopped or a crashed game may end on the ask it was lost in
     bad += [f"ask {s} has no answer" for s in open_asks]
+    # A play is committed, undone or rolled back. A game that was stopped or that crashed may end inside
+    # the last action it opened.
+    left = [a for a, act in acts.items() if act.get("play") and a not in closed]
+    if ended in ENDS_ON_AN_ASK and left and left[-1] == max(acts):
+        left.pop()
+    bad += [f"action {a} is a play and is not closed" for a in left]
     if not bad:
         bad += refusals(records)
+    return bad
+
+
+# The marks that close an action, and the causes of an end that may leave one ask open.
+CLOSES = ("commit", "undo", "rollback")
+ENDS_ON_AN_ASK = ("stop", "crash")
+
+
+def _check_call(r: dict[str, Any], calls: dict[Any, dict[str, Any]], redone: set[int],
+                refused: dict[tuple[int, str], dict[str, Any]]) -> list[str]:
+    """What is wrong with an ask's place in its engine call, given the calls so far."""
+    call, ci = r.get("call"), r.get("ci")
+    if not (isinstance(call, int) and isinstance(ci, int)):
+        return ["no engine call, or no place in it"]
+    bad = []
+    catt = r.get("catt", 0)
+    held = calls.get(call)
+    par = r.get("par")
+    if par is not None and (par == call or par not in calls):
+        bad.append(f"made inside call {par}, which no earlier ask is a step of")
+    if held is not None and par != held["par"]:
+        bad.append(f"call {call} made inside call {par} at this step and inside call {held['par']} before")
+    if held is None:
+        if ci != 0:
+            bad.append(f"call {call} opens at step {ci}")
+        owed = refused.pop((r["p"], r["cb"]), None)
+        if owed is not None and (owed["t"], owed["ph"]) != (r.get("t"), r.get("ph")):
+            owed = None                 # another turn or phase: the refused call was not asked again
+        if owed is None and catt:
+            bad.append(f"attempt count {catt} and no refused call of its callback before it")
+        elif owed is not None and catt != owed["n"] and (catt or owed["next"]):
+            # The engine may give a refused call up: a later call of the callback then counts from 0.
+            bad.append(f"attempt count {catt} after {owed['n']} refused calls of its callback")
+        calls[call] = {"p": r["p"], "cb": r["cb"], "ci": ci, "catt": catt, "par": par,
+                       "t": r.get("t"), "ph": r.get("ph")}
+        return bad
+    if call in redone:
+        bad.append(f"of call {call}, which a redo closed")
+    if ci != held["ci"] + 1:
+        bad.append(f"step {ci} of call {call} follows step {held['ci']}")
+    if (r["p"], r["cb"]) != (held["p"], held["cb"]):
+        bad.append(f"call {call} is seat {held['p']}'s call of {held['cb']}")
+    if catt != held["catt"]:
+        bad.append(f"attempt count {catt} in a call whose count is {held['catt']}")
+    held.update(ci=ci, t=r.get("t"), ph=r.get("ph"))
     return bad
 
 
@@ -507,6 +678,10 @@ def _strip(value: Any, seat: int) -> Any:
 
 
 SHOWN_KINDS = ("Shown", "Value")
+# The records the view itself writes into a seat's history: for the acting seat of an undone
+# action or of a call refused whole, and for the acting seat of a rolled-back action.
+REFUSED = "Refused"
+ROLLED_BACK = "RolledBack"
 
 
 class Refusal(ValueError):
@@ -520,14 +695,19 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
     """The events of a frame, so far, as one seat may know them (contracts
     3.2.5, 3.2.6). An identity the seat may not see becomes `{"hid": 1}`. Of an
     action that was undone, the acting seat keeps one `Refused` record and any
-    other seat keeps only what it was shown while the action ran."""
+    other seat keeps only what it was shown while the action ran. An action
+    that was rolled back keeps its events: they happened. A call refused
+    whole leaves the asked seat one `Refused` record that names the call."""
     records = list(records)
     undone = {r["act"]: r for r in records if r["k"] == "mark" and r["m"] == "undo"}
     out = []
     for r in records:
-        if r["k"] == "mark" and r["m"] == "undo" and r["p"] == seat:
-            out.append({"k": "ev", "kind": "Refused", "s": r["s"], "t": r["t"],
+        if r["k"] == "mark" and r["m"] in ("undo", "rollback") and r["p"] == seat:
+            out.append({"k": "ev", "kind": REFUSED if r["m"] == "undo" else ROLLED_BACK, "s": r["s"], "t": r["t"],
                         "act": r["act"], "f": {"why": r.get("why")}})
+        if r["k"] == "mark" and r["m"] == "redo" and r["p"] == seat:
+            out.append({"k": "ev", "kind": REFUSED, "s": r["s"], "t": r["t"],
+                        "call": r["call"], "f": {"why": r.get("why")}})
         if r["k"] != "ev" or ("see" in r and seat not in r["see"]):
             continue
         if r.get("act") in undone and r["kind"] not in SHOWN_KINDS:
@@ -538,17 +718,19 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
 
 # --- the whole of what one seat's policy is given ----------------------------
 
-CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "cnt", "dmg", "att", "atk", "blk")
+CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "ph", "cnt", "dmg", "att", "atk", "blk")
 CARD_KNOWN = ("n", "cho", "pt")
 CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv", "sg"))
 PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg"))
 GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day"))
-STACK_FIELDS = frozenset(("e", "c", "ak", "lbl", "si", "occ", "tgt"))
+STACK_FIELDS = frozenset(("e", "c", "ak", "lbl", "occ", "tgt"))
+CDMG_FIELDS = frozenset(("o", "k", "n"))
 ASK_KEPT = ("t", "ph", "p", "cb", "step", "form", "min", "max", "rep", "lo", "hi",
-            "forced", "skip", "ai", "att", "q")
+            "forced", "skip", "ai", "att", "ci", "catt", "q")
 ASK_COND = ("budget", "whole")
-ASK_FIELDS = frozenset(ASK_KEPT + ("k", "s", "act", "host", "ak", "subj", "opts", "abil", "obs", "cond"))
-OPTION_FIELDS = frozenset(("id", "occ", "eng", "lbl", "f"))
+ASK_FIELDS = frozenset(ASK_KEPT + ("k", "s", "act", "call", "par", "need", "host", "ak", "subj", "opts", "abil",
+                                   "obs", "cond"))
+OPTION_FIELDS = frozenset(("id", "occ", "lbl", "f"))
 
 
 class SeatView:
@@ -566,11 +748,38 @@ class SeatView:
     stands, and an event's printed text (events.yaml, `text`) is not given. Only
     an event of a kind marked `hid` tells a seat that a card it may not see
     took part, and a list of cards in an event comes in the order of the
-    seat's aliases. An ask's count across the seats and an action's id across the
-    seats are not given; an action is named by its place among the actions the
-    seat has seen. Another seat's action reaches the history when it commits.
+    seat's aliases. An ask's count across the seats, an action's id across the
+    seats and an engine call's id across the seats are not given; an action is
+    named by its place among the actions the seat has seen and a call by its
+    place among the calls the seat has been asked. Another seat's action
+    reaches the history when it commits or is rolled back.
     An ask's options come in the order of their keys and not the engine's, and
-    `frame_pick` turns the view's place back into the frame's."""
+    `frame_pick` turns the view's place back into the frame's.
+
+    The fields of interface version 5, each by its rule:
+
+    - `call` is renamed as above; `ci` and `catt` are the seat's own counts
+      and are kept. `par`, the call an ask's call was made inside, is given
+      by the same name when that call is the seat's own and is left out when
+      it is another seat's.
+    - `need`, what is left of a cost the seat is paying, is kept as a sorted
+      list: the engine's order of a cost's parts is not given.
+    - The `at` of a stack option, and of a stack entry's target that is
+      another entry, is kept. The stack's order is public and the view gives
+      the stack in the frame's order, from the top, so a place counted from
+      the bottom names the same entry in the view as in the frame
+      (`stack_index`).
+    - `ph` on a card is public: every seat knows a permanent is phased out.
+    - `cdmg` is public and holds no card; its entries come in the order of
+      owner and place.
+    - An option's `f.n`, the count of alike sources it stands for, is kept: the
+      sources are cards the observation shows the seat.
+    - The game record's `asks` is in the header: it is a setting of what the
+      seat is asked, the same for every seat.
+    - A `redo` leaves the asked seat one `Refused` record that names the call,
+      and another seat nothing. A `rollback` leaves the action's events with
+      every seat that was given them, and the acting seat one `RolledBack`
+      record."""
 
     def __init__(self, game: dict[str, Any], seat: int):
         self.seat = seat
@@ -578,6 +787,7 @@ class SeatView:
         self._order: dict[int, list[int]] = {}
         self._events: list[dict[str, Any]] = []
         self._acts: dict[int, int] = {}
+        self._calls: dict[int, int] = {}
         self._owner: dict[int, int] = {}
         self._pending: dict[int, list[dict[str, Any]]] = {}
         self._sg: dict[int, int] = {}
@@ -592,7 +802,7 @@ class SeatView:
             "fmt": game["fmt"], "seats": len(game["players"]),
             "knows_list": game["players"][seat]["knows_list"],
             "cmd": [p.get("cmd", []) for p in game["players"]],
-            "caps": game["caps"], "stops": game.get("stops"),
+            "caps": game["caps"], "stops": game.get("stops"), "asks": dict(game["asks"]),
         }
 
     # references
@@ -607,6 +817,10 @@ class SeatView:
 
     def _act(self, act: int) -> int:
         return self._acts.setdefault(act, len(self._acts))
+
+    def _call(self, call: int) -> int:
+        """A call by its place among the calls the seat has been asked."""
+        return self._calls.setdefault(call, len(self._calls))
 
     def _unmet(self, v: Any, met: frozenset[int] = frozenset()) -> list[int]:
         """The cards a value names to the seat that it has no alias for and
@@ -639,7 +853,7 @@ class SeatView:
                     self._lost(x)
                     if (e, self._sg.get(e, 0)) not in self._alias and e not in fresh:
                         fresh[e] = json.dumps({k: y for k, y in x.items()
-                                               if k not in ("e", "see", "sg", "eng", "si")
+                                               if k not in ("e", "see", "sg")
                                                and not isinstance(y, (dict, list))}, sort_keys=True)
                 for y in x.values():
                     walk(y)
@@ -698,7 +912,7 @@ class SeatView:
                 return {"hid": 1}
             self._lost(v)
             return {k: (self._a(x) if k == "e" and isinstance(x, int) else self._ref(x))
-                    for k, x in v.items() if k not in ("see", "sg", "eng", "si")}
+                    for k, x in v.items() if k not in ("see", "sg")}
         return v
 
     # records
@@ -740,7 +954,12 @@ class SeatView:
         players = []
         for p in obs["players"]:
             _closed(p, PLAYER_FIELDS, "player")
-            players.append(self._ref(p))
+            seen = self._ref(p)
+            if "cdmg" in seen:
+                for x in seen["cdmg"]:
+                    _closed(x, CDMG_FIELDS, "commander damage")
+                seen["cdmg"] = sorted(seen["cdmg"], key=lambda x: (x["o"], x["k"]))
+            players.append(seen)
         stack = []
         for st in obs.get("stack", []):
             _closed(st, STACK_FIELDS, "stack entry")
@@ -760,6 +979,8 @@ class SeatView:
         if dec["p"] != self.seat:
             return None
         _closed(dec, ASK_FIELDS, "ask")
+        if not isinstance(dec.get("call"), int):
+            raise Refusal(f"ask {dec['s']}: no engine call")
         # A card met for the first time in an option would take its alias in the engine's
         # order of the options, and the seat's answer would carry that order. The frame is
         # refused before the view takes anything from the record.
@@ -775,6 +996,11 @@ class SeatView:
         out: dict[str, Any] = {k: dec[k] for k in ASK_KEPT if k in dec}
         if "act" in dec:
             out["act"] = self._act(dec["act"])
+        out["call"] = self._call(dec["call"])
+        if dec.get("par") in self._calls:
+            out["par"] = self._calls[dec["par"]]
+        if "need" in dec:
+            out["need"] = sorted(dec["need"], key=lambda x: json.dumps(x, sort_keys=True))
         if dec.get("obs"):
             out["obs"] = self.obs(dec["obs"])
         self._meet([dec.get("subj"), dec.get("opts")])
@@ -816,10 +1042,13 @@ class SeatView:
         return self._order[s].index(pick)
 
     def answer(self, dec: dict[str, Any], ret: dict[str, Any]) -> dict[str, Any] | None:
-        """The answer to the seat's own ask, in the view's option places."""
+        """The answer to the seat's own ask, in the view's option places. A
+        fault that applied no answer the ask could hold has no `ans`."""
         if dec["p"] != self.seat:
             return None
-        ans = ret["ans"]
+        ans = ret.get("ans")
+        if ans is None:
+            return {"by": ret["by"]}
         if "picks" in ans:
             ans = {"picks": [self.view_pick(dec["s"], p) for p in ans["picks"]]}
         return {"by": ret["by"], "ans": ans}
@@ -851,7 +1080,11 @@ class SeatView:
     def feed(self, r: dict[str, Any]) -> None:
         """Take one record of the frame, in order. An action that is undone
         leaves the acting seat one `Refused` record and any seat only what it
-        was shown while the action ran (contracts 3.2.6)."""
+        was shown while the action ran (contracts 3.2.6). An action that is
+        rolled back did not stand, and what the engine did on the way
+        happened: its events stay with every seat that was given them, and the
+        acting seat has one `RolledBack` record. A call refused whole leaves
+        the asked seat one `Refused` record and another seat nothing."""
         if r["k"] == "ev":
             act = r.get("act")
             if act is not None and self._owner.get(act, self.seat) != self.seat:
@@ -860,7 +1093,7 @@ class SeatView:
             e = self.event(r)
             if e is not None:
                 self._events.append(e)
-        elif r["k"] == "mark" and r["m"] in ("commit", "undo"):
+        elif r["k"] == "mark" and r["m"] in CLOSES:
             held = self._pending.pop(r["act"], [])
             if r["m"] == "undo":
                 held = [x for x in held if x["kind"] in SHOWN_KINDS]
@@ -871,9 +1104,12 @@ class SeatView:
                 e = self.event(x)
                 if e is not None:
                     self._events.append(e)
-            if r["m"] == "undo" and r["p"] == self.seat:
-                self._events.append({"t": r["t"], "kind": "Refused", "act": self._act(r["act"]),
-                                     "f": {"why": r.get("why")}})
+            if r["m"] != "commit" and r["p"] == self.seat:
+                self._events.append({"t": r["t"], "kind": REFUSED if r["m"] == "undo" else ROLLED_BACK,
+                                     "act": self._act(r["act"]), "f": {"why": r.get("why")}})
+        elif r["k"] == "mark" and r["m"] == "redo" and r["p"] == self.seat:
+            self._events.append({"t": r["t"], "kind": REFUSED, "call": self._call(r["call"]),
+                                 "f": {"why": r.get("why")}})
 
     def history(self) -> list[dict[str, Any]]:
         return list(self._events)

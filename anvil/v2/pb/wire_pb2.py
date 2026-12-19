@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\nwire.proto\x12\x0f\x61nvil.bridge.v2\"\x96\x02\n\tWorkerMsg\x12-\n\x05hello\x18\x01 \x01(\x0b\x32\x1c.anvil.bridge.v2.WorkerHelloH\x00\x12.\n\tgame_open\x18\x02 \x01(\x0b\x32\x19.anvil.bridge.v2.GameOpenH\x00\x12#\n\x03\x61sk\x18\x03 \x01(\x0b\x32\x14.anvil.bridge.v2.AskH\x00\x12\x30\n\ngame_close\x18\x04 \x01(\x0b\x32\x1a.anvil.bridge.v2.GameCloseH\x00\x12%\n\x04ping\x18\x05 \x01(\x0b\x32\x15.anvil.bridge.v2.PingH\x00\x12%\n\x04\x65val\x18\x06 \x01(\x0b\x32\x15.anvil.bridge.v2.EvalH\x00\x42\x05\n\x03msg\"\xee\x01\n\tServerMsg\x12-\n\x05hello\x18\x01 \x01(\x0b\x32\x1c.anvil.bridge.v2.ServerHelloH\x00\x12)\n\x06\x61nswer\x18\x02 \x01(\x0b\x32\x17.anvil.bridge.v2.AnswerH\x00\x12\'\n\x05\x64rain\x18\x03 \x01(\x0b\x32\x16.anvil.bridge.v2.DrainH\x00\x12%\n\x04ping\x18\x04 \x01(\x0b\x32\x15.anvil.bridge.v2.PingH\x00\x12\x30\n\neval_reply\x18\x05 \x01(\x0b\x32\x1a.anvil.bridge.v2.EvalReplyH\x00\x42\x05\n\x03msg\"\x80\x01\n\x0bWorkerHello\x12\x19\n\x11interface_version\x18\x01 \x01(\r\x12\x14\n\x0cstore_schema\x18\x02 \x01(\r\x12\x11\n\tworker_id\x18\x03 \x01(\t\x12\x13\n\x0b\x66ork_commit\x18\x04 \x01(\t\x12\x18\n\x10\x63\x61talogue_sha256\x18\x05 \x01(\t\"_\n\x0bServerHello\x12\x19\n\x11interface_version\x18\x01 \x01(\r\x12\x18\n\x10\x63\x61talogue_sha256\x18\x02 \x01(\t\x12\x1b\n\x13\x64\x65\x66\x61ult_deadline_ms\x18\x03 \x01(\r\"0\n\x08GameOpen\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x13\n\x0bgame_record\x18\x02 \x01(\x0c\"X\n\x03\x41sk\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0f\n\x07records\x18\x03 \x01(\x0c\x12\x13\n\x0b\x64\x65\x61\x64line_ms\x18\x04 \x01(\r\x12\r\n\x05\x66irst\x18\x05 \x01(\x04\"\x18\n\x05Picks\x12\x0f\n\x07indices\x18\x01 \x03(\r\"=\n\x08Sampling\x12\x0c\n\x04logp\x18\x01 \x03(\x01\x12\x13\n\x0btemperature\x18\x02 \x01(\x01\x12\x0e\n\x06greedy\x18\x03 \x01(\x08\"\xd5\x01\n\x06\x41nswer\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\'\n\x05picks\x18\x03 \x01(\x0b\x32\x16.anvil.bridge.v2.PicksH\x00\x12\x10\n\x06number\x18\x04 \x01(\x03H\x00\x12-\n\x05\x66\x61ult\x18\x05 \x01(\x0e\x32\x1c.anvil.bridge.v2.FaultReasonH\x00\x12+\n\x08sampling\x18\x06 \x01(\x0b\x32\x19.anvil.bridge.v2.Sampling\x12\x0c\n\x04held\x18\x07 \x01(\x04\x42\x08\n\x06\x61nswer\"b\n\x04\x45val\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0f\n\x07records\x18\x03 \x01(\x0c\x12\x12\n\nwant_value\x18\x04 \x01(\x08\x12\x17\n\x0fwant_allocation\x18\x05 \x01(\x08\"\\\n\tEvalReply\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0e\n\x06\x66\x61iled\x18\x03 \x01(\x08\x12\r\n\x05value\x18\x04 \x01(\x01\x12\x12\n\nallocation\x18\x05 \x01(\x01\"<\n\tGameClose\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0f\n\x07records\x18\x02 \x01(\x0c\x12\r\n\x05\x66irst\x18\x03 \x01(\x04\"\x15\n\x04Ping\x12\r\n\x05nonce\x18\x01 \x01(\x04\"\x17\n\x05\x44rain\x12\x0e\n\x06reason\x18\x01 \x01(\t*}\n\x0b\x46\x61ultReason\x12\x15\n\x11\x46\x41ULT_UNSPECIFIED\x10\x00\x12\x12\n\x0eSERVER_DECLINE\x10\x01\x12\x0f\n\x0bMODEL_ERROR\x10\x02\x12\t\n\x05UNFIT\x10\x03\x12\x0f\n\x0bTRIVIAL_ASK\x10\x04\x12\n\n\x06RECORD\x10\x05\x12\n\n\x06MEMORY\x10\x06\x32S\n\nSeatBridge\x12\x45\n\x07Session\x12\x1a.anvil.bridge.v2.WorkerMsg\x1a\x1a.anvil.bridge.v2.ServerMsg(\x01\x30\x01\x42\x19\n\x15\x66orge.anvil.bridge.v2P\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\nwire.proto\x12\x0f\x61nvil.bridge.v2\"\x96\x02\n\tWorkerMsg\x12-\n\x05hello\x18\x01 \x01(\x0b\x32\x1c.anvil.bridge.v2.WorkerHelloH\x00\x12.\n\tgame_open\x18\x02 \x01(\x0b\x32\x19.anvil.bridge.v2.GameOpenH\x00\x12#\n\x03\x61sk\x18\x03 \x01(\x0b\x32\x14.anvil.bridge.v2.AskH\x00\x12\x30\n\ngame_close\x18\x04 \x01(\x0b\x32\x1a.anvil.bridge.v2.GameCloseH\x00\x12%\n\x04ping\x18\x05 \x01(\x0b\x32\x15.anvil.bridge.v2.PingH\x00\x12%\n\x04\x65val\x18\x06 \x01(\x0b\x32\x15.anvil.bridge.v2.EvalH\x00\x42\x05\n\x03msg\"\x99\x02\n\tServerMsg\x12-\n\x05hello\x18\x01 \x01(\x0b\x32\x1c.anvil.bridge.v2.ServerHelloH\x00\x12)\n\x06\x61nswer\x18\x02 \x01(\x0b\x32\x17.anvil.bridge.v2.AnswerH\x00\x12\'\n\x05\x64rain\x18\x03 \x01(\x0b\x32\x16.anvil.bridge.v2.DrainH\x00\x12%\n\x04ping\x18\x04 \x01(\x0b\x32\x15.anvil.bridge.v2.PingH\x00\x12\x30\n\neval_reply\x18\x05 \x01(\x0b\x32\x1a.anvil.bridge.v2.EvalReplyH\x00\x12)\n\x06\x63losed\x18\x06 \x01(\x0b\x32\x17.anvil.bridge.v2.ClosedH\x00\x42\x05\n\x03msg\"\x80\x01\n\x0bWorkerHello\x12\x19\n\x11interface_version\x18\x01 \x01(\r\x12\x14\n\x0cstore_schema\x18\x02 \x01(\r\x12\x11\n\tworker_id\x18\x03 \x01(\t\x12\x13\n\x0b\x66ork_commit\x18\x04 \x01(\t\x12\x18\n\x10\x63\x61talogue_sha256\x18\x05 \x01(\t\"\x8e\x01\n\x0bServerHello\x12\x19\n\x11interface_version\x18\x01 \x01(\r\x12\x18\n\x10\x63\x61talogue_sha256\x18\x02 \x01(\t\x12\x1b\n\x13\x64\x65\x66\x61ult_deadline_ms\x18\x03 \x01(\r\x12\x12\n\ncheckpoint\x18\x04 \x01(\t\x12\x19\n\x11\x63heckpoint_sha256\x18\x05 \x01(\t\"0\n\x08GameOpen\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x13\n\x0bgame_record\x18\x02 \x01(\x0c\"X\n\x03\x41sk\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0f\n\x07records\x18\x03 \x01(\x0c\x12\x13\n\x0b\x64\x65\x61\x64line_ms\x18\x04 \x01(\r\x12\r\n\x05\x66irst\x18\x05 \x01(\x04\"\x18\n\x05Picks\x12\x0f\n\x07indices\x18\x01 \x03(\r\"=\n\x08Sampling\x12\x0c\n\x04logp\x18\x01 \x03(\x01\x12\x13\n\x0btemperature\x18\x02 \x01(\x01\x12\x0e\n\x06greedy\x18\x03 \x01(\x08\"\xd5\x01\n\x06\x41nswer\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\'\n\x05picks\x18\x03 \x01(\x0b\x32\x16.anvil.bridge.v2.PicksH\x00\x12\x10\n\x06number\x18\x04 \x01(\x03H\x00\x12-\n\x05\x66\x61ult\x18\x05 \x01(\x0e\x32\x1c.anvil.bridge.v2.FaultReasonH\x00\x12+\n\x08sampling\x18\x06 \x01(\x0b\x32\x19.anvil.bridge.v2.Sampling\x12\x0c\n\x04held\x18\x07 \x01(\x04\x42\x08\n\x06\x61nswer\"b\n\x04\x45val\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0f\n\x07records\x18\x03 \x01(\x0c\x12\x12\n\nwant_value\x18\x04 \x01(\x08\x12\x17\n\x0fwant_allocation\x18\x05 \x01(\x08\"\\\n\tEvalReply\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0b\n\x03seq\x18\x02 \x01(\x04\x12\x0e\n\x06\x66\x61iled\x18\x03 \x01(\x08\x12\r\n\x05value\x18\x04 \x01(\x01\x12\x12\n\nallocation\x18\x05 \x01(\x01\"<\n\tGameClose\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0f\n\x07records\x18\x02 \x01(\x0c\x12\r\n\x05\x66irst\x18\x03 \x01(\x04\"\'\n\x06\x43losed\x12\x0f\n\x07game_id\x18\x01 \x01(\t\x12\x0c\n\x04held\x18\x02 \x01(\x04\"\x15\n\x04Ping\x12\r\n\x05nonce\x18\x01 \x01(\x04\"\x17\n\x05\x44rain\x12\x0e\n\x06reason\x18\x01 \x01(\t*}\n\x0b\x46\x61ultReason\x12\x15\n\x11\x46\x41ULT_UNSPECIFIED\x10\x00\x12\x12\n\x0eSERVER_DECLINE\x10\x01\x12\x0f\n\x0bMODEL_ERROR\x10\x02\x12\t\n\x05UNFIT\x10\x03\x12\x0f\n\x0bTRIVIAL_ASK\x10\x04\x12\n\n\x06RECORD\x10\x05\x12\n\n\x06MEMORY\x10\x06\x32S\n\nSeatBridge\x12\x45\n\x07Session\x12\x1a.anvil.bridge.v2.WorkerMsg\x1a\x1a.anvil.bridge.v2.ServerMsg(\x01\x30\x01\x42\x19\n\x15\x66orge.anvil.bridge.v2P\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,36 +32,38 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'wire_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n\025forge.anvil.bridge.v2P\001'
-  _globals['_FAULTREASON']._serialized_start=1530
-  _globals['_FAULTREASON']._serialized_end=1655
+  _globals['_FAULTREASON']._serialized_start=1662
+  _globals['_FAULTREASON']._serialized_end=1787
   _globals['_WORKERMSG']._serialized_start=32
   _globals['_WORKERMSG']._serialized_end=310
   _globals['_SERVERMSG']._serialized_start=313
-  _globals['_SERVERMSG']._serialized_end=551
-  _globals['_WORKERHELLO']._serialized_start=554
-  _globals['_WORKERHELLO']._serialized_end=682
-  _globals['_SERVERHELLO']._serialized_start=684
-  _globals['_SERVERHELLO']._serialized_end=779
-  _globals['_GAMEOPEN']._serialized_start=781
-  _globals['_GAMEOPEN']._serialized_end=829
-  _globals['_ASK']._serialized_start=831
-  _globals['_ASK']._serialized_end=919
-  _globals['_PICKS']._serialized_start=921
-  _globals['_PICKS']._serialized_end=945
-  _globals['_SAMPLING']._serialized_start=947
-  _globals['_SAMPLING']._serialized_end=1008
-  _globals['_ANSWER']._serialized_start=1011
-  _globals['_ANSWER']._serialized_end=1224
-  _globals['_EVAL']._serialized_start=1226
-  _globals['_EVAL']._serialized_end=1324
-  _globals['_EVALREPLY']._serialized_start=1326
-  _globals['_EVALREPLY']._serialized_end=1418
-  _globals['_GAMECLOSE']._serialized_start=1420
-  _globals['_GAMECLOSE']._serialized_end=1480
-  _globals['_PING']._serialized_start=1482
-  _globals['_PING']._serialized_end=1503
-  _globals['_DRAIN']._serialized_start=1505
-  _globals['_DRAIN']._serialized_end=1528
-  _globals['_SEATBRIDGE']._serialized_start=1657
-  _globals['_SEATBRIDGE']._serialized_end=1740
+  _globals['_SERVERMSG']._serialized_end=594
+  _globals['_WORKERHELLO']._serialized_start=597
+  _globals['_WORKERHELLO']._serialized_end=725
+  _globals['_SERVERHELLO']._serialized_start=728
+  _globals['_SERVERHELLO']._serialized_end=870
+  _globals['_GAMEOPEN']._serialized_start=872
+  _globals['_GAMEOPEN']._serialized_end=920
+  _globals['_ASK']._serialized_start=922
+  _globals['_ASK']._serialized_end=1010
+  _globals['_PICKS']._serialized_start=1012
+  _globals['_PICKS']._serialized_end=1036
+  _globals['_SAMPLING']._serialized_start=1038
+  _globals['_SAMPLING']._serialized_end=1099
+  _globals['_ANSWER']._serialized_start=1102
+  _globals['_ANSWER']._serialized_end=1315
+  _globals['_EVAL']._serialized_start=1317
+  _globals['_EVAL']._serialized_end=1415
+  _globals['_EVALREPLY']._serialized_start=1417
+  _globals['_EVALREPLY']._serialized_end=1509
+  _globals['_GAMECLOSE']._serialized_start=1511
+  _globals['_GAMECLOSE']._serialized_end=1571
+  _globals['_CLOSED']._serialized_start=1573
+  _globals['_CLOSED']._serialized_end=1612
+  _globals['_PING']._serialized_start=1614
+  _globals['_PING']._serialized_end=1635
+  _globals['_DRAIN']._serialized_start=1637
+  _globals['_DRAIN']._serialized_end=1660
+  _globals['_SEATBRIDGE']._serialized_start=1789
+  _globals['_SEATBRIDGE']._serialized_end=1872
 # @@protoc_insertion_point(module_scope)

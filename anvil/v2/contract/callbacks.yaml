@@ -8,7 +8,9 @@
 #
 # d (disposition):
 #   ask           put to the seat as the asks listed, each with a step, a pick form, the
-#                 kinds of identity its options may have, and a task
+#                 kinds of identity its options may have, and a task; `lits` names the
+#                 literals an ask takes where they are not pass, none, yes and no, and
+#                 `need` marks an ask that must say what is left to pay
 #   procedure     runs engine code for the seat and has no answer of its own
 #   removed       not asked in v2; the note says where its choice went
 #   shown         tells the seat something and writes an event; no answer
@@ -18,7 +20,7 @@
 #                 stamped and counted as coverage (contracts 2.2.7)
 #
 # An overloaded method has one row for each signature.
-version: 4
+version: 5
 fork_commit: 08a27b571b
 forms: [one, yes_no, set, order, number]
 identity_kinds: [entity, player, ability, number, symbol, literal]
@@ -30,7 +32,7 @@ callbacks:
   "applyManaToCost(ManaCostBeingPaid,SpellAbility,String,ManaConversionMatrix,boolean)": {d: procedure, note: "Part of the payment; its asks are payManaCost's."}
   "arrangeForScry(CardCollection)": {d: ask, asks: [{step: "keep", form: set, ids: [entity], task: scry}, {step: "order", form: order, ids: [entity], task: scry}], note: "The cards kept on top, then the order of each pile with more than one card."}
   "arrangeForSurveil(CardCollection)": {d: ask, asks: [{step: "keep", form: set, ids: [entity], task: scry}, {step: "order", form: order, ids: [entity], task: scry}]}
-  "assignCombatDamage(Card,CardCollectionView,CardCollectionView,int,GameEntity,boolean)": {d: ask, asks: [{step: "amount", form: number, ids: [number], task: damage}], note: "One number ask for each recipient but the last; the range is what remains after the minimum owed to the rest. The subject is the recipient."}
+  "assignCombatDamage(Card,CardCollectionView,CardCollectionView,int,GameEntity,boolean)": {d: ask, asks: [{step: "amount", form: number, ids: [number], task: damage}], note: "One number ask for each recipient but the last, and the range states the rule. With the blockers in the engine's order a recipient takes everything left or at least what kills it, so its range runs from the lesser of the two to what is left. Where the engine lets the attacker divide freely the range starts at 0. With trample the defender is asked first, with at most what the blockers' lethal damage leaves. The subject is the recipient. A recipient whose range is one number is not asked."}
   "autoPassCancel()": {d: lifecycle}
   "awaitNextInput()": {d: lifecycle}
   "canPlayUnlimitedLands()": {d: lifecycle}
@@ -42,7 +44,7 @@ callbacks:
   "chooseCardName(SpellAbility,Predicate,String,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5)."}
   "chooseCardToKeepStickers(CardCollectionView)": {d: unenumerated}
   "chooseCardsForConvokeOrImprovise(SpellAbility,ManaCost,CardCollectionView,boolean,boolean,Integer)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
-  "chooseCardsForCost(CardCollectionView,SpellAbility,CostPartWithList,int,boolean,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: cost}]}
+  "chooseCardsForCost(CardCollectionView,SpellAbility,CostPartWithList,int,boolean,String)": {d: procedure, note: "A cost part paid while an effect resolves. Its ask is a cost ask like any other: the cost decision's callback, with the part's name and the step cards (the cost_parts table below), a set of exactly the count."}
   "chooseCardsForEffect(CardCollectionView,SpellAbility,String,int,int,boolean,Map)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsForEffectMultiple(Map,SpellAbility,String,boolean)": {d: ask, asks: [{step: "group", form: set, ids: [entity], task: entity_set}], note: "One set ask for each named group."}
   "chooseCardsForSplice(SpellAbility,List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
@@ -64,9 +66,9 @@ callbacks:
   "chooseEntitiesForEffect(FCollectionView,int,int,DelayedReveal,SpellAbility,String,Player,Map)": {d: ask, asks: [{step: "", form: set, ids: [entity, player], task: entity_set}]}
   "chooseFlipResult(SpellAbility,Player,boolean)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: binary}]}
   "chooseKeywordForPump(List,SpellAbility,String,Card)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: symbol_one}]}
-  "chooseManaFromPool(List)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: pay}]}
+  "chooseManaFromPool(List)": {d: procedure, note: "The seat takes the first, as a person outside full control does. The colour a payment spends is the payment's own ask."}
   "chooseModeForAbility(SpellAbility,List,int,int,boolean)": {d: ask, asks: [{step: "", form: set, ids: [ability], task: mode}], note: "A mode may repeat when the engine allows it."}
-  "chooseNewTargetsFor(SpellAbility,Predicate,boolean)": {d: ask, asks: [{step: "target", form: set, ids: [entity, player], task: target}]}
+  "chooseNewTargetsFor(SpellAbility,Predicate,boolean)": {d: ask, asks: [{step: "change", form: yes_no, ids: [literal], task: target}, {step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: one, ids: [number], task: divide}], note: "A yes or no where the engine lets the old targets stand, then the target ask of chooseTargetsFor, then for each new target of a divided node one ask among the amounts the old targets had. The subject of a divide ask is the target. The three are steps of one call."}
   "chooseNumber(SpellAbility,String,List,Player)": {d: ask, asks: [{step: "", form: one, ids: [number], task: number}], note: "An explicit list of numbers."}
   "chooseNumber(SpellAbility,String,int,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: number}]}
   "chooseNumber(SpellAbility,String,int,int,Map)": {d: ask, asks: [{step: "", form: number, ids: [number], task: number}]}
@@ -101,11 +103,11 @@ callbacks:
   "chooseSticker(List,Card,SpellAbility,boolean)": {d: unenumerated}
   "chooseStickerNamePosition(Sticker,Card)": {d: unenumerated}
   "chooseTarget(SpellAbility,List)": {d: ask, asks: [{step: "", form: one, ids: [entity, player], task: target}]}
-  "chooseTargetsFor(SpellAbility)": {d: ask, asks: [{step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: number, ids: [number], task: divide}], note: "One target ask for each targeting node, then one number ask for each target of a divided node but the last (contracts 2.7.3, 2.7.4). A stack entry is an entity in the stack namespace."}
+  "chooseTargetsFor(SpellAbility)": {d: ask, asks: [{step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: number, ids: [number], task: divide}], note: "One set ask for each targeting node, among the candidates the engine's test passes when it is asked, then one number ask, from 1, for each target of a divided node but the last, with the target as its subject (contracts 2.7.3, 2.7.4). The target ask is marked whole where the engine judges later targets by earlier ones (more than one target, different controllers, a shared type): each pick is tested as it is applied and a refused set is a redo. A stack entry is an entity in the stack namespace, named by its place in the stack beside its host. A node's division is a step of the call its target ask is."}
   "complainCardsCantPlayWell(Deck)": {d: outside}
   "confirmAction(SpellAbility,PlayerActionConfirmMode,String,List,Card,Map)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
   "confirmBidAction(SpellAbility,PlayerActionConfirmMode,String,int,Player)": {d: unenumerated}
-  "confirmPayment(CostPart,String,SpellAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: cost}]}
+  "confirmPayment(CostPart,String,SpellAbility)": {d: procedure, note: "A cost part's own confirmation. The seat chose to pay before a part is decided (it chose the action, or said yes to the payment), so it is answered yes and is no ask."}
   "confirmReplacementEffect(ReplacementEffect,SpellAbility,GameEntity,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
   "confirmStaticApplication(Card,PlayerActionConfirmMode,String,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
   "confirmTrigger(WrappedAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: trigger}]}
@@ -115,7 +117,7 @@ callbacks:
   "endTempShowCards()": {d: lifecycle}
   "enlistAttackers(List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: attack}]}
   "exertAttackers(List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: attack}]}
-  "getAbilityToPlay(Card,List,ITriggerEvent)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: ability_one}]}
+  "getAbilityToPlay(Card,List,ITriggerEvent)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: ability_one}], note: "A card with one ability to play is no ask."}
   "getAnteResult()": {d: outside}
   "getCostDecisionMaker(Player,SpellAbility,boolean)": {d: procedure, note: "Each cost part with a real choice is asked as its own step; the steps are the cost_parts table below (contracts 2.7.5)."}
   "getCostDecisionMaker(Player,SpellAbility,boolean,String)": {d: procedure, note: "Each cost part with a real choice is asked as its own step; the steps are the cost_parts table below (contracts 2.7.5)."}
@@ -136,14 +138,14 @@ callbacks:
   "orderAttackers(Card,CardCollection)": {d: ask, asks: [{step: "", form: order, ids: [entity], task: combat_order}]}
   "orderBlocker(Card,Card,CardCollection)": {d: unenumerated}
   "orderBlockers(Card,CardCollection)": {d: ask, asks: [{step: "", form: order, ids: [entity], task: combat_order}]}
-  "orderCosts(List)": {d: unenumerated}
+  "orderCosts(List)": {d: procedure, note: "The parts of a cost are paid in the engine's order, as a person's controller pays them outside full control. The game record's asks.cost_order would make the order an ask; no row has it."}
   "orderMoveToZoneList(CardCollectionView,ZoneType,SpellAbility)": {d: ask, asks: [{step: "", form: order, ids: [entity], task: zone_order}]}
   "orderSimultaneousSa(List)": {d: ask, asks: [{step: "", form: order, ids: [ability], task: trigger_order}]}
   "orderedMoveToTopOfLibrary(ZoneType,SpellAbility)": {d: lifecycle}
-  "payCombatCost(Card,Cost,SpellAbility,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}]}
-  "payCostDuringRoll(Cost,SpellAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}]}
-  "payCostToPreventEffect(Cost,SpellAbility,boolean,FCollectionView)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}]}
-  "payManaCost(ManaCost,CostPartMana,SpellAbility,String,ManaConversionMatrix,boolean)": {d: ask, asks: [{step: "source", form: one, ids: [ability, literal], task: pay}], note: "One ask for each part of the cost still unpaid: a mana ability of a permanent or a unit of floating mana. The step list inside a payment is the fork's to extend (O-072)."}
+  "payCombatCost(Card,Cost,SpellAbility,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}], note: "The ask may say the mana of the cost it decides (need)."}
+  "payCostDuringRoll(Cost,SpellAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}], note: "The ask may say the mana of the cost it decides (need)."}
+  "payCostToPreventEffect(Cost,SpellAbility,boolean,FCollectionView)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}], note: "The ask may say the mana of the cost it decides (need)."}
+  "payManaCost(ManaCost,CostPartMana,SpellAbility,String,ManaConversionMatrix,boolean)": {d: ask, asks: [{step: "source", form: one, ids: [ability, symbol, literal], lits: [life], need: true, task: pay}], note: "One ask for each source until the cost is paid: a mana ability of a permanent, a unit of floating mana by its colour (a symbol in the space mana), or the literal life where the engine lets life pay a part (a Phyrexian part, or a part a static ability lets life pay for). The ask says what is left to pay (need). Sources alike in everything the seat is shown are one option, with their count (f.n). There is no cancel. A payment left with no source is closed by a redo with the reason dead_end, as one whose step came to a fault is with fault:<reason>; the heuristic then pays what is left and nothing more of the call is asked."}
   "playChosenSpellAbility(SpellAbility)": {d: procedure, note: "The engine's own cast procedure runs here for the model's seat (contracts 2.7.1); its steps are the asks of the rows below."}
   "playSaFromPlayEffect(SpellAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: free_cast}], note: "Play it or not; the cast itself is the cast procedure."}
   "playSpellAbilityNoStack(SpellAbility,boolean)": {d: procedure, note: "Targets set inside it are asked through the target row (contracts 2.7.3)."}
@@ -156,53 +158,59 @@ callbacks:
   "revealUnsupported(Map)": {d: outside}
   "sideboard(Deck,GameType,String)": {d: outside}
   "sideboardsByItself()": {d: outside}
-  "specifyManaCombo(SpellAbility,ColorSet,int,boolean)": {d: ask, asks: [{step: "", form: number, ids: [number], task: pay}], note: "One number ask for each colour but the last."}
+  "specifyManaCombo(SpellAbility,ColorSet,int,boolean)": {d: ask, asks: [{step: "", form: number, ids: [number], task: pay}], note: "One number ask for each colour but the last, in one call. The subject is the colour, a symbol in the space mana."}
   "tempShowCards(Iterable)": {d: shown}
   "tuckCardsViaMulligan(CardCollectionView,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: tuck}]}
   "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": {d: ask, asks: [{step: "", form: one, ids: [entity, player, symbol, ability], task: vote}]}
   "willPutCardOnTop(Card)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
 
-# The cost parts the controller's cost decisions can be asked (engine_cost_parts.txt).
-# form: a pick form; none where the part has no choice; pay for the mana payment's asks;
-# unread where the part's choice has not been read at the pin. Build 1 leaves no unread.
+# The cost parts the controller's cost decisions can be asked (engine_cost_parts.txt), each with
+# the asks the fork's cost decision puts to the seat for it (V2CostDecision in the fork). An
+# ask of a part is filed under getCostDecisionMaker(Player,SpellAbility,boolean,String) with the
+# step <part>.<step>, as CostSacrifice.cards. A choice of cards is a set ask over entities, a
+# pick of one card being a set of exactly one, and a choice of a player is a one ask over
+# players. A set the part tests whole (a total mana value, a total power) is marked whole: a
+# refused set is closed by a redo and asked again. A part with no ask of its own has an empty
+# list: it has no choice, or its choice is asked through the callback named under via, which
+# keeps that callback's own row. A part's own confirmation is no ask (confirmPayment).
 cost_parts:
-  CostAddMana: {form: none}
-  CostBehold: {form: unread}
-  CostBeholdExile: {form: unread}
-  CostBlight: {form: unread}
-  CostChooseColor: {form: one}
-  CostChooseCreatureType: {form: one}
-  CostCollectEvidence: {form: unread}
-  CostDamage: {form: none}
-  CostDiscard: {form: set}
-  CostDraw: {form: none}
-  CostEnlist: {form: unread}
-  CostExert: {form: unread}
-  CostExile: {form: set}
-  CostExileFromStack: {form: unread}
-  CostExiledMoveToGrave: {form: unread}
-  CostFlipCoin: {form: none}
-  CostForage: {form: unread}
-  CostGainControl: {form: unread}
-  CostGainLife: {form: unread}
-  CostMill: {form: none}
-  CostPartMana: {form: pay}
-  CostPayEnergy: {form: none}
-  CostPayLife: {form: none}
-  CostPayShards: {form: none}
-  CostPromiseGift: {form: unread}
-  CostPutCardToLib: {form: set}
-  CostPutCounter: {form: unread}
-  CostPutCounterYou: {form: unread}
-  CostRemoveAnyCounter: {form: unread}
-  CostRemoveCounter: {form: set}
-  CostReturn: {form: set}
-  CostReveal: {form: set}
-  CostRevealChosen: {form: unread}
-  CostRollDice: {form: none}
-  CostSacrifice: {form: set}
-  CostTap: {form: none}
-  CostTapType: {form: set}
-  CostUnattach: {form: unread}
-  CostUntap: {form: none}
-  CostUntapType: {form: set}
+  CostAddMana: {asks: []}
+  CostBehold: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostBeholdExile: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostBlight: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostChooseColor: {asks: [], via: chooseColors}
+  CostChooseCreatureType: {asks: [], via: chooseSomeType}
+  CostCollectEvidence: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostDamage: {asks: []}
+  CostDiscard: {asks: [{step: card, form: set, ids: [entity]}, {step: cards, form: set, ids: [entity]}]}
+  CostDraw: {asks: []}
+  CostEnlist: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostExert: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostExile: {asks: [{step: cards, form: set, ids: [entity]}, {step: owner, form: one, ids: [player]}, {step: first, form: set, ids: [entity]}, {step: rest, form: set, ids: [entity]}], via: chooseCardsForZoneChange}
+  CostExileFromStack: {asks: [{step: spell, form: set, ids: [entity]}]}
+  CostExiledMoveToGrave: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostFlipCoin: {asks: []}
+  CostForage: {asks: [{step: food, form: set, ids: [entity]}, {step: exile, form: set, ids: [entity]}, {step: cards, form: set, ids: [entity]}]}
+  CostGainControl: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostGainLife: {asks: [{step: player, form: one, ids: [player]}]}
+  CostMill: {asks: []}
+  CostPartMana: {asks: [], via: payManaCost}
+  CostPayEnergy: {asks: []}
+  CostPayLife: {asks: []}
+  CostPayShards: {asks: []}
+  CostPromiseGift: {asks: [], via: chooseSingleEntityForEffect}
+  CostPutCardToLib: {asks: [{step: cards, form: set, ids: [entity]}, {step: card, form: set, ids: [entity]}, {step: owner, form: one, ids: [player]}]}
+  CostPutCounter: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostPutCounterYou: {asks: []}
+  CostRemoveAnyCounter: {asks: [{step: card, form: set, ids: [entity]}], via: chooseCounterType}
+  CostRemoveCounter: {asks: [{step: card, form: set, ids: [entity]}]}
+  CostReturn: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostReveal: {asks: [{step: cards, form: set, ids: [entity]}, {step: first, form: set, ids: [entity]}, {step: rest, form: set, ids: [entity]}]}
+  CostRevealChosen: {asks: []}
+  CostRollDice: {asks: []}
+  CostSacrifice: {asks: [{step: card, form: set, ids: [entity]}, {step: cards, form: set, ids: [entity]}]}
+  CostTap: {asks: []}
+  CostTapType: {asks: [{step: card, form: set, ids: [entity]}, {step: cards, form: set, ids: [entity]}]}
+  CostUnattach: {asks: [{step: cards, form: set, ids: [entity]}]}
+  CostUntap: {asks: []}
+  CostUntapType: {asks: [{step: cards, form: set, ids: [entity]}]}

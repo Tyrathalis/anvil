@@ -6,6 +6,12 @@ what the whole-state walk found, and every game whose digest, status or count of
 It also compares, game by game, the id counters and the statics each arm ended on. A line of the proof that
 does not parse misses the bar.
 
+An injection lands at a callback of the open action: one the heuristic answers for the seat, or an ask the
+seat's own answerer is put (a throw before the ask is put, `O-167`). The report says how many landed at an
+ask the model answers, callback by callback, and the bar needs one at the least. A place is such an ask
+when its callback is one the catalogue asks (the cost decision's among them, whose asks are the cost parts')
+and the inject arm's frames count no answer of the heuristic's for it on v2's seat (`stock:<callback>`).
+
     uv run python scripts/b1_ctl_proof_report.py --inject <run> --oracle <run> --games 240 \
         --statics <the proof's directory> --require
 
@@ -20,6 +26,12 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+
+import zstandard
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from anvil.v2 import contract as C  # noqa: E402
 
 GAME = re.compile(r"^\[v2-proof\] game (\d+) seed (-?\d+) digest ([0-9a-f]+) status (\S+) (.*)$")
 OTHER = re.compile(r"^\[v2-proof\] (why|at|field) (\d+) (.*)$")
@@ -85,6 +97,46 @@ def statics(path: Path) -> dict[str, str] | None:
         if eq:
             out[name] = value
     return out
+
+
+def stock_counts(run: Path) -> tuple[Counter, int]:
+    """The heuristic's answers on v2's seat as a run's end records count them, by callback, and the count of
+    frames read."""
+    out: Counter = Counter()
+    frames = 0
+    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
+        with open(idx_path.with_name("v2.zst"), "rb") as f:
+            for line in idx_path.read_text().splitlines():
+                row = json.loads(line)
+                f.seek(row["off"])
+                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
+                end = json.loads(raw.rstrip(b"\n").rsplit(b"\n", 1)[-1])
+                frames += 1
+                for k, v in (end.get("n") or {}).items():
+                    if k.startswith("stock:"):
+                        out[k[len("stock:"):]] += v
+    return out, frames
+
+
+def asked_callbacks() -> set[str]:
+    """The callbacks whose asks a seat's answerer is put: every row the catalogue asks, and the cost
+    decision's, whose asks are the cost parts'."""
+    rows = C.catalogue()["callbacks"]
+    return {cb for cb, row in rows.items() if row["d"] == "ask" or cb.startswith("getCostDecisionMaker(")}
+
+
+def at_model_asks(at: Counter, stock: Counter) -> tuple[Counter, Counter]:
+    """The injections that landed at an ask the model answers, by callback, and those at a callback the
+    catalogue asks that the heuristic also answered on v2's seat, which are counted for neither."""
+    asked = asked_callbacks()
+    mine: Counter = Counter()
+    mixed: Counter = Counter()
+    for key, n in at.items():
+        how, _, cb = key.partition(" ")
+        if how not in ("throw", "cancel") or cb not in asked:
+            continue
+        (mixed if stock[cb] else mine)[cb] += n
+    return mine, mixed
 
 
 def total(games: dict[int, dict], key: str) -> int:
@@ -203,6 +255,21 @@ def main() -> int:
     swallowed = sum(v for k, v in stood.items() if k.startswith("stood after throw"))
     if swallowed:
         bad.append(f"inject: {swallowed} actions stood after a throw was injected into them")
+
+    stock, framed = stock_counts(a.inject)
+    mine, mixed = at_model_asks(arms["inject"][1]["at"], stock)
+    print(f"\ninject: injections that landed at an ask the model answers: {sum(mine.values())} "
+          f"({framed} frames read for the heuristic's answers on v2's seat)")
+    for cb, n in sorted(mine.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"  {n:>8}  {cb}")
+    if mixed:
+        print("inject: injections at a callback the heuristic also answered on v2's seat, counted for neither:")
+        for cb, n in sorted(mixed.items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"  {n:>8}  {cb}  (stock: {stock[cb]})")
+    if framed != len(inject):
+        bad.append(f"inject: {framed} frames for {len(inject)} games, so what the heuristic answered is not known")
+    if not sum(mine.values()):
+        bad.append("inject: no injection landed at an ask the model answers")
 
     for name in ("inject",):
         sums = arms[name][1]

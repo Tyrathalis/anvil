@@ -112,7 +112,9 @@ def test_the_script_writes_once_and_never_over_a_file(tmp_path, monkeypatch, cap
 
 
 def _run(tmp_path: Path, n: int = 3, name: str = "run", **kw) -> list[Path]:
-    r = recipe(**kw)
+    # Enough steps that the first iteration draws an answer of every task the fixture holds: iterations
+    # that serve other tasks have no average.
+    r = recipe(**{"steps": 40, **kw})
     t = train.Trainer(small_net(), r, corpus(r))
     return [t.iterate(tmp_path / name) for _ in range(n)]
 

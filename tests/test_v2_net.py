@@ -36,8 +36,9 @@ def tables() -> encode.Tables:
 def fixture_positions() -> list[store.Position]:
     recs = [json.loads(ln) for ln in FIXTURE.read_text().splitlines() if ln.strip()]
     frame = store.Frame("fixture", "w", 0, recs)
+    # an ask that came to a fault with no answer the ask could hold has nothing to fit
     return [p for seat in (0, 1) for p in store.read_seat(frame, seat).positions
-            if "obs" in p.ask and p.answer is not None]
+            if "obs" in p.ask and p.answer is not None and "ans" in p.answer]
 
 
 def encoded(positions):

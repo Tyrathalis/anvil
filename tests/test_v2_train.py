@@ -13,6 +13,7 @@ import copy
 import dataclasses
 import json
 import shutil
+import statistics
 
 import pytest
 import torch
@@ -105,11 +106,12 @@ def test_a_steps_sample_is_a_function_of_the_salt_and_the_counters():
 
 
 def test_imitation_fits_the_teachers_answers():
-    r = recipe(steps=40)
+    # One step's loss is one batch of eight asks and moves with which asks they are: the fit is read on the
+    # median of the first steps and of the last.
+    r = recipe(steps=200)
     t = train.Trainer(small_net(), r, corpus(r))
-    first = t.step()
-    last = [t.step() for _ in range(r.steps)][-1]
-    assert last["nll_per_pick"] < first["nll_per_pick"] * 0.5
+    nll = [t.step()["nll_per_pick"] for _ in range(r.steps)]
+    assert statistics.median(nll[-40:]) < statistics.median(nll[:10]) * 0.5
     assert t.fit["value"]["served"] and all(rec["decisions"] > 0 for rec in t.fit.values())
     assert set(t.fit) - {"value"} == {e.task for e in t.corpus.examples if t.learns(e) and e.task}
 

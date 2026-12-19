@@ -95,8 +95,10 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
     g = frame.game
     decisions = []
     for i, pos in enumerate(game.positions):
-        if pos.answer is None:
-            continue                          # a stopped game's open ask
+        if pos.answer is None or "ans" not in pos.answer:
+            # A stopped game's open ask, or a fault that applied no answer the ask could hold:
+            # neither is a row a source learns from.
+            continue
         by, ans = pos.answer["by"], pos.answer["ans"]
         if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
             ans = {"picks": sorted(ans["picks"])}

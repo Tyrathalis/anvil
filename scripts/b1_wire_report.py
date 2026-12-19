@@ -1,11 +1,16 @@
 """The reads of the wire client's proof (M14 Build 1, registry O-096; the bar is in the running record, 12-19).
 
     frames A B            two runs' frames, game by game: the same bytes but for the generating network's
-                          name and the game's wall time, or else what differs, by record
+                          name and the game's wall time (with `--wall-time-only`, but for the wall time
+                          alone), or else what differs, by record
     received RUN DUMP     the records a server received (scripts/v2_serve.py --dump) against the run's frames
     replayed COUNTERS     a replay server's own count of what it was sent
     voids RUN             an arm whose server was stopped under its workers
-    open RUN              the asks with no answer row, by what each is, against the frame checker's count
+    open RUN              the asks with no answer row, each the ask a void game was lost in, and the frame
+                          checker's output on the run, which names no problem
+    asks RUN              the asks of the model's seat by callback and step, with who answered them, and the
+                          end records' counters of what the heuristic still answers there
+    fit STATE             the tasks a committed iteration's fit record serves
     faults RUN COUNTERS   the fork's fault counters against the server's, game by game, and the void games
                           against the losses the server's schedule made
 
@@ -55,30 +60,17 @@ def by_game(run: Path) -> dict[int, list[bytes]]:
     return out
 
 
-def _less_ids(v: Any) -> Any:
-    if isinstance(v, dict):
-        return {k: _less_ids(x) for k, x in v.items() if k not in ("eng", "si")}
-    if isinstance(v, list):
-        return [_less_ids(x) for x in v]
-    return v
-
-
-def level(line: bytes, ignore: set[str]) -> bytes:
+def level(line: bytes, ignore: set[str], wall_only: bool = False) -> bytes:
     """A record with what two runs of one game may differ in taken out: the jar's commit and the name the
     game's record gives a seat's generating network (`fork_commit`, `ckpt`), the wall time of the end record
-    (`ms`), and what `ignore` names. `ids` names the engine's own object ids (`eng`, `si`), which count up
-    over a worker's whole life, so a game has other ids after another game before it, and with them the order
-    of the cards one stats event lists; no reader takes either."""
-    if "ids" in ignore:
-        r = _less_ids(json.loads(line))
-        if r.get("k") == "ev" and r.get("kind") == "CardStatsChanged":
-            # the event lists its cards in the order of a hash set of the engine's, which follows the ids
-            r["f"]["cards"] = sorted(r["f"].get("cards", []), key=lambda c: json.dumps(c, sort_keys=True))
-    elif line.startswith((b'{"k":"game"', b'{"k":"end"', b'{"k": "game"', b'{"k": "end"')):
-        r = json.loads(line)
-    else:
+    (`ms`), and what `ignore` names. With `wall_only` the wall time alone is taken out and every other byte
+    of the frame is compared: a frame is a function of its game, whatever its worker played before it."""
+    if not line.startswith((b'{"k":"game"', b'{"k":"end"', b'{"k": "game"', b'{"k": "end"')):
         return line
+    r = json.loads(line)
     if r.get("k") == "game":
+        if wall_only:
+            return line
         r.pop("fork_commit", None)
         for p in r.get("players", []):
             p.pop("ckpt", None)
@@ -88,7 +80,7 @@ def level(line: bytes, ignore: set[str]) -> bytes:
             r.pop("faults", None)
         if "counts" in ignore:
             r.pop("n", None)
-    elif "ids" not in ignore:
+    else:
         return line
     return json.dumps(r, separators=(",", ":"), sort_keys=True).encode() + b"\n"
 
@@ -102,9 +94,10 @@ def play(lines: list[bytes]) -> list[Any]:
             out.append(("dec", r["s"], r["p"], r["cb"], r.get("step"), r["form"], len(r.get("opts", [])),
                         r.get("lo"), r.get("hi"), r.get("skip"), r.get("forced")))
         elif r["k"] == "ret":
-            out.append(("ret", r["s"], r["by"], json.dumps(r["ans"], sort_keys=True)))
+            out.append(("ret", r["s"], r["by"], json.dumps(r.get("ans"), sort_keys=True)))
         elif r["k"] == "mark":
-            out.append(("mark", r["m"], r["act"], r.get("why")))
+            # a redo names a call and the other marks an action
+            out.append(("mark", r["m"], r.get("act"), r.get("call"), r.get("why")))
         elif r["k"] == "end":
             # the end record less the wall time, the counters and the fault list: how the game ended
             out.append(("end", json.dumps({k: v for k, v in r.items() if k not in ("ms", "n", "faults")},
@@ -128,8 +121,8 @@ def cmd_frames(a: argparse.Namespace) -> int:
         if a.skip_void and (void_of(fa[g]) or void_of(fb[g])):
             void += 1
             continue
-        la = [level(x, ignore) for x in fa[g]]
-        lb = [level(x, ignore) for x in fb[g]]
+        la = [level(x, ignore, a.wall_time_only) for x in fa[g]]
+        lb = [level(x, ignore, a.wall_time_only) for x in fb[g]]
         if la == lb:
             same += 1
             continue
@@ -144,6 +137,7 @@ def cmd_frames(a: argparse.Namespace) -> int:
     both = len(games) - sum(only.values()) - void
     print(f"frames: {same}/{both} games the same in every record"
           + (f" (ignoring {sorted(ignore)})" if ignore else "")
+          + (" but its wall time" if a.wall_time_only else "")
           + (f"; {void} games void in one run are left out" if a.skip_void else ""))
     if only:
         print(f"  games in one run alone: {dict(only)}")
@@ -163,8 +157,8 @@ def cmd_received(a: argparse.Namespace) -> int:
     """The server's own copy of each game against the game's frame. A game that is not void is the frame byte
     for byte. A void game's session ended inside it, so the server holds what it had read when the stream
     ended (`<game>.partial`), and that is the start of the frame, byte for byte; a server that was stopped
-    wrote none. A game that is not void and has no whole copy is one whose close the server did not get, which
-    the wire cannot tell the worker of (it has no reply to a close): `--closes-lost` allows that many, for an
+    wrote none. A game that is not void and has no whole copy is one whose close the server did not get: the
+    worker counts a close that had no reply and the game stands. `--closes-lost` allows that many, for an
     arm whose server is stopped under its workers."""
     frames = by_game(Path(a.run))
     dump = Path(a.dump)
@@ -245,6 +239,11 @@ def cmd_faults(a: argparse.Namespace) -> int:
     worker sends the game's asks no further and raises `record` for each itself, so the server sent one and
     every ask the answerer was put after it is a row stamped `record`, to the game's end.
 
+    Every fault has a row: for each callback and reason the fork counts, at least as many answers stamped
+    `fault` with that reason (a declaration's fault is stamped on the faulted step, which holds no answer,
+    and on each row of the stock declaration that takes its place). The count of rows that hold no answer is
+    printed.
+
     The read also says where the faults and the losses fell: by the ask's form, inside an action (an ask the
     engine put while it played the seat's choice), and inside an action the engine then refused, which the
     undo took back. `--need` names what the arm must hold: a reason, `void:<kind>`, `form:<form>`, `inner`
@@ -260,7 +259,7 @@ def cmd_faults(a: argparse.Namespace) -> int:
         tallies[g] = t
     fork_all: Counter = Counter()
     server_all: Counter = Counter()
-    rows = 0
+    rows = bare = 0
     voids: Counter = Counter()
     scheduled: Counter = Counter()
     where: Counter = Counter()
@@ -309,6 +308,7 @@ def cmd_faults(a: argparse.Namespace) -> int:
         faulted = [r for r in recs if r["k"] == "ret" and r["by"] == "fault"]
         stamped = Counter((dec[r["s"]]["cb"], r["why"]) for r in faulted)
         rows += len(faulted)
+        bare += sum("ans" not in r for r in faulted)
         for r in faulted:
             d = dec[r["s"]]
             where["form:" + d["form"]] += 1
@@ -316,8 +316,8 @@ def cmd_faults(a: argparse.Namespace) -> int:
                 where["inner"] += 1
                 if d.get("act") in undone:
                     where["inner-undone"] += 1
-        for key, n in fork.items():     # a declaration's fault is stamped on each row of the stock declaration
-            if stamped[key] < n and not recs[-1]["n"].get("unrepresented:" + key[0]):
+        for key, n in fork.items():
+            if stamped[key] < n:
                 bad.append(f"game {g}, {key[0]} {key[1]}: {n} faults and {stamped[key]} rows stamped with them")
         sent = sum(n for (_, why), n in server.items() if why == "record")
         put = [r for r in recs if r["k"] == "ret" and r["by"] in ("model", "fault")]
@@ -351,7 +351,8 @@ def cmd_faults(a: argparse.Namespace) -> int:
     print(f"faults: {len(frames)} games, {len(frames) - sum(voids.values())} of them not void")
     print(f"  the fork counts {sum(fork_all.values())}: {by_why(fork_all)}")
     print(f"  the server sent {sum(server_all.values())}: {by_why(server_all)}")
-    print(f"  rows stamped fault: {rows}; where they fell: {dict(sorted(where.items()))}")
+    print(f"  rows stamped fault: {rows}, of them {bare} that hold no answer; where they fell: "
+          f"{dict(sorted(where.items()))}")
     print(f"  void games {sum(voids.values())}: {dict(voids)}; the schedule lost {sum(scheduled.values())} "
           f"({dict(sorted(scheduled.items()))}); {unscheduled} more are void")
     for need in a.need.split(",") if a.need else []:
@@ -414,23 +415,13 @@ def cmd_voids(a: argparse.Namespace) -> int:
 
 
 def cmd_open(a: argparse.Namespace) -> int:
-    """The asks of a run that have no answer row, each by what it is. The frame at version 4 has an answer for
-    every ask but the one a stopped game stopped at, so the frame checker reports three things the wire
-    brings, and this read holds that it reports nothing else:
+    """The asks of a run that have no answer row. Every ask of a frame has an answer, a fault's among them,
+    but the one a game that ended by a stop or a crash stopped at. So each ask with no answer is the last ask
+    of a game that is void as `wire_void`, a game has one at the most, and there is no other.
 
-    - the ask a `wire_void` game was lost in, which is the game's last ask;
-    - a step of an attack or a block that came to a fault, whose whole declaration is then the stock one: the
-      next ask is the same callback's, answered as a fault;
-    - an ask that came to a fault and whose stock answer the ask cannot hold, which the fork counts
-      `unrepresented:<callback>` beside the fault (the heuristic cancels a choice of modes the ask gives a
-      least count, and the engine then refuses the action): no more of them in a game than that count.
-
-    `--checker` is the frame checker's output on the run, made with `--show` high enough to print every
-    problem: its problems must be those asks, and as many. One more kind is allowed, which the bar of 12-19
-    names and which is not the wire's: a heuristic seat's cast that the engine could not put on the stack and
-    returned to its hand, whose card the checker then reports as never shown (`O-169`). Each such report is
-    held to its game: the mark before the ask is an `undo` with the reason `not_played`, and the action it
-    closes moved that card."""
+    `--checker` is the frame checker's output on the run: it names no problem. The checker's own rule allows
+    the one open ask of a void game and nothing else, so this read and the checker hold the same line from
+    two sides."""
     kinds: Counter = Counter()
     bad: list[str] = []
     frames = by_game(Path(a.run))
@@ -439,58 +430,124 @@ def cmd_open(a: argparse.Namespace) -> int:
         answered = {r["s"] for r in recs if r["k"] == "ret"}
         decs = [r for r in recs if r["k"] == "dec"]
         void = void_of(lines)
-        n = recs[-1].get("n", {}) if recs and recs[-1]["k"] == "end" else {}
-        unheld = Counter({k[14:]: v for k, v in n.items() if k.startswith("unrepresented:")})
         for i, r in enumerate(decs):
             if r["s"] in answered:
                 continue
-            later = decs[i + 1] if i + 1 < len(decs) else None
-            if later is None and void == "wire_void":
+            if i == len(decs) - 1 and void == "wire_void":
                 kinds["the ask a void game was lost in"] += 1
-            elif (later is not None and r.get("step") and later["cb"] == r["cb"] and later["s"] in answered
-                  and next(x for x in recs if x["k"] == "ret" and x["s"] == later["s"])["by"] == "fault"):
-                kinds["a faulted step of a declaration"] += 1
-            elif unheld[r["cb"]] > 0 and any(k.startswith(f"fault:{r['cb']}:") for k in n):
-                unheld[r["cb"]] -= 1
-                kinds["a fault whose stock answer the ask cannot hold"] += 1
             else:
                 kinds["another"] += 1
-                bad.append(f"game {g}: ask {r['s']} ({r['cb']}) has no answer")
-    print(f"open asks: {dict(kinds)}")
+                bad.append(f"game {g}: ask {r['s']} ({r['cb']}) has no answer"
+                           + ("" if void is None else f" and the game is void as {void}"))
+    voids = sum(void_of(x) is not None for x in frames.values())
+    print(f"open asks: {dict(kinds)}; void games {voids}")
     if a.checker:
         text = Path(a.checker).read_text()
         found = re.search(r"^problems: (\d+) of (\d+) kinds", text, re.M)
-        n, k = (int(found.group(1)), int(found.group(2))) if found else (0, 0)
-        if not found and "no problem found" not in text:
+        if found:
+            bad.append(f"the frame checker reports {found.group(1)} problems of {found.group(2)} kinds")
+        elif not re.search(r"^no problem found", text, re.M):
             bad.append("the frame checker's output names neither its problems nor their absence")
-        rolled = 0
-        shown = re.findall(r"g(\d+): ask (\d+): seat \d+ knows card (\d+) in seat \d+'s hand and was never shown it",
-                           text)
-        for g, ask, card in shown:
-            recs = [json.loads(x) for x in frames[int(g)]]
-            at = next((i for i, r in enumerate(recs) if r["k"] == "dec" and r["s"] == int(ask)), None)
-            marks = [r for r in recs[:at or 0] if r["k"] == "mark"]
-            last = marks[-1] if marks else {}
-            moved = any(r["k"] == "ev" and r.get("act") == last.get("act")
-                        and r.get("f", {}).get("card", {}).get("e") == int(card) for r in recs[:at or 0])
-            if last.get("m") == "undo" and last.get("why") == "not_played" and moved:
-                rolled += 1
-            else:
-                bad.append(f"game {g}, ask {ask}: card {card} is reported as never shown and no cast of it was "
-                           f"rolled back before the ask")
-        never = re.search(r"^\s*(\d+)  knowledge: seat # knows card # in seat \S+ hand and was never shown it",
-                          text, re.M)
-        if (int(never.group(1)) if never else 0) != len(shown):
-            bad.append("the frame checker's output does not print each card it reports as never shown")
-        print(f"the frame checker: {n} problems of {k} kinds; {rolled} of them a heuristic seat's cast the "
-              f"engine rolled back (O-169)")
-        if (n != sum(kinds.values()) + rolled or k > (1 if kinds else 0) + (1 if rolled else 0)
-                or (kinds and "frame: ask # has no answer" not in text)):
-            bad.append(f"the frame checker reports {n} problems of {k} kinds, and {sum(kinds.values())} asks are "
-                       f"open and {rolled} casts were rolled back")
+        else:
+            print("the frame checker: no problem found")
     for b in bad[:40]:
         print("  MISSED: " + b)
     if a.require and bad:
+        print("RESULT: the bar is missed")
+        return 3
+    return 0
+
+
+# the end records' counters the asks read prints beside the heuristic's (`stock:`), by their prefixes
+COUNTED = ("pay_", "cannot_pay:", "x_", "whole_refused:", "cost_declined:", "number_cut:", "unrepresented:")
+
+
+def cmd_asks(a: argparse.Namespace) -> int:
+    """The asks of the model's seat, by callback and step, with who answered each: the model, nobody (a forced
+    ask or a skipped one), a fault, or another answerer (the heuristic, a handover, coverage). The model's
+    seats are those the game record gives the answerer `model`. `--need` names asks the frames must hold with
+    an answer of the model's, each as `<callback>:<step>`, where a step left empty takes every step of the
+    callback and a step that ends in `*` every step that starts so.
+
+    Then the end records' counters. Every counter that starts `stock:` is a callback the heuristic answered
+    on v2's seat, printed with its count: under `--require` each must be one `--stock-allowed` names, by the
+    callback's name before its parameters. The counters of the payment, of an X, of the calls refused whole,
+    of the cost parts declined, of the numbers cut and of the answers an ask could not hold are printed
+    beside them and are not barred."""
+    table: dict[tuple[str, str], Counter] = {}
+    counters: Counter = Counter()
+    pools: Counter = Counter()
+    games = seats = 0
+    for _, lines in raw_frames(Path(a.run)):
+        recs = [json.loads(x) for x in lines]
+        games += 1
+        pools[str(recs[0].get("pool"))] += 1
+        mine = {i for i, p in enumerate(recs[0].get("players", [])) if p.get("ans") == "model"}
+        seats += len(mine)
+        dec = {r["s"]: r for r in recs if r["k"] == "dec" and r["p"] in mine}
+        answered = set()
+        for r in recs:
+            if r["k"] != "ret" or r["s"] not in dec:
+                continue
+            answered.add(r["s"])
+            d = dec[r["s"]]
+            who = r["by"] if r["by"] in ("model", "forced", "fault") else "other"
+            table.setdefault((d["cb"].split("(")[0], d.get("step", "")), Counter())[who] += 1
+        for s_, d in dec.items():
+            if s_ not in answered:
+                table.setdefault((d["cb"].split("(")[0], d.get("step", "")), Counter())["open"] += 1
+        if recs[-1].get("k") == "end":
+            counters.update(recs[-1].get("n", {}))
+    cols = ("model", "forced", "fault")
+    total = sum(sum(c.values()) for c in table.values())
+    print(f"asks of the model's seat: {total} in {games} games ({total / max(seats, 1):.1f} a seat-game); "
+          f"the games' pool: {dict(pools)}")
+    print(f"  {'callback and step':52}{'asks':>8}{'a game':>8}" + "".join(f"{c:>8}" for c in cols)
+          + "".join(f"{c:>8}" for c in cols))
+    for (cb, step), c in sorted(table.items(), key=lambda t: (-sum(t[1].values()), t[0])):
+        n = sum(c.values())
+        print(f"  {cb + (':' + step if step else ''):52}{n:>8}{n / max(games, 1):>8.2f}"
+              + "".join(f"{c[k]:>8}" for k in cols) + "".join(f"{c[k] / n:>8.0%}" for k in cols)
+              + (f"  other {c['other']}" if c["other"] else "") + (f"  open {c['open']}" if c["open"] else ""))
+    bad: list[str] = []
+    for need in [x for x in a.need.split(",") if x]:
+        cb, _, step = need.partition(":")
+        have = sum(c["model"] for (name, st), c in table.items()
+                   if name == cb and (not step or st == step or (step.endswith("*") and st.startswith(step[:-1]))))
+        print(f"  asks of {need} the model answered: {have}")
+        if not have:
+            bad.append(f"the frames hold no ask of {need} that the model's seat answered")
+    allowed = {x for x in a.stock_allowed.split(",") if x}
+    stock = {k: v for k, v in counters.items() if k.startswith("stock:")}
+    print(f"the heuristic's answers on v2's seat (`stock:`), {sum(stock.values())} in {len(stock)} entries:")
+    for k, v in sorted(stock.items(), key=lambda t: (-t[1], t[0])):
+        ok = k[len("stock:"):].split("(")[0] in allowed
+        print(f"  {v:>8}  {k}" + ("" if ok else "  NOT ALLOWED"))
+        if not ok:
+            bad.append(f"{k}: the heuristic answered {v} on v2's seat, and the bar allows {sorted(allowed)}")
+    print("counters of the payment, an X, refusals, declined parts, cut numbers and unheld answers:")
+    for k, v in sorted(counters.items()):
+        if k.startswith(COUNTED):
+            print(f"  {v:>8}  {k}  ({v / max(games, 1):.2f} a game)")
+    for b in bad[:40]:
+        print("  MISSED: " + b)
+    if a.require and (bad or not games):
+        print("RESULT: the bar is missed")
+        return 3
+    return 0
+
+
+def cmd_fit(a: argparse.Namespace) -> int:
+    """The fit record of a committed iteration (`state.json`), task by task. A server answers an ask only
+    where the record serves the ask's task and gives the fault `unfit` elsewhere, so a served arm proves
+    something of an ask only if its task is served: `--serves` names the tasks that must be."""
+    fit = json.loads((Path(a.state) / "state.json").read_text())["fit"]
+    for task, rec in sorted(fit.items(), key=lambda t: (-t[1].get("decisions", 0), t[0])):
+        print(f"  {task:20}{rec.get('decisions', 0):>8} decisions  {'served' if rec.get('served') else 'not served'}")
+    missing = [t for t in a.serves.split(",") if t and not fit.get(t, {}).get("served")]
+    print(f"fit: {sum(bool(r.get('served')) for r in fit.values())} tasks served"
+          + (f"; not served: {missing}" if missing else ""))
+    if a.require and missing:
         print("RESULT: the bar is missed")
         return 3
     return 0
@@ -502,7 +559,9 @@ def main_of(argv: list[str] | None = None) -> int:
     f = sub.add_parser("frames")
     f.add_argument("a")
     f.add_argument("b")
-    f.add_argument("--ignore", default="", help="by commas: `faults`, `counts` (fields of the end record), `ids` (the engine's ids)")
+    f.add_argument("--ignore", default="", help="by commas: `faults`, `counts` (fields of the end record)")
+    f.add_argument("--wall-time-only", action="store_true",
+                   help="take out the end record's wall time and nothing else: the game record is compared whole")
     f.add_argument("--same-play", action="store_true", help="the bar is the same play, not the same records")
     f.add_argument("--skip-void", action="store_true", help="leave out a game that is void in either run")
     f.add_argument("--require", action="store_true")
@@ -540,6 +599,17 @@ def main_of(argv: list[str] | None = None) -> int:
     o.add_argument("--checker", default=None, help="the frame checker's output on the run")
     o.add_argument("--require", action="store_true")
     o.set_defaults(fn=cmd_open)
+    k = sub.add_parser("asks")
+    k.add_argument("run")
+    k.add_argument("--need", default="", help="asks the model's seat must have answered, by commas: <callback>:<step>")
+    k.add_argument("--stock-allowed", default="", help="the callbacks the heuristic may still answer, by commas")
+    k.add_argument("--require", action="store_true")
+    k.set_defaults(fn=cmd_asks)
+    t = sub.add_parser("fit")
+    t.add_argument("state")
+    t.add_argument("--serves", default="", help="the tasks the fit record must serve, by commas")
+    t.add_argument("--require", action="store_true")
+    t.set_defaults(fn=cmd_fit)
     a = ap.parse_args(argv)
     return a.fn(a)
 

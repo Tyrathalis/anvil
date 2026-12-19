@@ -122,7 +122,9 @@ def _deterministic(on: bool) -> Iterator[None]:
 
 @dataclass
 class Server:
-    """One checkpoint's sessions. `fit` is the checkpoint's fit records."""
+    """One checkpoint's sessions. `fit` is the checkpoint's fit records.
+    `checkpoint` and `checkpoint_sha256` are what the hello tells a worker of
+    the network: the served iteration's name and the hash of its manifest."""
 
     net: V2Net
     tables: Tables
@@ -138,6 +140,8 @@ class Server:
     faults: Counter = field(default_factory=Counter)      # (callback, reason) -> count
     answered: Counter = field(default_factory=Counter)    # callback -> count
     whys: Counter = field(default_factory=Counter)        # what a fault was, for the log
+    checkpoint: str = ""
+    checkpoint_sha256: str = ""
 
     def __post_init__(self) -> None:
         self.encoder = Encoder(self.tables, self.limits)
@@ -160,9 +164,12 @@ class Server:
             raise ValueError(f"the game record is not one the server can open: {type(e).__name__}") from e
         self.games[game_id] = Game(game, readers)
 
-    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> None:
-        """GameClose. The records after the last ask are read for nothing here."""
-        self.games.pop(game_id, None)
+    def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> int:
+        """GameClose, or with no `first` a game its stream left open. The
+        records after the last ask are counted and read for nothing here.
+        Returns what the wire's `Closed` carries: the count of the game's
+        records the server holds once it has taken the close."""
+        return closed_count(self.games.pop(game_id, None), records, first)
 
     def _fault(self, ask: Ask, reason: str, cb: str | None, why: str = "") -> Answer:
         assert reason in FAULTS
@@ -309,6 +316,19 @@ class Server:
         return {"answered": dict(self.answered),
                 "faults": [{"cb": cb, "why": why, "n": n} for (cb, why), n in sorted(self.faults.items())],
                 "whys": dict(self.whys)}
+
+
+def closed_count(game: Any, records: bytes, first: int | None) -> int:
+    """The count a close is answered with. `game` is what the server held of
+    the game: None for a game it does not hold, else something with `held`
+    and `dead`. A close that does not continue the game where the server
+    holds it adds nothing to the count, so the worker's count and the
+    server's differ."""
+    if game is None:
+        return 0
+    if first is None or game.dead or first != game.held:
+        return game.held
+    return game.held + sum(1 for ln in records.splitlines() if ln.strip())
 
 
 # --- a frame as a worker would send it -------------------------------------------------------

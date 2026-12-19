@@ -123,32 +123,37 @@ class Encoded:
 # --- the closed records' rules --------------------------------------------------
 # kind of each field: sym, num, flag, player, alias, aliases, name, abil, value (read by
 # type), symnum (a map from a symbol to a number), nums (a short list of numbers by place),
-# or a reason in brackets for a field that is no input.
+# cdmg (commander damage: a number for each owner and place), need (what is left of a cost:
+# a count for each symbol and the generic amount), or a reason in brackets for a field that
+# is no input.
 
 GLOB_RULES = {"turn": "num", "ph": "sym", "ap": "player", "mono": "player", "init": "player",
               "day": "sym"}
 PLAYER_RULES = {"life": "num", "hand": "num", "lib": "num", "cmdcast": "nums", "lands": "num",
-                "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "value"}
+                "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "cdmg"}
 CARD_RULES = {"z": "sym", "c": "player", "o": "player", "tap": "flag", "sick": "flag",
-              "tok": "flag", "fd": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
+              "tok": "flag", "fd": "flag", "ph": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
               "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "value",
               "pt": "nums", "e": "[self]", "top": "num"}
 STACK_RULES = {"e": "alias", "c": "player", "ak": "abil", "occ": "value", "tgt": "value"}
 ASK_RULES = {"t": "num", "ph": "sym", "p": "[the seat itself]", "cb": "sym", "step": "sym",
              "form": "sym", "min": "num", "max": "num", "rep": "flag", "lo": "num", "hi": "num",
              "forced": "flag", "skip": "sym", "ai": "num", "att": "num", "q": "sym",
+             "ci": "num", "catt": "num", "need": "need",
+             "call": "[joins the seat's answers of one engine call; the reader's]",
+             "par": "[the call an ask's call was made inside; no reader uses it]",
              "act": "[marks the open action's events]", "host": "alias", "ak": "abil",
              "subj": "value", "opts": "[option tokens]", "obs": "[the observation's tokens]",
              "cond": "[whole: a flag; budget: a number here and one on each option]"}
 OPTION_RULES = {"id": "value", "occ": "value", "f": "value"}
 REST_RULES = {"o": "player", "n": "[an unplaced card each]", "whole": "flag"}
 EVENT_RULES = {"t": "[turns ago]", "ph": "sym", "kind": "sym", "act": "[open action]",
-               "f": "value"}
+               "call": "[a flag: the record is of a refused call]", "f": "value"}
 HEADER_RULES = {"fmt": "sym", "seats": "num", "knows_list": "flag", "cmd": "[on each player]",
-                "caps": "symnum", "stops": "[the environment's, contracts 2.10.4]"}
+                "caps": "symnum", "stops": "[the environment's, contracts 2.10.4]", "asks": "value"}
 OBS_RULES = ("glob", "players", "ents", "stack", "rest")
 PENDING_RULES = {"cb": "sym", "step": "sym", "form": "sym", "host": "alias", "ak": "abil",
-                 "subj": "value", "ai": "num", "att": "num", "q": "sym",
+                 "subj": "value", "ai": "num", "att": "num", "ci": "num", "catt": "num", "q": "sym",
                  "picks": "[a token each]", "num": "num"}
 
 
@@ -226,6 +231,18 @@ class Encoder:
         else:
             self._leaf(tok, PTR, path, row=row)
 
+    def _stack_at(self, tok: int, path: str, at: int) -> None:
+        """A pointer to the stack entry at a place counted from the bottom. The
+        observation lists the stack from the top (`contract.stack_index`). An
+        earlier answer may name an entry the present stack no longer holds: it
+        is then read as absent, with its place."""
+        if 0 <= at < self._n_stack:
+            self._leaf(tok, PTR, path, row=self._n_ents + self._n_stack - 1 - at)
+        else:
+            self.counts["reference_not_in_observation"] += 1
+            self._sym(tok, path, "absent")
+            self._num(tok, f"{path}.at", at)
+
     def _value(self, tok: int, path: str, v: Any) -> None:
         """Any value the view gives, read by its shape: an identity's fields by
         their meaning, everything else by its JSON type."""
@@ -236,6 +253,10 @@ class Encoder:
             stack = bool(rest.pop("stk", None)) | (rest.get("ns") == "stack")
             if "ns" in rest:
                 self._sym(tok, f"{path}.ns", rest.pop("ns"))
+            if stack and isinstance(rest.get("at"), int):
+                # A stack entry named by its place: the pointer is to that entry and no other of its host.
+                rest.pop("e", None)
+                self._stack_at(tok, f"{path}.e", rest.pop("at"))
             if isinstance(rest.get("e"), int):
                 self._alias(tok, f"{path}.e", rest.pop("e"), stack)
             if isinstance(rest.get("n"), str):
@@ -306,6 +327,19 @@ class Encoder:
                     self._num(tok, f"{path}.{min(i, LIST_INDEX_MAX)}", x)
             elif rule == "value":
                 self._value(tok, path, v)
+            elif rule == "cdmg":
+                # Damage from each commander, under its owner's seat as this seat counts seats and its
+                # place among the owner's commanders: the place a player token's commander names have.
+                for x in v:
+                    self._num(tok, f"{path}.p{(x['o'] - self._seat) % self._seats}.{min(x['k'], LIST_INDEX_MAX)}",
+                              x["n"])
+            elif rule == "need":
+                # What is left to pay is a multiset: a count for each symbol and the generic amount.
+                for (space, sy), n in sorted(Counter((x["sp"], x["sy"]) for x in v if "sy" in x).items()):
+                    self._num(tok, f"{path}.sy:{space}:{sy}", n)
+                for x in v:
+                    if "num" in x:
+                        self._num(tok, f"{path}.generic", x["num"])
             elif not rule.startswith("["):
                 raise Unread(f"{what}: rule {rule!r} of field {k!r} is not a rule")
 
@@ -340,7 +374,9 @@ class Encoder:
         if extra:
             raise Unread(f"observation: fields {sorted(extra)} have no rule")
         ents, stack = obs["ents"], obs.get("stack", [])
-        # What a reference may point at: a card by its alias, a stack entry by its source's.
+        # What a reference may point at: a card by its alias, and a stack entry by its place
+        # (an option, a target) or, where a record names only its source, by the source's alias.
+        self._n_ents, self._n_stack = len(ents), len(stack)
         self._ent_row = {c["e"]: i for i, c in enumerate(ents) if "e" in c}
         self._stack_row = {}
         for i, st in enumerate(stack):
@@ -416,6 +452,8 @@ class Encoder:
             self._num(t, "event.ago", len(pos.history) - 1 - i)
             if "act" in e and e["act"] == ask.get("act"):
                 self._sym(t, "event.open_action", 1)
+            if "call" in e:
+                self._sym(t, "event.of_call", 1)
             self._value(t, f"event.f:{e['kind']}", e.get("f") or {})
         for i, item in enumerate(pos.pending):
             picks = item.get("picks")

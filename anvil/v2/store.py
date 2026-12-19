@@ -1,7 +1,7 @@
 """The v2 store's reader: a game frame as each seat's policy is given it.
 
 Build 2 of docs/design/m14-plan.md, against `anvil.v2.contract` at interface
-version 4. A frame is read one game at a time. `SeatView` is the one maker of
+version 5. A frame is read one game at a time. `SeatView` is the one maker of
 a seat's input (docs/design/v2-interface.md, point 2); this module feeds it the
 frame's records in order and adds only what the contracts leave to the reader:
 
@@ -11,10 +11,13 @@ frame's records in order and adds only what the contracts leave to the reader:
   run of turns ending at the present one that holds a turn of every seat. An
   extra turn lengthens it. A window over the registered limit is a counted
   truncation and never a silent cut (3.3.6).
-- **The seat's answers that no event shows yet** (contracts 4.1.6). An action's
-  asks reach a later ask of the same action, and so do the asks of one callback
-  that follow each other with no event between them (a block is an ask for each
-  creature, and the engine judges the declaration whole).
+- **The seat's answers that no event shows yet** (contracts 4.1.6). An ask of
+  an action is given the seat's earlier answers of that action, and an ask of
+  no action the earlier answers of its engine call (`call`: an attack is the
+  attackers and then a defender for each, and the engine judges the
+  declaration whole). The answers of a call a `redo` closed are given to no
+  later ask, as an undone action's are not: the engine applied none of them.
+  An action's answers go with the mark that closes it.
 
 Nothing here reads a record's fields for the network: an ask, an answer and an
 event are taken from the view as it gives them. The game's end is scored by
@@ -36,8 +39,10 @@ from anvil.v2 import contract as C
 # The event that says whose turn began, as events.yaml names it. It is data: the reader
 # needs a turn's owner to find one cycle of turns, and the view gives it nowhere else.
 TURN_EVENT = {"kind": "TurnBegan", "owner": "turnOwner"}
-# The record the view itself writes for the acting seat of an undone action.
-REFUSED = "Refused"
+# The records the view itself writes for the acting seat: of an undone action or a call
+# refused whole, and of an action the engine rolled back.
+REFUSED = C.REFUSED
+ROLLED_BACK = C.ROLLED_BACK
 
 
 class FrameError(ValueError):
@@ -104,7 +109,7 @@ def history_kinds() -> frozenset[str]:
     """The event kinds that make a seat's history (events.yaml, `history`)."""
     kinds = C.events()
     keep = {k for part in ("bus", "added") for k, v in kinds[part].items() if v.get("history")}
-    return frozenset(keep | {REFUSED})
+    return frozenset(keep | {REFUSED, ROLLED_BACK})
 
 
 @dataclass
@@ -113,7 +118,8 @@ class Position:
 
     `ask` is the view's ask with its observation; `history` the windowed
     events, oldest first; `pending` the seat's earlier answers that no event
-    shows yet. `answer` is in the view's option places. `s` is the frame's
+    shows yet. `answer` is in the view's option places, and holds no `ans`
+    for a fault that applied none. `s` is the frame's
     count of the ask: it joins a position to its record and is no input."""
 
     seat: int
@@ -139,7 +145,7 @@ class Position:
 
 
 # What a pending answer keeps of its ask: the fields that say which question it was.
-PENDING_CTX = ("cb", "step", "form", "host", "ak", "subj", "ai", "att", "q")
+PENDING_CTX = ("cb", "step", "form", "host", "ak", "subj", "ai", "att", "ci", "catt", "q")
 
 
 @dataclass
@@ -161,7 +167,7 @@ class SeatReader:
         self.view = C.SeatView(self.game, self.seat)
         self._kinds = history_kinds()
         self._open: dict[int, tuple[dict[str, Any], Position, int]] = {}
-        self._done: list[dict[str, Any]] = []      # the seat's answered asks, newest last
+        self._done: list[dict[str, Any]] = []      # the seat's answers no mark has closed, newest last
         self._owner: dict[int, int] = {}           # a turn's owner, as the events said it
         self._seen = 0                             # events of the view already read for owners
 
@@ -173,8 +179,7 @@ class SeatReader:
                 return None
             events = self.view.history()
             history, cut = self._window(events, ask.get("t", 0))
-            pos = Position(self.seat, r["s"], self.view.header, ask, history,
-                           self._pending(ask, len(events)), cut)
+            pos = Position(self.seat, r["s"], self.view.header, ask, history, self._pending(r), cut)
             self._open[r["s"]] = (r, pos, len(events))
             self.counts["asks"] += 1
             return pos
@@ -194,8 +199,15 @@ class SeatReader:
                                        if 0 <= p < len(dec["opts"]) else -1
                                        for p in tried["picks"]]}
                 pos.tried = tried
-            self._done.append(self._kept(pos, n_events))
+            if pos.answer is not None and "ans" in pos.answer:
+                self._done.append(self._kept(pos, dec))
             return pos
+        if k == "mark" and r.get("p") == self.seat:
+            # The frame's own ids join an answer to its action and its call; neither is an input.
+            if r["m"] in C.CLOSES:
+                self._done = [d for d in self._done if d["act"] != r["act"]]
+            elif r["m"] == "redo":
+                self._done = [d for d in self._done if d["call"] != r["call"]]
         self.view.feed(r)
         return None
 
@@ -236,30 +248,23 @@ class SeatReader:
 
     # --- the seat's answers that no event shows yet ----------------------------
 
-    def _kept(self, pos: Position, n_events: int) -> dict[str, Any]:
+    def _kept(self, pos: Position, dec: dict[str, Any]) -> dict[str, Any]:
         ask, ans = pos.ask, (pos.answer or {}).get("ans") or {}
         item: dict[str, Any] = {k: ask[k] for k in PENDING_CTX if k in ask}
         if "picks" in ans:
             item["picks"] = [ask["opts"][p] for p in ans["picks"]]
         elif "num" in ans:
             item["num"] = ans["num"]
-        return {"item": item, "act": ask.get("act"), "cb": ask["cb"], "t": ask.get("t"),
-                "ph": ask.get("ph"), "events": n_events}
+        return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t")}
 
-    def _pending(self, ask: dict[str, Any], n_events: int) -> list[dict[str, Any]]:
-        act = ask.get("act")
-        if act is not None:
-            self._done = [d for d in self._done if d["act"] == act]
-            return [d["item"] for d in self._done]
-        run: list[dict[str, Any]] = []
-        for d in reversed(self._done):
-            if (d["act"] is not None or d["cb"] != ask["cb"] or d["events"] != n_events
-                    or d["t"] != ask.get("t") or d["ph"] != ask.get("ph")):
-                break
-            run.append(d)
-        run.reverse()
-        self._done = run
-        return [d["item"] for d in run]
+    def _pending(self, dec: dict[str, Any]) -> list[dict[str, Any]]:
+        """The seat's earlier answers an ask is given: those of its action when
+        it has one, else those of its engine call. An action and a call end
+        with their turn, so an older turn's answers are let go here."""
+        self._done = [d for d in self._done if d["t"] == dec.get("t")]
+        if "act" in dec:
+            return [d["item"] for d in self._done if d["act"] == dec["act"]]
+        return [d["item"] for d in self._done if d["act"] is None and d["call"] == dec["call"]]
 
 
 @dataclass
