@@ -9,10 +9,11 @@ surface shared across formats: Forge paths, name resolution (forge_db), and
 the per-format CURRENT-pin/manifest/install-verification helpers everything
 else (encoder, harness, visualizer) goes through.
 
-Two formats can be fetched/built/installed independently and coexist: each
-gets its own data/pool/<fmt>/ directory, its own CURRENT pin, and its own
-Forge user-deck install subdir, so two operators (or one operator on two
-tracks) never clobber each other's pool state. format="dc" is the default
+Formats are fetched/built/installed independently and coexist: each gets its
+own data/pool/<fmt>/ directory, its own CURRENT pin, and its own Forge
+user-deck install subdir, so two operators (or one operator on two tracks)
+never clobber each other's pool state. anvil.pool.precon is the Commander
+precon pool, built from the benchmark's deck files. format="dc" is the default
 everywhere for backward compatibility — the M1-M6 track's pool keeps living
 directly under data/pool/ (no migration), unlike pauper and any later format
 which nest under data/pool/<fmt>/.
@@ -45,8 +46,14 @@ CARDSFOLDER = FORGE_DIR / "forge-gui/res/cardsfolder"
 FORGE_USER_DIR = Path(os.environ.get("FORGE_USER_DIR", Path.home() / ".forge"))
 
 # per-format Forge deck-store subdir: DC decks are Commander-zone decks,
-# Pauper decks are ordinary constructed decks with a real sideboard.
-FORGE_DECKS_SUBDIR = {"dc": "decks/commander", "pauper": "decks/constructed"}
+# Pauper decks are ordinary constructed decks with a real sideboard. Precon
+# decks are Commander decks too; their manifest names each file with its
+# folder under the store (anvil.pool.precon.STORE_SUBDIR).
+FORGE_DECKS_SUBDIR = {
+    "dc": "decks/commander",
+    "pauper": "decks/constructed",
+    "precon": "decks/commander",
+}
 
 # data/pool/ itself IS the dc pool dir (pre-existing, un-migrated: M6 is
 # live on this pin). Every other format nests under data/pool/<fmt>/.

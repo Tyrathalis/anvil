@@ -815,18 +815,25 @@ def create(a, queue: "dict | None" = None) -> Path:
         # (index // gpp) is identical to the run it extends — pair_schedule is
         # prefix-stable in n_pairs, so the shared prefix matches by construction
         n_pairs = -(-(a.start_index + a.games) // a.games_per_pair)  # ceil
-        pairs = pair_schedule([d["file"] for d in pool["decks"]], n_pairs, a.seed_base)
+        # the installed-deck gate above is on every deck; the schedule is on the
+        # subset asked for (all of them unless the pool has a holdout and the run names a side)
+        pool_decks = getattr(a, "pool_decks", "all")
+        from anvil.pool.precon.holdout import select
+
+        decks, holdout_sha = select(pool["decks"], pool_decks, pool_format, pool["pool_version"])
+        pairs = pair_schedule([d["file"] for d in decks], n_pairs, a.seed_base)
         write_pairs_file(run_dir / "pairs.txt", pairs)
         pool_fields = {
             "pool_format": pool_format,
             "pool_version": pool["pool_version"],
+            **({"pool_decks": pool_decks, "holdout_sha256": holdout_sha} if holdout_sha else {}),
             "pairs_file": "pairs.txt",
             "pairs_sha256": _sha256(run_dir / "pairs.txt"),
             "n_pairs": n_pairs,
             "games_per_pair": a.games_per_pair,
         }
         print(
-            f"[harness] pool {pool_format}/{pool['pool_version']}: {len(pool['decks'])} decks -> "
+            f"[harness] pool {pool_format}/{pool['pool_version']}: {len(decks)} decks ({pool_decks}) -> "
             f"{n_pairs} pairs x {a.games_per_pair} games"
         )
 
