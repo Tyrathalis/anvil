@@ -2516,3 +2516,50 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
 - *Not checked.* The figure's unit and how a pod becomes a skill value; what machine the timings are from; whether
   the 6 games a second and the table's 7.8 by the mean are the same measurement; mtg-kernel's and the Rust port's
   card coverage. None of enzie's code was read, since none is public.
+
+#### 12-18, the thread opened on the speed exchange: where Forge's time goes, by paul.edouard's reading (read 12-18 from the user's paste; nothing posted from here)
+
+- The thread opens on enzie's 15:11 message, recorded above.
+- **paul.edouard (15:20)** posted a reading of the Java and Rust codebases side by side, "in case there is something
+  useful there to change on the java side". It is quoted text, and it says of itself that the order is a reading
+  and "not a measure". Its five points, in its order:
+  1. **The screen's copy.** Forge keeps a copy of the game for the screen even with no screen. Every change to a
+     card updates its view object (`CardView`, `PlayerView`): property maps, events, the game log, card text
+     rebuilt. The Rust engine has none of it. "I'd bet this is the biggest share."
+  2. **Strings.** Card types, keywords and conditions are text. A rule like `Creature.YouCtrl+powerGE3` is parsed
+     again at each check, and amounts like `Count$...` are recomputed from text. Rust turns them into numbers and
+     bitsets once, when the cards load.
+  3. **Static effects.** At each check of the board Forge takes every continuous effect off every card and puts
+     them all back. An earlier Java profile of paul.edouard's put the walk over replacement effects at 20% and the
+     static checks at 8%. Rust does the same rule work on a compact state.
+  4. **Memory.** A Forge card is a heavy object of maps and lists. Copying a game takes 10 ms in Java against
+     0.001 ms in Rust, and Java's collector runs all the time. Rust allocates about 8 MB for a whole game.
+  5. **The plumbing.** Forge runs the game on its own thread, synchronised with the deciders, with an event bus
+     and logging.
+- **enzie (15:23):** "It's the card representation and the static effects."
+- *Our record, against our own profile.* We measured four of the five on 09-14, on one worker of search self-play
+  on the old engine, where 92% of samples sat under the search's copies
+  ([M12 record](m12-running-record.md), 09-14 19:00). The shares are inclusive and overlap.
+
+  | Point | paul.edouard | Ours, 09-14 (idle box / fleet) |
+  |---|---|---|
+  | View objects | "the biggest share", a bet | 19.9% / 18.2% |
+  | Replacement-effect walk | 20% | 22.9% / 26.7% |
+  | Static checks | 8% | 23.6% / 11.7% |
+  | The game copy | 10 ms a copy | 17.5% / 22.0% of samples |
+  | Collector | "runs all the time" | 0.5% / 1.4% of CPU |
+
+  - **The views are not free to drop in Java.** We tried the switch the same night and dropped it: the engine reads
+    card views as state outside the GUI ([M12 record](m12-running-record.md), 09-14 20:50). That is worth saying to
+    paul.edouard before anyone spends a week on it.
+  - **Replacement effects and statics are the measured centre, as enzie says.** Three quarters of our replacement
+    share was `cantHappenCheck`, which walks every card in the game at each event. That is the class enzie's
+    incremental state removes, and the piece of that work most worth reading when it is sent (`O-164`).
+  - **The collector is not our cost.** It was about 1% of CPU. WalnutBoat's 27 to 42% (10-23) was under G1 on
+    another workload.
+  - **The copy is no longer on our path.** A copy took 37 to 77 ms in the pin's forkcheck rows, against the 10 ms
+    quoted here. The first v2 run plays no copy: it marks and undoes in the mainline, at a median of 27 ms and
+    13 ms (12-17). The view share that sat on copier-built cards goes with the copies; the share on last-known
+    copies stays.
+  - **Not measured by us:** the string parsing and the thread plumbing as shares of their own, and any profile of
+    plain heuristic play on the pin. The 09-14 profile is of search play on an engine three merges old.
