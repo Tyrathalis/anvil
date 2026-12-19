@@ -13,7 +13,7 @@ A format touches four layers. Each has its own name in the commands, so it helps
 | Layer | What it decides | Where it is set |
 |---|---|---|
 | **Game type** | the rules the engine plays: starting life, command zone, mulligan | `--format` on the harness, `final_read.py` and `selfplay.py`: a Forge `GameType` name (`Commander`, `Constructed`) |
-| **Pool slot** | the deck shape the build accepts, the banlist it applies, where the decks live | `--format` on `anvil.pool` / `anvil.encoder`, `--pool-format` everywhere else: `dc` or `pauper` today |
+| **Pool slot** | the deck shape the build accepts, the banlist it applies, where the decks live | `--format` on `anvil.pool` / `anvil.encoder`, `--pool-format` everywhere else: `dc`, `pauper` or `precon` today |
 | **Model format row** | the format one-hot and scalars (start life, deck size, singleton, command zone, mulligan variant) the network reads | `anvil/encoder/vocab_mtg.json` (`formats`, `format_features`) + the `fmt_*` column in `GLOBAL_FEATURES` (`anvil/encoder/transform.py`) |
 | **Research assets** | evalset pairs, the critic, calibration maps, reference numbers | per pool and per engine era (last section) |
 
@@ -26,6 +26,7 @@ never guesses.
 | Format | Pool slot | Model row | Status |
 |---|---|---|---|
 | **1v1 Commander** (40 life, 100-card singleton, command zone) | `dc` | `Commander` | **works end to end**; the project's own pool |
+| **1v1 Commander on Forge deck files** (decks as printed, no ban list) | `precon` | `Commander` | **the pool builds and heuristic games run**; no model has trained on it ([quickstart](quickstart-custom-pool.md), section 3a) |
 | **Constructed** (60-card, or 40-card untested; sideboard) | `pauper` (the name is historical; any lists) | `Constructed` | **row landed 2026-09-27** ([ADR-0120](../decisions/ADR-0120-constructed-model-row.md)): proven at the encoder and the checkpoint loader (the identity tests); the step-4 smoke on played Constructed games is still owed ([ADR-0126](../decisions/ADR-0126-m12-closeout.md), clause 5). The pool pipeline works (`--banlist none` for your own lists) |
 | Anything else Forge plays (Brawl, Oathbreaker, Limited as its own type, …) | none | none | needs a slot and a row (the checklist below) |
 | Multiplayer | — | — | not supported: the bridge, the reads and the value head are 1v1 |

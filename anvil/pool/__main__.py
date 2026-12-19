@@ -5,11 +5,15 @@
   python -m anvil.pool [--format dc|pauper] build
   python -m anvil.pool [--format dc|pauper] install
   python -m anvil.pool [--format dc|pauper] status
+  python -m anvil.pool --format precon build --source DIR [--no-pin]
+  python -m anvil.pool --format precon install|status
 
---format defaults to dc (the original, un-migrated pool at data/pool/). Both
-formats have independent CURRENT pins and Forge deck-store subdirs (DC ->
-decks/commander/, Pauper -> decks/constructed/), so they can be fetched,
-built, and installed side by side without conflicting.
+--format defaults to dc (the original, un-migrated pool at data/pool/). Each
+format has its own CURRENT pin and Forge deck-store subdir (DC ->
+decks/commander/, Pauper -> decks/constructed/, precon -> a folder under
+decks/commander/), so they can be fetched, built, and installed side by side
+without conflicting. The precon slot (anvil.pool.precon) has no fetch and no
+banlist: its source is the benchmark's deck folder, named with --source.
 """
 
 from __future__ import annotations
@@ -18,13 +22,14 @@ import argparse
 import json
 import shutil
 import sys
+from pathlib import Path
 
 from anvil.pool import forge_user_decks, pool_dir
 
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="anvil.pool")
-    p.add_argument("--format", choices=["dc", "pauper"], default="dc")
+    p.add_argument("--format", choices=["dc", "pauper", "precon"], default="dc")
     sub = p.add_subparsers(dest="verb", required=True)
     f = sub.add_parser("fetch", help="fetch new decklists from mtgtop8")
     f.add_argument("--since", help="skip events before YYYY-MM(-DD)")
@@ -46,6 +51,18 @@ def main() -> None:
         "(the default; the slot drops decks that hit it), none = no exclusion (your own lists, "
         "no snapshot needed). Ignored by the dc pipeline.",
     )
+    b.add_argument(
+        "--source",
+        type=Path,
+        default=None,
+        help="the precon slot's deck folder (decks/pc-NNN.dck and deck-map.json), "
+        "e.g. data/benchmark/precons-178. Required there; ignored by the other pipelines.",
+    )
+    b.add_argument(
+        "--no-pin",
+        action="store_true",
+        help="precon slot: write the manifest and leave the slot's CURRENT as it is.",
+    )
     sub.add_parser("install", help="copy built .dck files into the Forge profile")
     sub.add_parser("status", help="raw/built state summary")
     a = p.parse_args()
@@ -56,6 +73,8 @@ def main() -> None:
     FORGE_USER_DECKS = forge_user_decks(a.format)
     RAW_DECKS_DIR = POOL_DIR / "raw" / "decks"
 
+    if a.format == "precon" and a.verb in ("fetch", "banlist"):
+        sys.exit("the precon slot has no fetch and no banlist: its decks come from --source on build")
     if a.verb == "fetch":
         import importlib
 
@@ -71,18 +90,24 @@ def main() -> None:
 
         build = importlib.import_module(f"{pool_pkg}.build").build
         kw = {}
+        if a.format == "precon":
+            if a.source is None:
+                sys.exit("--format precon build needs --source (e.g. data/benchmark/precons-178)")
+            kw = {"source": a.source, "pin": not a.no_pin}
         if a.format == "pauper":
             if a.main_size:
                 kw["main_size"] = a.main_size
             kw["banlist"] = a.banlist
         print(json.dumps(build(**kw), indent=2))
     elif a.verb == "install":
-        dcks = sorted(DECKS_OUT_DIR.glob("*.dck"))
+        # the precon slot files its decks one folder down, as the deck store holds them
+        dcks = sorted(DECKS_OUT_DIR.rglob("*.dck"))
         if not dcks:
             sys.exit(f"nothing built — run `python -m anvil.pool --format {a.format} build` first")
-        FORGE_USER_DECKS.mkdir(parents=True, exist_ok=True)
         for d in dcks:
-            shutil.copy2(d, FORGE_USER_DECKS / d.name)
+            dst = FORGE_USER_DECKS / d.relative_to(DECKS_OUT_DIR)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(d, dst)
         print(f"installed {len(dcks)} decks -> {FORGE_USER_DECKS}")
     elif a.verb == "status":
         raws = len(list(RAW_DECKS_DIR.glob("*.txt"))) if RAW_DECKS_DIR.exists() else 0

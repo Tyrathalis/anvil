@@ -76,6 +76,46 @@ def load_names() -> dict[str, str]:
     return {normalize(n): canonical for n, canonical in names.items()}
 
 
+def parse_ai_hints(script: str) -> list[str]:
+    """card-script text -> the values of its `AI:` lines, sorted.
+
+    `RemoveDeck:All` keeps a card out of every deck Forge builds for its AI,
+    `RemoveDeck:Random` out of the decks it builds at random, and
+    `RemoveDeck:NonCommander` out of AI decks that are not Commander decks
+    (CardRules.Reader in forge-core). They say the stock AI plays the card
+    badly or not at all. The rules engine runs the card either way."""
+    return sorted({line[3:].strip() for line in script.splitlines() if line.startswith("AI:")})
+
+
+def _scan_ai_hints() -> dict[str, list[str]]:
+    hints: dict[str, list[str]] = {}
+    for path in CARDSFOLDER.rglob("*.txt"):
+        script = path.read_text(encoding="utf-8", errors="replace")
+        found = parse_ai_hints(script)
+        if found:
+            for name in parse_card_names(script):
+                hints[name] = found
+    return hints
+
+
+def load_ai_hints() -> dict[str, list[str]]:
+    """normalized name -> its script's `AI:` hints, for every face and flavor
+    name of a script that carries one; cached per fork commit."""
+    commit = fork_commit()
+    cache = CACHE_DIR / f"forge-aihints-v1-{commit[:12]}.json"
+    if cache.exists():
+        hints = json.loads(cache.read_text())
+    else:
+        hints = _scan_ai_hints()
+        if len(hints) < 1000:
+            raise RuntimeError(
+                f"cardsfolder scan found only {len(hints)} hinted names at {CARDSFOLDER} — wrong FORGE_DIR?"
+            )
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(hints))
+    return {normalize(n): h for n, h in hints.items()}
+
+
 def resolve(raw: str, universe: dict[str, str], overrides: dict[str, str]) -> str | None:
     """Resolution ladder: override -> exact-normalized -> front face of a
     split/DFC written as 'A // B' or 'A / B'. None = unresolved."""

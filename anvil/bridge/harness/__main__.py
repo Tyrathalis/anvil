@@ -42,10 +42,10 @@ def main() -> None:
     )
     la.add_argument(
         "--pool-format",
-        choices=["dc", "pauper"],
+        choices=["dc", "pauper", "precon"],
         default="dc",
         help="which pool (--pool mode) to schedule pairs from; "
-        "dc -> Commander decks, pauper -> Constructed decks "
+        "dc and precon -> Commander decks, pauper -> Constructed decks "
         "(pair with --format Constructed)",
     )
     la.add_argument("--workers", type=int, default=16)

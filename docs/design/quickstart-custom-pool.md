@@ -148,6 +148,38 @@ uv run python -m anvil.encoder embed --model qwen3 --format $SLOT
 This writes `data/embeddings/<pool_version>-qwen3.safetensors`. The pool version is the
 `ACTIVE` line of `uv run python -m anvil.pool --format $SLOT status`.
 
+### 3a. A second Commander pool from Forge deck files: the `precon` slot
+
+The `dc` slot's build rewrites `data/pool/CURRENT`, the pin every run resolves. A second
+Commander pool that must not move that pin goes in the `precon` slot, which keeps its manifest,
+decks and its own `CURRENT` under `data/pool/precon/`. Its source is a folder of Forge `.dck`
+files, not MTGO exports: `decks/pc-NNN.dck` and a `deck-map.json` that gives each file a `name`
+and a `year`. The precon benchmark's folder has that shape
+(`scripts/precon_benchmark_decks.py --out data/benchmark/precons-178 --install
+~/.forge/decks/commander/anvil-precons-178`).
+
+```bash
+uv run python -m anvil.pool --format precon build --source data/benchmark/precons-178
+```
+
+- **No ban list applies and nothing is fetched.** A deck is taken as printed: 100 cards, one
+  commander or two. `fetch` and `banlist` refuse on this slot.
+- **A deck keeps its file, bytes and name.** The manifest names it with the store folder
+  (`anvil-precons-178/pc-000.dck`), which is the name a worker resolves under
+  `~/.forge/decks/commander/`. `install` copies the folder there; it changes nothing when the
+  benchmark's decks are already installed.
+- **Every output carries the pool version in its name:** `pool-<version>.json`,
+  `card-check-<version>.json` and `report-<version>.md`. The card check lists each card with no
+  script at the fork commit and each card that carries an `AI:RemoveDeck` hint, by deck. A deck
+  with an unscripted card is excluded and named.
+- **`--no-pin`** writes the manifest and leaves the slot's `CURRENT` as it is.
+- **The build refuses a folder that holds another format's pin,** so it cannot be pointed at the
+  Duel Commander pool.
+
+Embed with `--format precon`, and schedule games over the pool with `--pool --pool-format precon
+--format Commander`. In a git worktree of Anvil, `ANVIL_POOL_DIR` names the main checkout's
+`data/pool`.
+
 ## 4. Generate the imitation corpus
 
 Heuristic-vs-heuristic games with every decision recorded. `--bridge-seats 2` names a seat that
