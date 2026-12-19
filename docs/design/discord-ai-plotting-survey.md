@@ -2549,9 +2549,12 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
   | The game copy | 10 ms a copy | 17.5% / 22.0% of samples |
   | Collector | "runs all the time" | 0.5% / 1.4% of CPU |
 
-  - **The views are not free to drop in Java.** We tried the switch the same night and dropped it: the engine reads
-    card views as state outside the GUI ([M12 record](m12-running-record.md), 09-14 20:50). That is worth saying to
-    paul.edouard before anyone spends a week on it.
+  - **The views are not free to drop in Java.** We surveyed a views-off switch the same night and dropped it
+    unbuilt: the engine reads card views as state outside the GUI (the state name, zone and controller, two
+    compares of card text, the transform marker, the copier's hidden-info prune), so a blanket switch changes
+    rules outcomes. The subset safe to skip was about a third of the 20%
+    ([M12 record](m12-running-record.md), 09-14 20:50). Over half of the share was last-known copies recomputing a
+    full view at each event. That is worth saying to paul.edouard before anyone spends a week on it.
   - **Replacement effects and statics are the measured centre, as enzie says.** Three quarters of our replacement
     share was `cantHappenCheck`, which walks every card in the game at each event. That is the class enzie's
     incremental state removes, and the piece of that work most worth reading when it is sent (`O-164`).
