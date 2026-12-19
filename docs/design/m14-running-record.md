@@ -381,3 +381,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The engine's word, `precon-pool-train-smoke`.** 32 heuristic games on the training side on the pin's jar, two a pair on 16 pairs: every game ended as won and no pair held a held-out deck, in 75 seconds on 4 workers.
   - **Left to `O-070`.** The benchmark's document and the read that takes the guard's place. `heldout` pairs held-out decks with each other, and the document may want another pairing.
   - **Surprised:** the draw's unseen share runs from 14.9% to 54.3% across the 18 decks, so a figure on held-out decks mixes decks the model has nearly seen with decks that are half new, and a read by deck will say more than the pooled one.
+
+- **12-19 11:00, the user agrees to six decks an era, and the session's documentation is checked at the user's question.** The count of the holdout is now the user's; the rule of the draw stays this session's. The benchmark's document is routed: `O-070`, to Build 4, written before the precon run's first rung generates a game.
+  - **Two gaps closed.** The plan's line on the second run said the run is on all 178 decks, and it now says 160 train and 18 are held out. The question of training with a card's identity row dropped was written in the findings and had no item; it is `O-180`, routed to Build 2.
+  - **Not written, on purpose.** The pool is not in the state of record, since no run uses it. No ADR is written: ADR-0146 gives the holdout to `O-070`'s document, and until that exists the ruling is in the registry and here.

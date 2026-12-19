@@ -19,4 +19,4 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 Nothing waits on the user.
 
-The registry holds 82 open and 5 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 83 open and 5 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

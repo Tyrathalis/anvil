@@ -112,3 +112,5 @@ The options:
 - **The engine's word, `precon-pool-train-smoke`.** 32 heuristic games on the training side, two a pair on 16 pairs, on the pin's jar: every game ended as won, no pair held a held-out deck, in 75 seconds on 4 workers.
 
 **Still `O-070`'s to write:** the benchmark's document, the read that takes the guard's place (which opponents a held-out deck meets, and its bar), and the note above that a held-out deck here is about one third unseen cards where today's guard reads on 79.8%. `heldout` as built pairs held-out decks with each other, and the document may want another pairing.
+
+**The user agreed to six an era the same day, after the draw.** The count is now the user's and the rule of the draw is this session's. The question of training with the identity row dropped is registered as `O-180`.
