@@ -1,0 +1,267 @@
+"""The server's side of the wire client's proof (`scripts/v2_serve.py`; registry `O-096`), and the two things
+the fork holds a copy of: the wire's schema and the catalogue's hash."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import grpc
+import pytest
+
+from anvil.v2 import contract as C
+from anvil.v2 import serve, transport
+from anvil.v2.pb import wire_pb2 as pb
+from tests._v2_runs import write_frames
+from tests.test_v2_serve import frame, records, server
+from tests.test_v2_transport import Worker
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import b1_wire_report  # noqa: E402
+import v2_serve  # noqa: E402
+
+
+def lines(recs: list[dict]) -> list[bytes]:
+    return [(json.dumps(r) + "\n").encode() for r in recs]
+
+
+def session(recs: list[dict]) -> tuple[bytes, list[tuple[int, bytes, int]], bytes, int]:
+    """A frame as the fork's worker sends it: each record a line with its end, an ask at each of the model's."""
+    ls = lines(recs)
+    asks, at = [], 1
+    for n, r in enumerate(recs):
+        ret = next((x for x in recs[n + 1:] if x["k"] == "ret" and x["s"] == r.get("s")), None)
+        if r["k"] == "dec" and ret is not None and ret["by"] == "model":
+            asks.append((r["s"], b"".join(ls[at:n + 1]), at))
+            at = n + 1
+    return ls[0], asks, b"".join(ls[at:]), at
+
+
+def until(what, seconds: float = 5.0) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if what():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_a_streams_games_are_closed_when_it_ends_and_its_workers_next_session_holds_none_of_them():
+    srv = server()
+    rpc, bridge, port = transport.start(srv)
+    try:
+        game, asks, _ = serve.session_of(frame(), "g")
+        w = Worker(port)
+        next(w.replies)
+        w.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+        a = asks[0]
+        assert w.ask(ask=pb.Ask(game_id="g", seq=a.seq, records=a.records, first=a.first)).answer.held > 1
+        assert len(srv.games) == 1
+        again = Worker(port)                    # the same worker's name, on another stream
+        next(again.replies)
+        again.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+        got = again.ask(ask=pb.Ask(game_id="g", seq=a.seq, records=a.records, first=a.first)).answer
+        assert got.WhichOneof("answer") == "picks", "the new session's game is a new game"
+        w.replies.cancel()
+        assert until(lambda: bridge.abandoned == 1)
+        assert len(srv.games) == 1, "the stream that ended took its own game and no other"
+        again.close()
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+def test_a_second_server_is_refused_a_port_that_is_taken():
+    rpc, bridge, port = transport.start(server())
+    try:
+        with pytest.raises(OSError):
+            transport.start(server(), f"127.0.0.1:{port}")
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+def test_a_drain_reaches_every_worker():
+    rpc, bridge, port = transport.start(server())
+    try:
+        w = Worker(port)
+        next(w.replies)
+        assert w.ask(ping=pb.Ping(nonce=1)).ping.nonce == 1
+        bridge.drain("leaving")
+        assert next(w.replies).drain.reason == "leaving"
+        w.close()
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+def test_a_replayed_run_gives_its_answers_again_and_counts_an_ask_that_is_not_its_bytes(tmp_path):
+    recs = records()
+    run = write_frames(tmp_path / "run", [recs])
+    replay = v2_serve.Replay(run)
+    game, asks, rest, at = session(recs)
+    assert asks, "the fixture holds asks the model answered"
+    other = json.loads(game)
+    other["fork_commit"], other["players"][0]["ckpt"] = "another", "another"
+    replay.open("w/g0", (json.dumps(other) + "\n").encode())
+    rets = {r["s"]: r for r in recs if r["k"] == "ret"}
+    for seq, sent, first in asks:
+        ans = replay.answer([serve.Ask("w/g0", seq, sent, first)])[0]
+        want = rets[seq]
+        assert ans.fault is None and (ans.picks, ans.number) == (want["ans"].get("picks"), want["ans"].get("num"))
+        assert ans.logp == want["mdl"]["logp"] and ans.held == first + len(sent.splitlines())
+    end = json.loads(rest.splitlines()[-1])
+    end["ms"] = 123456                          # the wall time is the one thing of an end record a replay moves
+    replay.close("w/g0", b"".join(rest.splitlines(keepends=True)[:-1]) + (json.dumps(end) + "\n").encode(), at)
+    assert replay.stats == {"opened": 1, "answered": len(asks), "closed_the_same": 1}
+
+    replay.open("w/g0", game)
+    seq, sent, first = asks[0]
+    assert replay.answer([serve.Ask("w/g0", seq, sent.replace(b"\n", b" \n", 1), first)])[0].fault == "record"
+    assert replay.answer([serve.Ask("w/g0", *asks[1])])[0].fault == "record", "the game is read no further"
+    assert replay.stats["ask_not_the_recorded_bytes"] == 1
+
+
+def test_the_dump_is_the_frame_a_worker_sent(tmp_path):
+    recs = records()
+    replay = v2_serve.Dumping(v2_serve.Replay(write_frames(tmp_path / "run", [recs])), tmp_path / "dump")
+    game, asks, rest, at = session(recs)
+    replay.open("w#0/g0", game)
+    for seq, sent, first in asks:
+        replay.answer([serve.Ask("w#0/g0", seq, sent, first)])
+    replay.close("w#0/g0", rest, at)
+    assert (tmp_path / "dump" / "w_0-g0.jsonl").read_bytes() == b"".join(lines(recs))
+    replay.open("w#1/g0", game)
+    replay.close("w#1/g0")                      # a stream's end, not a worker's close
+    assert len(list((tmp_path / "dump").iterdir())) == 1
+
+
+class Schedule(v2_serve.Counted):
+    """Every answer is replaced, by the kinds the test names in turn."""
+
+    kinds: list[str] = []
+
+    def _draw(self, ask, what):
+        if what == "which":
+            return 0.0
+        table = v2_serve.VOID_KINDS if what == "void" else v2_serve.FAULT_KINDS
+        return (table.index(self.kinds.pop(0)) + 0.5) / len(table)
+
+
+def injected(kinds: list[str], void: bool) -> tuple[serve.Server, grpc.Server, Schedule, Worker, list[serve.Ask]]:
+    Schedule.kinds = list(kinds)
+    Schedule.fault_rate, Schedule.void_rate = (0.0, 1.0) if void else (1.0, 0.0)
+    srv = server()
+    rpc, bridge, port = transport.start(srv, bridge_class=Schedule, deadline_ms=200)
+    assert isinstance(bridge, Schedule)
+    game, asks, _ = serve.session_of(frame(), "g0")
+    w = Worker(port)
+    next(w.replies)
+    w.send(game_open=pb.GameOpen(game_id="g0", game_record=game))
+    return srv, rpc, bridge, w, asks
+
+
+def test_an_injected_fault_is_sent_in_the_answers_place_and_counted_by_callback_and_reason():
+    kinds: list[str] = [k for k in v2_serve.FAULT_KINDS if k != "record"]
+    srv, rpc, bridge, w, asks = injected(kinds + ["record"], void=False)
+    try:
+        decs = {r["s"]: r for r in records() if r["k"] == "dec"}
+        want = []
+        for kind, a in zip(kinds + ["record"], asks):
+            got = w.ask(ask=pb.Ask(game_id="g0", seq=a.seq, records=a.records, first=a.first)).answer
+            dec = decs[a.seq]
+            if kind in serve.FAULTS:
+                assert got.WhichOneof("answer") == "fault" and got.fault == transport.FAULT[kind]
+                assert got.held == (a.first if kind == "record" else a.first + len(a.records.splitlines()))
+                want.append((dec["cb"], kind))
+                continue
+            want.append((dec["cb"], "invalid_reply"))
+            which = got.WhichOneof("answer")
+            if kind == "invalid:unset":
+                assert which is None
+            elif kind == "invalid:kind":
+                assert which == ("picks" if dec["form"] == "number" else "number")
+            else:
+                ans = {"num": got.number} if which == "number" else {"picks": list(got.picks.indices)}
+                assert C.check_answer(dec, ans), f"{kind} made a reply the ask takes"
+        assert len(want) == len(v2_serve.FAULT_KINDS) <= len(asks)
+        c = bridge.counters()
+        assert len(c["games"]) == 1 and c["games"][0]["g"] == "g0" and c["games"][0]["void"] is None
+        counted = sorted((f["cb"], f["why"]) for f in c["games"][0]["faults"] for _ in range(f["n"]))
+        assert counted == sorted(want)
+        w.close()
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+@pytest.mark.parametrize("kind", v2_serve.VOID_KINDS)
+def test_an_injected_loss_is_one_a_worker_can_only_void_on(kind):
+    srv, rpc, bridge, w, asks = injected([kind], void=True)
+    try:
+        a = asks[0]
+        w.send(ask=pb.Ask(game_id="g0", seq=a.seq, records=a.records, first=a.first))
+        if kind == "drop":
+            with pytest.raises(grpc.RpcError):
+                next(w.replies)
+        elif kind in ("desync", "cursor"):
+            got = next(w.replies).answer
+            assert (got.seq, got.held) != (a.seq, a.first + len(a.records.splitlines()))
+        else:
+            started = time.monotonic()
+            if kind == "late":
+                assert next(w.replies).answer.seq == a.seq
+                assert time.monotonic() - started > 0.2, "the answer came after the deadline the worker was told"
+            else:
+                time.sleep(0.4)
+                assert w.ask(ping=pb.Ping(nonce=5)).ping.nonce == 5, "nothing was sent for the ask"
+        assert bridge.counters()["games"][0]["void"] == f"{kind}@{a.seq}"
+        if kind != "drop":
+            w.close()
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+def test_the_report_reads_two_runs_frames_and_the_servers_records(tmp_path, capsys):
+    recs = records()
+    a = write_frames(tmp_path / "a", [recs])
+    moved = json.loads(json.dumps(recs))
+    moved[0]["fork_commit"], moved[-1]["ms"] = "another", 5
+    b = write_frames(tmp_path / "b", [moved])
+    assert b1_wire_report.main_of(["frames", str(a), str(b), "--require"]) == 0
+    ev = next(i for i, r in enumerate(moved) if r["k"] == "ev")
+    del moved[ev]
+    c = write_frames(tmp_path / "c", [moved])
+    assert b1_wire_report.main_of(["frames", str(a), str(c), "--require"]) == 3
+    assert b1_wire_report.main_of(["frames", str(a), str(c), "--require", "--same-play"]) == 0
+    dump = tmp_path / "dump"
+    dump.mkdir()
+    (dump / "w_0-g0.jsonl").write_bytes(b"".join(lines(recs)))
+    assert b1_wire_report.main_of(["received", str(a), str(dump), "--require"]) == 0
+    (dump / "w_0-g0.jsonl").write_bytes(b"".join(lines(recs))[:-2] + b" \n")
+    assert b1_wire_report.main_of(["received", str(a), str(dump), "--require"]) == 3
+    capsys.readouterr()
+
+
+def fork_dir() -> Path:
+    return Path(os.environ.get("FORGE_DIR") or ROOT.parent / "forge")
+
+
+def test_the_forks_copies_of_the_wire_and_of_the_catalogues_hash_are_the_contracts():
+    """The fork cannot read Anvil's files when it is built, so it holds the wire's schema as a file and the
+    catalogue's hash as a constant. A session opens only where both sides hold one catalogue."""
+    frame_java = fork_dir() / "forge-ai/src/main/java/forge/ai/anvil/V2Frame.java"
+    proto = fork_dir() / "forge-gui-desktop/src/main/proto/anvil_v2_wire.proto"
+    if not frame_java.exists() or not proto.exists():
+        pytest.skip("no fork checkout that holds the wire client")
+    held = re.search(r'CATALOGUE_SHA256 = "([0-9a-f]{64})"', frame_java.read_text())
+    assert held and held.group(1) == C.catalogue_sha256(), "the fork was built with another callbacks.yaml"
+    assert hashlib.sha256(proto.read_bytes()).hexdigest() == hashlib.sha256(
+        (C.HERE / "wire.proto").read_bytes()).hexdigest()

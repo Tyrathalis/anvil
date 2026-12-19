@@ -80,7 +80,7 @@ def test_a_workers_session_gets_the_answers_the_server_gives(served):
     failed = w.ask(eval=pb.Eval(game_id="g7", seq=0, want_value=True)).eval_reply
     assert failed.failed
     assert w.ask(ping=pb.Ping(nonce=1)).ping.nonce == 1               # the close was taken in its place
-    assert "w0/g7" not in srv.games and sum(srv.answered.values()) == len(asks)
+    assert not srv.games and sum(srv.answered.values()) == len(asks)
     w.close()
 
 
@@ -113,7 +113,7 @@ def test_two_workers_games_of_one_name_are_two_games(served):
     first = [next(w.replies).answer for w in (a, b)]
     assert all(x.WhichOneof("answer") == "picks" for x in first)
     assert list(first[0].picks.indices) == list(first[1].picks.indices)
-    assert {"a/g", "b/g"} <= set(srv.games)
+    assert sorted(k.split("#")[0] + "/" + k.split("/")[1] for k in srv.games) == ["a/g", "b/g"]
     a.close()
     b.close()
 
