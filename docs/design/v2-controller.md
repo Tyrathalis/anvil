@@ -1,6 +1,6 @@
 # v2's controller in the fork
 
-**Doc status:** reference · describes the classes under `forge-ai/src/main/java/forge/ai/anvil/V2*.java` on the fork's branch `v2-build1` as they stand; the history is in the [running record](m14-running-record.md), 12-18. It builds to [contracts](v2-contracts.md) section 2 and the frozen [interface](v2-interface.md) at version 4. The user accepted its four decisions 12-18 (the last section). The controller is not finished: it answers the priority ask, whose listing closes an option that cannot be paid for or aimed ("The listing's two tests", built 12-19), the choices an option carries and the asks listed under "The asks" below. The heuristic still answers payment, costs, targets and the callbacks not yet built, through one counted call, and it resolves the seat's own triggers whole.
+**Doc status:** reference · describes the classes under `forge-ai/src/main/java/forge/ai/anvil/V2*.java` on the fork's branch `v2-build1` as they stand; the history is in the [running record](m14-running-record.md), 12-18. It builds to [contracts](v2-contracts.md) section 2 and the frozen [interface](v2-interface.md) at version 4. The user accepted its four decisions 12-18 (the last section). The controller is not finished: it answers the priority ask, whose listing closes an option that cannot be paid for or aimed ("The listing's two tests", built 12-19), the choices an option carries and the asks listed under "The asks" below. The heuristic still answers payment, costs, targets and the callbacks not yet built, through one counted call, and it resolves the seat's own triggers whole. The seat is answered by v2's server over the wire ("The wire", built 12-19).
 
 ## The pieces
 
@@ -12,6 +12,7 @@
 6. **`V2Recorder`** is a heuristic seat's controller when frames are written. It is the stock AI's controller with each callback written as an ask that the heuristic answered (`by` `stock`).
 7. **`V2Controller`** is the model's seat. `-v2seat random` gives it to each bridged seat with the fork's seeded random answerer (`V2Answerer.Random`).
 8. **`V2Stops`** holds the fixed stops (contracts 2.10).
+9. **`V2Wire`** is a worker's session with v2's server, and **`V2GrpcTransport`** (in `forge-gui-desktop`, beside the old bridge's client) moves its messages. `-v2seat wire:<host>:<port>` gives the bridged seats to the server.
 
 ## A listing leaves the game as it found it, less three named things
 
@@ -76,7 +77,7 @@ The read's figures on the commit of record are in the [running record](m14-runni
 
 **The heuristic is reached through one call.** `V2Base.stock(callback, call)` is the only road to the seat's inner `PlayerControllerAi`. It counts the entry by its kind (the table under "The asks"), installs the inner controller as the player's for the length of the call, since the heuristic's code casts `player.getController()`, and puts the seat's controller back in a `finally`. A cost part is decided through `V2Costs`, which wraps the heuristic's decision maker so that each part takes the same road. Both files are generated once from the engine's 112 controller methods and 40 cost parts.
 
-**A priority ask.** `chooseSpellAbilityToPlay` lists the seat's options, writes the ask, and puts it to the seat's `V2Answerer`. The answer is the pass or one option, and the engine is handed that option's base ability. `getAbilityToPlay` and `chooseOptionalCosts`, which the engine's procedure asks next, are answered from the option itself: the option says which additional-cost copy and which optional costs it is.
+**A priority ask.** `chooseSpellAbilityToPlay` lists the seat's options, writes the ask, and puts it to the seat's `V2Answerer`. The ask is in the frame before the answerer is asked, since the wire sends the server the frame's own record. The answer is the pass or one option, and the engine is handed that option's base ability. `getAbilityToPlay` and `chooseOptionalCosts`, which the engine's procedure asks next, are answered from the option itself: the option says which additional-cost copy and which optional costs it is.
 
 ## The asks
 
@@ -105,6 +106,30 @@ The read's figures on the commit of record are in the [running record](m14-runni
 | `other:<callback>` | A row that is no decision: what the seat is shown, the lifecycle, and what is outside a game. |
 
 **Fixed stops.** `-Danvil.v2.stops=own:UPKEEP:empty,...` names the steps at which the seat's priority ask is not put to the model, and `-Danvil.v2.stops.share` (0.05) the share of those asks that is put all the same, drawn from a stream of the seat's own that is seeded from the game's seed. A skipped ask is written with its observation and options, marked `skip` `stop`, and answered with the pass. The frame's game record holds the list. With no list nothing is skipped; the list is fitted on the first rung's games.
+
+## The wire
+
+`-v2seat wire:<host>:<port>` gives every bridged seat to v2's server ([wire.proto](../../anvil/v2/contract/wire.proto); the server is [v2-network.md](v2-network.md)'s, started by `scripts/v2_serve.py`). The fork holds a copy of the schema (`forge-gui-desktop/src/main/proto/anvil_v2_wire.proto`) and the catalogue's hash as a constant (`V2Frame.CATALOGUE_SHA256`), and a test in Anvil fails when either is not the contract's.
+
+**The server is sent the frame's own bytes.** The frame hands the session every record as it is written (`V2Frame.Tap`). The game's record opens the game. An ask sends every record since the worker's last message for the game, the last of them the ask's own, and the end of the game sends what is left. Each message names the place of its first record, and each answer names the count the server holds. An answer whose count is not the count the worker sent voids the game: a gap or a repeat is never patched.
+
+**A worker holds one session, and a session one game at a time.** Every seat of a game that the model plays answers through it, so one server address serves every model seat of a worker. Two checkpoints in one game need a second address (Build 4). The game thread waits for each answer, so one ask is outstanding at a time.
+
+**An ask comes to one of three things** (the rulings of 12-19, in the [running record](m14-running-record.md)).
+
+- **An answer.** It is checked against the ask before it is taken: every pick an option's place, as many picks as the form and its bounds take, none twice unless the ask repeats, a number inside its range. The row carries the log probabilities, the temperature and whether the answer was taken without a draw, as the server sent them.
+- **A fault.** The server gave one of its six reasons, or the reply was not one the ask takes (`invalid_reply`), or the ask's record could not be written (`record`, raised by the worker with no ask sent). The stock answer is applied once and the row is stamped `fault` with the reason (contracts 2.2.3). The server's `record` means it reads the game no further: a game record it could not read, records that do not continue the game where it holds it, a game it does not hold. It is a fault whatever count the server names with it, the worker sends the game's asks no further, and every later ask of the game is the fault `record`, raised by the worker, to the game's end. Such a game is played whole on the heuristic's answers and is not void. At a priority ask the stock answer is the heuristic's own choice where that is one of the options the seat was offered, and the pass where the heuristic passes or picks what the ask does not offer (counted `fault_pick_not_offered`); the option is then played as any option of the seat's is. A step of an attack or a block has no stock answer of its own, so the whole declaration becomes the stock one, with the fault's reason. A fault inside an action is answered the same way, and the engine may then refuse the action; the undo takes it back and the seat is asked again. A fault voids nothing.
+- **A loss.** No answer came inside the deadline, the stream ended, the answer was another ask's, or an answer's count is not the count sent. The game is void: it ends with status `wire_void`, its frame's end record has cause `crash` and reason `wire_void`, and it has no score. What the engine still asks of the seat on the way out is answered by the heuristic and written nowhere (counted `void_stock:`). The session ends with the game, so a late answer is never read as a later ask's. The worker opens a new session before its next game and tries for two minutes (`-Danvil.v2.connect.ms`); a worker that gets none exits with code 4. No frame is sent twice and no game is played again. The plan's hold condition counts these voids. A loss inside an action leaves the game void all the same: the undo of the action puts the game's own flags back with the rest, and the seat's next ask ends the game again.
+
+**A server that is restarted** therefore costs each worker the game it had in flight, and no other. Between games the worker sends a ping down its stream and opens a new session where the ping does not come back in ten seconds (`-Danvil.v2.ping.ms`), so a stream that ended while the worker was between games costs it nothing. The server keeps a stream's games under the stream's own number and closes what a stream leaves open, so a worker's new session never meets what its old one held.
+
+**A game's close has no reply.** The end of a game sends its last records, and the wire at version 4 has no message that says the server got them. A game whose close could not be sent stands: every answer of it was the server's and the worker's frame is whole. The worker counts such closes and prints the count with its totals (`v2_wire`), and a close sent into a stream already ending is in no count. The server's copy of a game feeds nothing today; a reply to the close is owed before it does (`O-174`).
+
+**A worker that leaves for want of a server is not a crash.** It exits with code 4 when it gets no session, and with 0 when the server asks it to finish and leave. The harness issues its games again and skips none for it; three such exits in a row with no game played abort the run.
+
+**The deadline** is the server's (`ServerHello.default_deadline_ms`, 30 seconds from `scripts/v2_serve.py` unless `--deadline-ms` says otherwise); `-Danvil.v2.deadline.ms` sets another in the worker. It is an operational knob: no proof rests on its value.
+
+**Not built.** The value and allocation asks (`Eval`) are Build 5's and nothing sends them. The server's hello does not name its checkpoint, so the game record's `ckpt` is what the worker was told (`-v2ckpt`), or the server's address (`O-171`). Three asks stay in a frame with no answer row, and the frame checker at version 4 reports each (`O-172`): the ask a void game was lost in; a faulted step of a declaration, whose own fault is counted and whose stock declaration's rows carry the stamp (`O-140`); and an ask that came to a fault and whose stock answer the ask cannot hold, which so far is the heuristic cancelling a choice of modes that the ask gives a least count (counted `unrepresented:`). The draw clock counts the wire's wait with the rest of a game's wall time, so a slow server can turn a game into a draw and not a void (`O-175`).
 
 ## The point a refused action is undone from
 
@@ -135,12 +160,25 @@ An Opus instance briefed to break the proof read it before the pin moved ([revie
 
 The proof's figures on the commit of record are in the [running record](m14-running-record.md).
 
+**The wire has a proof of its own.** `scripts/b1_wire_proof.sh <tag>` plays the same 240 pairs and seeds in seven arms, with the controller on seat 0 and the heuristic on seat 1, and `scripts/b1_wire_report.py` reads them.
+
+- **random.** The stand-in answers, with no wire. Its frames are the frames the jar before the wire client wrote: the client moved nothing of a game it is not in.
+- **replay.** A server answers each ask with the answer the random arm's frame holds for it, and counts every ask whose records are not that frame's bytes. The games are the random arm's in every record.
+- **served-a and served-b.** A short imitation fit, served alone and sampled. The two launches are the same games, the server's copy of each game is its frame byte for byte, and the fault counters are the same on both sides.
+- **faults.** The same server with faults and losses put in answers' places by a schedule that is a function of the game, the ask and a seed: the server's six reasons, four replies no ask takes, five ways to lose a session, a stream dropped as a game is opened, and a game the server does not hold. A game is void exactly where the schedule lost it, at the ask and of the kind it names. Every other game's counters agree, and a game the server did not hold is played whole on the fault `record`.
+- **inner.** Faults and losses at the asks inside actions alone, with the listing's two tests off so that the engine refuses many of those actions: a fault inside an action the undo then takes back, and a loss inside one.
+- **restart.** The server is stopped under its workers twice and started again. Every game is whole or void, no worker's invocation has more void games than there were stops, and every game that is not void is served-a's in every record, with the engine's ids and one stats event's order of cards taken out (`O-173`).
+
+The frame checker runs on every arm. In the last three it reports the asks with no answer row, and the `open` read holds each to be one of the three kinds named under "The wire", and anything else to be a heuristic seat's cast the engine rolled back (`O-169`). The flags-off proofs and the undo point's proof are run on the same jar. An Opus instance briefed to break the client and the proof read both before the pin moved, and broke one claim ([review](../ops/opus-wire-review-2026-12-19.md)); the figures on the commit of record are in the [running record](m14-running-record.md), 12-19.
+
 ## Flags
 
 | Flag | What it does |
 |---|---|
 | `-v2frame <dir>` | Writes a frame a game. Heuristic seats get `V2Recorder`. |
 | `-v2seat random` | Each bridged seat is `V2Controller` with `V2Answerer.Random`, seeded from the game's seed. |
+| `-v2seat wire:<host>:<port>` | Each bridged seat is `V2Controller`, answered by v2's server at that address. It needs `-v2frame`. `-v2ckpt <name>` is the name the game's record gives the generating network. |
+| `-Danvil.v2.deadline.ms=<n>`, `.hello.ms`, `.connect.ms`, `.ping.ms` | The wire's deadline for an answer (the server's, 30,000 unless set), for the hello (60,000), how long a worker tries to open a session (120,000), and how long it waits for a ping between games (10,000). |
 | `-Danvil.v2.proof=inject\|oracle\|digest` | The undo point's proof (`ForkUndoMeasure.V2Proof`); `-Danvil.v2.proof.dir` is where the refused continuations are written and read, `.every` (3) and `.depth` (12) set the injections (of every three marked actions one is refused at a depth and one at its end), and `.walk` (1) walks the whole state at every nth marked action. `.asks=true` prints each folded ask's hash, `.dump=<n>` the digest at ask n, and in an oracle run `.upto=<n>` and `.only=<n>` play and undo the named attempts instead of skipping them, which finds by bisection the undone attempt after which two arms part. |
 | `-Danvil.v2.audit=on` | Walks the whole state around each snapshot and each listing and reports what the part left. |
 | `-Danvil.v2.skip=<parts>` | Switches parts of the writer off, for finding which part a difference comes from. `pay` and `tgt` are the listing's two tests. |

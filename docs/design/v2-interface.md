@@ -110,6 +110,7 @@ Seven cards of the pool name a card, all by the engine's test over the whole dat
 - **The grouping of tasks.**
 - **The encoder's form for a seat's unplaced cards,** which Build 2 chooses.
 - **The value and allocation messages,** which Build 5 owns.
+- **What a deadline's expiry, a lost stream, a restart and a drain do** is ruled in words and built, with no change to the wire ([v2-controller.md](v2-controller.md), The wire; the rulings of 12-19). A session holds one game at a time.
 - **The caps' values and the stops' list,** which the calibration and the first rung set. The schema fixes only where they are written.
 
 ## The second draft

@@ -32,6 +32,7 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 ## Serving
 
 - **`serve.Server`** is the session's logic on plain messages, and `transport.Bridge` wraps it in the wire's gRPC service. It reads the wire's records with `SeatReader`, so a served position is the trained one.
+- **A stream's games are its own.** The transport holds a game under its worker's name and its stream's number and closes what a stream leaves open when it ends, so a worker that lost its session and opened another never meets what the old one held. A second server is refused a port that is taken.
 - **A fault is a reply.** `record`, `trivial_ask`, `unfit`, `memory`, `model_error` and `server_decline` are each raised by a named condition and counted by callback and reason. A task is served only when the checkpoint's fit record says `served`. Nothing a worker sends raises out of the server: every record is read inside a guard, an ask is checked with `contract.check_ask` before it is read, and a batch whose forward pass fails is tried again one position at a time.
 - **A sampled answer** is drawn from a generator seeded by the salt, the game's seed, the seat and the ask's count.
 - **`alone=True`** serves each position in a batch of its own with deterministic operations, and is the same twice in every number. The batched mode's answers were the same in 10,936 of 10,936 asks; its log probabilities move in the sixth decimal.
@@ -52,6 +53,8 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 | `scripts/v2_reader_check.py` | A run reads and encodes end to end with no refusal, no unread field and no position over a limit; a mutation audit finds no scalar dropped silently. |
 | `scripts/v2_serve_check.py` | How often the batched server's answer differs from the server alone, and that alone is the same twice. |
 | `scripts/v2_train.py` | The training driver on stored frames; `--clone-of` and `--salt` clone a run. |
+| `scripts/v2_serve.py` | Serves a committed iteration to the fork's workers over the wire (`--alone`, `--sample`, `--deadline-ms`); `--counters` is the server's side of the fault counters, game by game. It also holds the two servers of the wire client's proof: one that answers from a recorded run, and a schedule of injected faults and losses ([v2-controller.md](v2-controller.md), The wire). |
+| `scripts/b1_wire_proof.sh`, `scripts/b1_wire_report.py` | The wire client's proof and its reads ([v2-controller.md](v2-controller.md), The proof). |
 | `scripts/v2_game_score.py` | A read's score through `anvil.outcome`, with games by kind, caps by reason and voids by cause. Several fits, a reference, the restated difference and the variance split are printed when named. |
 | `scripts/v2_arm_close.py` | A v2 arm's closeout packet from its file under `docs/data/arms/`: every read recomputed, every pre-registered rule tested, and nothing published under `--strict` while a run, an expectation or a rule holds ([guide](../data/README.md)). |
 | `scripts/avg_ckpts.py` | The weight average of v2 iterations (directories, or `--last N <run>`) or of old checkpoints (files). |

@@ -44,6 +44,8 @@ FORGE_GUI_DIR = FORGE_DIR / "forge-gui"
 RUNS_DIR = Path(os.environ.get("ANVIL_RUNS_DIR", Path(__file__).parents[3] / "data/runs"))
 PROTOCOL_VERSION = 0
 POLL_S = 2.0
+# AnvilRun exits with this when it can open no new session with v2's server (`-v2seat wire:`).
+V2_NO_SESSION_RC = 4
 
 
 YIELD_DRAW_STATUS = "yield_clock"  # a game the wall game clock drew while a foreign job held the GPU
@@ -682,8 +684,13 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
             else:
                 zero_progress_exits = 0
             first = todo[0]
-            crash_counts[j][first] = crash_counts[j].get(first, 0) + 1
-            if crash_counts[j][first] >= 2:
+            # A worker that left because it has no session with v2's server (rc 4), or because that
+            # server asked it to finish and leave (rc 0), was not killed by a game: its games are
+            # issued again and none is skipped for it. Three such exits with no game played still
+            # abort the run above, so a server that is gone is loud and costs no game.
+            if rc not in (0, V2_NO_SESSION_RC):
+                crash_counts[j][first] = crash_counts[j].get(first, 0) + 1
+            if crash_counts[j].get(first, 0) >= 2:
                 skips = r.skipped() | {first}
                 r.skips_file.write_text(json.dumps({"indices": sorted(skips)}))
                 print(

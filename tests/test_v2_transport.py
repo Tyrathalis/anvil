@@ -149,3 +149,28 @@ def test_a_malformed_message_from_one_worker_stops_no_other_workers_serving(serv
     assert good.ask(ping=pb.Ping(nonce=3)).ping.nonce == 3
     bad.close()
     good.close()
+
+
+def test_an_error_out_of_the_servers_logic_names_the_count_the_server_holds(served, monkeypatch):
+    """The review of 12-19, F2: the answer the transport gives when the server's logic lets an error out
+    carries the count the server holds of the game, so a worker that sent that count reads a fault, and one
+    whose records the server had not read reads another count and voids its game."""
+    srv, port = served
+    game, asks, _ = serve.session_of(frame(), "g")
+    w = Worker(port)
+    next(w.replies)
+    w.send(game_open=pb.GameOpen(game_id="g", game_record=game))
+    a = asks[0]
+    first = w.ask(ask=pb.Ask(game_id="g", seq=a.seq, records=a.records, first=a.first)).answer
+    assert first.WhichOneof("answer") == "picks"
+    held = first.held
+
+    def raises(_asks):
+        raise RuntimeError("out of the server's logic")
+
+    monkeypatch.setattr(srv, "answer", raises)
+    b = asks[1]
+    got = w.ask(ask=pb.Ask(game_id="g", seq=b.seq, records=b.records, first=b.first)).answer
+    assert got.fault == pb.MODEL_ERROR
+    assert got.held == held > 0         # what the server holds: it had not read this ask's records
+    w.close()

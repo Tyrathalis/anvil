@@ -162,6 +162,7 @@ class Bridge(pb_grpc.SeatBridgeServicer):
                     self.server.open(key, msg.game_record)
                 except Exception:
                     pass                      # its first ask is then the fault `record`
+                self._opened(out, key, msg)
             elif kind == "game_close":
                 try:
                     self.server.close(key, msg.records, msg.first)
@@ -184,10 +185,18 @@ class Bridge(pb_grpc.SeatBridgeServicer):
                 except Exception:
                     # The server's logic lets nothing out; if something gets out all the
                     # same, the one thread that serves every worker must not end with it.
+                    # Each answer names what the server holds of its game now: where that is the
+                    # count the worker sent, the ask is a fault, and where the server did not get
+                    # as far as reading the ask's records, the counts differ and the game is void.
                     self.errors += 1
-                    answers = [serve.Answer(a.game_id, a.seq, fault="model_error") for a in asks]
+                    answers = [serve.Answer(a.game_id, a.seq, fault="model_error",
+                                            held=getattr(self.server.games.get(a.game_id), "held", 0))
+                               for a in asks]
                 for ans, (k, m, o) in zip(answers, batch):
                     self._send(o, k, m, ans)
+
+    def _opened(self, out: queue.Queue, key: str, game: pb.GameOpen) -> None:
+        """A game was opened on a stream, or refused. Nothing is sent for it."""
 
     def _send(self, out: queue.Queue, key: str, ask: pb.Ask, ans: serve.Answer) -> None:
         """Send an ask's answer on its stream. `key` is the game's name in the server."""

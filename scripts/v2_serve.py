@@ -14,7 +14,11 @@ Two more servers are here for the wire client's proof, and neither holds a netwo
   not the recorded frame's own bytes. A worker served so plays the recorded game again.
 - `--fault-rate` and `--void-rate` put faults and losses in the answers' place, by a schedule that is a function
   of the game, the ask and `--inject-seed`: the six reasons a server gives, four replies no ask takes, and five
-  ways to lose a session (no answer, a late one, a dropped stream, another ask's answer, another count).
+  ways to lose a session (no answer, a late one, a dropped stream, another ask's answer, another count). The
+  rates are set apart for a priority ask, for another ask outside an action, and for an ask inside an action,
+  since the last two are rare and are where a fault or a loss meets the undo. `--open-drop-rate` drops a
+  stream as a game is opened, and `--open-refuse-rate` leaves a game unheld, as a game record the server
+  cannot read does.
 
 `--counters FILE` is the server's side of the fault counters, game by game (contracts 2.2.8), and `--dump DIR`
 holds each closed game's records as the server received them. SIGTERM writes the counters and stops; SIGUSR1
@@ -171,10 +175,12 @@ class Dumping:
 
     def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> None:
         got = self.got.pop(game_id, None)
-        if got is not None and first is not None:       # a game its stream abandoned leaves no dump
+        if got is not None:
+            # a game its stream left open is kept as what the server held of it when the stream ended
             worker, gid = game_id.rsplit("/", 1)
             name = "".join(c if c.isalnum() or c in "-_" else "_" for c in worker)
-            (self.where / f"{name}-{gid}.jsonl").write_bytes(b"".join(got) + records)
+            kind = "jsonl" if first is not None else "partial"
+            (self.where / f"{name}-{gid}.{kind}").write_bytes(b"".join(got) + records)
         self.base.close(game_id, records, first)
 
     def counters(self) -> dict[str, Any]:
@@ -190,14 +196,20 @@ class _Tally:
     asks: int = 0
     faults: Counter = field(default_factory=Counter)        # "callback|reason" -> count
     void: str | None = None
+    refused: bool = False
 
 
 class Counted(transport.Bridge):
     """The transport, counting each game's answers and faults as they are sent, and putting a fault or a loss
     in an answer's place where the schedule says so."""
 
-    fault_rate = 0.0
+    fault_rate = 0.0            # at a priority ask
     void_rate = 0.0
+    other_fault_rate = 0.0      # at any other ask outside an action
+    inner_fault_rate = 0.0      # at an ask inside an action, which the engine may yet refuse and undo
+    inner_void_rate = 0.0
+    open_drop_rate = 0.0        # a stream dropped as a game is opened, before any ask
+    open_refuse_rate = 0.0      # a game the server does not hold: every ask of it is the fault `record`
     inject_seed = 0
 
     def __init__(self, server: Any, **kw: Any):
@@ -209,12 +221,28 @@ class Counted(transport.Bridge):
         text = f"{self.inject_seed}|{ask.game_id}|{ask.seq}|{what}".encode()
         return int.from_bytes(hashlib.blake2b(text, digest_size=8).digest(), "little") / 2.0 ** 64
 
+    def _opened(self, out: queue.Queue, key: str, game: pb.GameOpen) -> None:
+        at = pb.Ask(game_id=game.game_id, seq=0)
+        if self.open_refuse_rate and self._draw(at, "refuse") < self.open_refuse_rate:
+            # as a game record the server could not read leaves it: the game is not held (the review of
+            # 12-19, F1)
+            with self.lock:
+                self.tally.setdefault(key, _Tally(game.game_id)).refused = True
+            self.server.close(key)
+            return
+        if self.open_drop_rate and self._draw(at, "open") < self.open_drop_rate:
+            with self.lock:
+                self.tally.setdefault(key, _Tally(game.game_id)).void = "open@-1"
+            out.put(("abort", "an injected drop at a game's opening"))
+
     def _send(self, out: queue.Queue, key: str, ask: pb.Ask, ans: serve.Answer) -> None:
         with self.lock:
             tally = self.tally.setdefault(key, _Tally(ask.game_id))
             tally.asks += 1
+        injecting = any((self.fault_rate, self.void_rate, self.other_fault_rate, self.inner_fault_rate,
+                         self.inner_void_rate))
         dec = None
-        if ans.fault is not None or self.fault_rate or self.void_rate:
+        if ans.fault is not None or injecting:
             try:
                 dec = json.loads(ask.records.rstrip(b"\n").rsplit(b"\n", 1)[-1])
             except ValueError:
@@ -225,8 +253,15 @@ class Counted(transport.Bridge):
                 tally.faults[f"{cb}|{ans.fault}"] += 1
             out.put(transport.to_wire(ans, ask.game_id))
             return
+        if not injecting:
+            out.put(transport.to_wire(ans, ask.game_id))
+            return
+        inner = (dec or {}).get("ai", 0) > 0
+        priority = cb == "chooseSpellAbilityToPlay()"
+        void_rate = self.inner_void_rate if inner else self.void_rate
+        fault_rate = self.inner_fault_rate if inner else self.fault_rate if priority else self.other_fault_rate
         u = self._draw(ask, "which")
-        if u < self.void_rate:
+        if u < void_rate:
             kind = VOID_KINDS[int(self._draw(ask, "void") * len(VOID_KINDS))]
             with self.lock:
                 tally.void = f"{kind}@{ask.seq}"
@@ -242,7 +277,7 @@ class Counted(transport.Bridge):
                 right.answer.held = ans.held + 1
                 out.put(right)
             return                                      # hang: nothing is sent
-        if u < self.void_rate + self.fault_rate:
+        if u < void_rate + fault_rate:
             kind = FAULT_KINDS[int(self._draw(ask, "fault") * len(FAULT_KINDS))]
             msg = pb.Answer(game_id=ask.game_id, seq=ask.seq, held=ans.held)
             why = kind
@@ -285,11 +320,14 @@ class Counted(transport.Bridge):
 
     def counters(self) -> dict[str, Any]:
         with self.lock:
-            games = [{"key": k, "g": t.g, "asks": t.asks, "void": t.void,
+            games = [{"key": k, "g": t.g, "asks": t.asks, "void": t.void, "refused": t.refused,
                       "faults": [{"cb": f.rsplit("|", 1)[0], "why": f.rsplit("|", 1)[1], "n": n}
                                  for f, n in sorted(t.faults.items())]} for k, t in self.tally.items()]
         return {"games": games, "abandoned": self.abandoned, "errors": self.errors,
-                "inject": {"seed": self.inject_seed, "fault_rate": self.fault_rate, "void_rate": self.void_rate},
+                "inject": {"seed": self.inject_seed, "fault_rate": self.fault_rate, "void_rate": self.void_rate,
+                           "other_fault_rate": self.other_fault_rate, "inner_fault_rate": self.inner_fault_rate,
+                           "inner_void_rate": self.inner_void_rate, "open_drop_rate": self.open_drop_rate,
+                           "open_refuse_rate": self.open_refuse_rate},
                 "server": self.server.counters()}
 
 
@@ -326,8 +364,16 @@ def main() -> int:
     ap.add_argument("--window-ms", type=float, default=2.0)
     ap.add_argument("--dump", default=None)
     ap.add_argument("--counters", default=None)
-    ap.add_argument("--fault-rate", type=float, default=0.0)
-    ap.add_argument("--void-rate", type=float, default=0.0)
+    ap.add_argument("--fault-rate", type=float, default=0.0, help="a fault in a priority ask's answer's place")
+    ap.add_argument("--void-rate", type=float, default=0.0, help="a loss in the place of an answer outside an action")
+    ap.add_argument("--other-fault-rate", type=float, default=None,
+                    help="a fault at an ask that is no priority ask and inside no action (--fault-rate unless set)")
+    ap.add_argument("--inner-fault-rate", type=float, default=None,
+                    help="a fault at an ask inside an action (--fault-rate unless set)")
+    ap.add_argument("--inner-void-rate", type=float, default=None,
+                    help="a loss at an ask inside an action (--void-rate unless set)")
+    ap.add_argument("--open-drop-rate", type=float, default=0.0, help="a stream dropped as a game is opened")
+    ap.add_argument("--open-refuse-rate", type=float, default=0.0, help="a game the server does not hold")
     ap.add_argument("--inject-seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -342,6 +388,10 @@ def main() -> int:
     if args.dump:
         server = Dumping(server, args.dump)
     Counted.fault_rate, Counted.void_rate, Counted.inject_seed = args.fault_rate, args.void_rate, args.inject_seed
+    Counted.other_fault_rate = args.fault_rate if args.other_fault_rate is None else args.other_fault_rate
+    Counted.inner_fault_rate = args.fault_rate if args.inner_fault_rate is None else args.inner_fault_rate
+    Counted.inner_void_rate = args.void_rate if args.inner_void_rate is None else args.inner_void_rate
+    Counted.open_drop_rate, Counted.open_refuse_rate = args.open_drop_rate, args.open_refuse_rate
     rpc, bridge, port = transport.start(server, f"{args.host}:{args.port}", bridge_class=Counted,
                                         max_batch=args.max_batch, window=args.window_ms / 1000.0,
                                         deadline_ms=args.deadline_ms)

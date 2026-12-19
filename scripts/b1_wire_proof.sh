@@ -17,18 +17,28 @@
 #   served-a  -v2seat wire, against a network (a short imitation fit on STORE, made by the chain) served alone
 #   served-b  and sampled. The two play the same games; the server's dump of each game is the game's frame; and
 #             each game's fault counters are the same on both sides.
-#   faults    The same server with faults and losses put in answers' places by a schedule (--fault-rate,
-#             --void-rate): the six reasons a server gives, four replies no ask takes, and five ways to lose a
-#             session. A game is void exactly where the schedule lost it, as wire_void, and every other game's
-#             fault counters are the same on both sides.
+#   faults    The same server with faults and losses put in answers' places by a schedule: the six reasons a
+#             server gives, four replies no ask takes, five ways to lose a session, a stream dropped as a game
+#             is opened, and a game the server does not hold. The rates are set apart for a priority ask, for
+#             another ask outside an action and for an ask inside one, so that each place holds some. A game
+#             is void exactly where the schedule lost it, as wire_void, of the kind that loss reads as and at
+#             the ask the schedule names; every other game's fault counters are the same on both sides; a
+#             game the server did not hold is played whole on the fault `record`; and the server's copy of
+#             each game is its frame, or the start of it where the game is void.
+#   inner     The same server with faults and losses at the asks inside actions alone, and the listing's two
+#             tests off (-Danvil.v2.skip=pay), so that the engine refuses many of the actions the asks are in:
+#             a fault inside an action the undo then takes back, and a loss inside an action.
 #   restart   The same server with no schedule, stopped under its workers twice and started again. Every game
-#             is whole or void as wire_void, at most one void a worker a stop, and every game that is not void
-#             is the game served-a played, in every ask, answer, mark and end. (A game after a void game in one
-#             worker has other engine ids and another order of cards in a stats event than in served-a, since
-#             both follow the worker's earlier games; no reader takes either.)
-#   In those two arms the frame checker reports the asks with no answer row, which the frame at version 4
-#   allows a stopped game alone. The read holds each to be the ask a void game was lost in or a faulted step
-#   of a declaration, and the checker to report nothing else (b1_wire_report.py open).
+#             is whole or void as wire_void, no worker's invocation has more void games than there were
+#             stops, and every game that is not void is the game served-a played, in every record. (A game
+#             after a void game in one worker has other engine ids, and another order of cards in a stats
+#             event, than in served-a, since both follow the worker's earlier games; the comparison takes
+#             them out, and no reader takes either.)
+#   In those three arms the frame checker reports the asks with no answer row, which the frame at version 4
+#   allows a stopped game alone. The read holds each to be the ask a void game was lost in, a faulted step
+#   of a declaration, or a fault whose stock answer the ask cannot hold, and the checker to report nothing
+#   else but a heuristic seat's cast that the engine rolled back, which the bar leaves to O-169
+#   (b1_wire_report.py open).
 #
 # The flags-off arm of the bar is scripts/b1_prove.sh's, on the same jar. The chain exits 3 when a line of the
 # bar is missed. An arm that is on disk whole is read again and not played again. Launch:
@@ -46,7 +56,9 @@ BASE=${BASE:-$(ls -d "$REPO"/data/runs/wr-wire-a-random-2* 2>/dev/null | head -1
 STORE=${STORE:-$REPO/data/runs/ck-chk-i-rec-20261219-004312}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; PORT=${PORT:-50171}
 FAULT_RATE=${FAULT_RATE:-0.03}; VOID_RATE=${VOID_RATE:-0.002}; STOPS=${STOPS:-40 60}
-ARMS=${ARMS:-random replay served-a served-b faults restart}
+OTHER_FAULT_RATE=${OTHER_FAULT_RATE:-0.15}; INNER_FAULT_RATE=${INNER_FAULT_RATE:-0.3}
+INNER_VOID_RATE=${INNER_VOID_RATE:-0.03}; OPEN_RATE=${OPEN_RATE:-0.02}
+ARMS=${ARMS:-random replay served-a served-b faults inner restart}
 export DISPLAY=${DISPLAY:-:0}
 export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
@@ -136,7 +148,7 @@ if has replay; then
 fi
 
 FIT=$OUT/fit
-if has served-a || has served-b || has faults || has restart; then
+if has served-a || has served-b || has faults || has inner || has restart; then
   if [[ ! -d "$FIT/iter-0001" ]]; then
     uv run python scripts/v2_train.py --store "$STORE" --games 24 --run "$FIT" --iterations 1 > "$OUT/fit.log" 2>&1 \
       || { log "RESULT: FAILED, the fit did not finish"; tail -n 5 "$OUT/fit.log" | tee -a "$OUT/queue.log"; exit 3; }
@@ -161,27 +173,43 @@ fi
 if has faults; then
   if [[ -z "$(latest faults)" ]]; then
     serve faults "$OUT/faults.counters.json" "${model[@]}" --fault-rate "$FAULT_RATE" --void-rate "$VOID_RATE" \
-      --inject-seed 1 --deadline-ms 4000 || exit 3
+      --other-fault-rate "$OTHER_FAULT_RATE" --inner-fault-rate "$INNER_FAULT_RATE" \
+      --inner-void-rate "$INNER_VOID_RATE" --open-drop-rate "$OPEN_RATE" --open-refuse-rate "$OPEN_RATE" \
+      --inject-seed 1 --deadline-ms 4000 --dump "$OUT/faults.dump" || exit 3
   fi
   play faults "$wire -v2ckpt fit-iter-0001" || { log "RESULT: FAILED, the faults arm did not finish"; exit 3; }
   unserve
   read_ faults-faults report faults "$(latest faults)" "$OUT/faults.counters.json" --games "$GAMES" --require \
-    --need server_decline,model_error,unfit,trivial_ask,record,memory,invalid_reply,void:hang,void:late,void:drop,void:desync,void:cursor
-  uv run python scripts/v2_frame_check.py "$(latest faults)" > "$OUT/faults-check.txt" 2>&1
+    --need server_decline,model_error,unfit,trivial_ask,record,memory,invalid_reply,void:hang,void:late,void:drop,void:desync,void:cursor,void:open,unheld,inner,form:one,form:set,form:yes_no,form:order
+  read_ faults-received report received "$(latest faults)" "$OUT/faults.dump" --counters "$OUT/faults.counters.json" --require
+  uv run python scripts/v2_frame_check.py "$(latest faults)" --show 100000 > "$OUT/faults-check.txt" 2>&1
   read_ faults-open report open "$(latest faults)" --checker "$OUT/faults-check.txt" --require
+fi
+
+if has inner; then
+  if [[ -z "$(latest inner)" ]]; then
+    serve inner "$OUT/inner.counters.json" "${model[@]}" --fault-rate 0 --void-rate 0 --other-fault-rate 0 \
+      --inner-fault-rate 0.5 --inner-void-rate 0.05 --inject-seed 2 --deadline-ms 4000 || exit 3
+  fi
+  play inner "$wire -v2ckpt fit-iter-0001" "-Danvil.v2.skip=pay" || { log "RESULT: FAILED, the inner arm did not finish"; exit 3; }
+  unserve
+  read_ inner-faults report faults "$(latest inner)" "$OUT/inner.counters.json" --games "$GAMES" --require \
+    --need inner,inner-undone,void-inner
+  uv run python scripts/v2_frame_check.py "$(latest inner)" --show 100000 > "$OUT/inner-check.txt" 2>&1
+  read_ inner-open report open "$(latest inner)" --checker "$OUT/inner-check.txt" --require
 fi
 
 if has restart; then
   STOPPER=
   if [[ -z "$(latest restart)" ]]; then
-    serve restart "$OUT/restart.counters.0.json" "${model[@]}" || exit 3
+    serve restart "$OUT/restart.counters.0.json" "${model[@]}" --dump "$OUT/restart.dump" || exit 3
     ( # the server is stopped under its workers, and started again a little later, at each of STOPS
       n=0
       for at in $STOPS; do
         sleep "$at"; n=$((n + 1))
         unserve; log "stopped the server under its workers (stop $n)"
         sleep 8
-        serve restart "$OUT/restart.counters.$n.json" "${model[@]}" && log "started the server again"
+        serve restart "$OUT/restart.counters.$n.json" "${model[@]}" --dump "$OUT/restart.dump" && log "started the server again"
       done
     ) &
     STOPPER=$!
@@ -189,11 +217,13 @@ if has restart; then
   play restart "$wire -v2ckpt fit-iter-0001" || { log "RESULT: FAILED, the restart arm did not finish"; exit 3; }
   [[ -z "$STOPPER" ]] || wait "$STOPPER" 2>/dev/null
   unserve
-  read_ restart-voids report voids "$(latest restart)" --games "$GAMES" --most $((WORKERS * $(echo $STOPS | wc -w))) --require
+  NSTOPS=$(echo $STOPS | wc -w)
+  read_ restart-voids report voids "$(latest restart)" --games "$GAMES" --most $((WORKERS * NSTOPS)) --stops "$NSTOPS" --require
+  read_ restart-received report received "$(latest restart)" "$OUT/restart.dump" --closes-lost $((WORKERS * NSTOPS)) --require
   if [[ -n "$(latest served-a)" ]]; then
-    read_ restart-frames report frames "$(latest served-a)" "$(latest restart)" --skip-void --ignore ids --same-play --require
+    read_ restart-frames report frames "$(latest served-a)" "$(latest restart)" --skip-void --ignore ids --require
   fi
-  uv run python scripts/v2_frame_check.py "$(latest restart)" > "$OUT/restart-check.txt" 2>&1
+  uv run python scripts/v2_frame_check.py "$(latest restart)" --show 100000 > "$OUT/restart-check.txt" 2>&1
   read_ restart-open report open "$(latest restart)" --checker "$OUT/restart-check.txt" --require
 fi
 

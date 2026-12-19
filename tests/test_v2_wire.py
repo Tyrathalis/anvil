@@ -138,8 +138,10 @@ def test_the_dump_is_the_frame_a_worker_sent(tmp_path):
     replay.close("w#0/g0", rest, at)
     assert (tmp_path / "dump" / "w_0-g0.jsonl").read_bytes() == b"".join(lines(recs))
     replay.open("w#1/g0", game)
+    replay.answer([serve.Ask("w#1/g0", *asks[0])])
     replay.close("w#1/g0")                      # a stream's end, not a worker's close
-    assert len(list((tmp_path / "dump").iterdir())) == 1
+    held = (tmp_path / "dump" / "w_1-g0.partial").read_bytes()
+    assert held == game + asks[0][1] and b"".join(lines(recs)).startswith(held)
 
 
 class Schedule(v2_serve.Counted):
@@ -157,6 +159,8 @@ class Schedule(v2_serve.Counted):
 def injected(kinds: list[str], void: bool) -> tuple[serve.Server, grpc.Server, Schedule, Worker, list[serve.Ask]]:
     Schedule.kinds = list(kinds)
     Schedule.fault_rate, Schedule.void_rate = (0.0, 1.0) if void else (1.0, 0.0)
+    Schedule.other_fault_rate, Schedule.inner_fault_rate = Schedule.fault_rate, Schedule.fault_rate
+    Schedule.inner_void_rate = Schedule.void_rate
     srv = server()
     rpc, bridge, port = transport.start(srv, bridge_class=Schedule, deadline_ms=200)
     assert isinstance(bridge, Schedule)
