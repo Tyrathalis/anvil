@@ -2566,3 +2566,13 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
     copies stays.
   - **Not measured by us:** the string parsing and the thread plumbing as shares of their own, and any profile of
     plain heuristic play on the pin. The 09-14 profile is of search play on an engine three merges old.
+
+#### Reply (12-18; the user posts in the thread; nothing posted from here)
+
+> Just so you know, I looked into dropping views a while back, and it isn't as simple as it looks. Despite the
+> name, they aren't purely UI. The engine reads them for things like the zone and controller. It looks like the LKI
+> copies rebuilding a full view at every event cost more CPU than the skippable UI components, so having those
+> copies reuse the existing view might be the more impactful change.
+
+- The figures behind it are the 09-14 profile's: the view layer at about 20% of CPU in search play, last-known
+  copies over half of that, and the subset safe to skip about a third. The reply gives no figure.
