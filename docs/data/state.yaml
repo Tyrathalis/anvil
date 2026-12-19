@@ -65,8 +65,7 @@ rows:
     thing: Research fork pin
     value: "`6144947532`"
     note: >-
-      `master` and `v2-build1`, local and not pushed: `origin` is at `edeae5948a`, pushed 12-18, on
-      upstream `d39bff03e9`. Moved 12-18 20:10 by the nine commits of v2's controller
+      `master` and `v2-build1`, pushed 12-18 20:33, on upstream `d39bff03e9`. Moved 12-18 20:10 by the nine commits of v2's controller
       ([lineage](docs/design/fork-lineage.md); [v2-controller.md](docs/design/v2-controller.md)). It is
       not a boundary: flags off nothing of v2's runs, and the jars of six of the nine commits, the tip
       among them, matched the era's forkcheck baseline on 500 of 500 seeds and the pin's served games of
