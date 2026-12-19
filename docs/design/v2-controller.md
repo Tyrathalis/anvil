@@ -21,7 +21,7 @@ A recorded heuristic game is the heuristic's game only if writing it changes not
 - A listing draws nothing from the random stream. It consumes ability ids and `Game.timestamp`, and the engine's play test rebuilds caches and continuous effects it would rebuild in any case. It makes a few objects the engine makes lazily.
 - The engine's enumeration writes the asking seat into `activatingPlayer` of every ability it tests, and the heuristic reads that field later. The listing saves each ability's field before it runs and puts each back after.
 
-The whole-state walk behind these is `-Danvil.v2.audit=on` (`ForkUndoMeasure.v2Around`).
+The whole-state walk behind these is `-Danvil.v2.audit=on` (`ForkUndoMeasure.v2Around`). `scripts/b1_check_walk.sh <tag>` plays it around the listing with the two tests on and off, and `scripts/b1_check_read.py walk` reads whether the tests add a field name.
 
 ## The listing's two tests
 

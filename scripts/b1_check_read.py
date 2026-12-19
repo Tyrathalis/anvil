@@ -17,11 +17,16 @@ reported, to size what an exact search would add.
 
   uv run python scripts/b1_check_read.py sum <run> [<run> ...] [--require]
   uv run python scripts/b1_check_read.py same <run-a> <run-b>
+  uv run python scripts/b1_check_read.py walk <run-on> <run-off>
 
 `same` says whether two runs played the same games: each game's event records, the seat, moment and callback
 of every ask, how the game ended, and the harness's result row. It is how a change to the listing is shown to
 move no heuristic game. An ask's options, its observation (a forced ask carries none) and the action numbers are
 left out, since they are what the tests change.
+
+`walk` reads the two arms of `scripts/b1_check_walk.sh`: the fields the whole-state walk found changed around a
+listing (`[v2-audit] field <n> listing <name>` in a worker's log), by name, with the tests on and off. The tests
+leave the game as they found it when no name is in one arm only; the counts differ with the listings made.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ import argparse
 import collections
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Iterator
@@ -185,6 +191,25 @@ def cmd_same(args: argparse.Namespace) -> int:
     return 0 if keys else 3
 
 
+def cmd_walk(args: argparse.Namespace) -> int:
+    def names(run: Path) -> collections.Counter[str]:
+        found: collections.Counter[str] = collections.Counter()
+        for log in sorted(run.glob("workers/*/out.log")):
+            for line in log.read_text(errors="replace").splitlines():
+                m = re.match(r"\[v2-audit\] field (\d+) listing (.*)", line)
+                if m:
+                    found[m.group(2)] += int(m.group(1))
+        return found
+
+    on, off = names(Path(args.on)), names(Path(args.off))
+    only_on, only_off = sorted(set(on) - set(off)), sorted(set(off) - set(on))
+    print(f"field names: tests on {len(on)}, tests off {len(off)}; only on {only_on}; only off {only_off}")
+    for name in sorted(set(on) | set(off)):
+        if on[name] != off[name]:
+            print(f"  {on[name]:>8} {off[name]:>8}  {name}")
+    return 3 if only_on or not on or not off else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -196,6 +221,10 @@ def main() -> int:
     c.add_argument("a")
     c.add_argument("b")
     c.set_defaults(fn=cmd_same)
+    w = sub.add_parser("walk")
+    w.add_argument("on")
+    w.add_argument("off")
+    w.set_defaults(fn=cmd_walk)
     args = ap.parse_args()
     return args.fn(args)
 
