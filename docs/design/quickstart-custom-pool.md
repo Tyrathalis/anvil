@@ -180,6 +180,24 @@ Embed with `--format precon`, and schedule games over the pool with `--pool --po
 --format Commander`. In a git worktree of Anvil, `ANVIL_POOL_DIR` names the main checkout's
 `data/pool`.
 
+**Held-out decks.** A deck held out of training stays in the pool, so its cards keep their rows
+in the card table, and it is left out of the pairs training games are drawn from.
+
+```bash
+uv run python -m anvil.pool --format precon holdout          # six decks an era; --per-era N
+```
+
+- **The draw has no seed.** Within an era of the benchmark (2011 to 2020, 2021 to 2023, 2024 to
+  2026) the decks are ranked by `sha256("<pool version>:<deck id>")` and the lowest are held out.
+  It writes `holdout-<version>.json` beside the manifest, with the cards that are in no training
+  deck.
+- **A holdout on file is not rewritten.** The same draw is kept, and a different one is refused
+  until the file is removed by hand: a holdout that moves after a training game was drawn from
+  it is no holdout.
+- **The harness draws pairs from one side with `--pool-decks`:** `all` (the default, which reads
+  no holdout file), `train` (the held-out decks left out) or `heldout` (the held-out decks paired
+  with each other). The run's manifest records the side and the holdout file's sha256.
+
 ## 4. Generate the imitation corpus
 
 Heuristic-vs-heuristic games with every decision recorded. `--bridge-seats 2` names a seat that

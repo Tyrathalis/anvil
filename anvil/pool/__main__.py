@@ -7,6 +7,7 @@
   python -m anvil.pool [--format dc|pauper] status
   python -m anvil.pool --format precon build --source DIR [--no-pin]
   python -m anvil.pool --format precon install|status
+  python -m anvil.pool --format precon holdout [--per-era N]
 
 --format defaults to dc (the original, un-migrated pool at data/pool/). Each
 format has its own CURRENT pin and Forge deck-store subdir (DC ->
@@ -63,6 +64,13 @@ def main() -> None:
         action="store_true",
         help="precon slot: write the manifest and leave the slot's CURRENT as it is.",
     )
+    h = sub.add_parser("holdout", help="precon slot: write the pinned pool's held-out decks")
+    h.add_argument(
+        "--per-era",
+        type=int,
+        default=None,
+        help="decks held out of each era (default 6). A holdout already on file is not rewritten.",
+    )
     sub.add_parser("install", help="copy built .dck files into the Forge profile")
     sub.add_parser("status", help="raw/built state summary")
     a = p.parse_args()
@@ -75,7 +83,13 @@ def main() -> None:
 
     if a.format == "precon" and a.verb in ("fetch", "banlist"):
         sys.exit("the precon slot has no fetch and no banlist: its decks come from --source on build")
-    if a.verb == "fetch":
+    if a.verb == "holdout":
+        if a.format != "precon":
+            sys.exit("only the precon slot has a holdout")
+        from anvil.pool.precon import holdout
+
+        print(json.dumps(holdout.write(a.per_era or holdout.PER_ERA), indent=2))
+    elif a.verb == "fetch":
         import importlib
 
         fetch_decks = importlib.import_module(f"{pool_pkg}.fetch").fetch_decks

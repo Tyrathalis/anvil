@@ -48,6 +48,14 @@ def main() -> None:
         "dc and precon -> Commander decks, pauper -> Constructed decks "
         "(pair with --format Constructed)",
     )
+    la.add_argument(
+        "--pool-decks",
+        choices=["all", "train", "heldout"],
+        default="all",
+        help="which decks of the pool (--pool mode) the pairs are drawn from: all of them, "
+        "or the pool's holdout file's two sides (`anvil.pool --format precon holdout`). "
+        "train leaves the held-out decks out; heldout pairs them with each other.",
+    )
     la.add_argument("--workers", type=int, default=16)
     la.add_argument("--colocated", action="store_true")
     la.add_argument(

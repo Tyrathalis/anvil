@@ -168,3 +168,69 @@ def test_installed_decks_verify_through_the_store_folder(source, tmp_path):
     assert verify_installed_decks(files, decks_out_dir=slot / "decks", installed_dir=store)
     (store / STORE_SUBDIR / "pc-000.dck").write_bytes(DCK.encode())
     assert verify_installed_decks(files, decks_out_dir=slot / "decks", installed_dir=store) == []
+
+
+def _manifest(n_per_era=4, version="abcd1234"):
+    """A manifest of `n_per_era` decks in each era, each with one card of its
+    own and one card every deck holds."""
+    from anvil.pool.precon.holdout import ERAS
+
+    decks, pool = [], {"Sol Ring": {"sources": []}}
+    for lo, _hi in ERAS:
+        for k in range(n_per_era):
+            deck_id = f"pc-{len(decks):03d}"
+            decks.append(
+                {"deck_id": deck_id, "file": f"s/{deck_id}.dck", "name": deck_id, "year": lo, "commanders": []}
+            )
+            pool[f"Own {deck_id}"] = {"sources": [deck_id]}
+            pool["Sol Ring"]["sources"].append(deck_id)
+    return {"pool_version": version, "decks": decks, "pool": pool}
+
+
+def test_holdout_draw_is_fixed_and_takes_each_era():
+    from anvil.pool.precon.holdout import ERAS, draw
+
+    m = _manifest()
+    out = draw(m, per_era=1)
+    assert out == draw(json.loads(json.dumps(m)), per_era=1)  # no state, no generator
+    assert [d["era"] for d in out["held_out"]] == [f"{lo}-{hi}" for lo, hi in ERAS]
+    # a deck's own card is in no training deck; the shared card is in every one
+    assert out["cards_in_no_train_deck"] == sorted(f"Own {d['deck_id']}" for d in out["held_out"])
+    assert out["counts"]["decks_train"] == 9
+    # the rule reads the pool version: another pool of the same decks draws for itself
+    other = draw(_manifest(n_per_era=40, version="abcd1234"), per_era=6)
+    again = draw(_manifest(n_per_era=40, version="ffff0000"), per_era=6)
+    assert {d["deck_id"] for d in other["held_out"]} != {d["deck_id"] for d in again["held_out"]}
+    with pytest.raises(SystemExit, match="cannot be held out"):
+        draw(m, per_era=4)
+    m["decks"][0]["year"] = 2031
+    with pytest.raises(SystemExit, match="no era"):
+        draw(m, per_era=1)
+
+
+def test_holdout_file_is_not_rewritten_and_selects_both_sides(tmp_path, monkeypatch):
+    from anvil.pool.precon import holdout
+
+    slot = tmp_path / "precon"
+    slot.mkdir()
+    m = _manifest()
+    (slot / "CURRENT").write_text("abcd1234\n")
+    (slot / "pool-abcd1234.json").write_text(json.dumps(m))
+    out = holdout.write(per_era=1, out_dir=slot)
+    assert out["counts"]["decks_held_out"] == 3
+    before = (slot / "holdout-abcd1234.json").read_bytes()
+    holdout.write(per_era=1, out_dir=slot)  # the same draw is kept
+    with pytest.raises(SystemExit, match="not rewritten"):
+        holdout.write(per_era=2, out_dir=slot)
+    assert (slot / "holdout-abcd1234.json").read_bytes() == before
+
+    monkeypatch.setattr(holdout, "pool_dir", lambda format: slot)
+    held = {d["deck_id"] for d in json.loads(before)["held_out"]}
+    every, sha = holdout.select(m["decks"], "all", "precon", "abcd1234")
+    assert every == m["decks"] and sha is None
+    train, sha = holdout.select(m["decks"], "train", "precon", "abcd1234")
+    assert {d["deck_id"] for d in train} == {d["deck_id"] for d in m["decks"]} - held and sha
+    only, _ = holdout.select(m["decks"], "heldout", "precon", "abcd1234")
+    assert {d["deck_id"] for d in only} == held
+    with pytest.raises(SystemExit, match="missing"):
+        holdout.select(m["decks"], "train", "precon", "00000000")

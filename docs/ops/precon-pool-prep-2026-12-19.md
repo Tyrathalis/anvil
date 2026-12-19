@@ -91,3 +91,24 @@ The options:
 3. **Hold out the newest decks,** the 25 of 2026 for one. It asks the question a deployed bot meets, a release it has not seen. It also takes the strongest year out of training, and it leaves tier 3 with no trained deck of its newest year.
 
 **The recommendation is option 2 with 18 decks, six an era.** It keeps the guard ADR-0146 asks for at a tenth of the decks and 7% of the cards. It does not change the pool built here. The unseen share of about a third is lower than today's guard reads on, so the held-out figure will sit nearer the trained one than today's precon read sits to the plain read, and that is to be said when the bar is set. Option 3 is the better question and a worse first run: it can be asked later, for nothing, at the first engine merge that brings a new precon release.
+
+## 12-19, later: the user holds decks out, and the draw is made
+
+**The user ruled 12-19 that some decks are held out of training.** The user first asked whether a held-out deck's cards still reach the model, and the answer is in the next paragraph. The user named no count and no rule. The 18 decks, six an era, and the rule of the draw are this session's recommendation above, carried out; the file is refused a rewrite, so a different count is a deliberate redraw before any rung game is generated.
+
+**A held-out deck's cards keep their text rows, and a card in no training deck has an untrained identity row.** v2 builds a card from its frozen text row and a learned row of 48 numbers ([v2-network.md](../design/v2-network.md)). The text row is made from the card's text for every card of the pool. The learned row moves only when a game holds the card, so for a card in no training deck it stays at its random start. The network file drops no identity row in training; whether it should is a question for the network and not for the pool.
+
+**The draw is a rule with no seed to choose.** Within an era the decks are ranked by `sha256("<pool version>:<deck id>")` and the six lowest are held out. The rule was written before its result was read, and the 200 seeded draws above were not consulted for it. It is `anvil/pool/precon/holdout.py`, and the file is `data/pool/precon/holdout-869c95f1.json` (sha256 `675f8724509c…`), beside the manifest, which is unchanged.
+
+| Era | Held-out decks |
+|---|---|
+| 2011 to 2020 | Evasive Maneuvers (2013), Built from Scratch (2014), Arcane Wizardry (2017), Arm for Battle (2020), Ruthless Regiment (2020), Symbiotic Swarm (2020) |
+| 2021 to 2023 | Dungeons of Death (2021), Cabaretti Cacophony (2022), Mishra's Burnished Banner (2022), Tyranid Swarm (2022), Ahoy Mateys (2023), Paradox Power (2023) |
+| 2024 to 2026 | Squirreled Away (2024), Tricky Terrain (2024), Living Energy (2025), Scions & Spellcraft (2025), Landing Party (2026), We Are the Borg (2026) |
+
+- **160 decks train and 18 are held out.** 486 of the pool's 6,586 cards, 7.4%, are in no training deck. A held-out deck's share of such cards is 31.5% on average and runs from 14.9% to 54.3%.
+- **The draw took what the rule gave.** It holds one deck whose commander is marked `AI:RemoveDeck:All` (Built from Scratch), one whose commander is marked `Random` (Dungeons of Death) and one deck of two commanders (Paradox Power). No deck was swapped.
+- **The schedule that leaves them out is built.** The harness takes `--pool-decks all|train|heldout` with `--pool`. `all` is the default and reads no file: it gives the smoke's 178 pairs byte for byte. `train` leaves the held-out decks out, and `heldout` pairs them with each other. The run's manifest carries the side and the holdout file's sha256.
+- **The engine's word, `precon-pool-train-smoke`.** 32 heuristic games on the training side, two a pair on 16 pairs, on the pin's jar: every game ended as won, no pair held a held-out deck, in 75 seconds on 4 workers.
+
+**Still `O-070`'s to write:** the benchmark's document, the read that takes the guard's place (which opponents a held-out deck meets, and its bar), and the note above that a held-out deck here is about one third unseen cards where today's guard reads on 79.8%. `heldout` as built pairs held-out decks with each other, and the document may want another pairing.
