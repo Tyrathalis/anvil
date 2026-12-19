@@ -516,6 +516,15 @@ new line count and base; it still names #9038 as related, not closed.
 - **The random AI profile draws from an unsorted folder listing.** `AiProfileUtil.getAvailableProfiles` returns `File.list()` of `res/ai` as the filesystem gives it, and Random (Every Match) draws from it by index. Two checkouts of one commit gave one seeded simulation two different games in 8 of 10 seeds, until the fork's forkcheck named its profiles (`29461f068d`). A sort of the listing fixes it.
 - **Beside these,** the AI's wall-time limit leaves its evaluation thread running next to the game thread when it fires on a JDK without `Thread.stop` (`AiController`, the "Game AI Eval" thread); the fork's research drivers do not use the limit (`b838359fed`).
 
+### 12-18 — three candidates from v2's controller, not filed
+
+**Verdict: noted, not queued (`O-161`). One is a crash of the AI's target chooser; two are a play test's loose ends.**
+
+- **`CountersPutAi.doTriggerNoCost` divides by zero.** Line 886 divides the amount by `totalTargets`, which is 0 when the chooser is asked for the targets of a spell that divides counters and its own list is empty. v2's controller met it on Contagion, cast by a seat that had not run the AI's play decision first: `java.lang.ArithmeticException: / by zero` beneath `PlayerControllerAi.chooseTargetsFor`, 6 times in one game of 18. Whether stock play reaches it was not read; a mandatory trigger that divides counters with no legal creature is the place to look.
+- **`AiController.choosePostBlockValueAbility` returns an ability without the engine's play test.** In 240 heuristic games the AI played 6 abilities that `SpellAbility.canPlay` refuses at that moment. What the engine then does with each was not read.
+- **`StaticAbilityCantBeCast.cantBeCastAbility` writes `card.setCastSA(spell)` at its first line,** so asking whether a spell can be cast leaves the card naming that spell as its cast ability. No play was seen to read it wrongly.
+- **Beside these, a memory note.** A game's object graph keeps chains of last-known copies: an ability's `lastStateBattlefield`, a trigger's `triggeringObjects` and a cost part's `CardZoneTable` hold copied cards, and each copy keeps its own cast ability with that ability's copies. One game with 232 cards in it reached 4,178 `Card` objects from the `Game` at turn 23 (`O-160`). It is a cost for the fork's undo and for `GameMemento`; whether it matters to stock was not read.
+
 ### 11-20 — crash candidates from the M13 reads, none filed
 
 - **`SacrificeEffect.resolve`, `ArrayIndexOutOfBoundsException`.** A `SacEachValid` script without `SacMessage` builds one description and indexes it once per type. Every one of the four cards that use it (To the Slaughter, Structural Collapse, Perilous Predicament, Catch // Release) throws on its second type. The commonest crash of the merged era (about 0.2% of games). Fixed in the fork (`87d9411e7b`); a clear small PR.

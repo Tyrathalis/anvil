@@ -69,7 +69,7 @@ def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
     """Everything `SeatView` gives one seat of a frame: each of its asks with
     the history before it, each of its answers, and the history at the end."""
     view = C.SeatView(records[0], seat)
-    asks, answers, open_asks = [], [], {}
+    asks, answers, open_asks, shown, twins = [], [], {}, {}, []
     for r in records[1:]:
         if r["k"] == "dec":
             a = view.ask(r)
@@ -77,13 +77,53 @@ def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
             if a is not None:
                 a.pop("s", None)
                 asks.append({"ask": a, "history": len(view.history())})
+                shown[r["s"]] = a.get("opts")
         elif r["k"] == "ret":
             a = view.answer(open_asks.pop(r["s"]), r)
             if a is not None:
                 answers.append(a)
+                twins.append(first_twin(shown.get(r["s"])))
+            shown.pop(r["s"], None)
         else:
             view.feed(r)
-    return {"header": view.header, "asks": asks, "answers": answers, "history": view.history()}
+    return {"header": view.header, "asks": asks, "answers": answers, "history": view.history(), "twins": twins}
+
+
+def first_twin(opts: list[Any] | None) -> list[int] | None:
+    """For each option the seat is shown, the index of the first option that is the same to it; None when no
+    two are the same. Two triggers of one ability whose causes the seat cannot see are such a pair."""
+    if not opts:
+        return None
+    first: dict[str, int] = {}
+    out = [first.setdefault(json.dumps(o, sort_keys=True), i) for i, o in enumerate(opts)]
+    return out if any(j != i for i, j in enumerate(out)) else None
+
+
+def twins_folded(made: dict[str, Any]) -> dict[str, Any]:
+    """A seat's input with each pick of an option moved to the first option that is the same to the seat. Which
+    of two such options an answer names is not something the seat's input holds, and turning the options round
+    moves it, so the swap test compares the inputs folded."""
+    answers = []
+    for a, t in zip(made["answers"], made["twins"], strict=True):
+        picks = (a.get("ans") or {}).get("picks")
+        if t is not None and isinstance(picks, list) and all(isinstance(x, int) and 0 <= x < len(t) for x in picks):
+            a = {**a, "ans": {**a["ans"], "picks": [t[x] for x in picks]}}
+        answers.append(a)
+    return {**{k: v for k, v in made.items() if k != "twins"}, "answers": answers}
+
+
+def unseen_commanders(ask: dict[str, Any]) -> int:
+    """How many entries of commander damage in a seat's ask name a commander the ask does not show the seat. The
+    frame at interface version 4 names the commander by its card, with no room for `see`, so when the commander
+    is in a hand or a library the seat has lost sight of, the reader gives the seat a number for a card it is
+    not shown (registry O-163). That number is taken from the count of cards the seat has met, and it stays
+    the card's when the card is shown again, so every later number can move with what the seat may not see. The
+    swap test is not run on a seat of a game that holds such an ask, and the seats left out are counted."""
+    obs = ask.get("obs")
+    if not obs:
+        return 0
+    shown = {c.get("e") for c in obs["ents"]}
+    return sum(c["e"] not in shown for p in obs["players"] for c in p.get("cdmg", ()))
 
 
 # --- the swap --------------------------------------------------------------
@@ -278,11 +318,24 @@ def knowledge(records: list[dict[str, Any]]) -> list[str]:
     reshown: set[tuple[int, int]] = set()                       # (seat, card) disclosed again since the last obs
     last_sg: dict[tuple[int, int], int] = {}                    # (seat, card) -> its `sg` when the seat last saw it
     gap: set[tuple[int, int]] = set()                           # (seat, card) seen once and not seen at a later obs
+    phased: set[int] = set()                                    # permanents that are phased out
+    at_open: dict[Any, Any] = {}                                # action -> what was known as it opened
     for r in records[1:]:
+        if r["k"] == "mark" and r.get("m") in ("commit", "undo"):
+            # an undone action is as if it had not been played: the fork puts the tracker back to the action's
+            # mark, so what an ask inside it showed is not known afterwards
+            was = at_open.pop(r.get("act"), None)
+            if was is not None and r["m"] == "undo":
+                told, before, shuffled, unseen_out, reshown, last_sg, gap, phased = was
+            continue
         if r["k"] == "ev":
             f = r["f"]
             if r["kind"] == "Shuffle":
                 shuffled.add(f["player"]["pi"])
+            elif r["kind"] == "CardPhased" and isinstance((f.get("card") or {}).get("e"), int):
+                # the observation leaves a phased-out permanent out (the frame has no word for it, O-163); the
+                # seat was told it phased out and has not lost it, so its return is no second sight of it
+                (phased.add if f.get("phaseState") else phased.discard)(f["card"]["e"])
             elif r["kind"] in ("Shown", "MayLook"):
                 for s in r.get("see", range(n)):
                     for c in f["cards"] if r["kind"] == "Shown" else [f["card"]]:
@@ -333,8 +386,10 @@ def knowledge(records: list[dict[str, Any]]) -> list[str]:
                     gap.discard((s, e))
                     last_sg[(s, e)] = v
             for s, e in last_sg:
-                if e not in here or not SEES(here[e], s):
+                if (e not in here and e not in phased) or (e in here and not SEES(here[e], s)):
                     gap.add((s, e))
+        if r["k"] == "dec" and r.get("ai") == 0 and "act" in r and r["act"] not in at_open:
+            at_open[r["act"]] = copy.deepcopy((told, before, shuffled, unseen_out, reshown, last_sg, gap, phased))
     return bad
 
 
@@ -542,7 +597,7 @@ def self_test(games: list[list[dict[str, Any]]]) -> list[str]:
 
     def passes() -> bool:
         try:
-            return all(seat_input(remake(records, s), s) == seat_input(records, s)
+            return all(twins_folded(seat_input(remake(records, s), s)) == twins_folded(seat_input(records, s))
                        for records in games for s in range(len(records[0]["players"])))
         except ValueError:      # a weakened reader that the reader's own guards stop is caught
             return False
@@ -752,18 +807,21 @@ def main() -> int:
         if a.no_swap:
             continue
         for s in range(len(mine)):
+            if any(unseen_commanders(x["ask"]) for x in mine[s]["asks"]):
+                totals["swap_left_out_unseen_commander"] += 1
+                continue
             try:
                 remade = remake(records, s)
-                if seat_input(remade, s) != mine[s]:
-                    theirs = seat_input(remade, s)
+                theirs, folded = twins_folded(seat_input(remade, s)), twins_folded(mine[s])
+                if theirs != folded:
                     what = "?"
                     for part in ("header", "answers", "history", "asks"):
-                        if theirs[part] != mine[s][part]:
+                        if theirs[part] != folded[part]:
                             what = part
                             if isinstance(theirs[part], list):
-                                i = next((i for i, (x, y) in enumerate(zip(theirs[part], mine[s][part])) if x != y),
-                                         min(len(theirs[part]), len(mine[s][part])))
-                                x = json.dumps(mine[s][part][i], sort_keys=True) if i < len(mine[s][part]) else ""
+                                i = next((i for i, (x, y) in enumerate(zip(theirs[part], folded[part])) if x != y),
+                                         min(len(theirs[part]), len(folded[part])))
+                                x = json.dumps(folded[part][i], sort_keys=True) if i < len(folded[part]) else ""
                                 y = json.dumps(theirs[part][i], sort_keys=True) if i < len(theirs[part]) else ""
                                 j = next((j for j, (p, q) in enumerate(zip(x, y)) if p != q), 0)
                                 what = f"{part}[{i}] …{x[max(0, j - 150):j + 120]} ≠ …{y[max(0, j - 60):j + 120]}"
@@ -771,6 +829,7 @@ def main() -> int:
                     note("swap: the seat's input moved with what it may not see", f"{where} seat {s}: {what}")
                 else:
                     totals["swap_ok"] += 1
+                    totals["swap_twins_folded"] += sum(t is not None for t in mine[s]["twins"])
                     totals["swap_names_changed"] += json.dumps(remade).count('"~')
                     other = 1 - s if len(mine) == 2 else None
                     try:
