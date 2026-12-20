@@ -855,6 +855,21 @@ def test_a_frame_that_breaks_a_rule_of_version_5_is_refused(name):
     assert any(says in b for b in got), got
 
 
+def test_after_a_faults_redo_the_next_call_of_the_callback_may_be_a_new_one():
+    """The third proof chain of 12-19: a fault's redo owes no attempt. A declaration's heuristic rows carry the
+    count; a target's, a cost's or a damage step's stock answer is not written, and the next call of the
+    callback (another target of the same spell) is a new call at 0. A refusal's redo still owes the count."""
+    f = frame()
+    for s in (21, 22):
+        by_s(f, s).pop("catt")
+    assert K.check_frame(f) == []
+    g = frame()
+    mark(g, "redo", 1)["why"] = "refused"
+    for s in (21, 22):
+        by_s(g, s).pop("catt")
+    assert any("attempt count 0 after 2 refused calls" in b for b in K.check_frame(g))
+
+
 def test_a_crashed_game_may_end_on_one_open_ask_and_no_more():
     f = frame()
     crash = {**f[-1], "cause": "crash", "reason": "wire_void"}
@@ -1013,13 +1028,15 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
     """The weakened readers of version 5 and the broken marks are all caught on the fixture alone."""
     v2_frame_check = frame_check()
     lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
-    assert lines[0] == "the reader as it is: passes" and len(lines) == 36
+    assert lines[0] == "the reader as it is: passes" and len(lines) == 38
     # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
     # frames. Every reader of version 5 and every broken mark is caught on the fixture.
     first = next(i for i, ln in enumerate(lines) if "id of an engine call" in ln)
     new = lines[first:]
-    assert len(new) == 22 and v2_frame_check.self_test_failed(new) == [], new
-    assert sum(ln.endswith(": caught") for ln in new) == 9 and sum(ln.endswith(": refused") for ln in new) == 13
+    assert len(new) == 24 and v2_frame_check.self_test_failed(new) == [], new
+    # two of the refused are the call rules of the proofs' review of 12-19: a call made inside another call
+    # than it was, and a payment's need that grows
+    assert sum(ln.endswith(": caught") for ln in new) == 9 and sum(ln.endswith(": refused") for ln in new) == 15
     assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
                                             "a frame: NOT refused", "a frame: no frame of the self-test has a place"])
 

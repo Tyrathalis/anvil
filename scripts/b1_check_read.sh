@@ -36,7 +36,7 @@ OUT=${OUT:-$B1/check-$TAG}; mkdir -p "$OUT"
 JAR=${JAR:-$B1/forge-b1-$TAG.jar}
 PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; AUDIT=${AUDIT:-4}
-ARMS=${ARMS:-audit play play-off rec rec-off}
+ARMS=${ARMS:-audit play play-off rec rec-off rec-nowriter}
 POOL=${POOL:-cf2ca6ba}   # the pool the game records name: a launch from a pairs file passes none of its own
 export DISPLAY=${DISPLAY:-:0}
 export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
@@ -72,7 +72,7 @@ arm() { # name, bridged seats, JVM options, the driver's arguments
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" \
       --workers "$WORKERS" --bridge local-random --bridge-seats "$seats" --no-tape --purpose "ck-$TAG-$name" \
       --pool-version "$POOL" \
-      --seed-base "$SEED_BASE" --jar "$JAR" --forge-args "$args" > "$OUT/$name.log" 2>&1
+      --seed-base "$SEED_BASE" --jar "$JAR" ${args:+--forge-args "$args"} > "$OUT/$name.log" 2>&1
   rc=$?
   log "arm $name ended rc=$rc"
   return $rc
@@ -86,12 +86,15 @@ for a in $ARMS; do
     play-off) arm play-off 0 "-Danvil.v2.skip=pay,tgt" "-v2frame beside-results -v2seat random" ;;
     rec)      arm rec 2 "" "-v2frame beside-results" ;;
     rec-off)  arm rec-off 2 "-Danvil.v2.skip=pay,tgt" "-v2frame beside-results" ;;
+    # the same heuristic games with no frame written, so none of v2's code runs: the writer against no writer
+    rec-nowriter) arm rec-nowriter 2 "" "" ;;
     *) log "no arm named $a"; exit 2 ;;
   esac || { log "RESULT: FAILED, the arm $a did not finish"; exit 3; }
 done
 
 bad=0
 for a in $ARMS; do
+  [[ $a == rec-nowriter ]] && continue    # it writes no frame: its read is the rows, below
   { echo "== $a: $(latest "$a")"; uv run python scripts/b1_check_read.py sum "$(latest "$a")" --require; } > "$OUT/sum-$a.txt" 2>&1 \
     || { log "the arm $a misses the bar (see $OUT/sum-$a.txt)"; bad=1; }
   tail -n 1 "$OUT/sum-$a.txt" | tee -a "$OUT/queue.log"
@@ -100,6 +103,11 @@ done
 if [[ " $ARMS " == *" rec "* && " $ARMS " == *" rec-off "* ]]; then
   uv run python scripts/b1_check_read.py same "$(latest rec)" "$(latest rec-off)" > "$OUT/same.txt" 2>&1 || bad=1
   tail -n 2 "$OUT/same.txt" | tee -a "$OUT/queue.log"
+fi
+if [[ " $ARMS " == *" rec "* && " $ARMS " == *" rec-nowriter "* ]]; then
+  uv run python scripts/b1_check_read.py rows "$(latest rec)" "$(latest rec-nowriter)" --games "$GAMES" > "$OUT/rows.txt" 2>&1 \
+    || { log "the recorded games are not the games with no writer (see $OUT/rows.txt)"; bad=1; }
+  tail -n 2 "$OUT/rows.txt" | tee -a "$OUT/queue.log"
 fi
 for a in play rec; do
   [[ " $ARMS " == *" $a "* ]] || continue

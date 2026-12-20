@@ -5,6 +5,9 @@
 #   bash scripts/b1_v5_proofs.sh <tag>
 #
 #   ctl     scripts/b1_ctl_proof.sh    the undo point, with injections at the asks the model's seat answers
+#   ctl-aim scripts/b1_ctl_proof.sh    the undo point again with every planned injection aimed at a cost part's
+#                                      ask (AT), which a random seat seldom reaches inside an action: AIM_LEAST
+#                                      of them at the least (a smoke of 24 games put 15 there, 12-19)
 #   wire    scripts/b1_wire_proof.sh   the seven arms of the wire, the fit made on the random arm's frames
 #   prove   scripts/b1_prove.sh        flags off: the forkcheck on 500 seeds and the served games of iter-405
 #   check   scripts/b1_check_read.sh   the payability check's corpus read, since V2Check changed
@@ -20,12 +23,16 @@ TAG=${1:?usage: b1_v5_proofs.sh <tag>}
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 OUT=$REPO/data/runs/m14-b1/v5-proofs-$TAG; mkdir -p "$OUT"
 export WT=${WT:-$REPO/../forge-b1c}
-STAGES=${STAGES:-ctl wire prove check}
+STAGES=${STAGES:-ctl ctl-aim wire prove check}
+AIM_AT=${AIM_AT:-getCostDecisionMaker}; AIM_LEAST=${AIM_LEAST:-50}
+B1=$REPO/data/runs/m14-b1
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
 missed=0
 for stage in $STAGES; do
   case $stage in
     ctl) cmd=(bash scripts/b1_ctl_proof.sh "$TAG") ;;
+    ctl-aim) cmd=(env AT="$AIM_AT" LEAST="$AIM_LEAST" OUT="$B1/ctl-proof-$TAG-aim" JAR="$B1/forge-b1-$TAG.jar"
+                  bash scripts/b1_ctl_proof.sh "$TAG-aim") ;;
     wire) cmd=(bash scripts/b1_wire_proof.sh "$TAG") ;;
     prove) cmd=(bash scripts/b1_prove.sh "$TAG") ;;
     check) cmd=(bash scripts/b1_check_read.sh "$TAG") ;;

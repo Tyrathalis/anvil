@@ -564,8 +564,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
                     bad.append(f"a redo of call {r['call']}, and the ask before it is no step of that call "
                                "or of a call made inside it")
                 redone.add(r["call"])
+                # Only a refusal owes the next call of the callback its count (version 5, point 2). After a
+                # fault the heuristic finishes the call: a declaration's rows carry the count, and a target's,
+                # a cost's or a damage step's are not written, so the next call may be a new one at 0.
                 refused[(call["p"], call["cb"])] = {"n": call["catt"] + 1, "t": call["t"], "ph": call["ph"],
-                                                    "next": True}
+                                                    "next": r.get("why", "refused") == "refused"}
     ended = records[-1].get("cause") if records[-1].get("k") == "end" else None
     open_asks = sorted(waiting)
     if ended in ENDS_ON_AN_ASK and open_asks:

@@ -191,6 +191,26 @@ def cmd_same(args: argparse.Namespace) -> int:
     return 0 if keys else 3
 
 
+def cmd_rows(args: argparse.Namespace) -> int:
+    """The result rows of two runs, every field but the wall time. It is the read of the writer against no
+    writer: an arm that writes no frame has no events to compare, and a game that plays differently differs
+    in its turns, its count of priority windows or its winner sooner or later."""
+    def rows(run: Path) -> dict[int, str]:
+        out: dict[int, str] = {}
+        for line in (run / "games.jsonl").read_text().splitlines():
+            d = json.loads(line)
+            out[d["i"]] = json.dumps({k: v for k, v in sorted(d.items()) if k != "ms"})
+        return out
+
+    ra, rb = rows(Path(args.a)), rows(Path(args.b))
+    keys = sorted(set(ra) | set(rb))
+    diff = [g for g in keys if ra.get(g) != rb.get(g)]
+    print(f"games {len(ra)} and {len(rb)}; result rows the same but for the time in {len(keys) - len(diff)}/{len(keys)}")
+    if diff:
+        print(f"  rows differ in games {diff[:40]}")
+    return 3 if diff or len(keys) != args.games else 0
+
+
 def cmd_walk(args: argparse.Namespace) -> int:
     def names(run: Path) -> collections.Counter[str]:
         found: collections.Counter[str] = collections.Counter()
@@ -221,6 +241,11 @@ def main() -> int:
     c.add_argument("a")
     c.add_argument("b")
     c.set_defaults(fn=cmd_same)
+    r = sub.add_parser("rows")
+    r.add_argument("a")
+    r.add_argument("b")
+    r.add_argument("--games", type=int, required=True)
+    r.set_defaults(fn=cmd_rows)
     w = sub.add_parser("walk")
     w.add_argument("on")
     w.add_argument("off")

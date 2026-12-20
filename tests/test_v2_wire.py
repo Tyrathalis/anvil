@@ -364,7 +364,25 @@ def test_every_fault_the_fork_counts_has_a_row_stamped_fault(tmp_path, capsys):
     less[-1]["n"]["unrepresented:confirmTrigger(WrappedAbility)"] = 1
     run = write_frames(tmp_path / "less", [less])
     assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 3
-    assert "1 faults and 0 rows stamped with them" in capsys.readouterr().out
+    assert "1 faults, 0 of them with no row, and 0 rows stamped with them" in capsys.readouterr().out
+    # a fault `record` the fork counts as rowless (an ask the frame cannot hold) needs no row; uncounted, it does
+    cb = "orderMoveToZoneList(CardCollectionView,ZoneType,SpellAbility)"
+    held = json.loads(json.dumps(recs))
+    held[-1]["faults"].append({"cb": cb, "why": "record", "n": 1})
+    held[-1]["n"]["rowless:" + cb] = 1
+    run = write_frames(tmp_path / "held", [held])
+    assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 0
+    del held[-1]["n"]["rowless:" + cb]
+    run = write_frames(tmp_path / "unheld", [held])
+    assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 3
+    assert "1 faults, 0 of them with no row, and 0 rows stamped with them" in capsys.readouterr().out
+    # a row stamped with a reason the fork does not count is a miss too
+    more = json.loads(json.dumps(recs))
+    row = next(r for r in more if r["k"] == "ret" and r["by"] == "fault")
+    row["why"] = "memory"
+    run = write_frames(tmp_path / "more", [more])
+    assert b1_wire_report.main_of(["faults", str(run), str(counters), "--games", "1", "--require"]) == 3
+    assert "rows stamped with a fault the fork does not count" in capsys.readouterr().out
 
 
 def test_two_runs_games_are_the_same_in_every_byte_but_wall_time(tmp_path, capsys):

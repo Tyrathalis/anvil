@@ -53,7 +53,8 @@ fi
 uv run python scripts/served_proof.py compare "$SP_BASE" "$TAG" --null "${SP_NULL:-rules2}" | tee "$OUT/served-compare.txt" | tee -a "$OUT/queue.log"
 fc_ok=0; sp_ok=0
 grep -q "main-trace hashes identical: $N/$N" "$FC/compare.txt" && fc_ok=1
-grep -Eq "served proof .*: ([0-9]+)/\1 games the same" "$OUT/served-compare.txt" && sp_ok=1
+# the count is named: any N of N passed before, the games the null sets aside included (an independent review, 12-19)
+grep -Eq "served proof .*: ${SP_GAMES:-200}/${SP_GAMES:-200} games the same" "$OUT/served-compare.txt" && sp_ok=1
 log "RESULT $TAG ($want): forkcheck $([[ $fc_ok -eq 1 ]] && echo identical || echo DIFFERS), served $([[ $sp_ok -eq 1 ]] && echo identical || echo DIFFERS)"
 [[ $fc_ok -eq 1 && $sp_ok -eq 1 ]] && { echo OK > "$OUT/DONE"; exit 0; }
 exit 3

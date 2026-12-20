@@ -143,6 +143,11 @@ def total(games: dict[int, dict], key: str) -> int:
     return sum(g.get(key, 0) for g in games.values())
 
 
+# the callbacks the fork's procedure reads a cancel from (V2Controller.CANCEL): an injection there may cancel
+CANCELLABLE = {"chooseTargetsFor", "payManaCost", "applyManaToCost", "confirmPayment", "announceRequirements",
+               "chooseModeForAbility"}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--inject", type=Path, required=True)
@@ -150,6 +155,10 @@ def main() -> int:
     ap.add_argument("--games", type=int, required=True)
     ap.add_argument("--statics", type=Path, required=True,
                     help="the proof's directory, which holds statics-inject/ and statics-oracle/")
+    ap.add_argument("--aim", default="",
+                    help="the callbacks the inject arm aimed its injections at (-Danvil.v2.proof.at): the kinds "
+                         "are read for these alone, and a cancel is owed only where one of them reads a cancel")
+    ap.add_argument("--least", type=int, default=1, help="the injections each kind read needs at the least")
     ap.add_argument("--require", action="store_true")
     a = ap.parse_args()
 
@@ -237,7 +246,9 @@ def main() -> int:
         bad.append("inject: the whole state was never walked")
     if total(inject, "natural") == 0:
         bad.append("inject: no refusal of the game's own")
-    if total(inject, "throws") == 0 or total(inject, "cancels") == 0 or total(inject, "ends") == 0:
+    aim = {x for x in a.aim.split(",") if x}
+    cancels_owed = not aim or bool(aim & CANCELLABLE)
+    if total(inject, "throws") == 0 or (cancels_owed and total(inject, "cancels") == 0) or total(inject, "ends") == 0:
         bad.append(f"inject: throws {total(inject, 'throws')}, cancels {total(inject, 'cancels')},"
                    f" refusals at the end {total(inject, 'ends')}")
     refusals = (total(inject, "natural") + total(inject, "throws") + total(inject, "cancels")
@@ -270,6 +281,17 @@ def main() -> int:
         bad.append(f"inject: {framed} frames for {len(inject)} games, so what the heuristic answered is not known")
     if not sum(mine.values()):
         bad.append("inject: no injection landed at an ask the model answers")
+    # one count over every kind of ask let two injections at a cost part stand for the cost parts (an
+    # independent review, 12-19): each kind version 5 added is read and needs `--least` at the least. An arm
+    # aimed at some of them (`--aim`) is read for those alone; the arm by depth carries the others.
+    kinds = {"payment": "payManaCost", "cost part": "getCostDecisionMaker", "target": "chooseTargetsFor"}
+    for kind, name in kinds.items():
+        if aim and name not in aim:
+            continue
+        n = sum(v for cb, v in mine.items() if cb.split("(")[0] == name)
+        print(f"inject: injections at an ask of a {kind} the model answers: {n}")
+        if n < a.least:
+            bad.append(f"inject: {n} injections landed at an ask of a {kind}, and the bar needs {a.least}")
 
     for name in ("inject",):
         sums = arms[name][1]

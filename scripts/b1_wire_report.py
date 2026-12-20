@@ -241,8 +241,10 @@ def cmd_faults(a: argparse.Namespace) -> int:
 
     Every fault has a row: for each callback and reason the fork counts, at least as many answers stamped
     `fault` with that reason (a declaration's fault is stamped on the faulted step, which holds no answer,
-    and on each row of the stock declaration that takes its place). The count of rows that hold no answer is
-    printed.
+    and on each row of the stock declaration that takes its place), but for the faults the fork counts as
+    `rowless:<callback>`, an ask the frame cannot hold or one with no answer to give, which are `record` and
+    have no row by design. No row is stamped with a reason the fork does not count for its callback. Both
+    hold in a void game too, up to the ask it was lost in. The count of rows that hold no answer is printed.
 
     The read also says where the faults and the losses fell: by the ask's form, inside an action (an ask the
     engine put while it played the seat's choice), and inside an action the engine then refused, which the
@@ -265,6 +267,20 @@ def cmd_faults(a: argparse.Namespace) -> int:
     where: Counter = Counter()
     unscheduled = 0
     frames = by_game(Path(a.run))
+
+    def rows_of(g: int, recs: list[dict], dec: dict) -> None:
+        """The faults the fork counts against the rows stamped with them, both ways."""
+        fork = Counter({(f["cb"], f["why"]): f["n"] for f in recs[-1]["faults"]})
+        rowless = Counter({(k[8:], "record"): n for k, n in recs[-1]["n"].items() if k.startswith("rowless:")})
+        stamped = Counter((dec[r["s"]]["cb"], r["why"]) for r in recs if r["k"] == "ret" and r["by"] == "fault")
+        for key, n in fork.items():
+            if stamped[key] < n - rowless[key]:
+                bad.append(f"game {g}, {key[0]} {key[1]}: {n} faults, {rowless[key]} of them with no row, and "
+                           f"{stamped[key]} rows stamped with them")
+        for key, n in stamped.items():
+            if not fork[key]:
+                bad.append(f"game {g}, {key[0]} {key[1]}: {n} rows stamped with a fault the fork does not count")
+
     for g, lines in sorted(frames.items()):
         tally = tallies.get(g, {"faults": [], "void": None})
         how, _, at = (tally["void"] or "").partition("@")
@@ -297,6 +313,8 @@ def cmd_faults(a: argparse.Namespace) -> int:
                     where["void-inner"] += 1
                     if dec[last].get("act") in undone:
                         where["void-inner-undone"] += 1
+            if recs[-1].get("k") == "end":
+                rows_of(g, recs, dec)
             continue
         if how:
             bad.append(f"game {g}: the server put {tally['void']} in an answer's place and the game is not void")
@@ -306,7 +324,6 @@ def cmd_faults(a: argparse.Namespace) -> int:
         fork_all.update(fork)
         server_all.update(server)
         faulted = [r for r in recs if r["k"] == "ret" and r["by"] == "fault"]
-        stamped = Counter((dec[r["s"]]["cb"], r["why"]) for r in faulted)
         rows += len(faulted)
         bare += sum("ans" not in r for r in faulted)
         for r in faulted:
@@ -316,9 +333,7 @@ def cmd_faults(a: argparse.Namespace) -> int:
                 where["inner"] += 1
                 if d.get("act") in undone:
                     where["inner-undone"] += 1
-        for key, n in fork.items():
-            if stamped[key] < n:
-                bad.append(f"game {g}, {key[0]} {key[1]}: {n} faults and {stamped[key]} rows stamped with them")
+        rows_of(g, recs, dec)
         sent = sum(n for (_, why), n in server.items() if why == "record")
         put = [r for r in recs if r["k"] == "ret" and r["by"] in ("model", "fault")]
         first = next((i for i, r in enumerate(put) if r["by"] == "fault" and r["why"] == "record"), None)
@@ -525,6 +540,32 @@ def cmd_asks(a: argparse.Namespace) -> int:
         print(f"  {v:>8}  {k}" + ("" if ok else "  NOT ALLOWED"))
         if not ok:
             bad.append(f"{k}: the heuristic answered {v} on v2's seat, and the bar allows {sorted(allowed)}")
+    # The heuristic also answers on v2's seat at a fault, in a void game, at a callback the catalogue does not
+    # enumerate and under a probe: each is its own counter and none starts `stock:` (an independent review,
+    # 12-19). They are printed here. An arm with no wire and no fault schedule has a fault only where the frame
+    # cannot hold an ask (`record`) or a payment outside an action reached no source (`pay_rest_stock`), and
+    # no void: under `--no-faults` more than that misses the bar.
+    for pre in ("fault_stock:", "void_stock:", "coverage:", "probe:", "other:"):
+        some = {k: v for k, v in counters.items() if k.startswith(pre)}
+        print(f"the heuristic's answers on v2's seat (`{pre}`), {sum(some.values())} in {len(some)} entries:")
+        for k, v in sorted(some.items(), key=lambda t: (-t[1], t[0])):
+            print(f"  {v:>8}  {k}")
+    if a.no_faults:
+        void = sum(v for k, v in counters.items() if k.startswith("void_stock:"))
+        if void:
+            bad.append(f"{void} answers of the heuristic in void games, in an arm that voids none")
+        held = sum(v for k, v in counters.items() if k.startswith("fault:") and k.endswith(":record"))
+        rest = counters.get("pay_rest_stock", 0)
+        at_fault = sum(v for k, v in counters.items() if k.startswith("fault_stock:"))
+        other = sum(v for k, v in counters.items()
+                    if k.startswith("fault:") and not k.endswith(":record"))
+        print(f"  faults in an arm with none scheduled: {at_fault} answers of the heuristic at a fault, "
+              f"{held} asks the frame could not hold, {rest} payments that reached no source, {other} other faults")
+        if at_fault > held + rest:
+            bad.append(f"the heuristic answered {at_fault} at a fault, and the frame's unheld asks ({held}) and "
+                       f"the payments with no source ({rest}) account for fewer")
+        if other:
+            bad.append(f"{other} faults that are no unheld ask, in an arm that schedules none")
     print("counters of the payment, an X, refusals, declined parts, cut numbers and unheld answers:")
     for k, v in sorted(counters.items()):
         if k.startswith(COUNTED):
@@ -603,6 +644,8 @@ def main_of(argv: list[str] | None = None) -> int:
     k.add_argument("run")
     k.add_argument("--need", default="", help="asks the model's seat must have answered, by commas: <callback>:<step>")
     k.add_argument("--stock-allowed", default="", help="the callbacks the heuristic may still answer, by commas")
+    k.add_argument("--no-faults", action="store_true",
+                   help="the arm schedules no fault and voids no game: bar the heuristic's answers at one")
     k.add_argument("--require", action="store_true")
     k.set_defaults(fn=cmd_asks)
     t = sub.add_parser("fit")

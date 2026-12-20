@@ -146,7 +146,7 @@ has() { [[ " $ARMS " == *" $1 "* ]]; }
 if has random; then
   play random "-v2frame beside-results -v2seat random" || { log "RESULT: FAILED, the random arm did not finish"; exit 3; }
   read_ random-check uv run python scripts/v2_frame_check.py "$(latest random)" --self-test
-  read_ random-asks report asks "$(latest random)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --require
+  read_ random-asks report asks "$(latest random)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --no-faults --require
 fi
 
 if has replay; then
@@ -204,7 +204,7 @@ if has faults; then
   read_ faults-received report received "$(latest faults)" "$OUT/faults.dump" --counters "$OUT/faults.counters.json" --require
   read_ faults-check uv run python scripts/v2_frame_check.py "$(latest faults)"
   read_ faults-open report open "$(latest faults)" --checker "$OUT/faults-check.txt" --require
-  read_ faults-asks report asks "$(latest faults)"
+  read_ faults-asks report asks "$(latest faults)" --stock-allowed "$STOCK_ALLOWED"
 fi
 
 if has inner; then

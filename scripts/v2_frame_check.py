@@ -576,6 +576,47 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
 ENGINE_ID = re.compile(r"\(\d+\)")
 
 
+def need_size(need: list[dict[str, Any]]) -> int:
+    """The units a payment's `need` holds: one for each symbol and the generic amount."""
+    return sum(x.get("num", 1) for x in need)
+
+
+def call_rules(records: list[dict[str, Any]]) -> list[str]:
+    """Rules of version 5's calls that the contract's check only parses (an independent review, 12-19). The
+    call an ask was made inside (`par`) is a call of the same seat, and when a call opens it is the call of
+    the seat's last ask or a call that one was made inside: the frame holds no end of a call, so this is what
+    of "the nearest call it was put inside" a frame can decide, and a `par` left off a call is not seen. And
+    what is left to pay (`need`) never grows between the steps of one payment."""
+    bad: list[str] = []
+    calls: dict[int, tuple[int, Any]] = {}
+    last: dict[int, int] = {}
+    owed: dict[int, int] = {}
+    for r in records:
+        if r["k"] != "dec" or "call" not in r:
+            continue
+        call, par, p = r["call"], r.get("par"), r["p"]
+        if call not in calls:
+            calls[call] = (p, par)
+            if par is not None and par in calls:
+                if calls[par][0] != p:
+                    bad.append(f"s={r['s']}: call {call} of seat {p} made inside call {par} of seat {calls[par][0]}")
+                chain: list[int] = []
+                x = last.get(p)
+                while x is not None and x not in chain:
+                    chain.append(x)
+                    x = calls[x][1] if x in calls else None
+                if par not in chain:
+                    bad.append(f"s={r['s']}: call {call} made inside call {par}, which the seat's last ask "
+                               "was not in")
+        last[p] = call
+        if isinstance(r.get("need"), list):
+            n = need_size(r["need"])
+            if call in owed and n > owed[call]:
+                bad.append(f"s={r['s']}: a payment's need grew from {owed[call]} to {n} within call {call}")
+            owed[call] = n
+    return bad
+
+
 def writer_rules(records: list[dict[str, Any]]) -> list[str]:
     """Rules for the fork's writer that the review of interface version 3
     found broken: a name holds no engine id, and a `Zone` event names no card
@@ -596,6 +637,7 @@ def writer_rules(records: list[dict[str, Any]]) -> list[str]:
         if counted.get(cb, 0) != marked[cb]:
             bad.append(f"the end record: {counted.get(cb, 0)} calls refused whole and {marked[cb]} redo marks "
                        f"that say refused, of {cb}")
+    bad.extend(call_rules(records))
 
     def names(v: Any) -> Iterator[str]:
         if isinstance(v, list):
@@ -964,7 +1006,49 @@ def broken_marks(games: list[list[dict[str, Any]]]) -> list[str]:
         late = {**records[last], "s": 10**9, "ci": records[last]["ci"] + 1}
         return records[:-1] + [late, {"k": "ret", "s": 10**9, "by": "stock", "ans": {"picks": []}}, records[-1]]
 
+    def reparented(records: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+        """Every step of a call given another earlier call of its seat as the call it was made inside."""
+        seen: dict[int, tuple[int, Any]] = {}
+        for r in records:
+            if r["k"] != "dec" or "call" not in r or r["call"] in seen:
+                continue
+            seen[r["call"]] = (r["p"], r.get("par"))
+            par = r.get("par")
+            if par is None:
+                continue
+            chain, x = [], par
+            while x is not None and x not in chain:
+                chain.append(x)
+                x = seen[x][1] if x in seen else None
+            other = [c for c, (seat, _) in seen.items() if seat == r["p"] and c != r["call"] and c not in chain]
+            if other:
+                return [{**x, "par": other[0]} if x["k"] == "dec" and x.get("call") == r["call"] else x
+                        for x in records]
+        return None
+
+    def need_grown(records: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+        """A later step of a payment that needs more than the step before it."""
+        first: dict[int, int] = {}
+        for i, r in enumerate(records):
+            if r["k"] == "dec" and isinstance(r.get("need"), list) and "call" in r:
+                if r["call"] in first:
+                    grown = {**r, "need": r["need"] + [{"num": 1 + need_size(records[first[r["call"]]]["need"])}]}
+                    return records[:i] + [grown] + records[i + 1:]
+                first[r["call"]] = i
+        return None
+
     out = []
+    for label, make in (("a frame whose call is made inside another call of its seat than it was", reparented),
+                        ("a frame whose payment needs more at a later step", need_grown)):
+        verdict = "no frame of the self-test has a place for it"
+        for records in games:
+            if writer_rules(records):
+                continue
+            broken = make(records)
+            if broken is not None:
+                verdict = "refused" if writer_rules(broken) else "NOT refused"
+                break
+        out.append(f"{label}: {verdict}")
     for label, make in (
             [(f"a frame with {'an' if m == 'undo' else 'a'} {m} mark taken out", without(m)) for m in ("commit", "undo", "rollback", "redo")]
             + [(f"a frame whose {m} mark names another seat", another(m, "p"))
@@ -1150,6 +1234,9 @@ def main() -> int:
     self_bad = a.self_test and (failed or not ran)
     said = ("" if not a.self_test else "; the self-test did not run" if not ran
             else f"; the self-test fails on {len(failed)} lines" if failed else "; the self-test holds")
+    if not games:
+        print("no frame was read: this is no pass")
+        return 3
     if not bad:
         print(f"no problem found{said}")
         return 1 if self_bad else 0

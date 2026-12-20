@@ -56,6 +56,8 @@ PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; WALK=${WALK:-5}
 START=${START:-0}   # the first game's index, to replay a stretch of the games
 POOL=${POOL:-cf2ca6ba}   # the pool the game records name: a launch from a pairs file passes none of its own
+AT=${AT:-}     # the callbacks the injections are aimed at, whatever their depth (empty: by depth)
+LEAST=${LEAST:-1}   # the injections each kind of the model's asks needs at the least
 export DISPLAY=${DISPLAY:-:0}
 export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
 log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
@@ -75,11 +77,11 @@ else
   log "DRY RUN: the jar $JAR names no commit, so this is no proof of a commit"
 fi
 export FORGE_DIR=$WT
-log "chain start tag=$TAG jar=$JAR sha256=$(sha256sum "$JAR" | cut -c1-16) games=$GAMES start=$START workers=$WORKERS"
+log "chain start tag=$TAG jar=$JAR sha256=$(sha256sum "$JAR" | cut -c1-16) games=$GAMES start=$START workers=$WORKERS at='$AT' least=$LEAST"
 
 arm() { # name, proof mode, the driver's arguments: plays the games
   local name=$1 mode=$2 args=$3 rc
-  ANVIL_EXTRA_JVM_OPTS="-Danvil.v2.proof=$mode -Danvil.v2.proof.dir=$OUT/refused -Danvil.v2.proof.walk=$WALK -Danvil.v2.audit.clock=$CLOCK" \
+  ANVIL_EXTRA_JVM_OPTS="-Danvil.v2.proof=$mode -Danvil.v2.proof.dir=$OUT/refused -Danvil.v2.proof.walk=$WALK -Danvil.v2.audit.clock=$CLOCK${AT:+ -Danvil.v2.proof.at=$AT}" \
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" --start-index "$START" \
       --workers "$WORKERS" \
       --bridge local-random --bridge-seats 0 --no-tape --purpose "cp-$TAG-$name" --seed-base "$SEED_BASE" \
@@ -96,7 +98,7 @@ arm inject inject "-v2frame beside-results -v2seat random" || { log "RESULT: FAI
 arm oracle oracle "-v2frame beside-results -v2seat random" || { log "RESULT: FAILED, the oracle arm did not finish"; exit 3; }
 
 uv run python scripts/b1_ctl_proof_report.py --inject "$(latest inject)" --oracle "$(latest oracle)" \
-  --games "$GAMES" --statics "$OUT/refused" --require > "$OUT/report.txt" 2>&1
+  --games "$GAMES" --statics "$OUT/refused" --aim "$AT" --least "$LEAST" --require > "$OUT/report.txt" 2>&1
 rc=$?
 tail -n 60 "$OUT/report.txt" | tee -a "$OUT/queue.log"
 uv run python scripts/v2_frame_check.py "$(latest inject)" > "$OUT/frames.txt" 2>&1
