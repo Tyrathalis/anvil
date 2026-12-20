@@ -793,11 +793,11 @@ items:
     state: deferred
     note: "The user ruled 12-19 that the redesign does not hold version 5 up and is archived for deeper consideration after M14. Version 5 took its cheap parts (the parent link `par`, several asks a cost part, a row for every fault, the conservative merge of alike sources) and declined the rest by name in the review's table. The declined item with a cost to play is the undo beneath a resolving effect: a seat that says yes to a payment at resolution and cannot finish it keeps what it paid, which version 5 counts (`pay_rest_stock`, `pay_failed_unmarked`). It is routed by name at M14's closeout."
   - id: O-185
-    item: Two catalogue asks are not built for the model's seat and the heuristic answers them - a card's name (`chooseCardName`, both overloads) and a choice between two piles (`chooseCardsPile`).
+    item: Sixteen callbacks the catalogue holds to be asks are not built for the model's seat and the heuristic answers them. Two are reached in the pool's games - a card's name (`chooseCardName`, both overloads) and a choice between two piles (`chooseCardsPile`) - and fourteen by no game of the proofs.
     source: M14 Build 1, interface version 5, 12-19 ([record](docs/design/m14-running-record.md))
     destination: m14-build1
     state: open
-    note: "Counted `stock:` on the model's seat, about 0.06 and 0.04 a game in 48 smoke games. A name's options are the faces of the game's pool that pass the engine's test, and the stock answer reads hidden cards, so a fault there needs the blind fallback (contracts 2.2.5). A pile's ask must show the piles as the effect shows them. Neither changes a record's shape."
+    note: "Counted `stock:` on the model's seat, about 0.06 and 0.04 a game in 48 smoke games. A name's options are the faces of the game's pool that pass the engine's test, and the stock answer reads hidden cards, so a fault there needs the blind fallback (contracts 2.2.5). A pile's ask must show the piles as the effect shows them. Neither changes a record's shape. The fourteen others are listed in [v2-interface.md](docs/design/v2-interface.md), version 5, point 21; the wire proof's read of real frames fails on any `stock:` entry but the two, and with a 240-game smoke found five more 12-19, which were built. The pool of precons may reach others (`O-070`): each is built when a proof's games reach it."
   - id: O-186
     item: An announced X has no bound from the seat's mana where a source on the board has X in its own cost, so the ask's range is the span of a number ask and most answers cannot be paid.
     source: M14 Build 1, interface version 5, 12-19 (the smokes; [record](docs/design/m14-running-record.md))

@@ -58,6 +58,9 @@ PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 POOL=${POOL:-cf2ca6ba}
 # the fit: the games of the random arm it reads, and its steps, each a batch of whole seat-games
 FIT_GAMES=${FIT_GAMES:-120}; FIT_STEPS=${FIT_STEPS:-40}; FIT_BATCH=${FIT_BATCH:-4}
+# A seat-game is cut into chunks of this many positions for memory, and the gradients are summed, so the
+# step is the same step. At 64 a long game of version 5 (a payment is several asks) filled the 24 GB card.
+FIT_CHUNK=${FIT_CHUNK:-16}
 # what the frames of the random arm and of served-a must hold answered by v2's seat, and the callbacks the
 # heuristic may still answer there (the bar's tripwire names every other)
 FIT_SERVES=${FIT_SERVES:-priority,pay,cost,target}   # the tasks the fit record must serve
@@ -160,7 +163,7 @@ if has served-a || has served-b || has faults || has inner || has restart; then
   if [[ ! -d "$FIT/iter-0001" ]]; then
     [[ -n "$(latest random)" ]] || { log "the fit needs the random arm: its frames are the store"; exit 2; }
     uv run python scripts/v2_train.py --store "$(latest random)" --games "$FIT_GAMES" --run "$FIT" --iterations 1 \
-        --source outcome --batch "$FIT_BATCH" --steps "$FIT_STEPS" --warmup 5 > "$OUT/fit.log" 2>&1 \
+        --source outcome --batch "$FIT_BATCH" --steps "$FIT_STEPS" --warmup 5 --chunk "$FIT_CHUNK" > "$OUT/fit.log" 2>&1 \
       || { log "RESULT: FAILED, the fit did not finish"; tail -n 5 "$OUT/fit.log" | tee -a "$OUT/queue.log"; exit 3; }
   fi
   tail -n 1 "$OUT/fit.log" | tee -a "$OUT/queue.log"
