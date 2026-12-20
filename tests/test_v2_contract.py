@@ -1050,6 +1050,18 @@ def frame_check():
     return v2_frame_check
 
 
+def test_the_swap_owes_the_other_seat_a_change_only_where_a_card_is_hidden():
+    """A game lost at its first ask, before a hand is dealt, shows neither seat anything the other may not see,
+    so the swap changes nothing either sees and that is no problem (the restart read, 12-20)."""
+    check = frame_check()
+    full = frame()
+    assert check.hides_from(full, 0, 1)         # the fixture shows seat 1 a card seat 0 may not see
+    assert not check.hides_from(full, 1, 0)
+    first = next(i for i, r in enumerate(full) if r["k"] == "dec")
+    cut = json.loads(json.dumps(full[:first + 1]).replace('"see"', '"seen"'))
+    assert not check.hides_from(cut, 0, 1) and not check.hides_from(cut, 1, 0)
+
+
 def test_a_call_refused_whole_with_no_redo_mark_is_a_problem_of_the_writer():
     """The end record counts the calls the engine refused whole, callback by callback. Each is closed by a
     `redo` that says `refused`: a refused declaration that left no mark would leave its answers in the

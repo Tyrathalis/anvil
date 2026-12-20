@@ -170,6 +170,20 @@ def disclosure(records: list[dict[str, Any]], seat: int) -> list[str]:
 # --- the swap --------------------------------------------------------------
 
 
+def hides_from(records: list[dict[str, Any]], seat: int, other: int) -> bool:
+    """Whether the frame shows `other` anything `seat` may not see: a record or a card whose `see` holds the
+    one and not the other."""
+    def walk(v: Any) -> bool:
+        if isinstance(v, list):
+            return any(walk(x) for x in v)
+        if not isinstance(v, dict):
+            return False
+        if isinstance(v.get("see"), list) and seat not in v["see"] and other in v["see"]:
+            return True
+        return any(walk(x) for x in v.values())
+    return any(walk(r) for r in records)
+
+
 def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
     """The same game with everything `seat` may not see changed: every engine
     id moved (and so the order the ids give), every id of an engine call and
@@ -1200,8 +1214,12 @@ def main() -> int:
                         same = other is not None and seat_input(remade, other) == mine[other]
                     except C.Refusal:       # what the other seat sees was changed past reading: it moved
                         same = False
-                    if same:
+                    # owed only where the frame shows the other seat a card this one may not see: a game lost at its
+                    # first ask, before a hand is dealt, has nothing for the swap to change (the restart read, 12-20)
+                    if same and other is not None and hides_from(records, s, other):
                         note("swap: the other seat's input did not move (the swap changed nothing it sees)", where)
+                    elif same:
+                        totals["swap_nothing_hidden"] += 1
             except Exception as e:  # noqa: BLE001
                 note(f"swap: {type(e).__name__}: {str(e)[:120]}", f"{where} seat {s}")
 
