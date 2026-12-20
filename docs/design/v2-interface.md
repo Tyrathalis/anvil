@@ -1,6 +1,6 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 5, frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames").
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 5, frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames"). **Version 6 is scoped 12-20 and not built (section "Interface version 6").**
 
 ## What is frozen
 
@@ -245,6 +245,48 @@ An Opus instance attacked the second draft with code on 12-16 ([review](../ops/o
 ### What version 5 does not change
 
 The teacher's labels for the new asks are Build 1's sixth item: a recorded heuristic seat still pays, aims and decides its costs inside the heuristic, and its frames hold none of these asks. The hidden-card tracker's five open faults (`O-122`) and its scenario tests change no record. The value and allocation messages stay Build 5's.
+
+## Interface version 6 (scoped 12-20)
+
+**Version 6 is scoped and not built.** It answers the two independent reviews of version 5 as built ([Neon](../ops/neon-v5-built-review-2026-12-20.md), [Opus](../ops/opus-v5-built-review-2026-12-20.md)). The user agreed its scope 12-20: what would teach a network a wrong lesson is fixed before Build 2 trains on any frame, and the pin moves once, after a proof chain meets the bar below. A point marked **ruled in writing** is this session's, for the user to overturn. Until the freeze the files in `anvil/v2/contract/` stay at version 5 on `main`.
+
+### The listing and the asks
+
+1. **A refusal closes what was refused, not the option** (`O-181`; the user, 12-20). After an undo the option is closed together with the answers the seat gave inside the action before the step that refused it: its X, its modes, its convoke, improvise or delve set, and its targets. The same option with another prefix stays open, and its next ask carries `att`. **Ruled in writing:** after three refused prefixes of one option in one window the option closes whole, counted `closed_whole`, so that a seat cannot walk every X.
+2. **An announced X is bounded by what the payment can cover.** The range's top is the most the listing's bound says the seat can pay for that option, read with the option's own cost reductions, and the cut at 99 stays only where the bound does not hold on the board. The bound is sound and not exact, as point 15 of version 5 is: it never hides an X that can be paid.
+3. **A convoke, improvise or delve set offers a card only while the rest of the cost can still be covered,** by the same bound as a payment's sources (version 5, point 15). A set ask's least and most follow from it.
+4. **A face-down card shows another seat only what is public** (`O-190`). A face-down spell on the stack carries `see`, and a seat that may not see it is given the face-down key and not the spell's own (no keyword, no turn-up cost). A trigger's cause that is a hidden card's ability carries `see` (`V2Opt.causeRefs`). A face-down permanent's power and toughness are public fields of the observation (`SeatView`, `CARD_PUBLIC`), a change to the contract.
+5. **Optional costs of a cast by an effect are asked** (`O-191`). `chooseOptionalCosts` outside priority (a cascade, discover or play-effect cast with kicker, buyback or spree) is the seat's ask in the listing's form, and `callbacks.yaml` says so.
+6. **The fork defects the reviews confirmed are fixed** (`O-191`). A faulted announcement writes no `num`; a board's `wild` flag reads only the seat's own sources; a snow part is not offered a source that strands it; a 2-brid part counts an off-colour unit as two; the payment's early stop fires with floating mana or a life option offered; a reduction is read only in the zone it works from (Cemetery Prowler); and the target test reads a spell with an X whose targets do not depend on X (Logic Knot). Reflecting Pool and Cactus Preserve are asked only the colours `need` can use (`O-189`).
+7. **v2's seat, and a recorded heuristic seat, cap a loop as the stock controller does** (`O-188`; the user, 12-20). A run of identical callbacks, the heuristic's payability probes included, is counted as `Census.loopCheck` counts it and capped at the same count with the same reason (`loop:<method>`), so that a recorded heuristic game is the stock heuristic's game.
+
+### The contract
+
+8. **Three comments say what the code does:** `wire.proto` on a `RECORD` fault (the game stands, on the heuristic's answers), and `callbacks.yaml` on `chooseOptionalCosts` (point 5) and on a payment's fault (no `redo` is written; the step's row is stamped `fault`).
+
+### The instruments
+
+9. **The swap redraws everything a seat may not see,** `sg` included, and cuts the other seat's `dec` and its `rest` list to what the true reader gives (`O-192`). A place rule checks every `top` a seat is given against the frame's own library moves since the seat learned it. The self-test adds the reader that keeps hidden cards' `sg`, the three readers that keep the other seat's asks, sequence numbers or `rest` lengths, and the mirrored place; its mark lines are widened over the run's own games.
+10. **The undo point's aimed refusals land after the ask is written,** so a refusal inside a cost part follows its answer; `v2_serve.py` marks a `record`-faulted game dead, so the proof runs the real close; and a void inside an action is counted once.
+
+### Python, in Build 2 and not in the pin
+
+11. **The reader carries a payment's `need` to an ask made inside it** (`par`), so a colour picked for a payment sees what is left to pay (`O-189`).
+12. **The decision record flags a position whose action or call did not stand, and a game's share of `fault` rows** (`O-193`), before an outcome source runs.
+
+### The bar, written before any of it is built
+
+On the 240 pairs and seeds of the controller's proof, pool `cf2ca6ba`, seat 0 v2's controller and seat 1 the heuristic, as version 5's bar is, with these changes:
+
+- **Every line of version 5's bar holds,** on the version 6 checker, and the flags-off line is met with the stock tripwire at its default in both arms: recorded heuristic games with the writer on are the games with it off, 240 of 240.
+- **The closure.** In the served arm no option closes whole before its third refused prefix, and every option closed after a refused prefix is offered again at the seat's next priority ask in the window with another prefix where the bound allows one. Hand-built fork tests: an X spell refused at a large X is offered again and stands at a payable X; a refused convoke set leaves the spell open.
+- **The bounds.** No announced X in any arm is above the bound's top where the bound holds, and no convoke, improvise or delve set offered strands the cost; hand-built tests for each, for the snow and 2-brid parts, the opponent's Cauldron, Reflecting Pool, Cemetery Prowler and Logic Knot.
+- **Face-down cards.** A hand-built test casts a morph and a disguise spell face down and finds neither the keyword nor the turn-up cost in the other seat's input; the swap holds on a game of the precon pool that casts face down.
+- **The loop cap.** A hand-built test runs a probe loop on v2's seat and on a recorded heuristic seat and finds each capped as the stock seat is.
+- **The instruments.** The self-test catches each reader and mutation of point 9, and the aimed refusals land after the ask in at least 50 actions.
+- **Flags off.** The forkcheck is the era's baseline on 500 of 500 seeds, and the served games of `iter-405` are the pin's on 200 of 200.
+- **Read and not barred:** undos a game by kind, the X casts that stand, options closed whole, and payment asks as a share of the seat's asks with the colour, convoke and delve asks inside payments counted with them.
+- **A missed line is fixed before the pin moves and the chain is run again whole,** and an independent reviewer reads the frames and the proofs before the pin moves.
 
 ## At a fork bump
 
