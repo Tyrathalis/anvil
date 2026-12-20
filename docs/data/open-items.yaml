@@ -804,3 +804,9 @@ items:
     destination: m14-build1
     state: open
     note: "`V2Check` holds such a board to be unread (`wild`), which turns off every bound for the seat while the permanent is in play: about 2 X asks a game were unbounded in 48 smoke games (`x_unbound:board:cost:x`, `number_cut:announceRequirements`). Reading the board without that one source would bound X soundly. Decided on the proof's counts of undone casts after an X."
+  - id: O-187
+    item: The check read judges a closed option by the heuristic's payment and targeting, so an option the listing closed wrongly is seen only where the heuristic could play it.
+    source: an Opus instance's review of version 5's proofs, 12-19 ([review](docs/ops/opus-v5-proofs-review-2026-12-19.md), finding 2)
+    destination: m14-build1
+    state: open
+    note: "`V2Controller.trial` plays a closed option under the probe and counts a fault where the play stood. A cast only a source-by-source payment could pay reads as refused. The read tried 25,157 of 204,742 closed options in 240 games and every closed payment option ended refused by the heuristic. A stronger judge pays a closed option with the seat's own payment under many seeded answerers before it writes `pay`. It is a change to the fork, so it lands with the next commit that moves the pin after version 5. A wrong closure hides a legal option from the model and changes no game."
