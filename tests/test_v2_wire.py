@@ -13,6 +13,7 @@ from pathlib import Path
 
 import grpc
 import pytest
+import yaml
 
 from anvil.v2 import contract as C
 from anvil.v2 import serve, transport
@@ -269,6 +270,31 @@ def test_the_forks_copies_of_the_wire_and_of_the_catalogues_hash_are_the_contrac
     assert held and held.group(1) == C.catalogue_sha256(), "the fork was built with another callbacks.yaml"
     assert hashlib.sha256(proto.read_bytes()).hexdigest() == hashlib.sha256(
         (C.HERE / "wire.proto").read_bytes()).hexdigest()
+
+
+def _java_set(text: str, name: str) -> set[str]:
+    m = re.search(name + r" = Set\.of\((.*?)\);", text, re.S)
+    assert m, f"no {name} in V2Controller.java"
+    return set(re.findall(r'"([^"]+)"', m.group(1)))
+
+
+def test_the_forks_sets_of_callbacks_are_the_catalogues():
+    """The fork counts a stock entry by the catalogue's row (`coverage:` for an unenumerated row, `other:` for no
+    decision, `stock:` for the tripwire), from sets it holds as constants. The catalogue holds the rows, so the
+    sets are read beside it (O-162; interface version 6, point 9). It runs on a fork of version 6 or later."""
+    java = fork_dir() / "forge-ai/src/main/java/forge/ai/anvil/V2Controller.java"
+    frame_java = fork_dir() / "forge-ai/src/main/java/forge/ai/anvil/V2Frame.java"
+    if not java.exists() or not frame_java.exists():
+        pytest.skip("no fork checkout that holds v2's controller")
+    version = re.search(r"INTERFACE_VERSION = (\d+);", frame_java.read_text())
+    if not version or int(version.group(1)) < 6:
+        pytest.skip("the fork's sets are held to the catalogue from interface version 6")
+    text = java.read_text()
+    rows: dict[str, set[str]] = {}
+    for sig, row in yaml.safe_load((C.HERE / "callbacks.yaml").read_text())["callbacks"].items():
+        rows.setdefault(row["d"], set()).add(sig.split("(")[0])
+    assert _java_set(text, "UNENUMERATED") == rows["unenumerated"]
+    assert _java_set(text, "NO_DECISION") <= rows["lifecycle"] | rows["outside"] | rows["shown"]
 
 
 def test_a_loaded_servers_hello_names_its_iteration_and_the_hash_of_its_manifest(tmp_path, monkeypatch):
