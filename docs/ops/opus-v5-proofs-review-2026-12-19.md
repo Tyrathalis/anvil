@@ -4,7 +4,7 @@ Reviewed: the proof chain of interface version 5 (`scripts/b1_v5_proofs.sh` and 
 
 **Verdict as given:** one line of the bar has no instrument, and five reads are weaker than the line they stand for. Nothing the proofs had reported was shown false.
 
-**The session's reading:** every finding holds as written. Findings 1, 3, 4, 5, 6 and 7 are faults of the instruments and not of the jar, so they are fixed in the scripts and the reads are taken again on the games the chain stored, with one arm added for finding 1. Finding 2 needs a stronger judge inside the fork and is routed (`O-187`); it does not hold the pin. The table is filled in when the reads are taken again.
+**The session's reading:** every finding holds as written. Findings 1, 3, 4, 5, 6 and 7 are faults of the instruments and not of the jar, so they are fixed in the scripts and the reads are taken again on the games the chain stored, with one arm added for finding 1. Finding 2 needs a stronger judge inside the fork and is routed (`O-187`); it does not hold the pin. The reads were taken again in the chain's fifth run (`b1-v5-proofs-v5f`, on `688e79349e`, 12-20), which met every line of the bar ([record](../design/m14-running-record.md), 12-20 06:25).
 
 ## The session's checks
 
