@@ -63,38 +63,34 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`b1d42d8011`"
+    value: "`688e79349e`"
     note: >-
-      `master` and `v2-build1`, pushed 12-19 11:15, on upstream `d39bff03e9`. Moved 12-19 by four
-      commits on `525a86a59f`: v2's wire client, which has v2's server answer the model's seat, and the
-      `Shown` event for a card whose ability is activated from a hand ([lineage](docs/design/fork-lineage.md);
-      [v2-controller.md](docs/design/v2-controller.md), The wire). It is not a boundary: flags off nothing
-      of v2's runs, and the tip's jar matched the era's forkcheck baseline on 500 of 500 seeds and the
-      pin's served games of `iter-405` on 200 of 200. The figures in the checkpoint row above stand. The
-      wire client's proof on this commit, 240 games an arm: a seat answered from a recorded run plays the
-      recorded games in 240 of 240, with every ask the recorded bytes; two launches against one network
-      served alone are the same games in 240 of 240 and the server's copy of each is its frame; of 240
-      games with faults and losses put in answers' places, the 55 the schedule lost are void and no
-      other, and the two sides count the same faults in the 185 others; with the server stopped twice
-      under its workers 23 games are void and the 217 others are the served games. An independent
-      review broke one claim before this commit and none at it
-      ([review](docs/ops/opus-wire-review-2026-12-19.md)). Two lines of the proof's bar are not met as
-      written, both for want of a row the frame at version 4 does not have (`O-172`). The undo point's
-      proof on this commit: 13,011 actions undone in 240 games (`b1-ctl-proof-wire-d`), with no
-      difference in the whole state after any undo, no void, and each game the same as its twin that
-      plays no refused action, in 240 of 240. The payability check's read and the undo's own proof are
-      `525a86a59f`'s and are in the [lineage](docs/design/fork-lineage.md). The three pins of 12-17 are
-      not a boundary for games without lookahead and without the Monte Carlo opponent, against
-      `08a27b571b`. Since `04b0f0696d` one jar plays one seed the same way at every launch: 240 of 240
-      heuristic games in four launches and 200 of 200 served games in two, where `08a27b571b` differed
+      `master` and `v2-build1`, pushed 12-20 07:08, on upstream `d39bff03e9`. Moved 12-20 by six
+      commits on `b1d42d8011`: interface version 5, in which the model's seat pays mana source by source,
+      decides its cost parts, chooses its targets and resolves its own triggers through its own asks, gets
+      a reply to a game's close, and writes a frame that is a function of the game alone
+      ([lineage](docs/design/fork-lineage.md); [v2-interface.md](docs/design/v2-interface.md), Interface
+      version 5). It is not a boundary: flags off nothing of v2's runs, and the tip's jar matched the
+      era's forkcheck baseline on 500 of 500 seeds and the pin's served games of `iter-405` on 200 of 200.
+      The figures in the checkpoint row above stand. Version 5's proof on this commit
+      (`b1-v5-proofs-v5f`, the fifth run of a bar written before the build), 240 games an arm: 11,416
+      refused actions undone with no difference in the whole state and every game the same as its twin
+      that plays none, and 78 injections aimed at cost-part asks, again 240 of 240; a seat answered from
+      a recorded run, and two launches against one network served alone, play the same games in 240 of
+      240, held by the server byte for byte; with faults put in answers' places, the 74 and 102 games
+      the schedules lost are void and no other; with the server stopped under its workers 24 games are
+      void and the 216 others are the served games; the heuristic's games with the frame writer on are
+      the games with it off. An independent review of the proofs was answered before it
+      ([review](docs/ops/opus-v5-proofs-review-2026-12-19.md)), and one finding is routed (`O-187`). The served jar is `data/runs/m14-b1/forge-b1-v5f.jar`, and the
+      jar names its commit: the harness refuses a jar that is not the commit of the checkout its workers
+      run in (`--allow-jar-mismatch` overrides, on the record). The three pins of 12-17 are not a
+      boundary for games without lookahead and without the Monte Carlo opponent, against `08a27b571b`.
+      Since `04b0f0696d` one jar plays one seed the same way at every launch, where `08a27b571b` differed
       in about one game in 100 (hash order, the order of forced attackers, the AI's wall-time limit). A
       game that plays a `GameCopier` copy (lookahead, Monte Carlo) can differ from `08a27b571b`, by the
-      copy fix `f3f123279f`; neither has a figure on this era. The served jar is
-      `data/runs/m14-b1/forge-b1-wire-d.jar`, and the jar names its commit: the harness refuses a jar
-      that is not the commit of the checkout its workers run in (`--allow-jar-mismatch` overrides, on
-      the record). The era began 12-15 at `08a27b571b`, a dataset boundary
-      ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)); no figure read on `a56adb3c27`
-      or earlier compares with one on this era.
+      copy fix `f3f123279f`; neither has a figure on this era. The era began 12-15 at `08a27b571b`, a
+      dataset boundary ([ADR-0142](docs/decisions/ADR-0142-upstream-merge-20261215.md)); no figure read
+      on `a56adb3c27` or earlier compares with one on this era.
       History and ADR-0025 proofs: [fork-lineage.md](docs/design/fork-lineage.md).
   - id: fork-checkout
     thing: Fork checkout

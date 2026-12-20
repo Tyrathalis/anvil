@@ -1,6 +1,6 @@
 # v2's reader, network, trainer and server
 
-**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 4. The user ruled on the decisions in the last section 12-17: all seventeen stand as recommended, three with additions. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](../ops/opus-v2-build2-review-2026-12-17.md)).
+**Doc status:** reference · describes the code under `anvil/v2/` outside `contract/` as it stands; the history is in the [running record](m14-running-record.md), 12-17. It builds to [contracts](v2-contracts.md) section 4 and the frozen [interface](v2-interface.md) at version 5. The user ruled on the decisions in the last section 12-17: all seventeen stand as recommended, three with additions. An Opus instance's review of 12-17 tried to break its proofs, and its three findings are fixed ([review](../ops/opus-v2-build2-review-2026-12-17.md)).
 
 ## The path of a position
 
