@@ -405,6 +405,57 @@ def test_the_record_is_built_from_what_stood():
         assert 0.0 <= rec.fallback_share <= 1.0 and rec.handover_share == 0.0
 
 
+def _with(frame, change):
+    records = [dict(r) for r in frame.records]
+    change(records)
+    return store.Frame(frame.run, frame.worker, frame.g, records)
+
+
+def _unstood(frame, seat=0):
+    return {p.s: p.unstood for p in store.read_seat(frame, seat).positions if not p.stood}
+
+
+def test_a_redo_takes_back_the_asks_of_the_calls_made_inside_its_call():
+    """`O-193`, the reviews of 12-21: the colour ask 27 is of a call made inside the payment's call 22. A redo
+    of the payment takes it back with the payment's own ask 26, and the record holds neither."""
+    frame = _frame()
+    child = next(r for r in frame.records if r["k"] == "dec" and r["s"] == 27)
+    assert child["par"] == 22 and child["call"] != 22
+    at = next(i for i, r in enumerate(frame.records) if r["k"] == "dec" and r["s"] == 28)
+    redo = {"k": "mark", "m": "redo", "s": 27, "t": 1, "call": 22, "p": 0, "why": "refused"}
+    refused = _with(frame, lambda rs: rs.insert(at, redo))
+    base = _unstood(frame)
+    assert _unstood(refused) == {**base, 26: "redo", 27: "redo"}
+    rec = S.game_record(refused, store.read_seat(refused, 0), span=64)
+    assert not any(d.pos.s in (26, 27) for d in rec.decisions)
+    # the ask after the redo is given neither answer as one that stands
+    later = next(p for p in store.read_seat(refused, 0).positions if p.s == 28)
+    assert len(later.pending) == len(next(p for p in store.read_seat(frame, 0).positions if p.s == 28).pending) - 2
+
+
+def test_a_payment_left_with_no_source_keeps_what_was_paid():
+    """`O-193`: a redo that says `dead_end` is written where no action is marked, what was paid stays paid and the
+    heuristic pays the rest. The source picks before it stood, and so do the asks under them."""
+    frame = _frame()
+    at = next(i for i, r in enumerate(frame.records) if r["k"] == "dec" and r["s"] == 28)
+    redo = {"k": "mark", "m": "redo", "s": 27, "t": 1, "call": 22, "p": 0, "why": "dead_end"}
+    dead = _with(frame, lambda rs: rs.insert(at, redo))
+    assert _unstood(dead) == _unstood(frame)
+
+
+def test_an_action_open_at_the_games_end_did_not_stand():
+    """`O-193`: a game that ends inside an action (a cap, a void, a crash) writes no mark for it. Its asks are no
+    decisions of the record. A pass, which no mark closes, stands."""
+    frame = _frame()
+    commit = next(r for r in frame.records if r["k"] == "mark" and r["m"] == "commit" and r["act"] == 7)
+    cut = _with(frame, lambda rs: rs.remove(commit))
+    base = _unstood(frame)
+    assert 38 not in base       # the last ask is a pass of an action no mark closes
+    assert _unstood(cut) == {**base, 33: "open", 34: "open", 35: "open", 37: "open"}
+    rec = S.game_record(cut, store.read_seat(cut, 0), span=64)
+    assert rec.counts["unstood:open"] == 4 and not any(d.pos.s in (33, 34, 35, 37) for d in rec.decisions)
+
+
 def test_a_cap_made_by_probes_gives_no_outcome_and_a_won_game_does():
     """Interface version 6, point 16: the record states which games give an outcome. A `loop:probe` cap is void
     (ADR-0147), and a cap of the seat's own loop scores 0 for each seat."""

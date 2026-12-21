@@ -101,7 +101,8 @@ done
 bad=0
 for a in $ARMS; do
   [[ $a == rec-nowriter ]] && continue    # it writes no frame: its read is the rows, below
-  { echo "== $a: $(latest "$a")"; uv run python scripts/b1_check_read.py sum "$(latest "$a")" --require; } > "$OUT/sum-$a.txt" 2>&1 \
+  more=(--games "$GAMES"); [[ $a == audit ]] && more+=(--judged)   # a short run and an unjudged audit miss the bar (O-201)
+  { echo "== $a: $(latest "$a")"; uv run python scripts/b1_check_read.py sum "$(latest "$a")" --require "${more[@]}"; } > "$OUT/sum-$a.txt" 2>&1 \
     || { log "the arm $a misses the bar (see $OUT/sum-$a.txt)"; bad=1; }
   tail -n 1 "$OUT/sum-$a.txt" | tee -a "$OUT/queue.log"
   grep -h "\[v2-check\]" "$(latest "$a")"/workers/*/out.log > "$OUT/faults-$a.txt" 2>/dev/null

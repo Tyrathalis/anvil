@@ -21,8 +21,12 @@ frame's records in order and adds only what the contracts leave to the reader:
 - **What stood** (interface version 6, point 16). An ask of an action that was
   undone or rolled back, of a call a `redo` closed, or of an attempt a `drop`
   marks (the seat's asks from its `from` to the mark) did not stand, and its
-  position says so (`Position.stood`, `unstood` the mark's kind). The answers
-  of a dropped attempt are given to no later ask, as a redo's are not.
+  position says so (`Position.stood`, `unstood` the mark's kind). A redo takes
+  back the asks of the calls made inside its call too. One that says
+  `dead_end` takes nothing back: what was paid stays paid. An action still
+  open when the frame ends did not stand (`open`); a pass is closed by its own
+  answer. The answers of a dropped attempt are given to no later ask, as a
+  redo's are not.
 - **What is left to pay** (interface version 6, point 15). An ask made inside
   a payment is given that payment's `need` as its last step stood, read up the
   view's `par` from call to call to the nearest payment, and the outer
@@ -194,6 +198,8 @@ class SeatReader:
         self._need: dict[int, list[dict[str, Any]]] = {}   # a payment's call: what its last step left to pay
         self._asked: dict[int, tuple[Any, Any]] = {}     # each of the seat's asks by `s`: its action and call
         self.unstood: dict[int, str] = {}               # the seat's asks that did not stand, and the mark that says so
+        self._closed: set[Any] = set()                   # the seat's actions a mark or a pass has closed
+        self._inside: dict[int, int | None] = {}         # each call by the frame's id: the call it was made inside
 
     def take(self, r: dict[str, Any]) -> Position | None:
         k = r["k"]
@@ -207,6 +213,7 @@ class SeatReader:
                            paying=self._paying(ask))
             self._open[r["s"]] = (r, pos, len(events))
             self._asked[r["s"]] = (r.get("act"), r["call"])
+            self._inside.setdefault(r["call"], r.get("par"))
             self.counts["asks"] += 1
             return pos
         if k == "ret":
@@ -214,6 +221,10 @@ class SeatReader:
             if held is None:
                 return None
             dec, pos, n_events = held
+            picks = (r.get("ans") or {}).get("picks") or []
+            if "act" in dec and len(picks) == 1 and 0 <= picks[0] < len(dec["opts"]) \
+                    and (dec["opts"][picks[0]].get("id") or {}).get("lit") == "pass":
+                self._closed.add(dec["act"])        # a pass is its action whole, and no mark closes it
             pos.answer = self.view.answer(dec, r)
             pos.mdl = r.get("mdl")
             pos.why = r.get("why")
@@ -231,17 +242,37 @@ class SeatReader:
         if k == "mark" and r.get("p") == self.seat:
             # The frame's own ids join an answer to its action and its call; neither is an input.
             if r["m"] in C.CLOSES:
+                self._closed.add(r["act"])
                 self._done = [d for d in self._done if d["act"] != r["act"]]
                 if r["m"] != "commit":
                     self._unstood(lambda s, act, call: act == r["act"], r["m"])
-            elif r["m"] == "redo":
-                self._done = [d for d in self._done if d["call"] != r["call"]]
-                self._unstood(lambda s, act, call: call == r["call"] and s <= r["s"], "redo")
+            elif r["m"] == "redo" and r.get("why") != "dead_end":
+                # A payment left with no source outside an action keeps what was paid, and the heuristic pays
+                # the rest: its source picks stood, and so did the asks under them (O-193, the reviews of 12-21).
+                # Any other redo takes back the call's asks and those of every call made inside it.
+                inside = lambda call: r["call"] in self._chain(call)
+                self._done = [d for d in self._done if not (inside(d["call"]) and d["s"] <= r["s"])]
+                self._unstood(lambda s, act, call: inside(call) and s <= r["s"], "redo")
             elif r["m"] == "drop":
                 self._done = [d for d in self._done if not r["from"] <= d["s"] <= r["s"]]
                 self._unstood(lambda s, act, call: r["from"] <= s <= r["s"], f"drop:{r.get('why')}")
         self.view.feed(r)
         return None
+
+    def _chain(self, call: int) -> list[int]:
+        """A call and the calls it was made inside, nearest first."""
+        out: list[int] = []
+        x: int | None = call
+        while x is not None and x not in out:
+            out.append(x)
+            x = self._inside.get(x)
+        return out
+
+    def close(self) -> None:
+        """The frame has no more records: an action still open did not stand (a game that ended inside it by a
+        cap, a void or a crash), and neither did its asks (O-193, the reviews of 12-21). A pass is closed by
+        its own answer."""
+        self._unstood(lambda s, act, call: act is not None and act not in self._closed, "open")
 
     def _unstood(self, which: Any, why: str) -> None:
         """Mark the seat's asks a mark says did not stand; the first mark that names an ask keeps it."""
@@ -350,6 +381,7 @@ def read_seat(frame: Frame, seat: int, max_history: int | None = None) -> SeatGa
         pos = reader.take(r)
         if pos is not None and r["k"] == "dec":
             positions.append(pos)
+    reader.close()
     for pos in positions:
         pos.unstood = reader.unstood.get(pos.s)
     seats = len(frame.game["players"])

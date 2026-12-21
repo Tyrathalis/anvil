@@ -54,7 +54,7 @@ callbacks:
   "chooseCardsForEffect(CardCollectionView,SpellAbility,String,int,int,boolean,Map)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsForEffectMultiple(Map,SpellAbility,String,boolean)": {d: ask, asks: [{step: "group", form: set, ids: [entity], task: entity_set}], note: "One set ask for each named group."}
   "chooseCardsForSplice(SpellAbility,List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
-  "chooseCardsForZoneChange(ZoneType,List,SpellAbility,CardCollection,int,int,DelayedReveal,String,Player)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: zone_set}]}
+  "chooseCardsForZoneChange(ZoneType,List,SpellAbility,CardCollection,int,int,DelayedReveal,String,Player)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: zone_set}], note: "A search for several cards is one set ask on the model's seat. The engine asks a heuristic seat for one card at a time, so a recorded seat writes the same search as that many asks of chooseSingleCardForZoneChange, and at a fault of the set ask the heuristic's answer is its single picks in turn."}
   "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: pile}], note: "Two options, one for each pile; the piles' cards are in the ask's context."}
   "chooseCardsToDelve(int,CardCollection)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
   "chooseCardsToDiscardFrom(Player,SpellAbility,CardCollection,int,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
@@ -146,7 +146,7 @@ callbacks:
   "orderBlockers(Card,CardCollection)": {d: ask, asks: [{step: "", form: order, ids: [entity], task: combat_order}]}
   "orderCosts(List)": {d: procedure, note: "The parts of a cost are paid in the engine's order, as a person's controller pays them outside full control. The game record's asks.cost_order would make the order an ask; no row has it."}
   "orderMoveToZoneList(CardCollectionView,ZoneType,SpellAbility)": {d: ask, asks: [{step: "", form: order, ids: [entity], task: zone_order}]}
-  "orderSimultaneousSa(List)": {d: ask, asks: [{step: "", form: order, ids: [ability], task: trigger_order}]}
+  "orderSimultaneousSa(List)": {d: ask, asks: [{step: "", form: order, ids: [ability], task: trigger_order}], note: "The first item of the answer resolves first, on every seat: it is put on the stack last. A recorded heuristic seat's row is written so, whatever order the heuristic pushes in, and so is the heuristic's answer at a fault."}
   "orderedMoveToTopOfLibrary(ZoneType,SpellAbility)": {d: lifecycle}
   "payCombatCost(Card,Cost,SpellAbility,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}], note: "The ask may say the mana of the cost it decides (need)."}
   "payCostDuringRoll(Cost,SpellAbility)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: unless_cost}], note: "The ask may say the mana of the cost it decides (need)."}
