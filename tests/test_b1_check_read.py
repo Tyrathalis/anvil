@@ -32,12 +32,12 @@ def write_run(run: Path, games: list[tuple[int, list[dict[str, Any]]]]) -> None:
     (worker / "v2.idx.jsonl").write_text("\n".join(rows) + "\n")
 
 
-def end(**n: int) -> dict[str, Any]:
-    return {"k": "end", "cause": "win", "n": {"asks": 10, "forced": 2, **n}}
+def end(cause: str = "win", reason: str | None = None, **n: int) -> dict[str, Any]:
+    return {"k": "end", "cause": cause, "reason": reason, "n": {"asks": 10, "forced": 2, **n}}
 
 
-def read(run: Path) -> int:
-    return b1_check_read.cmd_sum(argparse.Namespace(runs=[str(run)], require=True))
+def read(run: Path, games: int = 0, judged: bool = False) -> int:
+    return b1_check_read.cmd_sum(argparse.Namespace(runs=[str(run)], require=True, games=games, judged=judged))
 
 
 SOUND = {"audit:open>stood": 3, "audit:pay:count>pay": 5, "audit_asks": 4, "judge:pay:count>refused": 5,
@@ -77,4 +77,27 @@ def test_a_game_with_no_end_record_fails(tmp_path: Path) -> None:
 
 def test_a_game_index_written_twice_fails(tmp_path: Path) -> None:
     write_run(tmp_path, [(0, [end(**SOUND)]), (0, [end(**SOUND)])])
+    assert read(tmp_path) == 3
+
+
+@pytest.mark.parametrize("reason", ["crash_or_hang", "no_outcome", "wire_void", "undo_void"])
+def test_a_game_that_ended_in_a_crash_fails(tmp_path: Path, reason: str) -> None:
+    write_run(tmp_path, [(0, [end(**SOUND)]), (1, [end("crash", reason, **SOUND)])])
+    assert read(tmp_path) == 3
+
+
+def test_a_run_of_fewer_games_than_it_was_to_play_fails(tmp_path: Path) -> None:
+    write_run(tmp_path, [(0, [end(**SOUND)])])
+    assert read(tmp_path, games=1) == 0
+    assert read(tmp_path, games=2) == 3
+
+
+def test_an_audit_arm_whose_judge_never_ran_fails(tmp_path: Path) -> None:
+    write_run(tmp_path, [(0, [end(**{"audit:open>stood": 3, "audit_asks": 4})]), (1, [end()])])
+    assert read(tmp_path) == 0
+    assert read(tmp_path, judged=True) == 3
+
+
+def test_a_play_the_wide_pass_alone_pays_fails(tmp_path: Path) -> None:
+    write_run(tmp_path, [(0, [end(**SOUND, **{"judge:open>cut:wide_only": 1, "judge_unsound": 1})])])
     assert read(tmp_path) == 3
