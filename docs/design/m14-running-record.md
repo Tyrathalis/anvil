@@ -733,3 +733,34 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
     - Checker C's Glittering Frost test placed the Aura without registering its trigger, so the engine's refusal it showed was the test's own. A test that puts a card with a trigger onto the battlefield needs `resetActiveTriggers()`, and Frost's real defect hid behind that for a day.
     - The first audit of the cuts would have shown 19 unsound cuts that were not. It counted the pick of a source before the engine answered it. Only reproducing one line on a board showed that the bound was right and the instrument wrong.
     - My commit on the fork stopped audit A at 28 of 48 games, because the harness refuses a checkout that moves under its run. A session must not commit on a fork checkout while a run on it is live.
+
+## 2026-12-21, the `isAI()` reading and the deeper audit (the main session)
+
+- **12-21 10:20, the `isAI()` branches are read, and the engine's sites are sound for both pools (`O-162`).** v2's controller answers `isAI()` false, so the seat takes the person's branch wherever the fork tests it. The reading is of `v2-v6` at `f2a8872e96`, and no fork commit came of it.
+  - **The engine's sites (`forge-game`).**
+    - The priority loop's 999-play guard binds an AI seat alone (`PhaseHandler`, 1257 and 1259). The controller caps itself at 999 plays without a pass and writes the cap, so the person's branch has its bound.
+    - A search for several cards asks them as one set where an AI seat is asked card by card (`ChangeZoneEffect.allowMultiSelect`). The set is the seat's ask.
+    - Cryptic Spires is given its colours before the opening hand for an AI seat alone (`GameAction.runPreOpeningHandActions`). The person's branch gives it none, which an upstream comment calls unfinished. The card is in neither pool.
+    - Camouflage asks a person for each pile of blockers through `chooseCardsForEffect` (`CamouflageEffect`). The card is in neither pool.
+    - A random copy leaves out the cards marked unfit for AI decks for an AI seat alone (`CopyPermanentEffect`, `PlayEffect`). The cards that reach it are four Vanguard avatars, Pool of Vigorous Growth and Tibalt the Chaotic, and none is in either pool. A seat that answers every decision needs no such filter.
+    - Sideboarding tests `isAI()` three times (`Match`). `AnvilRun` makes a new `Match` for each game, so no game is a second game and the branch is not reached.
+    - The control events carry `!isAI()` as a flag for the screen (`Player`, three sites), and `PlayerView` keeps the value for display. The frame writes neither.
+  - **The heuristic's module (`forge-ai`) holds 49 more sites, which the registry's item did not count.** They are reached with v2's seat on three roads.
+    - The heuristic stands in for the seat only where it pays what is left of a payment: at a dead end with no mark, at a fault and in a void game. There it pays without the guards it keeps for an AI seat (the worth of a sacrifice for mana, Black Lotus, an exile for mana, the life thresholds) and without its card memory. The smoke on `forge-b1-v6h.jar` counted `pay_rest_stock` in none of its 48 games, and no `coverage:` or `stock:` entry. Each such payment is already marked in the frame as a fault or a refused invocation, so nothing is changed.
+    - The heuristic opponent reads the seat as a person. It predicts the seat's attack and blocks with no profile, takes the seat's cheapest match in a forced sacrifice, and does not count a Fog with convoke or improvise in the seat's hand. M13's bridged seat was a `PlayerControllerAi` and answered true, so v2's opponent is not exactly `iter-405`'s. The size is not measured (`O-200`).
+    - The heuristic's test of a payment clears the waterbend limit of a person's ability (`ComputerUtilMana`, 2065). `CostAdjustment.adjust` sets it again at the real payment, so nothing lasts.
+  - **The gap the reading found: a player who controls another (`O-199`).**
+    - `Player.addController` asks the controlling player's lobby for the controller. `V2LobbyPlayer` inherits `LobbyPlayerAi.createMindSlaveController`, which makes a plain `PlayerControllerAi` for the controlled player.
+    - That controller plays for the controlled player. It is neither v2's controller nor the recorder, so the seat is given no ask for a player it controls, and a search of the seat's under an opponent's control is answered with no ask in the seat's frame.
+    - The live pool reaches it. Opposition Agent is in 10 of its 113 decks and Emrakul, the Promised End in 8. The precon pool holds neither.
+    - This is by reading. No game was examined for it, and no test holds it.
+- **12-21 10:20, the three audits of `O-197` judged the opening third of a game, and the item is reopened (the user).** The 08:06 entry above is not rewritten.
+  - **Depth.** No audit set the clock's allowance (`-Danvil.v2.audit.clock`), which `scripts/b1_check_read.sh` sets to 36,000 s. The judge's slow plays brought 40 of audit C's 48 games and 42 of audit B's to the 300-second clock. Audit C's games reached a median of turn 13 and at most turn 26. The smoke on the same seeds with no audit reached a median of turn 35 and at most turn 53.
+  - **Breadth.** The 48 games were the first 48 of the pairs file at five games a pair, so they were of ten deck pairs.
+  - **The per-ask cap.** The audit tries at most 32 options at an ask. Audit C counted no `audit_capped`, so the cap dropped nothing in those games; a late board may hold more.
+  - **What stands.** No closed or cut answer stood among what was judged. The closure's sentence read wider than that, and the claim is not yet shown for boards past turn 13.
+  - **The deeper audit is launched** as `o197-deep-audit` (`data/runs/m14-b1/check-v6h-deep`, arm `data/runs/ck-v6h-audit-20261221-100046`), on `forge-b1-v6h.jar` with `../forge-b1c` as its checkout. It plays 200 games of 200 pairs (`GPP=1`) on the pairs of `promo-e4-avg5arm-s0`, with no clock, every second priority ask judged (`AUDIT=2`) and up to 256 options an ask. The cuts are read, as by default under the audit.
+  - `scripts/b1_check_read.sh` now takes `GPP` and `AUDIT_OPTS`. The jar's commit is named in `forge-b1-v6h.commit`, from the jar's manifest.
+  - **The bar** is the script's, written 12-18, with the judge's lines beside it: no option a test closed stands, no line is `UNSOUND` or `JUDGE_UNSOUND`, and no game voids.
+  - No fork commit lands on `../forge-b1c` while the run is live.
+  - **Surprised.** The standing driver for this audit already set the clock out and sampled the asks. The 12-21 audits were launched past it, straight through the harness, and so met a clock the driver was written to avoid. The turn a game reached was in every result row and was not read before the item was closed.
