@@ -764,3 +764,6 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The bar** is the script's, written 12-18, with the judge's lines beside it: no option a test closed stands, no line is `UNSOUND` or `JUDGE_UNSOUND`, and no game voids.
   - No fork commit lands on `../forge-b1c` while the run is live.
   - **Surprised.** The standing driver for this audit already set the clock out and sampled the asks. The 12-21 audits were launched past it, straight through the harness, and so met a clock the driver was written to avoid. The turn a game reached was in every result row and was not read before the item was closed.
+- **12-21 10:30, the control of a player is deferred by name (`O-199`, the user).** Handling a controlled player is not small, and it does not hold the proof chain.
+  - It returns before a rung's completeness line is read on a pool that holds such a card, and before a bot of that pool is put in front of players.
+  - **A correction to the 10:05 entry.** A scan of the cardsfolder for the effect itself (`ControlPlayer` and `ControlOpponentsSearchingLibrary`) finds nine cards. The live pool holds three: Opposition Agent in 10 decks, Emrakul, the Promised End in 8 and The Dominion Bracelet in 1. The precon pool holds one, Cruel Entertainment in one deck, so it does not hold none.

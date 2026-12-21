@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-199` A player who controls another is the heuristic's on both sides - v2's seat is given no ask for the player it controls, and where it is controlled a fresh heuristic answers for it outside the frame. `Player.addController` asks the controlling player's lobby for the controller, and `V2LobbyPlayer` inherits `LobbyPlayerAi.createMindSlaveController`, which makes a plain `PlayerControllerAi` for the controlled player. That controller plays for the controlled player and is neither v2's controller nor the recorder. The live pool reaches it: Opposition Agent is in 10 of its 113 decks (control while an opponent searches) and Emrakul, the Promised End in 8; the precon pool holds neither. So v2's Agent and Emrakul give the model no decision, and under an opponent's Agent the model's search is answered for it with no ask in its frame. This is by reading; no game was examined for it. The choice is between giving the seat the asks (a controller for the controlled player that asks the controlling seat, with what that seat may see of the other's hand) and stating the gap in the contract with a count in the frame. It is routed to the user's scoping before the pin moves. Source: M14 Build 1, the reading of the `isAI()` branches for `O-162`, 12-21 ([record](../design/m14-running-record.md)).
+Nothing waits on the user.
 
-The registry holds 92 open and 6 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 92 open and 7 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
