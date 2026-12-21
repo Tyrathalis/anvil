@@ -590,3 +590,38 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Names.** `scripts/pool_names.py` writes a pool's names from its pinned manifest. It reproduces `cf2ca6ba`'s list byte for byte and writes the precon pool's, 6,586 names. A split card is listed by its first face, which the fork resolves to the whole card. The harness copies the list into a run whose forge args turn v2 on, records its hash and passes it with `-Danvil.v2.names` (`--v2-names` overrides it). The quickstart says so.
   - **The fork's branch `v2-v6`** gains O-196's changed characteristics (`fda98fc0af`), the version and hash (`7e3db0f15e`, `210ec1ed97`) and a keyword sanitizer (`5d0240eeee`). The smoke caught a deck's lobby name in True-Name Nemesis's protection keyword. A pile of face-down cards writes `cnt`, since `n` already means a count of alike options.
   - **Surprised.** The second smoke's input held a player's deck name, through a keyword's parameter. The swap test caught it, which is what it is for.
+- **12-20 21:45, Astra's and Neon's reviews of version 6's fork part are filed, and `v2-v6` gains two commits that fix what their checks reproduced (`O-197`, `O-181`, `O-187`, `O-188`, `O-190`, `O-192`, `O-195`, `O-196`).** Both reviewers say to hold the proof chain, and the checks agree ([Astra](../ops/gpt-v6-built-review-2026-12-20.md), [Neon](../ops/neon-v6-built-review-2026-12-20.md)). Three Opus checkers wrote fork tests that fail where a claim holds. Checker A took Astra's sections 1 to 3, checker B its sections 4 to 7, and checker C the 25 claims of Neon's that no one else checked. Counting Astra's claims, 51 hold, 8 hold in part and 6 are refuted. Of Neon's 25, 19 hold in whole or in part and 2 are refuted. The entry of 22:00 above was committed at 21:03, so its time is an hour late.
+  - **Fixed on `v2-v6`: `4c7ab8764c`, on Astra's review.**
+    - Payment bounds: Prophetic Prism improvised; mana that may only pay a filter's X (Pit Automaton, Rosheen Meanderer); mana of any type by a permission (Tinybones); a keyword a spell gains on the stack (Inspiring Statuary); the reflected land's colourless; floating colourless.
+    - Exclusions: a refusal after a fault establishes no prefix and counts toward a truncation; an exclusion names its ask's question, subject, host and ability; a set limited by a total is added smallest first.
+    - The judge and the census: the judge writes no `drop` or census, and answers `x_above` only where it tried a value above the bound. Payment asks enter the census, and the header's loop cap is the census's trip.
+    - The frame: a convoke set with a member that pays nothing is refused at the ask; a play effect's cast is tied to the yes for that effect; priority's cut of optional costs carries `trunc`; a changed or nameless card writes its three lists, an empty list for none.
+  - **Fixed on `v2-v6`: `5fb40359eb`, on checker C's.**
+    - Three leaks of a hidden face: a named face-up copy of a face-down card, a copy of a face-down spell's key in public events, and a play effect reached through an additional ability.
+    - Loop parity: the recorded seat's listing is quiet to the loop count; a skip waits for its own key; a judged play puts the loop state back.
+    - The window is stamped after a faulted priority ask's stock answer.
+    - Bounds: an unannounced waterbend of X; a source that pays another source's cost.
+    - A number ask whose range the engine leaves empty writes nothing.
+    - The two tests that could not fail.
+  - **The checkers' tests stay in the fork as `V2ReviewCheck*Test`,** with three changed. Reunion's set now stands in either order. The convoke set's retry is a set that pays. Crashing Wave and Glittering Frost hold the listing to the judge. The fault test now takes three refusals to close. The 282 tests of `V2*Test` and `AnvilUndoTest` pass, none skipped. The contract tests pass with `ty`, `col` and `kw` written together.
+  - **The record's misstatements, by the reviews; the entries above are not rewritten.**
+    - Point 1's closure is not sound where a fault follows the last choice, which is now fixed.
+    - The twin does not offer the same menus while the play and the judge mark different abilities.
+    - The judge counted on the loop state.
+    - The reflected land's colourless was tested with a constant of zero.
+    - There are seven places a key is written, not six; `V2Bus` writes one without the helper.
+    - `SeatView` has no `_strip`.
+    - `pt` is written for a creature on the battlefield and a face-down creature spell, not every creature.
+    - `CensusPlayerController` does count `preparedTrigger`, `preparedCopy` and the `chooseNumber` overload with parameters.
+    - The skipped test was `V2PayTest`'s dead-end test, not the snow test.
+    - Eleven callbacks of `O-185` are unreached, not fourteen.
+    - Point 9 prunes at every depth.
+  - **Open before the proof chain.** These hold in the code and are not fixed:
+    - `drop` at `payOrNot`, simultaneous triggers and retargeting (`O-195`);
+    - the recorder's missing name, pile, splice and cost-reduction asks (`O-195`);
+    - the play and the trial marking the option's own ability; X=50 under a replacement closing whole on tapping orders; a redo recorded in every scope above; a set's sub-asks in pick order (`O-181`);
+    - `chooseBinary` and `chooseNumber` with parameters entering no census (`O-188`);
+    - Astra's three tests that cannot fail (`O-192`);
+    - points 12, 13, 15 and 16.
+  - **Smokes.** Each smoke ran 48 games of random seats on the seeds of 12-20's smoke, with the frame checked after. On `4c7ab8764c`'s jar (`data/runs/v6-smoke4-20261220-211709`) the check found 6 problems of 2 kinds, all in one game: a number ask with an empty range, answered outside it. On `5fb40359eb`'s jar (`data/runs/v6-smoke5-20261220-213732`) all 48 games completed and the check found no problem. The empty range is counted `number_empty` in 0.06 of games.
+  - **Surprised.** A smoke on the first fix's jar reached a casualty X with no creature in play, and the engine asked for a number between 0 and the least integer. The seat had been answering it as a forced ask with the heuristic's random draw, 720,880,736. The board had always been reachable, and this smoke was the first to reach it.

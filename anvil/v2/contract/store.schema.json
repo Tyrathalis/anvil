@@ -658,7 +658,7 @@
      "items": {
       "type": "string"
      },
-     "description": "The card's types, sorted, where they are public and not its printed card's: a face-down card's, or a face-up card's an effect changed (point 4). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` absent mean none, and a reader takes the three over the card's row."
+     "description": "The card's types, sorted, where they are public and not its printed card's: a face-down card's, or a face-up card's an effect changed (point 4). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` stand too, an empty list for none (a reader takes an absent one as none), and a reader takes the three over the card's row."
     },
     "col": {
      "type": "array",
