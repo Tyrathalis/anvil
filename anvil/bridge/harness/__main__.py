@@ -207,6 +207,14 @@ def main() -> None:
         "different forge_args are different behavior policies",
     )
     la.add_argument(
+        "--v2-names",
+        default=None,
+        help="the card names v2's seat names a card from, one a line (interface version 6, point 8; "
+        "passed as -Danvil.v2.names and copied into the run as v2-names.txt). Default: when the forge "
+        "args turn v2 on and the pool's version is known, the pool's pool-<version>-names.txt "
+        "(scripts/pool_names.py); with none, the fork's menu is the whole card database",
+    )
+    la.add_argument(
         "--labels",
         action="store_true",
         help="per-worker labels.jsonl (the search directive's ev:search rows) "

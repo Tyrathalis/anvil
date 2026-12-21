@@ -127,7 +127,7 @@ def test_fixture_fits_the_schema_and_the_frame_rules():
     assert {r["form"] for r in FRAME if r["k"] == "dec"} == set(K.FORMS)
     assert {r["by"] for r in FRAME if r["k"] == "ret"} == {
         "model", "stock", "forced", "fault", "coverage"}
-    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {"commit", "undo", "redo", "rollback"}
+    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {"commit", "undo", "redo", "rollback", "drop"}
     # It holds every shape of interface version 5 (the program that writes it lists them).
     decs = [r for r in FRAME if r["k"] == "dec"]
     opts = [o for r in decs for o in r.get("opts", [])]
@@ -155,7 +155,7 @@ def test_the_fixture_is_what_its_program_writes():
 def test_a_reader_refuses_a_version_it_does_not_know():
     old = frame()
     old[0]["sv"] = 4
-    assert K.check_frame(old) == ["schema version 4 is not 5"]
+    assert K.check_frame(old) == [f"schema version 4 is not {K.STORE_SCHEMA}"]
     with pytest.raises(jsonschema.ValidationError):
         K.validate(old[0])
 
@@ -421,7 +421,7 @@ def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
         if r["k"] == "dec":
             if r.get("obs"):
                 r["obs"] = remake(r["obs"])
-            for k in ("opts", "host", "subj"):
+            for k in ("opts", "host", "subj", "trunc"):
                 if k in r:
                     r[k] = remake(r[k], k)
         elif r["k"] == "ev":
@@ -611,6 +611,18 @@ def test_a_stopped_game_may_end_on_the_ask_it_stopped_at():
     end = {**f[-1], "cause": "stop"}
     assert not any("no answer" in b for b in K.check_frame(f[:cut] + [end]))
     assert any("no answer" in b for b in K.check_frame(f[:cut] + [f[-1]]))
+
+
+def test_a_game_a_loop_cap_ended_may_end_on_the_ask_and_inside_the_action_it_capped():
+    """Interface version 6, point 7: the cap fires inside the callback it counts. A turn cap does not."""
+    f = frame()
+    cut = f.index(by_s(f, 4, "ret"))
+    for reason in ("loop:chooseNumber", "loop:probe:canPlayAndPayFor"):
+        end = {**f[-1], "cause": "cap", "reason": reason}
+        got = K.check_frame(f[:cut] + [end])
+        assert not any("no answer" in b or "not closed" in b for b in got), got
+    turn = K.check_frame(f[:cut] + [{**f[-1], "cause": "cap", "reason": "turn"}])
+    assert any("no answer" in b for b in turn)
 
 
 def test_a_seat_sees_its_own_face_down_permanent():
@@ -1106,11 +1118,54 @@ def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypat
 
 
 def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swap_passes():
-    """On the fixture alone some of the older weakenings have no place: no reference hidden from a seat
-    holds an ability key. The self-test says so, and says `NOT caught` only of a reader whose input differs."""
+    """On the fixture alone some of the older weakenings have no place: no rollback mark names another
+    seat. The self-test says so, and says `NOT caught` only of a reader whose input differs. Since version 6
+    the fixture's face-down stack entry holds an ability key hidden from seat 0, so the reader that keeps it
+    is caught on the fixture alone."""
     check = frame_check()
     by = {ln.rsplit(": ", 1)[0]: ln.rsplit(": ", 1)[1] for ln in check.self_test([frame()])}
-    assert by["a reader that keeps the ability key of a hidden reference"] == check.NO_PLACE
+    assert by["a reader that keeps the ability key of a hidden reference"] == "caught"
+    assert check.NO_PLACE in by.values()
     assert by["a reader that gives engine ids"] == "caught"
     only = check.self_test([frame()], only={"a reader that gives engine ids"})
     assert only == ["a reader that gives engine ids: caught"]
+
+
+def test_a_pick_is_open_exactly_where_some_answer_not_excluded_holds_it():
+    """Interface version 6, points 1 and 9: `open_picks` with `out` is the fork's `V2Ask.open`, which closes a
+    pick at any depth where every whole answer that holds it is excluded. Held against a brute force."""
+    import collections
+    import itertools
+    import random
+
+    rng = random.Random(20261220)
+    checked = 0
+    for _ in range(600):
+        form = rng.choice(["set", "one"])
+        n = rng.randint(1, 4)
+        rep = form == "set" and rng.random() < 0.4
+        lo, hi = (1, 1) if form == "one" else sorted((rng.randint(0, 3), rng.randint(0, 4)))
+        top = hi if rep else min(hi, n)
+        combos = itertools.combinations_with_replacement if rep else itertools.combinations
+        every = [c for k in range(lo, top + 1) for c in combos(range(n), k)]
+        if not every:
+            continue
+        out = rng.sample(every, rng.randint(1, min(3, len(every))))
+        allowed = set(every) - set(out)
+        dec = {"form": form, "opts": [{"id": {"lit": str(i)}} for i in range(n)], "min": lo, "max": hi,
+               "rep": rep, "out": [list(o) for o in out]}
+
+        def holds(a, prefix):
+            have = collections.Counter(a)
+            return all(have[x] >= v for x, v in collections.Counter(prefix).items())
+
+        todo = [[]]
+        while todo:
+            picks = todo.pop()
+            still, end = K.open_picks(dec, picks)
+            room = [i for i in range(n) if rep or i not in picks] if len(picks) < top else []
+            assert still == [i for i in room if any(holds(a, picks + [i]) for a in allowed)], (dec, picks)
+            assert end == (tuple(sorted(picks)) in allowed), (dec, picks)
+            checked += 1
+            todo += [picks + [i] for i in still]
+    assert checked > 3000

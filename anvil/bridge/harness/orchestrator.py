@@ -127,6 +127,34 @@ def mem_hold(avail_mb: "float | None", floor_mb: float, holding: bool, margin_mb
     return avail_mb < (floor_mb + margin_mb if holding else floor_mb)
 
 
+def _v2_names(a, pool_fields: dict, run_dir: Path) -> tuple[dict, list[str]]:
+    """The pool's names list for v2's seat (interface version 6, point 8): copied into the run, with
+    its hash, and passed to every worker as -Danvil.v2.names. Explicit with --v2-names; otherwise the
+    pool's own list when the forge args turn v2 on and the pool's version is known."""
+    import shutil
+
+    from anvil.pool import pool_dir
+
+    src = getattr(a, "v2_names", None)
+    v2_on = any(t.startswith("-v2") for t in (getattr(a, "forge_args", None) or "").split())
+    if not src and v2_on and pool_fields.get("pool_version"):
+        own = pool_dir(pool_fields.get("pool_format", "dc")) / f"pool-{pool_fields['pool_version']}-names.txt"
+        src = own if own.exists() else None
+    if not src:
+        if v2_on:
+            print("[harness] v2 is on and no names list is known: a name ask offers the whole card database")
+        return {}, []
+    src = Path(src)
+    if not src.exists():
+        sys.exit(f"--v2-names: {src} does not exist")
+    dst = run_dir / "v2-names.txt"
+    shutil.copy(src, dst)
+    n = sum(1 for ln in dst.read_text(encoding="utf-8").splitlines() if ln.strip())
+    print(f"[harness] v2's names list: {src} ({n} names)")
+    return ({"v2_names": "v2-names.txt", "v2_names_source": str(src), "v2_names_sha256": _sha256(dst)},
+            [f"-Danvil.v2.names={dst.resolve()}"])
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -837,6 +865,7 @@ def create(a, queue: "dict | None" = None) -> Path:
             f"{n_pairs} pairs x {a.games_per_pair} games"
         )
 
+    names_fields, names_opts = _v2_names(a, pool_fields, run_dir)
     manifest = {
         "run_id": run_id,
         "purpose": a.purpose,
@@ -865,7 +894,9 @@ def create(a, queue: "dict | None" = None) -> Path:
             "-XX:ActiveProcessorCount=2",
             "-XX:+ExitOnOutOfMemoryError",
             "-Dapple.awt.UIElement=true",  # macOS: no Dock icon per worker (Talor, #5); ignored elsewhere
+            *names_opts,
         ],
+        **names_fields,
         "bridge": a.bridge,
         "yield_gpu": bool(
             getattr(a, "yield_gpu", True)

@@ -146,7 +146,7 @@ def test_a_position_over_a_registered_limit_is_the_fault_memory():
     assert {a.fault for a in play(server(batch_tokens=10), fr)} == {"memory"}
     # a batch is cut to its limit, and the answers do not change
     game, asks, _ = serve.session_of(fr, "g")
-    whole, cut = server(), server(batch_tokens=40)
+    whole, cut = server(), server(batch_tokens=60)
     for srv in (whole, cut):
         srv.open("a", game)
         srv.open("b", game)

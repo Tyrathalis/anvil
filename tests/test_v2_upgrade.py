@@ -66,7 +66,7 @@ def test_a_version_4_frame_comes_back_as_a_frame_version_5_passes():
     new = U.upgrade(old, notes)
     assert old == kept                                               # the records are not changed in place
     assert C.check_frame(new) == []
-    assert (new[0]["sv"], new[0]["iv"], new[0]["asks"]) == (5, 5, {"plain_taps": False, "cost_order": False})
+    assert (new[0]["sv"], new[0]["iv"], new[0]["asks"]) == (C.STORE_SCHEMA, C.INTERFACE_VERSION, {"plain_taps": False, "cost_order": False})
     decs = {r["s"]: r for r in new if r["k"] == "dec"}
     assert not any("eng" in o for d in decs.values() for o in d.get("opts", ()))
     # the calls: one an ask, but the steps of one declaration, which are one call

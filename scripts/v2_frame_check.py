@@ -362,6 +362,9 @@ def remake(records: list[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
             # the engine's order of the options is not the seat's to see
             turned[r["s"]] = len(r["opts"])
             r["opts"] = r["opts"][::-1]
+            if "out" in r:
+                # the excluded answers name the options by place, so they turn with them (version 6, point 1)
+                r["out"] = [sorted(len(r["opts"]) - 1 - i for i in o) for o in r["out"]]
             budget = (r.get("cond") or {}).get("budget")
             if budget:
                 budget["w"] = budget["w"][::-1]

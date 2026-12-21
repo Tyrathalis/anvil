@@ -266,6 +266,11 @@ def test_the_forks_copies_of_the_wire_and_of_the_catalogues_hash_are_the_contrac
     proto = fork_dir() / "forge-gui-desktop/src/main/proto/anvil_v2_wire.proto"
     if not frame_java.exists() or not proto.exists():
         pytest.skip("no fork checkout that holds the wire client")
+    version = re.search(r"INTERFACE_VERSION = (\d+);", frame_java.read_text())
+    if not version or int(version.group(1)) != C.INTERFACE_VERSION:
+        # Between a version's Python and its pin the checkout of record is the earlier version's fork
+        # (FORGE_DIR names the branch that holds this one).
+        pytest.skip(f"the fork checkout is at interface version {version and version.group(1)}, not this one's")
     held = re.search(r'CATALOGUE_SHA256 = "([0-9a-f]{64})"', frame_java.read_text())
     assert held and held.group(1) == C.catalogue_sha256(), "the fork was built with another callbacks.yaml"
     assert hashlib.sha256(proto.read_bytes()).hexdigest() == hashlib.sha256(
@@ -341,7 +346,7 @@ def test_the_asks_read_counts_the_model_seats_asks_and_holds_the_tripwire(tmp_pa
     # a row a callback and step: asks, a game, then answered by the model, by nobody, by a fault
     row = next(ln.split() for ln in out.splitlines() if ln.strip().startswith("declareAttackers:defender"))
     assert row[1:6] == ["4", "4.00", "2", "0", "2"]
-    assert "asks of payManaCost:source the model answered: 2" in out
+    assert "asks of payManaCost:source the model answered: 3" in out
     assert "whole_refused:declareAttackers(Player,Combat)" in out and "the games' pool: {'cf2ca6ba': 1}" in out
     # an ask the frames must hold and do not
     assert b1_wire_report.main_of(["asks", str(run), "--need", "chooseTargetsFor:divide", "--require"]) == 3

@@ -134,16 +134,22 @@ PLAYER_RULES = {"life": "num", "hand": "num", "lib": "num", "cmdcast": "nums", "
 CARD_RULES = {"z": "sym", "c": "player", "o": "player", "tap": "flag", "sick": "flag",
               "tok": "flag", "fd": "flag", "ph": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
               "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "value",
-              "pt": "nums", "e": "[self]", "top": "num"}
-STACK_RULES = {"e": "alias", "c": "player", "ak": "abil", "occ": "value", "tgt": "value"}
+              "pt": "nums", "e": "[self]", "top": "num",
+              # a card's public types, colours and keywords where they are not its name's row's: a face-down
+              # card's, or a face-up card's an effect changed (interface version 6, point 4); with `ty` present,
+              # an absent `col` or `kw` is none, which the `ty` leaf itself tells the network
+              "ty": "value", "col": "value", "kw": "value"}
+STACK_RULES = {"e": "alias", "c": "player", "ak": "abil", "face": "value", "occ": "value", "tgt": "value"}
 ASK_RULES = {"t": "num", "ph": "sym", "p": "[the seat itself]", "cb": "sym", "step": "sym",
              "form": "sym", "min": "num", "max": "num", "rep": "flag", "lo": "num", "hi": "num",
              "forced": "flag", "skip": "sym", "ai": "num", "att": "num", "q": "sym",
              "ci": "num", "catt": "num", "need": "need",
              "call": "[joins the seat's answers of one engine call; the reader's]",
              "par": "[the call an ask's call was made inside; no reader uses it]",
-             "act": "[marks the open action's events]", "host": "alias", "ak": "abil",
+             "act": "[marks the open action's events]", "host": "alias", "ak": "abil", "face": "value",
              "subj": "value", "opts": "[option tokens]", "obs": "[the observation's tokens]",
+             "out": "[the excluded answers: closed in the decoder's mask, and on each option a flag]",
+             "trunc": "value",
              "cond": "[whole: a flag; budget: a number here and one on each option]"}
 OPTION_RULES = {"id": "value", "occ": "value", "f": "value"}
 REST_RULES = {"o": "player", "n": "[an unplaced card each]", "whole": "flag"}
@@ -213,6 +219,12 @@ class Encoder:
             self._leaf(tok, CARD, path, row=row)
 
     def _abil(self, tok: int, path: str, key: str) -> None:
+        if key == C.FACE_DOWN_KEY:
+            # The one key every face-down card's abilities share: a symbol of the contract's, not a row of
+            # the ability table (interface version 6, point 4).
+            self.counts["ability_face_down"] += 1
+            self._sym(tok, path, "face_down")
+            return
         row = self.tables.abil_row.get(key)
         if row is None:
             self.counts["ability_outside_table"] += 1
@@ -408,6 +420,17 @@ class Encoder:
         budget = cond.get("budget")
         if budget:
             self._num(a, "ask.cond.budget.total", budget["total"])
+        out = ask.get("out") or []
+        if out:
+            # The answers failed prefixes excluded (point 1): their count here, each excluded number, and on
+            # each option the count of excluded answers that hold it; the decoder's mask closes them
+            # (contract.open_picks, contract.number_out).
+            self._num(a, "ask.out.n", len(out))
+            for v in out:
+                if isinstance(v, int):
+                    self._num(a, "ask.out[]", v)
+                elif not v:
+                    self._sym(a, "ask.out.none", 1)
 
         for i, p in enumerate(obs["players"]):
             t = self._token("player")
@@ -476,6 +499,11 @@ class Encoder:
             self._option(t, "opt", opt)
             if budget:
                 self._num(t, "opt.w", budget["w"][i])
+            if [i] in out:
+                self._sym(t, "opt.out", 1)
+            held = sum(1 for v in out if isinstance(v, list) and i in v)
+            if held:
+                self._num(t, "opt.out.in", held)
             if "num" in opt["id"]:
                 self._range(t, "opt", opt["id"]["num"], min(nums), max(nums))
             opt_tok.append(t)

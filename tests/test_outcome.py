@@ -13,6 +13,7 @@ from anvil.outcome import (
     VOID,
     WIN,
     classify,
+    classify_end,
     score_difference,
     seat_score,
     tally,
@@ -52,6 +53,18 @@ def test_a_count_cap_scores_zero_for_every_seat(row, reason):
     assert (
         o.scores is not None and sum(o.scores) == 0.0
     )  # the seats' scores do not sum to one at a cap
+
+
+def test_a_cap_the_heuristics_payability_probes_made_is_void_and_keeps_its_reason():
+    """ADR-0147: no player chose a cap whose streak was only the heuristic's probes."""
+    probe = "loop:probe:canPlayAndPayFor"
+    o = classify({"status": "draw", "winner": None, "cap": probe})
+    assert o.kind == VOID and o.cause == probe and not o.scored
+    end = {"cause": "cap", "reason": probe, "loop": {"cb": "canPlayAndPayFor", "streak": 256}}
+    assert classify_end(end) == o
+    # any other loop cap stays a cap that scores 0
+    other = classify_end({"cause": "cap", "reason": "loop:chooseNumber"})
+    assert other.kind == CAP and other.scores == (0.0, 0.0)
 
 
 @pytest.mark.parametrize(

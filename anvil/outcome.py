@@ -4,7 +4,8 @@ A game's row in `games.jsonl` is the authority. `classify` turns it into an `Out
 
 - `win`: the rules ended the game and exactly one seat won. The winner scores 1, the other seat 0.
 - `rules_draw`: the rules ended the game with no winner. Each seat scores a half.
-- `cap`: a count ended it (`turn`, `windows`, `loop`, `stack`). Every seat scores 0.
+- `cap`: a count ended it (`turn`, `windows`, `loop`, `stack`). Every seat scores 0, except that a loop
+  cap whose streak was only the heuristic's payability probes (`loop:probe:<method>`) is void (ADR-0147).
 - `void`: anything else: a crash, a hang, the wall clock, a dead worker, a game with no outcome, a
   skipped drill, a row that contradicts itself. A void game is counted and has no score.
 - `stop`: a deliberate stop of play that is not a game end (a search leaf, a search void). No score.
@@ -32,6 +33,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 WIN, RULES_DRAW, CAP, VOID, STOP = "win", "rules_draw", "cap", "void", "stop"
+# A cap whose streak was only the heuristic's payability probes is void, its reason kept as the cause: no
+# player chose it (ADR-0147, amending ADR-0141's score of 0 for every cap).
+PROBE_CAP = "loop:probe:"
 KINDS = (WIN, RULES_DRAW, CAP, VOID, STOP)
 CAP_REASONS = ("turn", "windows", "loop", "stack")
 STOP_REASONS = ("leaf", "search_void")
@@ -77,6 +81,8 @@ def classify(row: dict | None) -> Outcome:
             return _void(f"unknown_cap:{cap}")
         if status == "draw" and row.get("draw_clock"):
             return _void("clock")
+        if cap.startswith(PROBE_CAP):
+            return _void(cap)
         return Outcome(CAP, cap, None, (0.0,) * SEATS)
     if status == "draw":
         if row.get("winner"):
@@ -116,6 +122,8 @@ def classify_end(end: dict | None, seats: int = SEATS) -> Outcome:
         if head not in CAP_REASONS:
             return _void(f"unknown_cap:{reason}")
         detail = detail or ((end.get("loop") or {}).get("cb") or "" if head == "loop" else "")
+        if f"{head}:{detail}".startswith(PROBE_CAP):
+            return _void(f"{head}:{detail}")
         return Outcome(CAP, f"{head}:{detail}" if detail else head, None, (0.0,) * seats)
     if cause == "stop":
         return Outcome(STOP, reason)

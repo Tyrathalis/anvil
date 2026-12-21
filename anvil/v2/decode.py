@@ -24,6 +24,7 @@ from typing import Any, Sequence
 import torch
 
 from anvil.v2 import batch as B
+from anvil.v2 import contract as C
 from anvil.v2.encode import Encoded
 from anvil.v2.net import STOP, V2Net
 
@@ -74,7 +75,8 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
             if rng[i] is not None:
                 lo, hi = rng[i]                            # type: ignore[misc]
                 runs = B.number_runs(lo, hi, span)
-                todo.append((i, list(range(len(runs))), runs))
+                # a run whose every value a failed prefix excluded is closed (point 1)
+                todo.append((i, [j for j, (u, v) in enumerate(runs) if C.number_run_open(a, u, v)], runs))
                 continue
             opened = B.open_candidates(a, picks[i])
             if not opened:
@@ -85,7 +87,7 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
         if not todo:
             break
         idx = torch.tensor([i for i, _, _ in todo], device=dev)
-        n_c = max(max(o) + 1 for _, o, _ in todo)
+        n_c = max(len(r) if r is not None else max(o) + 1 for _, o, r in todo)
         cand = torch.zeros(len(todo), n_c, net.d, dtype=feats.dtype, device=dev)
         open_ = torch.zeros(len(todo), n_c, dtype=torch.bool, device=dev)
         for k, (i, opened, runs) in enumerate(todo):

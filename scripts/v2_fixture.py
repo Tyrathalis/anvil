@@ -25,7 +25,14 @@ answerer but a handover, and by the count of its asks (`s`):
   its two steps, made inside the payment's call and naming it; the second
   step is forced;
 - 29, a yes-or-no that decides a payment and says the mana of the cost;
-- 30, an observation with a phased-out permanent and commander damage.
+- 30, an observation with a phased-out permanent and commander damage;
+- 31 to 36, interface version 6: an X refused at 5, its undo naming the ask
+  of the failed prefix (`fail`), the option asked again with 5 excluded
+  (`out`) and a set ask whose empty answer is excluded, a mana activation
+  that did not stand inside the cast that did (`drop`), and a priority ask
+  that names an option closed whole (`trunc`); a face-up creature an effect
+  gave flying (`ty`, `col`, `kw`) and a face-down spell on the stack whose
+  own key is held in `face` for its controller.
 
 `--check` writes nothing and fails when the file on disk is not what this
 program writes. The checked-in file is the record; this program saves
@@ -306,6 +313,51 @@ def build() -> list[dict[str, Any]]:
     f.ret(29, "model", {"picks": [0]})
     f.dec(30, 0, PRIORITY, "one", o=late, ph="MAIN2", skip="pass_only", opts=[{"id": {"lit": "pass"}}])
     f.ret(30, "forced", {"picks": [0]})
+
+    # Interface version 6. A board where an effect gave a creature flying, and a face-down spell on the stack.
+    def v6() -> dict[str, Any]:
+        o = obs(stage=2)
+        o["glob"]["ph"] = "MAIN2"
+        o["ents"].append({"e": 22, "n": "Grizzly Bears", "z": "battlefield", "c": 0, "pt": [2, 2],
+                          "ty": ["Bear", "Creature"], "col": ["G"], "kw": ["Flying"]})
+        o["stack"] = [{"e": 74, "c": 1, "ak": K.FACE_DOWN_KEY, "face": {"ak": C2, "see": [1]}}]
+        return o
+    xcast = [{"id": {"lit": "pass"}}, {"id": {"e": 11, "ak": D2}, "f": {"kind": "spell"}}]
+    announce = "announceRequirements(SpellAbility,int,int,String)"
+    f.dec(31, 0, PRIORITY, "one", o=v6(), ph="MAIN2", opts=xcast, act=6, ai=0, att=0)
+    f.ret(31, "model", {"picks": [1]})
+    f.dec(32, 0, announce, "number", o=v6(), ph="MAIN2", lo=0, hi=5, q="X", host=11, ak=D2, act=6, ai=1, att=0)
+    f.ret(32, "model", {"num": 5})
+    f.mark("undo", 32, act=6, att=0, p=0, why="cannot_pay", fail=32)
+    # The same option again: the refused X is excluded and the action stands at 2.
+    f.dec(33, 0, PRIORITY, "one", o=v6(), ph="MAIN2", opts=xcast, act=7, ai=0, att=1)
+    f.ret(33, "model", {"picks": [1]})
+    f.dec(34, 0, announce, "number", o=v6(), ph="MAIN2", lo=0, hi=5, q="X", host=11, ak=D2, act=7, ai=1, att=1,
+          out=[5])
+    f.ret(34, "model", {"num": 2})
+    f.dec(35, 0, "chooseCardsForConvokeOrImprovise(SpellAbility,ManaCost,CardCollectionView,boolean,boolean,Integer)",
+          "set",
+          o=v6(), ph="MAIN2", min=0, max=2, host=11, ak=D2, act=7, ai=2, att=1, out=[[]],
+          opts=[{"id": {"e": 20}}, {"id": {"e": 22}}])
+    f.ret(35, "model", {"picks": [0]})
+    f.dec(36, 0, PAY, "one", o=paying(v6(), 0), ph="MAIN2", step="source", host=11, ak=D2, act=7, ai=3, att=1,
+          need=[{"sy": "U", "sp": "mana"}, {"num": 1}],
+          opts=[{"id": {"e": 13, "ak": E2}}, {"id": {"e": 15, "ak": ISLAND}, "f": {"n": 2}}])
+    f.ret(36, "model", {"picks": [0]})
+    # The Tower's activation did not stand; the payment went on with an Island.
+    f.records.append({"k": "mark", "m": "drop", "s": 36, "t": 1, "call": f.call, "from": 36, "p": 0,
+                      "why": "activation_refused"})
+    f.dec(37, 0, PAY, "one", call=f.call, ci=1, o=paying(v6(), 0), ph="MAIN2", step="source", host=11, ak=D2,
+          act=7, ai=4, att=1, forced=True, need=[{"sy": "U", "sp": "mana"}, {"num": 1}],
+          opts=[{"id": {"e": 15, "ak": ISLAND}, "f": {"n": 2}}])
+    f.ret(37, "forced", {"picks": [0]})
+    f.ev("SpellAbilityCast", {"sa": {"e": 11, "ak": D2}, "stackIndex": 0}, 37, ph="MAIN2", act=7)
+    f.mark("commit", 37, act=7, att=1, p=0)
+    # A priority ask after an option was closed whole for the window names it: the menu is not complete.
+    f.dec(38, 0, PRIORITY, "one", o=v6(), ph="MAIN2", opts=[{"id": {"lit": "pass"}}], act=8, ai=0, att=0,
+          skip="pass_only", trunc={"why": "closed_whole", "closed": [{"id": {"e": 9, "ak": FALLS},
+                                                                       "f": {"kind": "spell"}}]})
+    f.ret(38, "forced", {"picks": [0]})
 
     decs = [r for r in f.records if r["k"] == "dec"]
     f.records.append(dict(

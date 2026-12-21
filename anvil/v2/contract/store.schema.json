@@ -94,6 +94,30 @@
       },
       "e": {
        "type": "integer"
+      },
+      "face": {
+       "type": "object",
+       "properties": {
+        "ak": {
+         "type": "string",
+         "pattern": "^[0-9a-f]{16}$"
+        },
+        "see": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "uniqueItems": true,
+         "description": "The seats that know the face."
+        }
+       },
+       "required": [
+        "ak",
+        "see"
+       ],
+       "additionalProperties": false,
+       "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
       }
      },
      "required": [
@@ -397,6 +421,42 @@
        "type": "integer",
        "minimum": 2,
        "description": "How many sources alike in everything the seat is shown this option stands for; the identity names the first of them in the frame's order."
+      },
+      "cards": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "e": {
+          "type": "integer"
+         },
+         "see": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "uniqueItems": true
+         },
+         "sg": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        },
+        "required": [
+         "e"
+        ],
+        "additionalProperties": false
+       },
+       "description": "A face-up pile's cards (chooseCardsPile, interface version 6, point 8)."
+      },
+      "cnt": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "A face-down pile's count of cards."
       }
      },
      "required": [],
@@ -592,6 +652,33 @@
      },
      "uniqueItems": true,
      "description": "The seats that know the place; all of vis when absent."
+    },
+    "ty": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "The card's types, sorted, where they are public and not its printed card's: a face-down card's, or a face-up card's an effect changed (point 4). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` absent mean none, and a reader takes the three over the card's row."
+    },
+    "col": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "W",
+       "U",
+       "B",
+       "R",
+       "G"
+      ]
+     },
+     "description": "With `ty`: the card's colours."
+    },
+    "kw": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "With `ty`: the card's keywords, sorted, each as the engine writes it with its parameters (Ward:2)."
     }
    },
    "required": [
@@ -600,7 +687,30 @@
     "z",
     "c"
    ],
-   "additionalProperties": false
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "col"
+        ]
+       },
+       {
+        "required": [
+         "kw"
+        ]
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "ty"
+      ]
+     }
+    }
+   ]
   },
   "obs": {
    "type": "object",
@@ -971,6 +1081,30 @@
          ]
         },
         "description": "What the entry targets: a card, a seat, or another entry of this stack by its host and its place counted from the bottom."
+       },
+       "face": {
+        "type": "object",
+        "properties": {
+         "ak": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+         },
+         "see": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "uniqueItems": true,
+          "description": "The seats that know the face."
+         }
+        },
+        "required": [
+         "ak",
+         "see"
+        ],
+        "additionalProperties": false,
+        "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
        }
       },
       "required": [
@@ -1068,11 +1202,10 @@
      "const": "game"
     },
     "sv": {
-     "const": 5
+     "const": 6
     },
     "iv": {
-     "const": 5,
-     "description": "The interface version of anvil/v2/contract."
+     "const": 6
     },
     "g": {
      "type": "integer"
@@ -1450,6 +1583,70 @@
        "type": "null"
       }
      ]
+    },
+    "face": {
+     "type": "object",
+     "properties": {
+      "ak": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{16}$"
+      },
+      "see": {
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "uniqueItems": true,
+       "description": "The seats that know the face."
+      }
+     },
+     "required": [
+      "ak",
+      "see"
+     ],
+     "additionalProperties": false,
+     "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
+    },
+    "out": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        }
+       }
+      ]
+     },
+     "description": "The answers a failed prefix excludes (interface version 6, point 1): a number ask's values, or another ask's whole answers as option indices (a one-pick ask's [i], a set ask's whole set). An answer here is no answer of the ask. A set ask's excluded set may be empty, where taking nothing was refused."
+    },
+    "trunc": {
+     "type": "object",
+     "properties": {
+      "why": {
+       "type": "string",
+       "description": "Why the menu or the range is cut: closed_whole on a priority ask after an option's third refused prefix, or the reason a list or range was cut (x_unread, optional_costs_capped, ...)."
+      },
+      "closed": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/option"
+       },
+       "description": "On a priority ask: the options closed whole for the window."
+      }
+     },
+     "required": [
+      "why"
+     ],
+     "additionalProperties": false,
+     "description": "The menu or range is not complete (the rule under points 1 to 3): a reader never takes it for a complete one."
     }
    },
    "required": [
@@ -1592,7 +1789,8 @@
          "trivial_ask",
          "record",
          "memory",
-         "reask_exhausted"
+         "reask_exhausted",
+         "exhausted"
         ]
        }
       }
@@ -1706,9 +1904,10 @@
       "commit",
       "undo",
       "rollback",
-      "redo"
+      "redo",
+      "drop"
      ],
-     "description": "commit and undo close an action; rollback closes an action the engine returned to its owner by its own procedure; redo closes a call the engine refused whole."
+     "description": "commit and undo close an action; rollback closes an action the engine returned to its owner by its own procedure; redo closes a call the engine refused whole. drop marks an attempt inside an action that did not stand: a call or a mana activation superseded or abandoned, or a play the seat agreed to as an effect resolved and the engine refused (interface version 6, point 10)."
     },
     "s": {
      "type": "integer"
@@ -1725,8 +1924,8 @@
     },
     "call": {
      "type": "integer",
-     "minimum": 0,
-     "description": "On a redo: the call whose asks are answered and did not stand."
+     "minimum": -1,
+     "description": "On a redo: the call whose asks are answered and did not stand. On a drop: the call that did not stand, or -1 for a play at resolution."
     },
     "p": {
      "type": "integer",
@@ -1735,6 +1934,23 @@
     "why": {
      "type": "string",
      "description": "The engine's reason for refusing an undone action. On a redo, one of: refused, the engine's test of the whole refused the call; dead_end, a payment was left with no source; fault:<reason>, a step of the call came to a fault of that reason."
+    },
+    "from": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "On a drop: the first ask of the attempt."
+    },
+    "fail": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "On an undo: the ask at which the failure is established, the end of the failed prefix (point 1)."
+    },
+    "closed": {
+     "enum": [
+      "exhausted",
+      "whole"
+     ],
+     "description": "On an undo: the option closed with it for the window, soundly (exhausted) or at its third refused prefix (whole, a truncation)."
     }
    },
    "required": [
@@ -1786,7 +2002,55 @@
       },
       "properties": {
        "why": {
-        "pattern": "^(refused|dead_end|fault:(server_decline|model_error|invalid_reply|unfit|trivial_ask|record|memory|reask_exhausted))$"
+        "pattern": "^(refused|dead_end|fault:(server_decline|model_error|invalid_reply|unfit|trivial_ask|record|memory|reask_exhausted|exhausted))$"
+       },
+       "call": {
+        "minimum": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "const": "drop"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "call",
+       "from",
+       "p",
+       "why"
+      ],
+      "not": {
+       "required": [
+        "act"
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "anyOf": [
+       {
+        "required": [
+         "fail"
+        ]
+       },
+       {
+        "required": [
+         "closed"
+        ]
+       }
+      ]
+     },
+     "then": {
+      "properties": {
+       "m": {
+        "const": "undo"
        }
       }
      }
@@ -1932,12 +2196,8 @@
       ],
       "properties": {
        "reason": {
-        "enum": [
-         "turn",
-         "windows",
-         "loop",
-         "stack"
-        ]
+        "pattern": "^(turn|windows|stack|loop|loop:probe:[A-Za-z0-9_]+|loop:[A-Za-z0-9_]+)$",
+        "description": "loop:<method> for a streak of identical callbacks capped as the stock seat caps it; loop:probe:<method> where the streak is made only of the heuristic's payability probes, which is void for outcome training (ADR-0147)."
        }
       }
      }

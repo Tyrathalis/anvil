@@ -20,12 +20,18 @@
 #                 stamped and counted as coverage (contracts 2.2.7)
 #
 # An overloaded method has one row for each signature.
-version: 5
+version: 6
 fork_commit: 08a27b571b
 forms: [one, yes_no, set, order, number]
 identity_kinds: [entity, player, ability, number, symbol, literal]
-fault_reasons: [server_decline, model_error, invalid_reply, unfit, trivial_ask, record, memory, reask_exhausted]
+# `exhausted` (interface version 6, point 1): a refusal excluded every answer the call had left, so the
+# heuristic decides it; `reask_exhausted`: the re-asks a call is allowed ran out.
+fault_reasons: [server_decline, model_error, invalid_reply, unfit, trivial_ask, record, memory, reask_exhausted,
+  exhausted]
 coverage_reason: unenumerated
+# A fault at a step of a payment writes no redo, since what was paid stays paid; the heuristic pays what is left.
+# A fault `record` is a record the worker could not write or a frame cursor the server does not hold (wire.proto):
+# the game is void.
 callbacks:
   "addKeywordCost(SpellAbility,Cost,KeywordInterface,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: announce}], note: "Delegates to chooseNumberForKeywordCost at the pin; kept as a row because a controller may override it."}
   "announceRequirements(SpellAbility,int,int,String)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
@@ -74,7 +80,7 @@ callbacks:
   "chooseNumber(SpellAbility,String,int,int,Map)": {d: ask, asks: [{step: "", form: number, ids: [number], task: number}]}
   "chooseNumberForCostReduction(SpellAbility,int,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
   "chooseNumberForKeywordCost(SpellAbility,Cost,KeywordInterface,String,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
-  "chooseOptionalCosts(SpellAbility,List)": {d: removed, note: "Each combination is an option of the cast (contracts 2.4.1). The stock option listing asks this callback and keeps one answer (ComputerUtilAbility.getOriginalAndAltCostAbilities); v2 lists the combinations itself and never calls it."}
+  "chooseOptionalCosts(SpellAbility,List)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: ability_one}], note: "Asked of a cast outside priority (cascade, discover, a play effect), one option for each combination of optional costs, the cast with none among them, each an ability option whose occurrence names its costs (occ.opt). A combination the payment cannot cover is not offered (optional_cost_closed). More than four optional costs are offered as none and all, with trunc (optional_costs). Inside priority the listing makes each combination its own option and the callback is not asked (contracts 2.4.1). A probe goes to the heuristic (interface version 6, point 5)."}
   "choosePDRollToIgnore(List)": {d: unenumerated}
   "choosePermanentsToDestroy(SpellAbility,int,int,CardCollectionView,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "choosePermanentsToSacrifice(SpellAbility,int,int,CardCollectionView,String)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}

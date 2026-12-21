@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from anvil.v2 import contract as C
+
 FORK = "04b0f0696d"
 
 
@@ -12,7 +14,7 @@ def header(g: int, seed: int, decks: tuple[str, str], model_seat: int | None, fo
            pool: str = "cf2ca6ba") -> dict:
     players = [{"deck": d, "ans": "model" if i == model_seat else "stock", "ckpt": "ck" if i == model_seat else None}
                for i, d in enumerate(decks)]
-    return {"k": "game", "sv": 5, "iv": 5, "g": g, "seed": seed, "fmt": "Commander", "pool": pool,
+    return {"k": "game", "sv": C.STORE_SCHEMA, "iv": C.INTERFACE_VERSION, "g": g, "seed": seed, "fmt": "Commander", "pool": pool,
             "fork_commit": fork, "players": players}
 
 

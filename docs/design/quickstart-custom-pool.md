@@ -198,6 +198,19 @@ uv run python -m anvil.pool --format precon holdout          # six decks an era;
   no holdout file), `train` (the held-out decks left out) or `heldout` (the held-out decks paired
   with each other). The run's manifest records the side and the holdout file's sha256.
 
+**v2's names list.** When v2's seat names a card, it chooses among the pool's card names. Write
+the list once a pool, and again whenever the pool is rebuilt:
+
+```bash
+uv run python scripts/pool_names.py --format $SLOT     # --check fails when the file on disk differs
+```
+
+This writes `pool-<version>-names.txt` beside the manifest, one name a line. A harness run whose
+`--forge-args` turn v2 on (`-v2frame`, `-v2seat`) copies the list into the run as
+`v2-names.txt`, records its sha256, and passes it to every worker as `-Danvil.v2.names`. To give
+another list, pass `--v2-names <file>`. When no list is known, the harness says so, and a name
+ask offers every card in Forge's database.
+
 ## 4. Generate the imitation corpus
 
 Heuristic-vs-heuristic games with every decision recorded. `--bridge-seats 2` names a seat that

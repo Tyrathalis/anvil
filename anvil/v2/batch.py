@@ -77,15 +77,19 @@ def number_features(runs: Sequence[tuple[int, int]], lo: int, hi: int) -> np.nda
     return out.astype(np.float32)
 
 
-def number_steps(lo: int, hi: int, n: int, span: int) -> list[Step]:
-    """The picks that give the number `n` of [lo, hi]."""
+def number_steps(lo: int, hi: int, n: int, span: int, out: frozenset[int] | set[int] = frozenset()) -> list[Step]:
+    """The picks that give the number `n` of [lo, hi]. A run whose every value
+    a failed prefix excluded (`out`, `contract.number_run_open`) is closed."""
     if not lo <= n <= hi:
         raise IllegalAnswer(f"{n} is outside {lo}..{hi}")
+    if n in out:
+        raise IllegalAnswer(f"{n} is excluded")
     steps, a, b = [], lo, hi
     while True:
         runs = number_runs(a, b, span)
         label = next(i for i, (u, v) in enumerate(runs) if u <= n <= v)
-        steps.append(Step(label, list(range(len(runs))), len(steps), number_features(runs, lo, hi)))
+        opened = [i for i, (u, v) in enumerate(runs) if v - u + 1 > sum(1 for x in out if u <= x <= v)]
+        steps.append(Step(label, opened, len(steps), number_features(runs, lo, hi)))
         a, b = runs[label]
         if a == b:
             return steps
@@ -121,7 +125,7 @@ def answer_steps(ask: dict[str, Any], ans: dict[str, Any], span: int) -> list[St
     if ask["form"] == "number":
         if "num" not in ans:
             raise IllegalAnswer("picks where a number is asked")
-        return number_steps(ask["lo"], ask["hi"], ans["num"], span)
+        return number_steps(ask["lo"], ask["hi"], ans["num"], span, C.number_out(ask))
     if "picks" not in ans:
         raise IllegalAnswer("a number where picks are asked")
     return pick_steps(ask, list(ans["picks"]))
@@ -194,7 +198,8 @@ def collate(encoded: Sequence[Encoded], steps: Sequence[Sequence[Step]] | None =
             flat.append((i, s))
             first.append(j == 0)
     n_s = len(flat)
-    n_c = max([1 + n_k] + [max(s.open) + 1 for _, s in flat if s.numbers is not None])
+    # a number step's candidates are all its runs, an excluded one among them closed (point 1)
+    n_c = max([1 + n_k] + [len(s.numbers) for _, s in flat if s.numbers is not None])
     step_open = np.zeros((n_s, n_c), bool)
     any_num = any(s.numbers is not None for _, s in flat)
     num_feat = np.zeros((n_s, n_c, D_NUM_CAND) if any_num else (n_s, 1, 1), np.float32)

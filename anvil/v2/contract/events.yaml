@@ -21,7 +21,7 @@
 #
 # The Python side reads kinds from this file and holds no game vocabulary of its own
 # (contracts 3.3.5).
-version: 5
+version: 6
 fork_commit: 08a27b571b
 bus:
   AddLog: {fields: [type, message, sourceCard], text: [message], store: true, history: false}
