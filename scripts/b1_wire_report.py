@@ -159,10 +159,12 @@ def cmd_received(a: argparse.Namespace) -> int:
     ended (`<game>.partial`), and that is the start of the frame, byte for byte; a server that was stopped
     wrote none. A game that is not void and has no whole copy is one whose close the server did not get: the
     worker counts a close that had no reply and the game stands. `--closes-lost` allows that many, for an
-    arm whose server is stopped under its workers."""
+    arm whose server is stopped under its workers. A game the server read no further after the fault `record`
+    is kept as what it held (`<game>.dead`), the start of the frame byte for byte, and its close was answered
+    with that count (interface version 6, point 13)."""
     frames = by_game(Path(a.run))
     dump = Path(a.dump)
-    same = part = lost = 0
+    same = part = lost = dead = 0
     bad: list[str] = []
     voids = 0
     unheld = set()
@@ -183,6 +185,14 @@ def cmd_received(a: argparse.Namespace) -> int:
                 else:
                     bad.append(f"game {g}: what the server held of the void game is not the start of its frame")
             continue
+        held_dead = sorted(dump.glob(f"*-g{g}.dead"))
+        if held_dead:
+            dead += 1
+            if whole:
+                bad.append(f"game {g}: the server read it no further and holds it as closed")
+            if not frame.startswith(held_dead[-1].read_bytes()) or len(held_dead[-1].read_bytes()) >= len(frame):
+                bad.append(f"game {g}: what the server held of the game it read no further is not a start of its frame")
+            continue
         if not whole and sorted(dump.glob(f"*-g{g}.partial")):
             held = sorted(dump.glob(f"*-g{g}.partial"))[-1].read_bytes()
             lost += 1
@@ -199,10 +209,10 @@ def cmd_received(a: argparse.Namespace) -> int:
             same += 1
         else:
             bad.append(f"game {g}: the server's records are not the frame's")
-    print(f"received: {same}/{len(frames) - voids - len(unheld & set(frames))} games whose frame the server "
+    print(f"received: {same}/{len(frames) - voids - dead - len(unheld & set(frames))} games whose frame the server "
           f"holds byte for byte" + (f" ({len(unheld)} it did not hold are set aside)" if unheld else "") + "; "
           f"{lost} games stand whose close the server did not get; of {voids} void games the server kept "
-          f"{part} starts, each the start of its frame")
+          f"{part} starts, each the start of its frame; {dead} games it read no further after the fault `record`")
     if lost > a.closes_lost:
         bad.append(f"{lost} games that are not void have no whole copy at the server, and {a.closes_lost} are allowed")
     for b in bad[:20]:

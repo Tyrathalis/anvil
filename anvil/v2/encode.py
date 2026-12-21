@@ -346,14 +346,17 @@ class Encoder:
                     self._num(tok, f"{path}.p{(x['o'] - self._seat) % self._seats}.{min(x['k'], LIST_INDEX_MAX)}",
                               x["n"])
             elif rule == "need":
-                # What is left to pay is a multiset: a count for each symbol and the generic amount.
-                for (space, sy), n in sorted(Counter((x["sp"], x["sy"]) for x in v if "sy" in x).items()):
-                    self._num(tok, f"{path}.sy:{space}:{sy}", n)
-                for x in v:
-                    if "num" in x:
-                        self._num(tok, f"{path}.generic", x["num"])
+                self._need(tok, path, v)
             elif not rule.startswith("["):
                 raise Unread(f"{what}: rule {rule!r} of field {k!r} is not a rule")
+
+    def _need(self, tok: int, path: str, v: list[dict[str, Any]]) -> None:
+        """What is left to pay is a multiset: a count for each symbol and the generic amount."""
+        for (space, sy), n in sorted(Counter((x["sp"], x["sy"]) for x in v if "sy" in x).items()):
+            self._num(tok, f"{path}.sy:{space}:{sy}", n)
+        for x in v:
+            if "num" in x:
+                self._num(tok, f"{path}.generic", x["num"])
 
     def _token(self, kind: str) -> int:
         tok = self._n
@@ -407,6 +410,11 @@ class Encoder:
             self._num(g, "history.cut", pos.cut)
         a = self._token("ask")
         self._record(a, "ask", ask, ASK_RULES)
+        for depth, need in enumerate(pos.paying):
+            # What is left of each payment the ask was made inside, the nearest first (interface version 6,
+            # point 15): a colour picked for a source is picked against the cost it pays.
+            self._sym(a, f"ask.paying.{min(depth, LIST_INDEX_MAX)}", 1)
+            self._need(a, f"ask.paying.{min(depth, LIST_INDEX_MAX)}", need)
         task = C.task_of(ask)
         self._sym(a, "ask.task", task)
         if task is None:

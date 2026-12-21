@@ -7,10 +7,14 @@ It also compares, game by game, the id counters and the statics each arm ended o
 does not parse misses the bar.
 
 An injection lands at a callback of the open action: one the heuristic answers for the seat, or an ask the
-seat's own answerer is put (a throw before the ask is put, `O-167`). The report says how many landed at an
-ask the model answers, callback by callback, and the bar needs one at the least. A place is such an ask
-when its callback is one the catalogue asks (the cost decision's among them, whose asks are the cost parts')
-and the inject arm's frames count no answer of the heuristic's for it on v2's seat (`stock:<callback>`).
+seat's own answerer is put (`O-167`). A throw at the seat's own ask lands once the ask is written and answered,
+and a throw planned at the callback that opens a step of the seat's (a cost part, a payment, an announcement, a
+target) waits for the step's first answer (interface version 6, point 13); the proof counts these `after` the
+callback of the ask they followed. The report says how many landed at an ask the model answers, callback by
+callback, and the bar needs one at the least. A place is such an ask when its callback is one the catalogue
+asks (the cost decision's among them, whose asks are the cost parts') and the inject arm's frames count no
+answer of the heuristic's for it on v2's seat (`stock:<callback>`). An arm aimed at some callbacks (`--aim`)
+needs `--least` throws after the model's answer to an ask of each kind it aims at.
 
     uv run python scripts/b1_ctl_proof_report.py --inject <run> --oracle <run> --games 240 \
         --statics <the proof's directory> --require
@@ -125,18 +129,22 @@ def asked_callbacks() -> set[str]:
     return {cb for cb, row in rows.items() if row["d"] == "ask" or cb.startswith("getCostDecisionMaker(")}
 
 
-def at_model_asks(at: Counter, stock: Counter) -> tuple[Counter, Counter]:
-    """The injections that landed at an ask the model answers, by callback, and those at a callback the
-    catalogue asks that the heuristic also answered on v2's seat, which are counted for neither."""
+def at_model_asks(at: Counter, stock: Counter) -> tuple[Counter, Counter, Counter]:
+    """The injections that landed at an ask the model answers, by callback; those at a callback the
+    catalogue asks that the heuristic also answered on v2's seat, which are counted for neither; and the
+    throws that landed after the model's answer to an ask, by the ask's callback (point 13)."""
     asked = asked_callbacks()
     mine: Counter = Counter()
     mixed: Counter = Counter()
+    after: Counter = Counter()
     for key, n in at.items():
         how, _, cb = key.partition(" ")
+        if how == "after" and cb in asked and not stock[cb]:
+            after[cb] += n
         if how not in ("throw", "cancel") or cb not in asked:
             continue
         (mixed if stock[cb] else mine)[cb] += n
-    return mine, mixed
+    return mine, mixed, after
 
 
 def total(games: dict[int, dict], key: str) -> int:
@@ -268,7 +276,7 @@ def main() -> int:
         bad.append(f"inject: {swallowed} actions stood after a throw was injected into them")
 
     stock, framed = stock_counts(a.inject)
-    mine, mixed = at_model_asks(arms["inject"][1]["at"], stock)
+    mine, mixed, after = at_model_asks(arms["inject"][1]["at"], stock)
     print(f"\ninject: injections that landed at an ask the model answers: {sum(mine.values())} "
           f"({framed} frames read for the heuristic's answers on v2's seat)")
     for cb, n in sorted(mine.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -292,6 +300,15 @@ def main() -> int:
         print(f"inject: injections at an ask of a {kind} the model answers: {n}")
         if n < a.least:
             bad.append(f"inject: {n} injections landed at an ask of a {kind}, and the bar needs {a.least}")
+        # point 13: an aimed throw lands after the model's answer to the step's ask, not before it is written
+        landed = sum(v for cb, v in after.items() if cb.split("(")[0] == name)
+        print(f"inject: throws after the model's answer to an ask of a {kind}: {landed}")
+        if aim and landed < a.least:
+            bad.append(f"inject: {landed} throws landed after the model's answer to an ask of a {kind}, and the "
+                       f"bar needs {a.least}")
+    print(f"inject: throws after the model's answer to an ask, by its callback: {sum(after.values())}")
+    for cb, n in sorted(after.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"  {n:>8}  {cb}")
 
     for name in ("inject",):
         sums = arms[name][1]

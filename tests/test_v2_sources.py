@@ -11,6 +11,8 @@ own test.
 
 from __future__ import annotations
 
+import collections
+
 import pytest
 import torch
 
@@ -363,7 +365,7 @@ def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
         rec = S.game_record(frame, game, span=64)
         assert rec.seat == seat and rec.end_kind == game.outcome.kind and rec.score == game.score
         answered = [p for p in game.positions if p.answer is not None and "ans" in p.answer]
-        assert [d.pos for d in rec.decisions] == answered
+        assert [d.pos for d in rec.decisions] == [p for p in answered if p.stood]
         assert len(answered) == len(game.positions) - (1 if seat == 0 else 0)     # the fault with no answer
         assert [d.index for d in rec.decisions] == sorted(d.index for d in rec.decisions)
         for key in ("source", "game", "seed", "fork_commit", "pool", "answerer", "interface", "store_schema"):
@@ -376,6 +378,91 @@ def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
                 assert d.mu_logp is not None and d.temperature is not None
             else:
                 assert d.mu_logp is None
+
+
+def test_the_record_is_built_from_what_stood():
+    """Interface version 6, point 16 (`O-193`): an ask of an undone or rolled-back action, of a call a `redo`
+    closed, or of an attempt a `drop` marks is no decision of the record, and the record counts it by its
+    mark; the fault rows are counted before the answerless one is dropped."""
+    frame = _frame()
+    want = {0: {4: "undo", 5: "undo", 6: "undo", 7: "undo", 16: "redo", 17: "redo", 18: "redo", 19: "redo",
+                20: "redo", 31: "undo", 32: "undo", 36: "drop:activation_refused"},
+            1: {23: "rollback"}}
+    for seat in (0, 1):
+        game = store.read_seat(frame, seat)
+        assert {p.s: p.unstood for p in game.positions if not p.stood} == want[seat]
+        rec = S.game_record(frame, game, span=64)
+        assert not any(d.pos.s in want[seat] for d in rec.decisions)
+        unstood = {k[len("unstood:"):]: n for k, n in rec.counts.items() if k.startswith("unstood:")}
+        assert unstood == dict(collections.Counter(want[seat].values()))
+        assert rec.counts["rows"] == len(game.positions)
+        assert rec.counts["decisions"] == len(rec.decisions)
+        assert rec.counts["by:fault"] == sum(1 for p in game.positions if (p.answer or {}).get("by") == "fault")
+        # the answerless fault is ask 20, of a call a redo closed: it is counted as a fault and as what did not
+        # stand, and the record holds no row for it
+        assert rec.counts["answerless"] == 0 and rec.counts["by:fault"] >= (1 if seat == 0 else 0)
+        assert rec.gives_outcome == (rec.score is not None)
+        assert 0.0 <= rec.fallback_share <= 1.0 and rec.handover_share == 0.0
+
+
+def test_a_cap_made_by_probes_gives_no_outcome_and_a_won_game_does():
+    """Interface version 6, point 16: the record states which games give an outcome. A `loop:probe` cap is void
+    (ADR-0147), and a cap of the seat's own loop scores 0 for each seat."""
+    frame = _frame()
+    won = S.game_record(frame, store.read_seat(frame, 0), span=64)
+    assert won.gives_outcome and won.score == 1.0
+    for reason, gives in (("loop:probe:chooseCardsForConvokeOrImprovise", False), ("loop:declareAttackers", True)):
+        end = {**frame.records[-1], "cause": "cap", "reason": reason, "winner": -1}
+        capped = store.Frame(frame.run, frame.worker, frame.g, frame.records[:-1] + [end])
+        rec = S.game_record(capped, store.read_seat(capped, 0), span=64)
+        assert rec.gives_outcome is gives and rec.score == (0.0 if gives else None), reason
+
+
+def test_changing_what_did_not_stand_leaves_every_kept_target_unchanged():
+    """The bar's line for Build 2's record: the answers of a dropped attempt or an undone action may be anything,
+    and every position kept, its input, its answer's steps and its generator's probabilities, is the same."""
+    import copy
+    import json
+
+    from anvil.v2 import encode
+
+    frame = _frame()
+    tables = encode.Tables({}, {})
+
+    def kept(fr: store.Frame) -> list:
+        out = []
+        for seat in (0, 1):
+            rec = S.game_record(fr, store.read_seat(fr, seat), span=64)
+            enc = encode.Encoder(tables)
+            for d in rec.decisions:
+                e = enc.encode(d.pos) if d.observed else None
+                out.append((seat, d.pos.s, d.by, json.dumps(d.applied, sort_keys=True), d.mu_logp,
+                            json.dumps(d.pos.pending, sort_keys=True),
+                            [(st.label, list(st.open)) for st in d.steps],
+                            None if e is None else (e.leaf_tok.tolist(), e.leaf_kind.tolist(),
+                                                    e.leaf_path.tolist(), e.leaf_num.tolist(),
+                                                    e.leaf_row.tolist())))
+        return out
+
+    base = kept(frame)
+    unstood = {p.s for seat in (0, 1) for p in store.read_seat(frame, seat).positions if not p.stood}
+    decs = {r["s"]: r for r in frame.records if r["k"] == "dec"}
+    recs = copy.deepcopy(frame.records)
+    changed = 0
+    for r in recs:
+        if r["k"] != "ret" or r["s"] not in unstood or "ans" not in r:
+            continue
+        dec = decs[r["s"]]
+        if "picks" in r["ans"] and len(dec.get("opts", ())) > 1 and dec["form"] == "one":
+            r["ans"] = {"picks": [(r["ans"]["picks"][0] + 1) % len(dec["opts"])]}
+            changed += 1
+        elif "num" in r["ans"] and dec.get("hi", 0) > dec.get("lo", 0):
+            r["ans"] = {"num": dec["lo"] if r["ans"]["num"] != dec["lo"] else dec["hi"]}
+            changed += 1
+        if "mdl" in r:
+            r["mdl"] = {**r["mdl"], "logp": [x - 1.0 for x in r["mdl"]["logp"]]}
+    assert changed >= 3, "the fixture has answers of what did not stand to change"
+    assert kept(store.Frame("fixture", "w", 0, recs)) == base
 
 
 def test_a_fault_a_forced_ask_a_handover_and_coverage_have_no_weight():

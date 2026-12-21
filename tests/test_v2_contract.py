@@ -1037,20 +1037,64 @@ def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
 
 
 def test_the_frame_checks_self_test_holds_on_the_fixture():
-    """The weakened readers of version 5 and the broken marks are all caught on the fixture alone."""
+    """The weakened readers of versions 5 and 6 and the broken marks are caught on the fixture, but those the
+    fixture holds no shape for: they are held on real frames."""
     v2_frame_check = frame_check()
     lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
-    assert lines[0] == "the reader as it is: passes" and len(lines) == 38
+    assert lines[0] == "the reader as it is: passes" and len(lines) == 48
     # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
     # frames. Every reader of version 5 and every broken mark is caught on the fixture.
     first = next(i for i, ln in enumerate(lines) if "id of an engine call" in ln)
     new = lines[first:]
-    assert len(new) == 24 and v2_frame_check.self_test_failed(new) == [], new
+    # The fixture holds no hidden card with a count of lost sight and no draw that proves a place: those two
+    # readers and the mirrored places are held on a run's frames. Its face-down card's choice is the only
+    # hidden choice of the self-test, since no card of the live pool is cast face down (interface version 6,
+    # point 12).
+    held_on_runs = {"a reader that keys aliases on every seat's count of lost sight",
+                    "a reader that gives a hidden card's counts of lost sight",
+                    "a frame whose library places are mirrored, bottom for top"}
+    failed = v2_frame_check.self_test_failed(new)
+    assert len(new) == 34 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
     # two of the refused are the call rules of the proofs' review of 12-19: a call made inside another call
     # than it was, and a payment's need that grows
-    assert sum(ln.endswith(": caught") for ln in new) == 9 and sum(ln.endswith(": refused") for ln in new) == 15
+    assert sum(ln.split(": ", 1)[1].startswith("caught") for ln in new) == 16
+    assert sum(ln.endswith(": refused") for ln in new) == 15
+    assert "a reader that gives the length of a hidden card's choices: caught (by the remake that varies lengths)" in new
+    assert "a reader that gives another seat's answers as pending (the encoded input): caught" in new
     assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
                                             "a frame: NOT refused", "a frame: no frame of the self-test has a place"])
+    assert not v2_frame_check.self_test_failed([f"a reader that x: caught, {v2_frame_check.FIXTURE_ONLY}"])
+
+
+def test_the_place_rule_holds_a_place_to_the_draw_and_refuses_a_mirrored_library():
+    """A seat that knows the top of a library knows the card drawn from it (interface version 6, point 12)."""
+    v2_frame_check = frame_check()
+    game = {"k": "game", "players": [{}, {}]}
+
+    def ask(s, t, ph, tops, lib=5):
+        return {"k": "dec", "s": s, "t": t, "ph": ph, "p": 0,
+                "obs": {"players": [{"lib": lib}, {"lib": 5}],
+                        "ents": [{"z": "library", "c": 0, "e": e, "top": top, "vis": [0]} for e, top in tops]}}
+
+    def draw(e, t):
+        return {"k": "ev", "t": t, "ph": "DRAW", "kind": "CardChangeZone",
+                "f": {"card": {"e": e}, "from": {"z": "library", "pi": 0}, "to": {"z": "hand", "pi": 0}}}
+
+    began = {"k": "ev", "t": 2, "ph": "UNTAP", "kind": "TurnBegan", "f": {"turnOwner": {"pi": 0}}}
+    good = [game, ask(1, 1, "MAIN1", [(7, 0), (8, 1)]), began, draw(7, 2), ask(2, 2, "MAIN1", [(8, 0)], lib=4)]
+    assert v2_frame_check.places(good) == []
+    # the second card did not move up with the draw
+    assert v2_frame_check.places(good[:4] + [ask(2, 2, "MAIN1", [(8, 1)], lib=4)])
+    # the drawn card was not the one on top
+    assert v2_frame_check.places(good[:3] + [draw(8, 2), ask(2, 2, "MAIN1", [(7, 0)], lib=4)])
+    # a shuffle leaves nothing proved
+    shuffle = {"k": "ev", "t": 2, "ph": "DRAW", "kind": "Shuffle", "f": {"player": {"pi": 0}}}
+    assert v2_frame_check.places(good[:3] + [shuffle, ask(2, 2, "MAIN1", [(8, 3)], lib=4)]) == []
+    # two cards at one place, and a place outside the library
+    assert v2_frame_check.places([game, ask(1, 1, "MAIN1", [(7, 0), (8, 0)])])
+    assert v2_frame_check.places([game, ask(1, 1, "MAIN1", [(7, 5)])])
+    flipped = v2_frame_check.mirrored(good)
+    assert flipped is not None and v2_frame_check.places(flipped)
 
 
 def frame_check():

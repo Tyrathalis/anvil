@@ -27,10 +27,23 @@ The decision record (4.4.1) is what every source reads: a seat's game as
 `GameRecord`, each ask a `Decision` with the picks in order and the candidates
 open at each. A fault, a forced ask, a handover and a coverage answer have
 weight zero in every source (4.4.12).
+
+The record is built from what stood (interface version 6, point 16; `O-193`).
+An ask whose action was undone or rolled back, whose call a `redo` closed, or
+that a `drop` marks inside an action that stood is no decision of the record:
+its answer is in no source's imitation, policy, value, advantage or ratio,
+and the game the trace reads is the game as it stood. The events such an ask
+caused stay in the history the view gives later asks. The record counts the
+seat's rows by who answered them, the `fault` rows before an answerless one
+is dropped, and what did not stand by its mark (`GameRecord.counts`); it gives
+the seat's share of fallbacks (fault rows) and of handovers, and says whether
+the game gives an outcome (`gives_outcome`: a void game, a stop and a cap made
+by the heuristic's payability probes give none, ADR-0147).
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
@@ -87,6 +100,28 @@ class GameRecord:
     end_cause: str
     score: float | None
     provenance: dict[str, Any] = field(default_factory=dict)
+    # the seat's rows: `rows`, `by:<answerer>` for each answered row, `answerless` (a fault that applied no
+    # answer), `unstood:<mark>` for each row of what did not stand, and `decisions` the rows kept
+    counts: Counter = field(default_factory=Counter)
+
+    @property
+    def gives_outcome(self) -> bool:
+        """Whether the game's end scores the seat: not a void game, not a stop, and not a probe cap."""
+        return self.score is not None
+
+    def share(self, by: str) -> float:
+        """The share of the seat's choices (asks with more than one answer) that `by` answered."""
+        n = self.counts["choices"]
+        return self.counts[f"choice_by:{by}"] / n if n else 0.0
+
+    @property
+    def fallback_share(self) -> float:
+        """The share of the seat's choices the heuristic answered after a fault."""
+        return self.share("fault")
+
+    @property
+    def handover_share(self) -> float:
+        return self.share("handover")
 
 
 def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
@@ -94,10 +129,23 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
     order of its own, so its picks are put in the order of the view's places."""
     g = frame.game
     decisions = []
+    counts: Counter = Counter()
     for i, pos in enumerate(game.positions):
+        counts["rows"] += 1
+        by = (pos.answer or {}).get("by")
+        if by is not None:
+            counts[f"by:{by}"] += 1                 # a fault is counted before an answerless one is dropped
+            if pos.decision:
+                counts["choices"] += 1
+                counts[f"choice_by:{by}"] += 1
+        if not pos.stood:
+            # An answer the engine did not keep: no decision of the record (point 16).
+            counts[f"unstood:{pos.unstood}"] += 1
+            continue
         if pos.answer is None or "ans" not in pos.answer:
             # A stopped game's open ask, or a fault that applied no answer the ask could hold:
             # neither is a row a source learns from.
+            counts["answerless"] += 1
             continue
         by, ans = pos.answer["by"], pos.answer["ans"]
         if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
@@ -106,6 +154,7 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
         decisions.append(Decision(
             pos, i, by, ans, pos.tried, B.answer_steps(pos.ask, ans, span),
             mdl.get("logp"), mdl.get("temp"), bool(mdl.get("greedy"))))
+    counts["decisions"] = len(decisions)
     seat = g["players"][game.seat]
     return GameRecord(
         game.frame_key, game.seat, decisions, game.outcome.kind, game.outcome.cause, game.score,
@@ -113,7 +162,7 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
          "fork_commit": g.get("fork_commit"), "pool": g.get("pool"), "fmt": g.get("fmt"),
          "answerer": seat.get("ans"), "deck": seat.get("deck"),
          "answerers": [p.get("ans") for p in g["players"]], "handover": g.get("handover"),
-         "interface": g.get("iv"), "store_schema": g.get("sv")})
+         "interface": g.get("iv"), "store_schema": g.get("sv")}, counts)
 
 
 # --- one shared softmax ------------------------------------------------------------------

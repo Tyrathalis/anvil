@@ -425,6 +425,35 @@ def test_what_is_left_to_pay_is_read_as_counts_and_not_by_place():
     assert enc.paths["num:opt.f.n"] == 1                # the merged sources' count
 
 
+def test_an_ask_inside_a_payment_is_given_what_is_left_to_pay():
+    """Interface version 6, point 15 (`O-189`): a colour asked for a source inside a payment is given the
+    payment's `need` as its last step left it, read up `par`; a payment's own step keeps its own `need`."""
+    by_s = {p.s: p for p in positions(0)}
+    colour = by_s[27]
+    assert colour.ask["cb"].startswith("chooseColor") and "need" not in colour.ask
+    assert colour.paying == [by_s[26].ask["need"]]
+    assert by_s[26].paying == [] and by_s[28].paying == [], "a payment's step keeps its own need"
+    assert all(p.paying == [] for p in positions(0) if p.s not in (27,))
+    enc, base = _paths(colour)
+    assert {k for k in enc.paths if "paying" in k} == {
+        "sym:ask.paying.0", "num:ask.paying.0.sy:mana:U", "num:ask.paying.0.generic"}
+    more = copy.deepcopy(colour)
+    more.paying[0] = more.paying[0] + [{"sy": "B", "sp": "mana"}]
+    assert not encode.same_input(base, encode.Encoder(tables()).encode(more))
+    # a payment inside another: the inner need apart from the outer, the nearest first
+    recs = records()
+    at = next(i for i, r in enumerate(recs) if r["k"] == "dec" and r["s"] == 27)
+    inner = {**copy.deepcopy(recs[at - 2]), "s": 1000, "call": 900, "par": 22, "ci": 0,
+             "need": [{"num": 3}]}
+    nested = {**copy.deepcopy(recs[at]), "s": 1001, "call": 901, "par": 900}
+    ret = next(r for r in recs if r["k"] == "ret" and r["s"] == 26)
+    recs[at + 2:at + 2] = [inner, {**ret, "s": 1000}, nested]
+    fr = store.Frame("fixture", "w", 0, recs)
+    got = {p.s: p for p in store.read_seat(fr, 0).positions}
+    assert got[1000].paying == [by_s[26].ask["need"]], "a payment inside another is given the outer's need"
+    assert got[1001].paying == [[{"num": 3}], by_s[26].ask["need"]]
+
+
 def test_a_phased_out_permanent_and_commander_damage_reach_the_input():
     pos = next(p for p in positions(0) if p.s == 16)
     enc, base = _paths(pos)

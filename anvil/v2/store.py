@@ -18,6 +18,17 @@ frame's records in order and adds only what the contracts leave to the reader:
   declaration whole). The answers of a call a `redo` closed are given to no
   later ask, as an undone action's are not: the engine applied none of them.
   An action's answers go with the mark that closes it.
+- **What stood** (interface version 6, point 16). An ask of an action that was
+  undone or rolled back, of a call a `redo` closed, or of an attempt a `drop`
+  marks (the seat's asks from its `from` to the mark) did not stand, and its
+  position says so (`Position.stood`, `unstood` the mark's kind). The answers
+  of a dropped attempt are given to no later ask, as a redo's are not.
+- **What is left to pay** (interface version 6, point 15). An ask made inside
+  a payment is given that payment's `need` as its last step stood, read up the
+  view's `par` from call to call to the nearest payment, and the outer
+  payment's apart where one payment is inside another (`Position.paying`,
+  nearest first). An ask that carries its own `need`, a payment's step or a
+  convoke, delve or waterbend set, keeps it as the ask's.
 
 Nothing here reads a record's fields for the network: an ask, an answer and an
 event are taken from the view as it gives them. The game's end is scored by
@@ -133,6 +144,15 @@ class Position:
     mdl: dict[str, Any] | None = None         # the generating network's log probabilities
     why: str | None = None                    # a fault's or coverage's reason
     tried: dict[str, Any] | None = None       # the model's reply when it was not applied
+    # what is left of each payment the ask was made inside, the nearest first (point 15)
+    paying: list[list[dict[str, Any]]] = field(default_factory=list)
+    # the mark that says the ask's action, call or attempt did not stand: undo, rollback, redo or
+    # drop:<why>; None for an ask that stood (point 16). Set once the frame is read to its end.
+    unstood: str | None = None
+
+    @property
+    def stood(self) -> bool:
+        return self.unstood is None
 
     @property
     def decision(self) -> bool:
@@ -170,6 +190,10 @@ class SeatReader:
         self._done: list[dict[str, Any]] = []      # the seat's answers no mark has closed, newest last
         self._owner: dict[int, int] = {}           # a turn's owner, as the events said it
         self._seen = 0                             # events of the view already read for owners
+        self._par: dict[int, int | None] = {}      # each of the seat's calls, by the view's id: the call it is in
+        self._need: dict[int, list[dict[str, Any]]] = {}   # a payment's call: what its last step left to pay
+        self._asked: dict[int, tuple[Any, Any]] = {}     # each of the seat's asks by `s`: its action and call
+        self.unstood: dict[int, str] = {}               # the seat's asks that did not stand, and the mark that says so
 
     def take(self, r: dict[str, Any]) -> Position | None:
         k = r["k"]
@@ -179,8 +203,10 @@ class SeatReader:
                 return None
             events = self.view.history()
             history, cut = self._window(events, ask.get("t", 0))
-            pos = Position(self.seat, r["s"], self.view.header, ask, history, self._pending(r), cut)
+            pos = Position(self.seat, r["s"], self.view.header, ask, history, self._pending(r), cut,
+                           paying=self._paying(ask))
             self._open[r["s"]] = (r, pos, len(events))
+            self._asked[r["s"]] = (r.get("act"), r["call"])
             self.counts["asks"] += 1
             return pos
         if k == "ret":
@@ -206,10 +232,42 @@ class SeatReader:
             # The frame's own ids join an answer to its action and its call; neither is an input.
             if r["m"] in C.CLOSES:
                 self._done = [d for d in self._done if d["act"] != r["act"]]
+                if r["m"] != "commit":
+                    self._unstood(lambda s, act, call: act == r["act"], r["m"])
             elif r["m"] == "redo":
                 self._done = [d for d in self._done if d["call"] != r["call"]]
+                self._unstood(lambda s, act, call: call == r["call"] and s <= r["s"], "redo")
+            elif r["m"] == "drop":
+                self._done = [d for d in self._done if not r["from"] <= d["s"] <= r["s"]]
+                self._unstood(lambda s, act, call: r["from"] <= s <= r["s"], f"drop:{r.get('why')}")
         self.view.feed(r)
         return None
+
+    def _unstood(self, which: Any, why: str) -> None:
+        """Mark the seat's asks a mark says did not stand; the first mark that names an ask keeps it."""
+        for s, (act, call) in self._asked.items():
+            if s not in self.unstood and which(s, act, call):
+                self.unstood[s] = why
+
+    # --- what is left to pay ----------------------------------------------------
+
+    def _paying(self, ask: dict[str, Any]) -> list[list[dict[str, Any]]]:
+        """The `need` of each payment an ask was made inside, nearest first, as
+        its last step left it; the ask's own `need`, where it has one, stays
+        the ask's. The view's `par` is the seat's own call or absent."""
+        call = ask["call"]
+        self._par.setdefault(call, ask.get("par"))
+        out: list[list[dict[str, Any]]] = []
+        seen: set[int] = set()
+        x: int | None = call if "need" not in ask else self._par.get(call)
+        while x is not None and x not in seen:
+            seen.add(x)
+            if x in self._need:
+                out.append(self._need[x])
+            x = self._par.get(x)
+        if "need" in ask:
+            self._need[call] = ask["need"]
+        return out
 
     # --- the history's window -------------------------------------------------
 
@@ -255,7 +313,7 @@ class SeatReader:
             item["picks"] = [ask["opts"][p] for p in ans["picks"]]
         elif "num" in ans:
             item["num"] = ans["num"]
-        return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t")}
+        return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t"), "s": dec["s"]}
 
     def _pending(self, dec: dict[str, Any]) -> list[dict[str, Any]]:
         """The seat's earlier answers an ask is given: those of its action when
@@ -292,6 +350,8 @@ def read_seat(frame: Frame, seat: int, max_history: int | None = None) -> SeatGa
         pos = reader.take(r)
         if pos is not None and r["k"] == "dec":
             positions.append(pos)
+    for pos in positions:
+        pos.unstood = reader.unstood.get(pos.s)
     seats = len(frame.game["players"])
     return SeatGame(frame.key, seat, positions, outcome.classify_end(frame.end, seats),
                     reader.counts)

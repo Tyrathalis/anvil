@@ -73,7 +73,8 @@ def obs(ph: str = "MAIN1", stage: int = 0) -> dict[str, Any]:
         {"e": 41, "n": "Swords to Plowshares", "z": "hand", "c": 1, **({"vis": [0, 1]} if stage >= 2 else {})},
         {"e": 50, "n": "Island", "z": "library", "c": 0, "vis": [0], "top": 0},
         {"e": 60, "n": "Plains", "z": "library", "c": 1, "vis": [1], "top": 0},
-        {"e": 70, "n": "Hidden Agenda Card", "z": "battlefield", "c": 1, "fd": 1, "vis": [1]}]
+        # a face-down card's choice is as hidden as its face (interface version 6, point 12: the swap varies it)
+        {"e": 70, "n": "Hidden Agenda Card", "z": "battlefield", "c": 1, "fd": 1, "vis": [1], "cho": {"col": ["blue"]}}]
     players: list[dict[str, Any]] = [{"life": 40, "hand": 2, "lib": 5}, {"life": 40, "hand": 2, "lib": 6}]
     if stage >= 1:
         ents += [

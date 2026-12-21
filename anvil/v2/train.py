@@ -141,6 +141,9 @@ class Corpus:
         a trace with a hole is not the game's."""
         for game in store.read_game(frame, recipe.max_history):
             rec = S.game_record(frame, game, recipe.span)
+            for k, n in rec.counts.items():
+                if k.startswith("unstood:"):
+                    self.skipped[k] += n                # what did not stand is in no source (point 16)
             rows = []
             try:
                 for d in rec.decisions:

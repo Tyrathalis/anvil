@@ -206,6 +206,47 @@ def test_an_injected_fault_is_sent_in_the_answers_place_and_counted_by_callback_
         bridge.stop()
 
 
+def test_an_injected_record_fault_reads_the_game_no_further_and_its_close_gets_what_the_server_held():
+    """Interface version 6, point 13: after the schedule's fault `record` the server holds the game as a real
+    server does after its own, read no further, so the worker's close is answered with what the server held
+    before that ask and the proof runs the real close."""
+    srv, rpc, bridge, w, asks = injected(["record"], void=False)
+    try:
+        a, b = asks[0], asks[1]
+        got = w.ask(ask=pb.Ask(game_id="g0", seq=a.seq, records=a.records, first=a.first)).answer
+        assert got.fault == transport.FAULT["record"] and got.held == a.first
+        (key, game), = srv.games.items()
+        assert game.dead == "record" and game.held == a.first
+        Schedule.fault_rate = Schedule.other_fault_rate = Schedule.inner_fault_rate = 0.0
+        later = w.ask(ask=pb.Ask(game_id="g0", seq=b.seq, records=b.records, first=b.first)).answer
+        assert later.fault == transport.FAULT["record"], "a later ask of the game is the server's own `record`"
+        closed = w.ask(game_close=pb.GameClose(game_id="g0", records=b"", first=b.first + len(b.records.splitlines())))
+        assert closed.closed.held == a.first, "the close is answered with what the server held"
+    finally:
+        rpc.stop(0)
+        bridge.stop()
+
+
+def test_the_dump_of_a_game_read_no_further_is_what_the_server_held(tmp_path, capsys):
+    recs = records()
+    run = write_frames(tmp_path / "run", [recs])
+    dumping = v2_serve.Dumping(v2_serve.Replay(run), tmp_path / "dump")
+    game, asks, rest, at = session(recs)
+    dumping.open("w#0/g0", game)
+    dumping.answer([serve.Ask("w#0/g0", *asks[0])])
+    dumping.answer([serve.Ask("w#0/g0", *asks[1])])
+    g = dumping.games["w#0/g0"]
+    g.dead, g.held = "record", asks[1][2]           # as the schedule leaves it at the second ask's fault
+    assert dumping.close("w#0/g0", rest, at) == asks[1][2]
+    held = (tmp_path / "dump" / "w_0-g0.dead").read_bytes()
+    assert held == game + asks[0][1] and not (tmp_path / "dump" / "w_0-g0.jsonl").exists()
+    assert b1_wire_report.main_of(["received", str(run), str(tmp_path / "dump"), "--require"]) == 0
+    assert "1 games it read no further" in capsys.readouterr().out
+    (tmp_path / "dump" / "w_0-g0.dead").write_bytes(held[:-2] + b" \n")
+    assert b1_wire_report.main_of(["received", str(run), str(tmp_path / "dump"), "--require"]) == 3
+    capsys.readouterr()
+
+
 @pytest.mark.parametrize("kind", v2_serve.VOID_KINDS)
 def test_an_injected_loss_is_one_a_worker_can_only_void_on(kind):
     srv, rpc, bridge, w, asks = injected([kind], void=True)
@@ -452,11 +493,15 @@ def test_an_injection_is_counted_at_an_ask_the_model_answers(tmp_path):
     cost = "getCostDecisionMaker(Player,SpellAbility,boolean,String)"
     target = "chooseTargetsFor(SpellAbility)"
     at = collections.Counter({f"throw {pay}": 5, f"cancel {cost}": 2, f"throw {target}": 3, "throw cost:CostTap()": 7,
-                              "depth 2": 9, f"end through {pay}": 4, f"stood after cancel {cost}": 1})
-    mine, mixed = ctl.at_model_asks(at, collections.Counter())
+                              "depth 2": 9, f"end through {pay}": 4, f"stood after cancel {cost}": 1,
+                              f"after {cost}": 6, f"after {target}": 2, "after the step's end": 1})
+    mine, mixed, after = ctl.at_model_asks(at, collections.Counter())
     assert mine == {pay: 5, cost: 2, target: 3} and not mixed
-    mine, mixed = ctl.at_model_asks(at, collections.Counter({target: 11}))
-    assert mine == {pay: 5, cost: 2} and mixed == {target: 3}
+    # a throw counted after the model's answer to an ask (interface version 6, point 13), by the ask's callback;
+    # one that landed at a step's end followed no answer
+    assert after == {cost: 6, target: 2}
+    mine, mixed, after = ctl.at_model_asks(at, collections.Counter({target: 11}))
+    assert mine == {pay: 5, cost: 2} and mixed == {target: 3} and after == {cost: 6}
     recs = records()
     recs[-1]["n"][f"stock:{target}"] = 4
     stock, frames_read = ctl.stock_counts(write_frames(tmp_path / "run", [recs, [{**recs[0], "g": 1}] + recs[1:]]))

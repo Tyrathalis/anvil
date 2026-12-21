@@ -191,12 +191,19 @@ class Dumping:
 
     def close(self, game_id: str, records: bytes = b"", first: int | None = None) -> int:
         got = self.got.pop(game_id, None)
+        game = self.base.games.get(game_id)
         if got is not None:
             # a game its stream left open is kept as what the server held of it when the stream ended
             worker, gid = game_id.rsplit("/", 1)
             name = "".join(c if c.isalnum() or c in "-_" else "_" for c in worker)
-            kind = "jsonl" if first is not None else "partial"
-            (self.where / f"{name}-{gid}.{kind}").write_bytes(b"".join(got) + records)
+            if game is not None and game.dead:
+                # a game the server read no further (the fault `record`) is kept as what it held, and its close
+                # is answered with that count (interface version 6, point 13)
+                held = b"".join(got).splitlines(keepends=True)[:game.held]
+                (self.where / f"{name}-{gid}.dead").write_bytes(b"".join(held))
+            else:
+                kind = "jsonl" if first is not None else "partial"
+                (self.where / f"{name}-{gid}.{kind}").write_bytes(b"".join(got) + records)
         return self.base.close(game_id, records, first)
 
     def counters(self) -> dict[str, Any]:
@@ -301,6 +308,12 @@ class Counted(transport.Bridge):
                 msg.fault = transport.FAULT[kind]
                 if kind == "record":
                     msg.held = ask.first               # a server that reads a game no further holds no more of it
+                    # and it is read no further: the server's later asks of it are `record` and its close is
+                    # answered with what it held before this ask, as a real server's are (point 13)
+                    game = self.server.games.get(key)
+                    if game is not None:
+                        game.dead = "record"
+                        game.held = ask.first
             else:
                 why = "invalid_reply"
                 self._invalid(msg, kind, dec or {})
