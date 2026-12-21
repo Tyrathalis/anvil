@@ -24,6 +24,9 @@
 # when the bar is missed.
 #
 # No game is cut by a clock: the draw clock is set far out, so that the box's load decides nothing.
+# GPP=<n> sets the games a pair plays (the harness's default is 5), so that GPP=1 spreads a read over as many
+# pairs as it has games. AUDIT_OPTS adds JVM options to the audit arm, such as -Danvil.v2.check.audit.max=<n>,
+# the most options tried at one ask (32 when unset; an ask with more is counted `audit_capped` and not tried whole).
 # Launch:
 #   uv run python -m anvil.runs launch --name b1-check-<tag> --dir data/runs/m14-b1/check-<tag> \
 #     --watch 'data/runs/ck-<tag>-*' --launched-by '<name> [<ref>]' --stall-min 60 \
@@ -72,6 +75,7 @@ arm() { # name, bridged seats, JVM options, the driver's arguments
     uv run python -m anvil.bridge.harness launch --pairs-file "$PAIRS" --games "$GAMES" \
       --workers "$WORKERS" --bridge local-random --bridge-seats "$seats" --no-tape --purpose "ck-$TAG-$name" \
       --pool-version "$POOL" \
+      ${GPP:+--games-per-pair "$GPP"} \
       --seed-base "$SEED_BASE" --jar "$JAR" ${args:+--forge-args "$args"} > "$OUT/$name.log" 2>&1
   rc=$?
   log "arm $name ended rc=$rc"
@@ -81,7 +85,7 @@ latest() { ls -dt "$REPO"/data/runs/ck-"$TAG"-"$1"-2* 2>/dev/null | head -1; }
 
 for a in $ARMS; do
   case $a in
-    audit)    arm audit 0 "-Danvil.v2.check.audit=$AUDIT -Danvil.v2.check.audit.print=${AUDIT_PRINT:-60}" "-v2frame beside-results -v2seat random" ;;
+    audit)    arm audit 0 "-Danvil.v2.check.audit=$AUDIT -Danvil.v2.check.audit.print=${AUDIT_PRINT:-60} ${AUDIT_OPTS:-}" "-v2frame beside-results -v2seat random" ;;
     play)     arm play 0 "" "-v2frame beside-results -v2seat random" ;;
     play-off) arm play-off 0 "-Danvil.v2.skip=pay,tgt" "-v2frame beside-results -v2seat random" ;;
     rec)      arm rec 2 "" "-v2frame beside-results" ;;
