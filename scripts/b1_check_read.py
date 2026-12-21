@@ -15,6 +15,13 @@ The bar, written before the run (the record, 12-18): no option a test closed sta
 closed option that stands is a fault of the test and is fixed before the pin moves. Exactness has no bar: it is
 reported, to size what an exact search would add.
 
+The audit's judge (interface version 6, point 14; the bar of 12-21, registry O-201) plays each option with the
+seat's own payment, every bound read and not applied. `--require` fails on a judged play that shows a closure or
+a cut unsound (`judge_unsound`), on a trial or a judged play that threw, on a yes that `payable()` removed off
+priority and the heuristic's payment test would pay (`payable_no:heuristic_yes`), on a game with no end record
+and on a game index written twice. It reports the plays that stopped or had no mark, the asks cut at the cap,
+and for each kind of cut how often a judged play tried it: a kind never tried is judged by no game of the run.
+
   uv run python scripts/b1_check_read.py sum <run> [<run> ...] [--require]
   uv run python scripts/b1_check_read.py same <run-a> <run-b>
   uv run python scripts/b1_check_read.py walk <run-on> <run-off>
@@ -43,7 +50,11 @@ from typing import Any, Iterator
 import zstandard
 
 PREFIXES = ("check_", "audit", "stock_pick", "shut_pick", "number_", "undo", "tgt_open", "listing_", "mark_failed",
-            "options_merged", "relisted", "action_threw")
+            "options_merged", "relisted", "action_threw", "judge", "cut_", "payable_")
+
+# The kinds of cut the judge reads inside an action (the fork's V2Judge): a pass of the audit has a count of the
+# times each was tried, in the games or on a constructed board (the bar of 12-21, registry O-201).
+CUT_KINDS = ("pay_source", "pay_colour", "pay_elig", "pay_reflect", "set_bound", "delve", "keyword_count", "announce")
 
 
 def frames(run: Path) -> Iterator[tuple[int, list[dict[str, Any]]]]:
@@ -77,9 +88,13 @@ def cmd_sum(args: argparse.Namespace) -> int:
     games = 0
     causes: collections.Counter[str] = collections.Counter()
     priority = forced = 0
+    twice = 0
     for run in args.runs:
-        for _, recs in frames(Path(run)):
+        seen: set[int] = set()
+        for g, recs in frames(Path(run)):
             games += 1
+            twice += g in seen
+            seen.add(g)
             end = recs[-1]
             if end.get("k") != "end":
                 causes["no_end_record"] += 1
@@ -136,6 +151,32 @@ def cmd_sum(args: argparse.Namespace) -> int:
               f"where nothing is open: {n['audit_ask:nothing_open']} ({pct(n['audit_ask:nothing_open'], a)}); "
               f"kept from being forced: {n['audit_ask:kept_from_forced']} ({pct(n['audit_ask:kept_from_forced'], a)})")
         print(f"  asks with a closed option that stood: {n['audit_ask:unsound']}")
+    judge = {k[len("judge:"):]: v for k, v in n.items() if k.startswith("judge:")}
+    threw = sum(v for k, v in audit.items() if k.endswith(">threw"))
+    if judge:
+        print(f"\njudge: {sum(judge.values())} options judged in {n['judge_plays']} plays; walked whole "
+              f"{n['judge_walked']}, sampled {n['judge_sampled']}")
+        jrows: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+        for k, v in judge.items():
+            verdict, _, outcome = k.partition(">")
+            jrows[verdict][outcome] += v
+        outcomes = sorted({o for r in jrows.values() for o in r})
+        print("  " + "verdict".ljust(16) + "".join(o[:13].rjust(14) for o in outcomes))
+        for verdict in sorted(jrows):
+            print("  " + verdict.ljust(16) + "".join(str(jrows[verdict][o]).rjust(14) for o in outcomes))
+        threw += sum(r["threw"] for r in jrows.values())
+        quiet = {o: sum(r[o] for r in jrows.values()) for o in ("stop", "nomark")}
+        print(f"  judged plays that showed a closure or a cut unsound: {n['judge_unsound']}; options whose plays "
+              f"stopped {quiet['stop']}, had no mark {quiet['nomark']}")
+        print("  cut answers a judged play took, by kind (a kind at 0 is judged by no game here):")
+        tried = {k[len("cut_tried:"):]: v for k, v in n.items() if k.startswith("cut_tried:")}
+        for kind in sorted(set(CUT_KINDS) | set(tried)):
+            print(f"    {tried.get(kind, 0):>8}  {kind}")
+        faults += n["judge_unsound"]
+    if n["payable_no"]:
+        print(f"\nyes answers payable() removed off priority: {n['payable_no']}; the heuristic's test would pay "
+              f"{n['payable_no:heuristic_yes']}, could not be read {n['payable_no:error']} (not judged)")
+        faults += n["payable_no:heuristic_yes"]
     picks = {k: v for k, v in n.items() if k.startswith(("stock_pick", "shut_pick"))}
     if picks:
         print("\nthe heuristic's picks the listing did not offer:")
@@ -153,8 +194,10 @@ def cmd_sum(args: argparse.Namespace) -> int:
     for k, v in sorted(rest.items()):
         print(f"  {v:>9}  {k}")
     voids = sum(v for k, v in causes.items() if "undo_void" in k)
-    print(f"\nRESULT: faults of the tests {faults}; games void {voids}")
-    if args.require and (faults or voids or not games):
+    unended = causes["no_end_record"]
+    print(f"\nRESULT: faults of the tests {faults}; games void {voids}; plays that threw {threw}; games with no end "
+          f"record {unended}; game indices written twice {twice}")
+    if args.require and (faults or voids or threw or unended or twice or not games):
         return 3
     return 0
 
@@ -235,7 +278,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sum")
     s.add_argument("runs", nargs="+")
-    s.add_argument("--require", action="store_true", help="exit 3 when a closed option stood or a game voided")
+    s.add_argument("--require", action="store_true", help="exit 3 when the bar is missed: see the docstring")
     s.set_defaults(fn=cmd_sum)
     c = sub.add_parser("same")
     c.add_argument("a")

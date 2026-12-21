@@ -91,10 +91,9 @@ for a in $ARMS; do
     rec)      arm rec 2 "" "-v2frame beside-results" ;;
     rec-off)  arm rec-off 2 "-Danvil.v2.skip=pay,tgt" "-v2frame beside-results" ;;
     # the same heuristic games with no frame written, so none of v2's code runs: the writer against no writer. The
-    # stock controller's loop tripwire (Census, 256 identical callbacks) counts the heuristic's own payability probes,
-    # which v2's controller files as `probe:` and does not count, so it is off here: the line reads play, and the
-    # tripwire capped game 98 at Waterbend's 256th probe of 1,431 the engine ends by itself (12-20)
-    rec-nowriter) arm rec-nowriter 2 "-Danvil.loop.trip=100000000" "" ;;
+    # stock tripwire is at its default here as in every arm (interface version 6, point 7; O-188): v2's seat and a
+    # recorded seat cap a loop as the stock controller does, so a game the tripwire caps is capped in both arms
+    rec-nowriter) arm rec-nowriter 2 "" "" ;;
     *) log "no arm named $a"; exit 2 ;;
   esac || { log "RESULT: FAILED, the arm $a did not finish"; exit 3; }
 done
