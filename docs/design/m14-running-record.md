@@ -680,3 +680,56 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
     - The v2 pytest files pass, 313 with 3 skipped; ruff is clean and pyright is at its baseline of 273. The whole suite passed 1,436 and failed only on the stale generated views, which `docs_build.py` rewrote.
   - **Still open before the proof chain:** the payment bounds of `O-197` that the checkers did not reproduce, and a reading of the `isAI()` branches for `O-162`.
   - **Surprised.** On the live pool the values and lengths variants had nothing to vary. A hidden reference carries only its id, name, ability key and counts of lost sight, and no hidden card holds a choice in 48 games, so the first self-test on smoke 7 found no place for the two readers of choices. The fixture's face-down card now holds a choice (`v2_fixture.py`), as the contract's rule anticipates. Catching the length reader there showed a blind spot: the lengths variant lengthened lists and left a record's count of fields alone. It now adds a field too.
+
+## 2026-12-21, the payment bounds of `O-197` (a side session of the main session)
+
+- **12-21 08:06, every payment-bound claim of the two reviews and three checkers is accounted for, and the bound closed no payable answer on two audits (`O-197`, `O-168`).** Four claims were real defects of the bound, and each is fixed by leaving more open, with a fork test. The rest were fixed before, already sound, or are routed below. The fork's commits are `df86ff4f88` and `f2a8872e96` on `v2-v6`, unpushed. Their jar is `data/runs/m14-b1/forge-b1-v6h.jar`.
+  - **The claims fixed on 12-20 stand.**
+    - Astra's 1a to 1g are fixed in `4c7ab8764c` and `5fb40359eb`, each with a fork test. These are the improvised filter artifact, mana that may only pay a filter's X, mana of any type by a permission, a keyword a spell gains on the stack, a waterbend of X, a source that pays another's cost, and a reflected land picked first.
+    - Tinybones (1e) takes the same road as Gonti. Gonti's host is not the seat's card, so "controller" leaves the permission unread and open.
+    - Neon's Katara (N16a), Ashnod's Altar (N17), Reflecting Pool picked first (N19) and Prophetic Prism (N20) are fixed in the same commits.
+    - Contamination at X=50 (N8) has been an exclusion since `3eb613ee7d`, not a closure.
+  - **The defects fixed on 12-21 (`df86ff4f88`).**
+    - Glittering Frost (N18) was a defect of the bound, not the engine's refusal. The checker's test never registered the Aura's trigger, so no trigger mana came and the engine's refusal of {S}{S} was the test's. With the trigger registered, the engine pays {S}{S} from a Forest's snow unit and the Frost's, while the listing closed the spell as `pay:colour`. A tap trigger's extra units are now snow where the trigger's card is snow. Checker C's test is corrected to require the payment and an open option.
+    - Confront the Past is a new witness of Neon's claim that a charm's modes are counted before the X guard. With four Swamps and Liliana of the Veil in the graveyard, the listing closed it as `tgt:modes`, because at the X the listing holds no mode had a candidate. The charm branch now follows the X guard.
+    - The X guard's reading of X followed neither a charm's choices nor script variables. It now walks the sub-abilities, the choices and their sub-abilities, and follows a variable that names X or a compared value up to six deep, opening what it cannot finish. This covers Erebos's Intervention's XX.
+    - A card's own mana conversion on the stack (prismatic) now leaves its cost unread, as Neon found missing from `unread`.
+  - **Claims that were already sound, each now held by a fork test.**
+    - Reverse Engineer improvises three Prisms (Neon's variant of 1a): the set's most is 3.
+    - Reflecting Pool beside an Island and a tapped Wastes is asked {U} and {C} for Warping Wail, and the Wail is cast when {C} is answered (Neon's 4b). The constant in the build is `ManaAtom.COLORLESS`, set in `4c7ab8764c`, so the zero constant the interface doc named was not in the code.
+  - **Claims that cannot close an option, without a test.**
+    - Crashing Wave (N16b) is announced nowhere on this build, so it has no X to close; checker C's `n16b` covers it.
+    - Profane Command cannot close by its modes, since its player mode always has a candidate.
+    - Erebos's Intervention cannot close by its targets, since its least target count is 0.
+    - Monstrosity's X is no target parameter.
+  - **Not closures.** Astra's 1i (a delve set's need that is not read, and a convoke set with no mark) and Neon's N21 (a stall over floating picks) leave an answer open. They do not close one.
+  - **`O-168`'s three guards (Astra's 1h) are routed with reasons.**
+    - A source enabled by another part of the cost. The seat pays mana first: the engine's order puts the mana part first, and `orderCosts` keeps that order. A scan of the 2,332 mana abilities in the cardsfolder found none that turns another's condition on within one payment.
+    - A target legal only on the stack. No card is known. The audit's trial plays the real cast, so such a closure would be read as unsound.
+    - The order of two reductions. Only `MinMana` is known to make the order matter, and it is unread, so the bound is off there.
+  - **The audit of the cuts inside an action (`df86ff4f88`).**
+    - Point 14's judge tested the listing's closures and its X tops. It did not test the cuts the bound makes inside an action that stands. Those are a payment's sources and colours, a convoke, improvise or waterbend set, a delve count, an announced value and a keyword's count.
+    - Under the audit's judge (`-Danvil.v2.check.audit.cuts`, on by default under the audit), each such bound is read and not applied. A judged play that stands after an answer the bound would have cut is counted `judge:open>cut:<kind>` and `JUDGE_UNSOUND`.
+    - An open option is judged on twice the seeds when the audit reads its cuts.
+    - Three fork tests are controls that can fail: a source cut (Yavimaya Coast and a Forest into Merfolk Looter), a set cut (Whir of Invention with both Sky Diamonds) and an X above the top (Stonecoil Serpent at 4 with three Mountains). Each requires a cut taken, every cut play refused, and some play standing.
+    - The audit counted an open option's X play that stood as unsound before. It is no longer counted so.
+  - **Audit A** ran on `forge-b1-v6f.jar` with the old instrument, without the cuts (`data/runs/o197 audit on v6f-20261221-064829`). It completed 28 of 48 games, and the harness stopped it when this session's commit moved the fork checkout. In those 28 games, 8,892 asks were audited and no line was `UNSOUND` or `JUDGE_UNSOUND`. The judge refused all 16,794 closed options it played: 9,506 `pay:count`, 1,224 `pay:colour`, 6,180 `tgt:targets` and 77 `tgt:modes`. It also refused all 105 X plays above a top.
+  - **Audit B** ran on `forge-b1-v6g.jar` (`df86ff4f88`) with the cuts read (`data/runs/o197 cut audit on v6g-20261221-070408`). In 48 games, 13,712 asks were audited and no line was `UNSOUND`. Nineteen lines were `JUDGE_UNSOUND`, and the instrument caused all 19.
+    - Each of the 19 was a `cut:pay_source` of a filter ability whose own cost is {1}, "{1}, {T}: Add one mana of any color." (Capital City and the like), with {1} left. One was a hybrid filter land.
+    - The fork test `aFilterLandsSecondAbilityCutForItsLastGeneric` reproduces it with Capital City alone and Sol Ring. The bound cuts the filter ability, and rightly: its {1} can be paid only by the same land's tap. The engine refuses the activation, and the payment goes on to {C} and stands. The audit counted the pick before the engine answered it.
+    - In `f2a8872e96` a source cut counts only where the pick moved the payment. The test requires no cut counted and two plays that both stood.
+    - Audit B's games ran slowly under the judge: 31 of 48 ended at the 300 s clock (`crash_or_hang:TimeoutException`), 11 more were drawn on the clock, and 6 were won.
+  - **Audit C** ran on `forge-b1-v6h.jar` with the cuts read (`data/runs/o197 cut audit on v6h-20261221-073402`). In 48 games, 12,494 asks were audited, and no line was `UNSOUND` or `JUDGE_UNSOUND`.
+    - The judge refused every closed option it played: 16,449 `pay:count`, 1,397 `pay:colour`, 10,449 `tgt:targets` and 649 `tgt:modes`. It also refused 131 X plays above a top.
+    - Of the open options it judged with the cuts read, 2,401 plays stood and 1,620 were refused, and no play that stood had taken a cut. Five open X plays stood, and none was above a top.
+    - Games ran slowly under the judge, as in audit B: 31 of 48 ended at the clock by `TimeoutException`, 9 were drawn on the clock and 7 were won.
+    - One more game ended `crash_or_hang:NullPointerException` at 301 s. One worker died at the clock in `AnvilRun`'s catch (`GameOutcome.getWinningLobbyPlayer` meets a null outcome), and the harness replayed its game to a clocked draw. Neither touches the bound, and the item is raised as `O-198`.
+  - **Checks.**
+    - The 298 tests of `V2*Test` and `AnvilUndoTest` pass at `f2a8872e96`, none skipped. The suite's report was written at 07:32. The per-class reports in the directory are stale.
+    - The smoke ran 48 games on `forge-b1-v6h.jar` with the audit off (`data/runs/o197 smoke on v6h-20261221-073402`), on the seeds of the earlier smokes. All 48 completed, 39 won and 9 drawn, as on smoke 8. `scripts/v2_frame_check.py` found no problem, with the swap on.
+    - On `main`, the whole pytest suite passes 1,440 with 2 skipped, ruff is clean, and pyright is at its baseline of 273.
+  - **`O-197` is closed.** No claim is left unaccounted for. Three audits judged the bound on random seats' real games, and none found a payable answer closed or cut.
+  - **Surprised.**
+    - Checker C's Glittering Frost test placed the Aura without registering its trigger, so the engine's refusal it showed was the test's own. A test that puts a card with a trigger onto the battlefield needs `resetActiveTriggers()`, and Frost's real defect hid behind that for a day.
+    - The first audit of the cuts would have shown 19 unsound cuts that were not. It counted the pick of a source before the engine answered it. Only reproducing one line on a board showed that the bound was right and the instrument wrong.
+    - My commit on the fork stopped audit A at 28 of 48 games, because the harness refuses a checkout that moves under its run. A session must not commit on a fork checkout while a run on it is live.
