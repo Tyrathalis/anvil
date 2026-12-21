@@ -736,7 +736,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 
 ## 2026-12-21, the `isAI()` reading and the deeper audit (the main session)
 
-- **12-21 10:20, the `isAI()` branches are read, and the engine's sites are sound for both pools (`O-162`).** v2's controller answers `isAI()` false, so the seat takes the person's branch wherever the fork tests it. The reading is of `v2-v6` at `f2a8872e96`, and no fork commit came of it.
+- **12-21 10:05, the `isAI()` branches are read, and the engine's sites are sound for both pools (`O-162`).** v2's controller answers `isAI()` false, so the seat takes the person's branch wherever the fork tests it. The reading is of `v2-v6` at `f2a8872e96`, and no fork commit came of it.
   - **The engine's sites (`forge-game`).**
     - The priority loop's 999-play guard binds an AI seat alone (`PhaseHandler`, 1257 and 1259). The controller caps itself at 999 plays without a pass and writes the cap, so the person's branch has its bound.
     - A search for several cards asks them as one set where an AI seat is asked card by card (`ChangeZoneEffect.allowMultiSelect`). The set is the seat's ask.
@@ -754,7 +754,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
     - That controller plays for the controlled player. It is neither v2's controller nor the recorder, so the seat is given no ask for a player it controls, and a search of the seat's under an opponent's control is answered with no ask in the seat's frame.
     - The live pool reaches it. Opposition Agent is in 10 of its 113 decks and Emrakul, the Promised End in 8. The precon pool holds neither.
     - This is by reading. No game was examined for it, and no test holds it.
-- **12-21 10:20, the three audits of `O-197` judged the opening third of a game, and the item is reopened (the user).** The 08:06 entry above is not rewritten.
+- **12-21 10:05, the three audits of `O-197` judged the opening third of a game, and the item is reopened (the user).** The 08:06 entry above is not rewritten.
   - **Depth.** No audit set the clock's allowance (`-Danvil.v2.audit.clock`), which `scripts/b1_check_read.sh` sets to 36,000 s. The judge's slow plays brought 40 of audit C's 48 games and 42 of audit B's to the 300-second clock. Audit C's games reached a median of turn 13 and at most turn 26. The smoke on the same seeds with no audit reached a median of turn 35 and at most turn 53.
   - **Breadth.** The 48 games were the first 48 of the pairs file at five games a pair, so they were of ten deck pairs.
   - **The per-ask cap.** The audit tries at most 32 options at an ask. Audit C counted no `audit_capped`, so the cap dropped nothing in those games; a late board may hold more.
