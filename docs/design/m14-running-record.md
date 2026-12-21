@@ -625,3 +625,28 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
     - points 12, 13, 15 and 16.
   - **Smokes.** Each smoke ran 48 games of random seats on the seeds of 12-20's smoke, with the frame checked after. On `4c7ab8764c`'s jar (`data/runs/v6-smoke4-20261220-211709`) the check found 6 problems of 2 kinds, all in one game: a number ask with an empty range, answered outside it. On `5fb40359eb`'s jar (`data/runs/v6-smoke5-20261220-213732`) all 48 games completed and the check found no problem. The empty range is counted `number_empty` in 0.06 of games.
   - **Surprised.** A smoke on the first fix's jar reached a casualty X with no creature in play, and the engine asked for a number between 0 and the least integer. The seat had been answering it as a forced ask with the heuristic's random draw, 720,880,736. The board had always been reachable, and this smoke was the first to reach it.
+- **12-20 22:40, what the 21:45 entry listed open before the proof chain is fixed on `v2-v6`, except points 12, 13, 15 and 16 (`O-181`, `O-188`, `O-192`, `O-195`).** Two commits on the fork's branch hold it: `12f2ab84f3` and `3eb613ee7d`, unpushed.
+  - **`drop` reaches three more refusals (`O-195`).** A payment at resolution the engine refuses after a yes is marked `pay_refused`. A trigger of a simultaneous group it refuses is marked `trigger_refused`. New targets it refuses, the old ones kept, are marked `retarget_refused`. Each marks the yes and every ask after it, as `cast_refused` does. Point 10 of [v2-interface.md](v2-interface.md) names all three.
+  - **The recorded seat writes four more asks (N22, `O-195`).** They are the two name asks, the pile, the splice and the cost reduction, written as v2's seat writes them, with the heuristic's answer.
+  - **The twin's marks agree (`O-181`).** The live play and the trial now mark the option's own ability, as the judge already did.
+  - **Exclusion (`O-181`).**
+    - N9: a refused attempt of an invocation inside another is taken off every outer scope's path, so an outer exclusion holds only the steps that stood.
+    - N10: a convoke set is applied, and its colours asked, in the order it was offered, which is the order its exclusion records.
+    - N8: some payments reach no source while every part left is generic and every mana source of the seat is tapped and costs a tap alone. Such a payment failed whatever the order of its picks, so its failure is set at the last choice before the payment. Stonecoil Serpent's X=50 under Contamination is now excluded at the next X ask, and nothing closes whole. Point 1 of the interface doc says so.
+    - A filter land, an altar or a source paid with another's mana leaves the failure to the last pick, as before, since what the sources made depended on the order. The first form of the rule held no such condition. Smoke 6 ran on that form, and `3eb613ee7d` added the condition after it.
+  - **Astra's three tests can fail (`O-192`).**
+    - `V2RefusalTest` holds the random seat to version 5's stream, written out, for numbers and sets over 300 seeds.
+    - `V2LoopTest` requires a cap to write an outcome.
+    - `V2FaceDownTest` takes out only the face and the names written for the seats that know them. It requires each of the five records the own key is written in: the cast, zone and resolve events, the stack's entry and the payment's ask.
+  - **Corrections to the 21:45 entry (`O-188`).** The entry above is not rewritten.
+    - The stock census seat counts neither `chooseNumber` nor `chooseBinary` with parameters. `PlayerControllerAi` answers both itself, and `CensusPlayerController` overrides neither.
+    - v2's seat matches the stock seat there, so the 21:45 open list's census line was not open. The misstatement it listed was half wrong: Neon's claim holds for `preparedTrigger` and `preparedCopy` alone.
+    - `V2LoopTest` now pins the two overloads uncounted for every seat.
+  - **Checks.**
+    - The 288 tests of `V2*Test` and `AnvilUndoTest` pass at `3eb613ee7d`, none skipped. New among them are the `drop` tests for a payment and for new targets, the recorder's name ask, N8's two boards, the random stream and the parameter overloads.
+    - The `trigger_refused` mark has no fork test. Smoke 6 met it once in 48 games.
+    - Smoke 6 ran 48 games on `12f2ab84f3`'s jar (`data/runs/v6-smoke6-20261220-220617`, `forge-b1-v6d.jar`), on the seeds of the earlier smokes. All 48 completed, and the frame check found no problem.
+    - Smoke 7 ran on `3eb613ee7d`'s jar (`data/runs/v6-smoke7-20261220-222935`, `forge-b1-v6e.jar`). All 48 completed, and the frame check found no problem. A payment was called short 1.71 times a game, against 1.85 on smoke 6 under the first form of the rule.
+    - Random play diverges once any answer changes, so the smokes' counters are not paired, and no claim rests on their differences.
+  - **Still open before the proof chain:** points 12, 13, 15 and 16, the payment bounds of `O-197` that the checkers did not reproduce, and a reading of the `isAI()` branches for `O-162`.
+  - **Surprised.** The first form of N8's fix would have excluded X values the seat could pay wherever a filter land was among its sources. No test or smoke could have shown it, since the frame check cannot tell a sound exclusion from an unsound one. Reading the rule against the boards the reviews named caught it.
