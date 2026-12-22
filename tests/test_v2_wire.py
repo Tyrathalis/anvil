@@ -494,14 +494,16 @@ def test_an_injection_is_counted_at_an_ask_the_model_answers(tmp_path):
     target = "chooseTargetsFor(SpellAbility)"
     at = collections.Counter({f"throw {pay}": 5, f"cancel {cost}": 2, f"throw {target}": 3, "throw cost:CostTap()": 7,
                               "depth 2": 9, f"end through {pay}": 4, f"stood after cancel {cost}": 1,
-                              f"after {cost}": 6, f"after {target}": 2, "after the step's end": 1})
-    mine, mixed, after = ctl.at_model_asks(at, collections.Counter())
+                              f"after {cost}": 6, f"after {target}": 2, f"cancel after {cost}": 4,
+                              f"no ask before throw {cost}": 1, "landed at the action's end": 8})
+    mine, mixed, landed = ctl.at_model_asks(at, collections.Counter())
     assert mine == {pay: 5, cost: 2, target: 3} and not mixed
-    # a throw counted after the model's answer to an ask (interface version 6, point 13), by the ask's callback;
-    # one that landed at a step's end followed no answer
-    assert after == {cost: 6, target: 2}
-    mine, mixed, after = ctl.at_model_asks(at, collections.Counter({target: 11}))
-    assert mine == {pay: 5, cost: 2} and mixed == {target: 3} and after == {cost: 6}
+    # where a refusal planned at the seat's own landed (interface version 6, point 13), by the callback of the
+    # ask it followed: a throw once the game had gone on, a cancel at the step's end, and apart from both the
+    # refusals at a step that put no ask (tests/test_b1_ctl_proof_report.py holds the bar read from these)
+    assert landed == {"throw": {cost: 6, target: 2}, "cancel": {cost: 4}, "none": {cost: 1}}
+    mine, mixed, landed = ctl.at_model_asks(at, collections.Counter({target: 11}))
+    assert mine == {pay: 5, cost: 2} and mixed == {target: 3} and landed["throw"] == {cost: 6}
     recs = records()
     recs[-1]["n"][f"stock:{target}"] = 4
     stock, frames_read = ctl.stock_counts(write_frames(tmp_path / "run", [recs, [{**recs[0], "g": 1}] + recs[1:]]))

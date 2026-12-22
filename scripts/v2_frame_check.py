@@ -59,6 +59,7 @@ import json
 import random
 import re
 import sys
+import zlib
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -111,12 +112,36 @@ def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
     return {"header": view.header, "asks": asks, "answers": answers, "history": view.history(), "twins": twins}
 
 
-def encoded_input(records: list[dict[str, Any]], seat: int) -> list[Any]:
+# The tables of the live pool, which a trainer and a server read by default (scripts/v2_train.py).
+CARDS = "data/embeddings/cf2ca6ba-qwen3"
+ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+# The tables the run's encoded input is read against: those a real read of the run uses (`main` loads them).
+TABLES: encode.Tables | None = None
+
+
+class _EveryRow(dict):  # type: ignore[type-arg]
+    """A vocabulary that holds whatever it is asked for, a new row for each new name."""
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self.setdefault(key, len(self))
+
+
+def every_row_tables() -> encode.Tables:
+    """Tables in which every card name and every ability key has a row, for the fixture and for tests, where
+    no table is on disk. Every name then goes through the encoder's table branch, as a pool's names do in a
+    real read, where empty tables send every name through the symbol branch (the reviews of 12-21, `O-192`)."""
+    return encode.Tables(_EveryRow(), _EveryRow())
+
+
+def encoded_input(records: list[dict[str, Any]], seat: int, tables: encode.Tables | None = None,
+                  counts: collections.Counter[str] | None = None) -> list[Any]:
     """What `encode.py` makes of each of the seat's positions, pending answers and the history's window
     included (interface version 6, point 12): the network's input, read through the store's reader as a
-    trainer and a server read it. A position the encoder refuses is its refusal's words."""
+    trainer and a server read it, against `tables` (the run's own by default). A position the encoder refuses
+    is its refusal's words. `counts` takes the encoder's own counts and the positions read and refused, so a
+    comparison that never met a row of the tables, or met only refusals, can be seen."""
     reader = store.SeatReader(records[0], seat)
-    enc = encode.Encoder(encode.Tables({}, {}))
+    enc = encode.Encoder(tables or TABLES or encode.Tables({}, {}))
     out: list[Any] = []
     for r in records[1:]:
         if r["k"] == "end":
@@ -124,14 +149,55 @@ def encoded_input(records: list[dict[str, Any]], seat: int) -> list[Any]:
         pos = reader.take(r)
         if pos is None or r["k"] != "dec" or "obs" not in pos.ask:
             continue
+        if counts is not None:
+            counts["read"] += 1
         try:
             e = enc.encode(pos)
         except (encode.Unread, encode.OverLimit) as err:
             out.append(f"{type(err).__name__}: {err}")
+            if counts is not None:
+                counts["refused"] += 1
             continue
         out.append((e.n_tok, e.leaf_tok.tobytes(), e.leaf_kind.tobytes(), e.leaf_path.tobytes(),
                     e.leaf_num.tobytes(), e.leaf_row.tobytes(), e.opt_tok.tobytes(), e.ask_tok, e.form, e.lo, e.hi))
+    if counts is not None:
+        counts.update(enc.counts)
     return out
+
+
+def swap_seat(records: list[dict[str, Any]], s: int, made: dict[str, Any], tables: encode.Tables | None = None,
+              counts: collections.Counter[str] | None = None) -> tuple[list[tuple[str, str]], list[dict[str, Any]]]:
+    """The swap for one seat (interface version 6, point 12): the frame is remade with everything the seat may
+    not see redrawn, and again with the hidden values, lengths and aliases varied, and on each remake the
+    seat's input and what the encoder makes of it must be what they are on the frame. Returns the problems, a
+    key and a detail each, and the base remake. `made` is the seat's input on the frame."""
+    problems: list[tuple[str, str]] = []
+    remade = remake(records, s)
+    theirs, folded = twins_folded(seat_input(remade, s)), twins_folded(made)
+    if theirs != folded:
+        what = "?"
+        for part in ("header", "answers", "history", "asks"):
+            if theirs[part] != folded[part]:
+                what = part
+                if isinstance(theirs[part], list):
+                    i = next((i for i, (x, y) in enumerate(zip(theirs[part], folded[part])) if x != y),
+                             min(len(theirs[part]), len(folded[part])))
+                    x = json.dumps(folded[part][i], sort_keys=True) if i < len(folded[part]) else ""
+                    y = json.dumps(theirs[part][i], sort_keys=True) if i < len(theirs[part]) else ""
+                    j = next((j for j, (p, q) in enumerate(zip(x, y)) if p != q), 0)
+                    what = f"{part}[{i}] …{x[max(0, j - 150):j + 120]} ≠ …{y[max(0, j - 60):j + 120]}"
+                break
+        return [("swap: the seat's input moved with what it may not see", what)], remade
+    encoded = encoded_input(records, s, tables, counts)
+    if encoded_input(remade, s, tables) != encoded:
+        return [("swap: the encoded input moved with what the seat may not see", "")], remade
+    for vary in VARIES[1:]:
+        varied = remake(records, s, vary)
+        if twins_folded(seat_input(varied, s)) != folded:
+            problems.append((f"swap: the seat's input moved with the hidden {vary}", ""))
+        elif encoded_input(varied, s, tables) != encoded:
+            problems.append((f"swap: the encoded input moved with the hidden {vary}", ""))
+    return problems, remade
 
 
 def first_twin(opts: list[Any] | None) -> list[int] | None:
@@ -961,7 +1027,8 @@ SELF_TEST_GAMES = 6
 NO_PLACE = "no frame of the self-test has a place for it"
 
 
-def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None) -> list[str]:
+def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
+              tables: encode.Tables | None = None) -> list[str]:
     """Whether the swap catches a weakened reader, over some games (not every
     game holds what a weakening reads). Each line should say `caught`. One
     that says `NOT caught` is a reader whose input differs from the true
@@ -972,6 +1039,11 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None) -
     alone are tried."""
     out = []
     made: dict[tuple[int, int, str | None], list[dict[str, Any]]] = {}
+    # the run's tables where a run is read, and tables that hold every name where there is none
+    tables = tables or TABLES or every_row_tables()
+
+    def encoded_input(records: list[dict[str, Any]], seat: int) -> list[Any]:
+        return globals()["encoded_input"](records, seat, tables)
 
     def remade(g: int, s: int, vary: str | None) -> list[dict[str, Any]]:
         # the remake reads no part of the reader under test, so one remake serves every reader
@@ -984,15 +1056,17 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None) -
             return all(twins_folded(seat_input(remade(g, s, vary), s)) == twins_folded(seat_input(records, s))
                        for g, records in enumerate(games) for s in range(len(records[0]["players"]))
                        for vary in VARIES) and \
-                all(encoded_input(remade(g, s, None), s) == encoded_input(records, s)
-                    for g, records in enumerate(games) for s in range(len(records[0]["players"])))
+                all(encoded_input(remade(g, s, vary), s) == encoded_input(records, s)
+                    for g, records in enumerate(games) for s in range(len(records[0]["players"]))
+                    for vary in VARIES)
         except ValueError:      # a weakened reader that the reader's own guards stop is caught
             return False
 
     def judge(label: str, encoded: bool = False) -> None:
         """The verdict on the reader that is in place now: caught when a remake of what the seat may not see,
         the base or one of its variants, moves the seat's input. With `encoded` the input compared is what
-        the encoder makes of the store's reader, pending answers included, and the base remake alone."""
+        the encoder makes of the store's reader, pending answers included, on the base remake and on every
+        variant, as the seat's input is (the reviews of 12-21)."""
         if only is not None and label not in only:
             return
         differs = False
@@ -1001,7 +1075,7 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None) -
             for g, (records, true) in enumerate(zip(games, as_it_is if not encoded else as_encoded(), strict=True)):
                 for s, want in enumerate(true):
                     weak = read(records, s)
-                    for vary in (None,) if encoded else VARIES:
+                    for vary in VARIES:
                         if read(remade(g, s, vary), s) != weak:
                             out.append(f"{label}: caught" + (f" (by the remake that varies {vary})" if vary else ""))
                             return
@@ -1249,11 +1323,40 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None) -
         return pend(self, dec) + [d["item"] for d in self._done if d["call"] is None and d["t"] == dec.get("t")]
 
     if only is None or "a reader that gives another seat's answers as pending (the encoded input)" in only:
+        as_encoded()        # the true reader's encoded input, read before the reader is weakened
         store.SeatReader.take, store.SeatReader._pending = their_answers, every_pending
         try:
             judge("a reader that gives another seat's answers as pending (the encoded input)", encoded=True)
         finally:
             store.SeatReader.take, store.SeatReader._pending = take, pend
+
+    # Three readers that only the encoded input on a variant can tell: each gives the seat, as a pending answer,
+    # one thing of the cards it may not see that the base remake keeps (a hidden choice's values, its length,
+    # and how many engine ids the hidden cards have between them). The seat's input holds no pending answer, and
+    # the base remake redraws none of the three.
+    def leak(what: Any) -> Any:
+        def weak(self: Any, dec: dict[str, Any]) -> Any:
+            hidden = [c for c in (dec.get("obs") or {}).get("ents", ()) if not keep(c, self.seat)]
+            return pend(self, dec) + [{"cb": "leak", "num": what(hidden)}]
+        return weak
+
+    def crc(v: Any) -> int:
+        return zlib.crc32(json.dumps(v, sort_keys=True).encode()) % 997
+
+    for label, what in (
+            ("gives a hidden card's choices as a pending answer (the encoded input)",
+             lambda hidden: crc([c["cho"] for c in hidden if "cho" in c])),
+            ("gives the length of a hidden card's choices as a pending answer (the encoded input)",
+             lambda hidden: sum(len(c.get("cho", ())) for c in hidden)),
+            ("counts the engine ids of the hidden cards as a pending answer (the encoded input)",
+             lambda hidden: len({c["e"] for c in hidden if c["z"] != "library"}))):
+        if only is None or f"a reader that {label}" in only:
+            as_encoded()
+            store.SeatReader._pending = leak(what)
+            try:
+                judge(f"a reader that {label}", encoded=True)
+            finally:
+                store.SeatReader._pending = pend
 
     # A reader that takes a rollback for an undo gives the seat less and nothing hidden, so no swap can tell
     # it. The disclosure rule does: the seat is then given a card that nothing in its input showed it. The
@@ -1458,7 +1561,22 @@ def main() -> int:
                     help="weaken the reader and break the marks on the first games and the fixture, and fail "
                          "the command when a check passes one of them")
     ap.add_argument("--show", type=int, default=3, help="examples printed for each problem")
+    ap.add_argument("--cards", default=CARDS,
+                    help="the card table the encoded input is read against: the one a trainer or a server of "
+                         "this run's pool reads (the stem of its .json)")
+    ap.add_argument("--abilities", default=ABILITIES, help="the ability table, the same way")
     a = ap.parse_args()
+
+    global TABLES
+    if not a.no_swap:
+        # The swap compares what the encoder makes of a seat's input, and the encoder reads names and ability
+        # keys against the tables: with none, no name meets a row and the table branch is never compared.
+        try:
+            TABLES = encode.Tables.load(a.cards, a.abilities)
+        except OSError as e:
+            print(f"the tables a real read uses are not here ({e}); give --cards and --abilities, or --no-swap")
+            return 2
+    encoded_counts: collections.Counter[str] = collections.Counter()
 
     # one schema for each record kind, so an error names the field and not the whole record
     whole = C.store_schema()
@@ -1556,31 +1674,14 @@ def main() -> int:
             continue
         for s in range(len(mine)):
             try:
-                remade = remake(records, s)
-                theirs, folded = twins_folded(seat_input(remade, s)), twins_folded(mine[s])
-                if theirs != folded:
-                    what = "?"
-                    for part in ("header", "answers", "history", "asks"):
-                        if theirs[part] != folded[part]:
-                            what = part
-                            if isinstance(theirs[part], list):
-                                i = next((i for i, (x, y) in enumerate(zip(theirs[part], folded[part])) if x != y),
-                                         min(len(theirs[part]), len(folded[part])))
-                                x = json.dumps(folded[part][i], sort_keys=True) if i < len(folded[part]) else ""
-                                y = json.dumps(theirs[part][i], sort_keys=True) if i < len(theirs[part]) else ""
-                                j = next((j for j, (p, q) in enumerate(zip(x, y)) if p != q), 0)
-                                what = f"{part}[{i}] …{x[max(0, j - 150):j + 120]} ≠ …{y[max(0, j - 60):j + 120]}"
-                            break
-                    note("swap: the seat's input moved with what it may not see", f"{where} seat {s}: {what}")
-                elif encoded_input(remade, s) != encoded_input(records, s):
-                    note("swap: the encoded input moved with what the seat may not see", f"{where} seat {s}")
-                else:
+                problems, remade = swap_seat(records, s, mine[s], counts=encoded_counts)
+                for key, detail in problems:
+                    note(key, f"{where} seat {s}" + (f": {detail}" if detail else ""))
+                moved = {vary for vary in VARIES[1:] for key, _ in problems if key.endswith(f"the hidden {vary}")}
+                if len(moved) == len(problems):     # the base remake moved nothing: the variants were tried
                     totals["swap_ok"] += 1
                     for vary in VARIES[1:]:
-                        if twins_folded(seat_input(remake(records, s, vary), s)) != folded:
-                            note(f"swap: the seat's input moved with the hidden {vary}", f"{where} seat {s}")
-                        else:
-                            totals[f"swap_ok_{vary}"] += 1
+                        totals[f"swap_ok_{vary}"] += vary not in moved
                     totals["swap_twins_folded"] += sum(t is not None for t in mine[s]["twins"])
                     totals["swap_names_changed"] += json.dumps(remade).count('"~')
                     other = 1 - s if len(mine) == 2 else None
@@ -1621,6 +1722,17 @@ def main() -> int:
                     print("self-test:   ", label_of(ln))
         else:
             print("self-test: DID NOT RUN, the run holds no game")
+    if encoded_counts["read"]:
+        # what the swap's encoded comparison stood on: the positions the encoder read on the frames as they are,
+        # those it refused (a refusal compares by its words alone), and the names and keys that met a table row
+        for k in ("read", "refused", "name_in_table", "name_outside_table", "ability_in_table",
+                  "ability_outside_table"):
+            totals[f"encoded_{k}"] = encoded_counts[k]
+        if not encoded_counts["name_in_table"] or not encoded_counts["ability_in_table"]:
+            note("swap: the encoded input met no row of a table, so the tables are not this run's",
+                 f"--cards {a.cards} --abilities {a.abilities}")
+        if encoded_counts["refused"] == encoded_counts["read"]:
+            note("swap: the encoder refused every position, so no encoded input was compared", "the whole run")
     print(f"games {games}; the pool their game records name: {dict(pools)}")
     for k in sorted(totals):
         print(f"  {k:24} {totals[k]:>10}  ({totals[k] / max(games, 1):.1f} a game)")

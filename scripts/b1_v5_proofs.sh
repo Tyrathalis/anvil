@@ -5,9 +5,12 @@
 #   bash scripts/b1_v5_proofs.sh <tag>
 #
 #   ctl     scripts/b1_ctl_proof.sh    the undo point, with injections at the asks the model's seat answers
-#   ctl-aim scripts/b1_ctl_proof.sh    the undo point again with every planned injection aimed at a cost part's
-#                                      ask (AT), which a random seat seldom reaches inside an action: AIM_LEAST
-#                                      of them at the least (a smoke of 24 games put 15 there, 12-19)
+#   ctl-aim scripts/b1_ctl_proof.sh    the undo point again with every planned injection aimed at a cost part
+#                                      of the seat's own (AT, the name its asks are filed under, which the
+#                                      controller gives the proof at the part's opening), a throw and a cancel
+#                                      in turn. A random seat seldom reaches one inside an action. AIM_LEAST
+#                                      refusals must land after the answer to the part's ask, with a throw and
+#                                      a cancel among them (interface version 6, point 13; O-192)
 #   wire    scripts/b1_wire_proof.sh   the seven arms of the wire, the fit made on the random arm's frames
 #   prove   scripts/b1_prove.sh        flags off: the forkcheck on 500 seeds and the served games of iter-405
 #   check   scripts/b1_check_read.sh   the payability check's corpus read, since V2Check changed

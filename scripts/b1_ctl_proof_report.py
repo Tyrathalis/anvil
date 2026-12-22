@@ -6,15 +6,25 @@ what the whole-state walk found, and every game whose digest, status or count of
 It also compares, game by game, the id counters and the statics each arm ended on. A line of the proof that
 does not parse misses the bar.
 
-An injection lands at a callback of the open action: one the heuristic answers for the seat, or an ask the
-seat's own answerer is put (`O-167`). A throw at the seat's own ask lands once the ask is written and answered,
-and a throw planned at the callback that opens a step of the seat's (a cost part, a payment, an announcement, a
-target) waits for the step's first answer (interface version 6, point 13); the proof counts these `after` the
-callback of the ask they followed. The report says how many landed at an ask the model answers, callback by
-callback, and the bar needs one at the least. A place is such an ask when its callback is one the catalogue
-asks (the cost decision's among them, whose asks are the cost parts') and the inject arm's frames count no
-answer of the heuristic's for it on v2's seat (`stock:<callback>`). An arm aimed at some callbacks (`--aim`)
-needs `--least` throws after the model's answer to an ask of each kind it aims at.
+An injection is planned at a callback of the open action: one the heuristic answers for the seat, an ask the
+seat's own answerer is put (`O-167`), or the opening of a step of the seat's (a cost part, a payment, an
+announcement, a target), which the proof is given by the name the step's asks are filed under. The proof's
+`at` lines say where each one planned at the seat's own landed (interface version 6, point 13; `O-192`; the
+fork's `V2Controller.Proof.landing`):
+
+    after <callback>                  a throw that followed the answer to an ask of <callback> and landed once
+                                      the game had gone on from it
+    landed at <name>                  where such a throw landed: a callback's name, or `the action's end`
+    cancel after <callback>           a cancel given at the end of a step whose ask was written and answered
+    no ask before throw <callback>    a throw or a cancel at a step that put no ask, which is a refusal after
+    no ask before cancel <callback>   no answer and is counted apart
+
+The report says how many were planned at an ask the model answers, callback by callback, and the bar needs one
+at the least. A place is such an ask when its callback is one the catalogue asks (the cost decision's among
+them, whose asks are the cost parts') and the inject arm's frames count no answer of the heuristic's for it on
+v2's seat (`stock:<callback>`). An arm aimed at some callbacks (`--aim`) needs `--least` refusals after the
+answer to an ask of each kind it aims at, throws and cancels together, and one of each at the least where the
+kind's step reads a cancel. A refusal that followed no ask counts toward neither.
 
     uv run python scripts/b1_ctl_proof_report.py --inject <run> --oracle <run> --games 240 \
         --statics <the proof's directory> --require
@@ -129,22 +139,63 @@ def asked_callbacks() -> set[str]:
     return {cb for cb, row in rows.items() if row["d"] == "ask" or cb.startswith("getCostDecisionMaker(")}
 
 
-def at_model_asks(at: Counter, stock: Counter) -> tuple[Counter, Counter, Counter]:
-    """The injections that landed at an ask the model answers, by callback; those at a callback the
-    catalogue asks that the heuristic also answered on v2's seat, which are counted for neither; and the
-    throws that landed after the model's answer to an ask, by the ask's callback (point 13)."""
+def at_model_asks(at: Counter, stock: Counter) -> tuple[Counter, Counter, dict[str, Counter]]:
+    """The injections planned at an ask the model answers, by callback; those at a callback the catalogue
+    asks that the heuristic also answered on v2's seat, which are counted for neither; and where the refusals
+    planned at the seat's own landed (point 13), by the callback of the ask they followed: `throw` and `cancel`
+    after an answer, and `none` for those at a step that put no ask, by the step's callback."""
     asked = asked_callbacks()
     mine: Counter = Counter()
     mixed: Counter = Counter()
-    after: Counter = Counter()
+    landed: dict[str, Counter] = {"throw": Counter(), "cancel": Counter(), "none": Counter()}
     for key, n in at.items():
+        for prefix, kind in (("after ", "throw"), ("cancel after ", "cancel"), ("no ask before throw ", "none"),
+                             ("no ask before cancel ", "none")):
+            cb = key[len(prefix):]
+            if key.startswith(prefix) and cb in asked and not stock[cb]:
+                landed[kind][cb] += n
         how, _, cb = key.partition(" ")
-        if how == "after" and cb in asked and not stock[cb]:
-            after[cb] += n
         if how not in ("throw", "cancel") or cb not in asked:
             continue
         (mixed if stock[cb] else mine)[cb] += n
-    return mine, mixed, after
+    return mine, mixed, landed
+
+
+# the kinds of ask version 5 added, by the name their asks are filed under and the proof aims at
+KINDS = {"payment": "payManaCost", "cost part": "getCostDecisionMaker", "target": "chooseTargetsFor"}
+
+
+def read_kinds(mine: Counter, landed: dict[str, Counter], aim: set[str], least: int) -> tuple[list[str], list[str]]:
+    """The lines and the misses of the bar on each kind of ask. One count over every kind of ask let two
+    injections at a cost part stand for the cost parts (an independent review, 12-19): each kind is read and
+    needs `least` injections planned at it. An arm aimed at some kinds is read for those alone, and there the
+    bar is on the refusals that landed after the answer to an ask of the kind (point 13): `least` of them, and
+    a throw and a cancel among them where the kind's step reads a cancel."""
+    lines: list[str] = []
+    bad: list[str] = []
+
+    def of(counts: Counter, name: str) -> int:
+        return sum(v for cb, v in counts.items() if cb.split("(")[0] == name)
+
+    for kind, name in KINDS.items():
+        if aim and name not in aim:
+            continue
+        n = of(mine, name)
+        lines.append(f"inject: injections planned at an ask of a {kind} the model answers: {n}")
+        if n < least:
+            bad.append(f"inject: {n} injections were planned at an ask of a {kind}, and the bar needs {least}")
+        throws, cancels, none = of(landed["throw"], name), of(landed["cancel"], name), of(landed["none"], name)
+        lines.append(f"inject: refusals after the answer to an ask of a {kind}: {throws} throws that landed once "
+                     f"the game had gone on, {cancels} cancels at the step's end; {none} at a step that put no ask")
+        if not aim:
+            continue
+        if throws + cancels < least:
+            bad.append(f"inject: {throws + cancels} refusals landed after the answer to an ask of a {kind}, and "
+                       f"the bar needs {least}")
+        if not throws or (name in CANCELLABLE and not cancels):
+            bad.append(f"inject: {throws} throws and {cancels} cancels landed after the answer to an ask of a "
+                       f"{kind}, and the bar needs one of each")
+    return lines, bad
 
 
 def total(games: dict[int, dict], key: str) -> int:
@@ -152,8 +203,9 @@ def total(games: dict[int, dict], key: str) -> int:
 
 
 # the callbacks the fork's procedure reads a cancel from (V2Controller.CANCEL): an injection there may cancel
+# and the steps of the seat's own that do (V2Controller.step), the cost part's among them, which is declined
 CANCELLABLE = {"chooseTargetsFor", "payManaCost", "applyManaToCost", "confirmPayment", "announceRequirements",
-               "chooseModeForAbility"}
+               "chooseModeForAbility", "getCostDecisionMaker"}
 
 
 def main() -> int:
@@ -276,8 +328,8 @@ def main() -> int:
         bad.append(f"inject: {swallowed} actions stood after a throw was injected into them")
 
     stock, framed = stock_counts(a.inject)
-    mine, mixed, after = at_model_asks(arms["inject"][1]["at"], stock)
-    print(f"\ninject: injections that landed at an ask the model answers: {sum(mine.values())} "
+    mine, mixed, landed = at_model_asks(arms["inject"][1]["at"], stock)
+    print(f"\ninject: injections planned at an ask the model answers: {sum(mine.values())} "
           f"({framed} frames read for the heuristic's answers on v2's seat)")
     for cb, n in sorted(mine.items(), key=lambda kv: (-kv[1], kv[0])):
         print(f"  {n:>8}  {cb}")
@@ -288,27 +340,20 @@ def main() -> int:
     if framed != len(inject):
         bad.append(f"inject: {framed} frames for {len(inject)} games, so what the heuristic answered is not known")
     if not sum(mine.values()):
-        bad.append("inject: no injection landed at an ask the model answers")
-    # one count over every kind of ask let two injections at a cost part stand for the cost parts (an
-    # independent review, 12-19): each kind version 5 added is read and needs `--least` at the least. An arm
-    # aimed at some of them (`--aim`) is read for those alone; the arm by depth carries the others.
-    kinds = {"payment": "payManaCost", "cost part": "getCostDecisionMaker", "target": "chooseTargetsFor"}
-    for kind, name in kinds.items():
-        if aim and name not in aim:
-            continue
-        n = sum(v for cb, v in mine.items() if cb.split("(")[0] == name)
-        print(f"inject: injections at an ask of a {kind} the model answers: {n}")
-        if n < a.least:
-            bad.append(f"inject: {n} injections landed at an ask of a {kind}, and the bar needs {a.least}")
-        # point 13: an aimed throw lands after the model's answer to the step's ask, not before it is written
-        landed = sum(v for cb, v in after.items() if cb.split("(")[0] == name)
-        print(f"inject: throws after the model's answer to an ask of a {kind}: {landed}")
-        if aim and landed < a.least:
-            bad.append(f"inject: {landed} throws landed after the model's answer to an ask of a {kind}, and the "
-                       f"bar needs {a.least}")
-    print(f"inject: throws after the model's answer to an ask, by its callback: {sum(after.values())}")
-    for cb, n in sorted(after.items(), key=lambda kv: (-kv[1], kv[0])):
-        print(f"  {n:>8}  {cb}")
+        bad.append("inject: no injection was planned at an ask the model answers")
+    lines, missed = read_kinds(mine, landed, aim, a.least)
+    print("\n".join(lines))
+    bad.extend(missed)
+    for what, kind in (("throws that landed after the answer to an ask", "throw"),
+                       ("cancels given after the answer to an ask", "cancel"),
+                       ("refusals at a step of the seat's that put no ask", "none")):
+        print(f"inject: {what}, by its callback: {sum(landed[kind].values())}")
+        for cb, n in sorted(landed[kind].items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"  {n:>8}  {cb}")
+    where = {k[len("landed at "):]: v for k, v in arms["inject"][1]["at"].items() if k.startswith("landed at ")}
+    print(f"inject: where the throws after an answer landed: {sum(where.values())}")
+    for k, v in sorted(where.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"  {v:>8}  {k}")
 
     for name in ("inject",):
         sums = arms[name][1]
