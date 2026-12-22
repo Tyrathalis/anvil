@@ -176,6 +176,10 @@ def cmd_sum(args: argparse.Namespace) -> int:
         quiet = {o: sum(r[o] for r in jrows.values()) for o in ("stop", "nomark")}
         print(f"  judged plays that showed a closure or a cut unsound: {n['judge_unsound']}; options whose plays "
               f"stopped {quiet['stop']}, had no mark {quiet['nomark']}")
+        for how, claim in (("exhausted", "a play that stands is a fault"), ("whole", "a truncation, no fault")):
+            r = jrows.get(f"closed_{how}", collections.Counter())
+            print(f"  options closed as {how} after a refusal and judged: {sum(r.values())}; a judged play stood in "
+                  f"{r['stood']} ({claim})")
         print("  cut answers a judged play took, by kind (a kind at 0 is judged by no game here):")
         tried = {k[len("cut_tried:"):]: v for k, v in n.items() if k.startswith("cut_tried:")}
         for kind in sorted(set(CUT_KINDS) | set(tried)):

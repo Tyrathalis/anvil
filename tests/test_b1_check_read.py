@@ -49,9 +49,17 @@ def test_a_sound_audit_passes(tmp_path: Path) -> None:
     assert read(tmp_path) == 0
 
 
+def test_a_play_that_stands_past_a_truncation_is_reported_and_no_fault(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_run(tmp_path, [(0, [end(**SOUND, **{"judge:closed_whole>stood": 2, "judge:closed_whole>refused": 1})])])
+    assert read(tmp_path) == 0
+    assert "closed as whole after a refusal and judged: 3; a judged play stood in 2" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("extra", [
     {"judge:open>cut:pay_source": 1, "judge_unsound": 1},      # a cut answer that stood
     {"judge:pay:count>stood": 1, "judge_unsound": 1},          # a closed option the judge paid
+    {"judge:closed_exhausted>stood": 1, "judge_unsound": 1},   # a closure after a refusal that a play pays
     {"judge:open>threw": 1},                                   # a judged play that threw
     {"audit:open>threw": 1},                                   # a trial of the heuristic's that threw
     {"audit:pay:count>stood": 1},                              # a closed option the heuristic paid

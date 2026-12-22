@@ -923,3 +923,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Surprised:** making the proof's name reach the step's opening made the aimed arm worse before it made it better. Version 5's 78 aimed injections had fired only at parts that asked, by the accident the reviews called a defect.
 
 - **12-22 07:25, the user agreed where an aimed throw lands (`O-192`).** The rule of the 00:30 entry stands: a throw lands once the step's first answered ask is applied. The user's words were that the built version is fine to keep if it works. The proof chain no longer waits on it. What is left before the chain is `O-201`'s boards, `O-205`'s documents and a jar built from `v2-v6`'s tip.
+
+- **12-22 10:00, what is left of the audit before the proof chain is agreed, and written before it is built (`O-201`, the user).**
+  - **Closures made after a refusal.** An option closed as `closed_exhausted` says that no payable continuation is left, so the audit judges it at the closure, and a judged play that stands is a fault. An option closed as `closed_whole` says only that three attempts were refused, so it is judged and reported and never fails the audit. An exclusion by `pay_short` leaves the option open and is named as not judged; its known boards are fork tests. The frames of `o201-audit-v6l` hold 2,289 of the first, 1,237 of the second and 176 of the third.
+  - **The set boards.** `set_none`, `set_member` and `set_strands` each get a board on which the real bound passes with the kind tried, and a planted unsound bound that the audit must catch.
+  - **The last breaker.** One Opus instance tries convoke, improvise and delve as roads round the judge, and the closure judge. A real bound shown unsound holds the proof chain. A miss that needs a planted bound is fixed if the fix is cheap and is otherwise named as not covered. No further breaker comes before the chain.
+  - **The deep audit is played once more, inside the proof chain,** after a smoke of the new jar.
+  - **The box** went to kernel 7.4.0-1 this morning (from 7.3.10-1). The user holds updates until the chain ends, and no package is pinned.
