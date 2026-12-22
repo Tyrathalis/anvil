@@ -483,6 +483,58 @@ def cmd_open(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_closures(a: argparse.Namespace) -> int:
+    """What a refusal closes on the model's seat (interface version 6, point 1; the bar's line on the served arm).
+    A refused action that closes its option whole is at least the third refusal of that option since the seat last
+    passed or an action last stood, and no option is refused a fourth time in one such stretch. No answer that
+    stood on an ask is one the ask carried as excluded (`out`). It reads the records and calls nothing of the
+    contract, so that it is a witness apart from the frame checker."""
+    kinds: Counter = Counter()
+    bad: list[str] = []
+    frames = by_game(Path(a.run))
+    for g, lines in sorted(frames.items()):
+        dec: dict[int, dict[str, Any]] = {}
+        option: dict[int, str] = {}         # an action's option, by the priority ask that chose it
+        refused: Counter = Counter()        # the refusals of an option in this stretch
+        for r in map(json.loads, lines):
+            if r["k"] == "dec":
+                dec[r["s"]] = {k: r.get(k) for k in ("cb", "form", "act", "p", "opts", "out")}
+            elif r["k"] == "ret" and r["s"] in dec:
+                d = dec.pop(r["s"])
+                ans = r.get("ans") or {}
+                got = ans.get("num") if d["form"] == "number" else sorted(ans.get("picks", []))
+                if d["out"]:
+                    kinds["asks with an excluded answer"] += 1
+                    if r["by"] == "model" and got in (d["out"] if d["form"] == "number" else [sorted(o) for o in d["out"]]):
+                        bad.append(f"game {g}: ask {r['s']} is answered {got}, which it carried as excluded")
+                if d["cb"].startswith("chooseSpellAbilityToPlay(") and ans.get("picks"):
+                    pick = d["opts"][ans["picks"][0]]
+                    if pick["id"].get("lit"):
+                        refused = Counter({k: n for k, n in refused.items() if k[0] != d["p"]})
+                    elif d["act"] is not None:
+                        option[d["act"]] = json.dumps([pick["id"], pick.get("occ")], sort_keys=True)
+            elif r["k"] == "mark" and r["m"] == "commit":
+                refused.clear()
+            elif r["k"] == "mark" and r["m"] == "undo" and r.get("act") in option:
+                key = (r["p"], option[r["act"]])
+                refused[key] += 1
+                kinds["refused, closed " + str(r.get("closed", "not"))] += 1
+                if r.get("closed") == "whole" and refused[key] < 3:
+                    bad.append(f"game {g}: action {r['act']} closes its option whole at refusal {refused[key]}")
+                if refused[key] > 3:
+                    bad.append(f"game {g}: action {r['act']} is refusal {refused[key]} of one option")
+    print(f"closures: {len(frames)} games, {dict(sorted(kinds.items()))}")
+    for b in bad[:40]:
+        print("  MISSED: " + b)
+    if not kinds["refused, closed whole"] or not kinds["asks with an excluded answer"]:
+        bad.append("nothing to read")
+        print("  MISSED: no option closed whole, or no ask carried an excluded answer: the read shows nothing")
+    if a.require and bad:
+        print("RESULT: the bar is missed")
+        return 3
+    return 0
+
+
 # the end records' counters the asks read prints beside the heuristic's (`stock:`), by their prefixes
 COUNTED = ("pay_", "cannot_pay:", "x_", "whole_refused:", "cost_declined:", "number_cut:", "unrepresented:")
 
@@ -650,6 +702,10 @@ def main_of(argv: list[str] | None = None) -> int:
     o.add_argument("--checker", default=None, help="the frame checker's output on the run")
     o.add_argument("--require", action="store_true")
     o.set_defaults(fn=cmd_open)
+    c = sub.add_parser("closures")
+    c.add_argument("run")
+    c.add_argument("--require", action="store_true")
+    c.set_defaults(fn=cmd_closures)
     k = sub.add_parser("asks")
     k.add_argument("run")
     k.add_argument("--need", default="", help="asks the model's seat must have answered, by commas: <callback>:<step>")

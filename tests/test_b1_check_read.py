@@ -32,8 +32,8 @@ def write_run(run: Path, games: list[tuple[int, list[dict[str, Any]]]]) -> None:
     (worker / "v2.idx.jsonl").write_text("\n".join(rows) + "\n")
 
 
-def end(cause: str = "win", reason: str | None = None, **n: int) -> dict[str, Any]:
-    return {"k": "end", "cause": cause, "reason": reason, "n": {"asks": 10, "forced": 2, **n}}
+def end(n: dict[str, int] | None = None, cause: str = "win", reason: str | None = None) -> dict[str, Any]:
+    return {"k": "end", "cause": cause, "reason": reason, "n": {"asks": 10, "forced": 2, **(n or {})}}
 
 
 def read(run: Path, games: int = 0, judged: bool = False) -> int:
@@ -45,13 +45,13 @@ SOUND = {"audit:open>stood": 3, "audit:pay:count>pay": 5, "audit_asks": 4, "judg
 
 
 def test_a_sound_audit_passes(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND)])])
+    write_run(tmp_path, [(0, [end(SOUND)])])
     assert read(tmp_path) == 0
 
 
 def test_a_play_that_stands_past_a_truncation_is_reported_and_no_fault(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND, **{"judge:closed_whole>stood": 2, "judge:closed_whole>refused": 1})])])
+    write_run(tmp_path, [(0, [end({**SOUND, "judge:closed_whole>stood": 2, "judge:closed_whole>refused": 1})])])
     assert read(tmp_path) == 0
     assert "closed as whole after a refusal and judged: 3; a judged play stood in 2" in capsys.readouterr().out
 
@@ -66,12 +66,12 @@ def test_a_play_that_stands_past_a_truncation_is_reported_and_no_fault(
     {"payable_no": 2, "payable_no:heuristic_yes": 1},          # a yes removed off priority that could be paid
 ])
 def test_the_report_fails_on_each_line_of_the_bar(tmp_path: Path, extra: dict[str, int]) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND, **extra)])])
+    write_run(tmp_path, [(0, [end({**SOUND, **extra})])])
     assert read(tmp_path) == 3
 
 
 def test_a_judged_play_that_stopped_is_reported_and_does_not_fail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND, **{"judge:open>stop": 2, "payable_no": 4})])])
+    write_run(tmp_path, [(0, [end({**SOUND, "judge:open>stop": 2, "payable_no": 4})])])
     assert read(tmp_path) == 0
     out = capsys.readouterr().out
     assert "stopped 2" in out
@@ -79,33 +79,33 @@ def test_a_judged_play_that_stopped_is_reported_and_does_not_fail(tmp_path: Path
 
 
 def test_a_game_with_no_end_record_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND)]), (1, [{"k": "dec", "s": 1}])])
+    write_run(tmp_path, [(0, [end(SOUND)]), (1, [{"k": "dec", "s": 1}])])
     assert read(tmp_path) == 3
 
 
 def test_a_game_index_written_twice_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND)]), (0, [end(**SOUND)])])
+    write_run(tmp_path, [(0, [end(SOUND)]), (0, [end(SOUND)])])
     assert read(tmp_path) == 3
 
 
 @pytest.mark.parametrize("reason", ["crash_or_hang", "no_outcome", "wire_void", "undo_void"])
 def test_a_game_that_ended_in_a_crash_fails(tmp_path: Path, reason: str) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND)]), (1, [end("crash", reason, **SOUND)])])
+    write_run(tmp_path, [(0, [end(SOUND)]), (1, [end(SOUND, "crash", reason)])])
     assert read(tmp_path) == 3
 
 
 def test_a_run_of_fewer_games_than_it_was_to_play_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND)])])
+    write_run(tmp_path, [(0, [end(SOUND)])])
     assert read(tmp_path, games=1) == 0
     assert read(tmp_path, games=2) == 3
 
 
 def test_an_audit_arm_whose_judge_never_ran_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**{"audit:open>stood": 3, "audit_asks": 4})]), (1, [end()])])
+    write_run(tmp_path, [(0, [end({"audit:open>stood": 3, "audit_asks": 4})]), (1, [end()])])
     assert read(tmp_path) == 0
     assert read(tmp_path, judged=True) == 3
 
 
 def test_a_play_the_wide_pass_alone_pays_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(**SOUND, **{"judge:open>cut:wide_only": 1, "judge_unsound": 1})])])
+    write_run(tmp_path, [(0, [end({**SOUND, "judge:open>cut:wide_only": 1, "judge_unsound": 1})])])
     assert read(tmp_path) == 3

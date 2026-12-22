@@ -118,7 +118,7 @@ if [[ " $ARMS " == *" rec "* && " $ARMS " == *" rec-nowriter "* ]]; then
 fi
 for a in play rec; do
   [[ " $ARMS " == *" $a "* ]] || continue
-  uv run python scripts/v2_frame_check.py "$(latest "$a")" > "$OUT/frames-$a.txt" 2>&1 || { log "the frame checker finds a problem in $a"; bad=1; }
+  uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest "$a")" > "$OUT/frames-$a.txt" 2>&1 || { log "the frame checker finds a problem in $a"; bad=1; }
   tail -n 3 "$OUT/frames-$a.txt" | tee -a "$OUT/queue.log"
 done
 if [[ $bad -eq 0 ]]; then

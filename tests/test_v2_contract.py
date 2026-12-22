@@ -631,6 +631,21 @@ def test_a_seat_sees_its_own_face_down_permanent():
     assert K.sees(card, 0) and not K.sees(card, 1)
 
 
+def test_a_triggers_cause_holds_the_face_of_a_face_down_card_for_the_seats_that_know_it():
+    """Interface version 6, point 4: the cause's key is the face-down key and the card's own stands beside it. The
+    schema allowed the face on an option's identity alone; games of the precon pool showed it (12-22)."""
+    f = frame()
+    dec = next(r for r in f if r["k"] == "dec" and any(
+        "ak" in c.get("r", {}) or "e" in c.get("r", {}) for o in r.get("opts", []) for c in o.get("occ", {}).get("cause", [])))
+    cause = next(c for o in dec["opts"] for c in o.get("occ", {}).get("cause", []) if "e" in c.get("r", {}))
+    own = "98803061a15725ff"
+    cause["r"] = {"ak": K.FACE_DOWN_KEY, "e": cause["r"]["e"], "face": {"ak": own, "see": [1]}}
+    jsonschema.validate(dec, K.store_schema())
+    assert own in json.dumps(K.SeatView(f[0], 1)._ref([cause["r"]]))
+    seen = json.dumps(K.SeatView(f[0], 0)._ref([cause["r"]]))
+    assert own not in seen and "face" not in seen and K.FACE_DOWN_KEY in seen
+
+
 def test_a_probed_callback_is_marked_in_the_catalogue():
     rows = K.catalogue()["callbacks"]
     probed = sorted(k.split("(")[0] for k, r in rows.items() if r.get("probed"))

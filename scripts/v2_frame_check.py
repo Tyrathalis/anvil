@@ -53,9 +53,11 @@ from __future__ import annotations
 import argparse
 import collections
 import copy
+import functools
 import io
 import itertools
 import json
+import multiprocessing
 import random
 import re
 import sys
@@ -65,6 +67,7 @@ from typing import Any, Iterator
 
 import jsonschema
 import jsonschema.exceptions
+import torch
 import zstandard
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -75,17 +78,24 @@ from anvil.v2 import encode, store  # noqa: E402
 SEES = C.sees       # the remake's own reading of who sees a card, held apart from the reader under test
 
 
+def rows(run: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """The index row of every game of a run, with its index file."""
+    for idx_path in sorted(run.glob("workers/inv-*/v2.idx.jsonl")):
+        for line in idx_path.read_text().splitlines():
+            yield idx_path, json.loads(line)
+
+
+def frame_at(idx_path: Path, row: dict[str, Any]) -> list[dict[str, Any]]:
+    with open(idx_path.with_name("v2.zst"), "rb") as f:
+        f.seek(row["off"])
+        raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
+    return [json.loads(ln) for ln in io.BytesIO(raw)]
+
+
 def frames(run: Path) -> Iterator[tuple[str, int, list[dict[str, Any]]]]:
     """Every game of a run: the worker, the game index and its records."""
-    for idx_path in sorted(run.glob("workers/inv-*/v2.idx.jsonl")):
-        store = idx_path.with_name("v2.zst")
-        with open(store, "rb") as f:
-            for line in idx_path.read_text().splitlines():
-                row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                records = [json.loads(ln) for ln in io.BytesIO(raw)]
-                yield idx_path.parent.name, row["g"], records
+    for idx_path, row in rows(run):
+        yield idx_path.parent.name, row["g"], frame_at(idx_path, row)
 
 
 def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
@@ -1551,6 +1561,173 @@ def fixture() -> list[dict[str, Any]]:
 # --- the run -----------------------------------------------------------------
 
 
+class Tally:
+    """What the checks found and counted, of one game or of a run."""
+
+    COUNTS = ("bad", "totals", "by_cb", "extras", "pools", "encoded_counts")
+
+    def __init__(self, show: int) -> None:
+        self.show = show
+        self.bad: collections.Counter[str] = collections.Counter()
+        self.totals: collections.Counter[str] = collections.Counter()
+        self.by_cb: collections.Counter[tuple[str, str, str]] = collections.Counter()
+        self.extras: collections.Counter[str] = collections.Counter()
+        self.pools: collections.Counter[str] = collections.Counter()
+        self.encoded_counts: collections.Counter[str] = collections.Counter()
+        self.examples: dict[str, list[str]] = {}
+
+    def note(self, key: str, where: str) -> None:
+        self.bad[key] += 1
+        ex = self.examples.setdefault(key, [])
+        if len(ex) < self.show:
+            ex.append(where)
+
+    def add(self, other: Tally) -> None:
+        """Takes in the tally of the next game: in the run's order, a run read by many processes says what one
+        that read it alone says."""
+        for name in self.COUNTS:
+            mine = getattr(self, name)
+            for k, v in getattr(other, name).items():
+                mine[k] += v
+        for k, ex in other.examples.items():
+            mine_ex = self.examples.setdefault(k, [])
+            mine_ex += ex[:self.show - len(mine_ex)]
+
+
+@functools.cache
+def schemas() -> dict[str, Any]:
+    """One schema for each record kind, so an error names the field and not the whole record."""
+    whole = C.store_schema()
+    return {k: {"$schema": whole["$schema"], "$ref": f"#/$defs/{k}", "$defs": whole["$defs"]}
+            for k in ("game", "dec", "ret", "ev", "mark", "end")}
+
+
+def check_game(a: argparse.Namespace, n: int, worker: str, g: int, records: list[dict[str, Any]]) -> Tally:
+    """Every check of one game, the run's `n`th from 1."""
+    t = Tally(a.show)
+    by_kind = schemas()
+    where = f"{worker} g{g}"
+    t.totals["records"] += len(records)
+    t.pools[str(records[0].get("pool"))] += 1
+    for r in records:
+        t.totals[r["k"]] += 1
+        if r["k"] == "dec":
+            t.by_cb[(r["cb"], r.get("step", ""), "forced" if r.get("forced") else r.get("skip", "ask"))] += 1
+        if not a.no_schema:
+            err = jsonschema.exceptions.best_match(
+                jsonschema.Draft202012Validator(by_kind[r["k"]]).iter_errors(r)) if r.get("k") in by_kind else None
+            if r.get("k") not in by_kind:
+                t.note(f"schema: unknown record kind {r.get('k')!r}", where)
+            if err is not None:
+                path = "/".join(str(p) for p in err.absolute_path)
+                t.note(f"schema: {r['k']} {path}: {err.message[:90]}", f"{where} s={r.get('s')} c={r.get('c')}")
+    for b in C.check_frame(records):
+        key = b
+        for tok in b.split():
+            if tok.rstrip(":").isdigit() or tok.startswith("["):
+                key = key.replace(tok, "#")
+        t.note("frame: " + key, f"{where}: {b[:160]}")
+    for b in knowledge(records):
+        key = b.split(": ", 1)[1]
+        for tok in key.split():
+            if tok.isdigit() or tok.startswith("["):
+                key = key.replace(tok, "#")
+        t.note("knowledge: " + key, f"{where}: {b[:170]}")
+    for b in consistency(records):
+        key = b.split(": ", 1)[1]
+        for tok in key.split():
+            if tok.rstrip(",").isdigit():
+                key = key.replace(tok, "#", 1)
+        t.note("consistency: " + key, f"{where}: {b[:170]}")
+    for b in writer_rules(records):
+        key = re.sub(r"\d+|\(.*\)", "#", b.split(": ", 1)[1])
+        t.note("writer: " + key, f"{where}: {b[:200]}")
+    for b in places(records):
+        t.note("place: " + re.sub(r"\d+", "#", b.split(": ", 1)[1]), f"{where}: {b[:200]}")
+    t.totals["places_given"] += sum("top" in e for r in records if r["k"] == "dec" and r.get("obs")
+                                  for e in r["obs"]["ents"])
+    if not a.no_swap and n <= SELF_TEST_GAMES:
+        # positive controls (point 12): a public change to a card the seat does not know moves its input
+        control = public_changes(records)
+        if control is not None:
+            seat, base, moved = control
+            was = encoded_input(base, seat)
+            for what, frame in moved.items():
+                if encoded_input(frame, seat) == was:
+                    t.note(f"control: a face-down card's {what} did not move the seat's input", where)
+                else:
+                    t.totals["controls_moved"] += 1
+    end = records[-1]
+    if end.get("k") == "end":
+        t.totals["cause:" + end["cause"]] += 1
+        for k, v in end["n"].items():
+            t.extras[k] += v
+    try:
+        mine = [seat_input(records, s) for s in range(len(records[0]["players"]))]
+        t.totals["seat_asks"] += sum(len(m["asks"]) for m in mine)
+        t.totals["seat_history"] += sum(len(m["history"]) for m in mine)
+        for s, made in enumerate(mine):
+            for b in input_scan(records, s, made):
+                t.note("input: " + b.split(": ", 1)[1][:60], f"{where}: {b}")
+            for b in disclosure(records, s):
+                t.note("disclosure: " + re.sub(r"\d+", "#", b.split(": ", 1)[1]), f"{where}: {b}")
+    except Exception as e:  # noqa: BLE001
+        t.note(f"seatview: {type(e).__name__}: {str(e)[:120]}", where)
+        return t
+    if a.no_swap:
+        return t
+    for s in range(len(mine)):
+        try:
+            problems, remade = swap_seat(records, s, mine[s], counts=t.encoded_counts)
+            for key, detail in problems:
+                t.note(key, f"{where} seat {s}" + (f": {detail}" if detail else ""))
+            moved = {vary for vary in VARIES[1:] for key, _ in problems if key.endswith(f"the hidden {vary}")}
+            if len(moved) == len(problems):     # the base remake moved nothing: the variants were tried
+                t.totals["swap_ok"] += 1
+                for vary in VARIES[1:]:
+                    t.totals[f"swap_ok_{vary}"] += vary not in moved
+                t.totals["swap_twins_folded"] += sum(t is not None for t in mine[s]["twins"])
+                t.totals["swap_names_changed"] += json.dumps(remade).count('"~')
+                other = 1 - s if len(mine) == 2 else None
+                try:
+                    # the other seat's records whole: the cut changes what that seat is asked
+                    same = other is not None and seat_input(remake(records, s, cut=False), other) == mine[other]
+                except C.Refusal:       # what the other seat sees was changed past reading: it moved
+                    same = False
+                # owed only where the frame shows the other seat a card this one may not see: a game lost at its
+                # first ask, before a hand is dealt, has nothing for the swap to change (the restart read, 12-20)
+                if same and other is not None and hides_from(records, s, other):
+                    t.note("swap: the other seat's input did not move (the swap changed nothing it sees)", where)
+                elif same:
+                    t.totals["swap_nothing_hidden"] += 1
+        except Exception as e:  # noqa: BLE001
+            t.note(f"swap: {type(e).__name__}: {str(e)[:120]}", f"{where} seat {s}")
+    return t
+
+
+def _begin(a: argparse.Namespace) -> None:
+    """A reading process loads the tables for itself, and works on one thread."""
+    global TABLES
+    torch.set_num_threads(1)
+    if not a.no_swap:
+        TABLES = encode.Tables.load(a.cards, a.abilities)
+
+
+def _read(job: tuple[argparse.Namespace, int, Path, dict[str, Any]]) -> Tally:
+    a, n, idx_path, row = job
+    return check_game(a, n, idx_path.parent.name, row["g"], frame_at(idx_path, row))
+
+
+def tallies(a: argparse.Namespace) -> Iterator[Tally]:
+    """The tally of each game of the run, in the run's order, over `--jobs` processes."""
+    jobs = [(a, n, idx_path, row) for n, (idx_path, row) in enumerate(rows(a.run), 1) if not a.games or n <= a.games]
+    if a.jobs <= 1 or len(jobs) <= 1:
+        yield from map(_read, jobs)
+        return
+    with multiprocessing.get_context("spawn").Pool(min(a.jobs, len(jobs)), _begin, (a,)) as pool:
+        yield from pool.imap(_read, jobs)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("run", type=Path)
@@ -1565,6 +1742,8 @@ def main() -> int:
                     help="the card table the encoded input is read against: the one a trainer or a server of "
                          "this run's pool reads (the stem of its .json)")
     ap.add_argument("--abilities", default=ABILITIES, help="the ability table, the same way")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="processes that read the games; what is found and printed is the same for any number")
     a = ap.parse_args()
 
     global TABLES
@@ -1576,128 +1755,15 @@ def main() -> int:
         except OSError as e:
             print(f"the tables a real read uses are not here ({e}); give --cards and --abilities, or --no-swap")
             return 2
-    encoded_counts: collections.Counter[str] = collections.Counter()
-
-    # one schema for each record kind, so an error names the field and not the whole record
-    whole = C.store_schema()
-    by_kind = {k: {"$schema": whole["$schema"], "$ref": f"#/$defs/{k}", "$defs": whole["$defs"]}
-               for k in ("game", "dec", "ret", "ev", "mark", "end")}
-    bad: collections.Counter[str] = collections.Counter()
-    held: list[list[dict[str, Any]]] = []
-    examples: dict[str, list[str]] = collections.defaultdict(list)
-    totals: collections.Counter[str] = collections.Counter()
-    by_cb: collections.Counter[tuple[str, str, str]] = collections.Counter()
-    extras: collections.Counter[str] = collections.Counter()
-    pools: collections.Counter[str] = collections.Counter()
-
-    def note(key: str, where: str) -> None:
-        bad[key] += 1
-        if len(examples[key]) < a.show:
-            examples[key].append(where)
-
+    held = [records for _, _, records in itertools.islice(
+        frames(a.run), min(a.games or SELF_TEST_GAMES, SELF_TEST_GAMES))] if a.self_test else []
+    run = Tally(a.show)
     games = 0
-    for worker, g, records in frames(a.run):
-        if a.games and games >= a.games:
-            break
+    for one in tallies(a):
         games += 1
-        where = f"{worker} g{g}"
-        totals["records"] += len(records)
-        pools[str(records[0].get("pool"))] += 1
-        for r in records:
-            totals[r["k"]] += 1
-            if r["k"] == "dec":
-                by_cb[(r["cb"], r.get("step", ""), "forced" if r.get("forced") else r.get("skip", "ask"))] += 1
-            if not a.no_schema:
-                err = jsonschema.exceptions.best_match(
-                    jsonschema.Draft202012Validator(by_kind[r["k"]]).iter_errors(r)) if r.get("k") in by_kind else None
-                if r.get("k") not in by_kind:
-                    note(f"schema: unknown record kind {r.get('k')!r}", where)
-                if err is not None:
-                    path = "/".join(str(p) for p in err.absolute_path)
-                    note(f"schema: {r['k']} {path}: {err.message[:90]}", f"{where} s={r.get('s')} c={r.get('c')}")
-        for b in C.check_frame(records):
-            key = b
-            for tok in b.split():
-                if tok.rstrip(":").isdigit() or tok.startswith("["):
-                    key = key.replace(tok, "#")
-            note("frame: " + key, f"{where}: {b[:160]}")
-        if a.self_test and games <= SELF_TEST_GAMES:
-            held.append(records)
-        for b in knowledge(records):
-            key = b.split(": ", 1)[1]
-            for tok in key.split():
-                if tok.isdigit() or tok.startswith("["):
-                    key = key.replace(tok, "#")
-            note("knowledge: " + key, f"{where}: {b[:170]}")
-        for b in consistency(records):
-            key = b.split(": ", 1)[1]
-            for tok in key.split():
-                if tok.rstrip(",").isdigit():
-                    key = key.replace(tok, "#", 1)
-            note("consistency: " + key, f"{where}: {b[:170]}")
-        for b in writer_rules(records):
-            key = re.sub(r"\d+|\(.*\)", "#", b.split(": ", 1)[1])
-            note("writer: " + key, f"{where}: {b[:200]}")
-        for b in places(records):
-            note("place: " + re.sub(r"\d+", "#", b.split(": ", 1)[1]), f"{where}: {b[:200]}")
-        totals["places_given"] += sum("top" in e for r in records if r["k"] == "dec" and r.get("obs")
-                                      for e in r["obs"]["ents"])
-        if not a.no_swap and games <= SELF_TEST_GAMES:
-            # positive controls (point 12): a public change to a card the seat does not know moves its input
-            control = public_changes(records)
-            if control is not None:
-                seat, base, moved = control
-                was = encoded_input(base, seat)
-                for what, frame in moved.items():
-                    if encoded_input(frame, seat) == was:
-                        note(f"control: a face-down card's {what} did not move the seat's input", where)
-                    else:
-                        totals["controls_moved"] += 1
-        end = records[-1]
-        if end.get("k") == "end":
-            totals["cause:" + end["cause"]] += 1
-            for k, v in end["n"].items():
-                extras[k] += v
-        try:
-            mine = [seat_input(records, s) for s in range(len(records[0]["players"]))]
-            totals["seat_asks"] += sum(len(m["asks"]) for m in mine)
-            totals["seat_history"] += sum(len(m["history"]) for m in mine)
-            for s, made in enumerate(mine):
-                for b in input_scan(records, s, made):
-                    note("input: " + b.split(": ", 1)[1][:60], f"{where}: {b}")
-                for b in disclosure(records, s):
-                    note("disclosure: " + re.sub(r"\d+", "#", b.split(": ", 1)[1]), f"{where}: {b}")
-        except Exception as e:  # noqa: BLE001
-            note(f"seatview: {type(e).__name__}: {str(e)[:120]}", where)
-            continue
-        if a.no_swap:
-            continue
-        for s in range(len(mine)):
-            try:
-                problems, remade = swap_seat(records, s, mine[s], counts=encoded_counts)
-                for key, detail in problems:
-                    note(key, f"{where} seat {s}" + (f": {detail}" if detail else ""))
-                moved = {vary for vary in VARIES[1:] for key, _ in problems if key.endswith(f"the hidden {vary}")}
-                if len(moved) == len(problems):     # the base remake moved nothing: the variants were tried
-                    totals["swap_ok"] += 1
-                    for vary in VARIES[1:]:
-                        totals[f"swap_ok_{vary}"] += vary not in moved
-                    totals["swap_twins_folded"] += sum(t is not None for t in mine[s]["twins"])
-                    totals["swap_names_changed"] += json.dumps(remade).count('"~')
-                    other = 1 - s if len(mine) == 2 else None
-                    try:
-                        # the other seat's records whole: the cut changes what that seat is asked
-                        same = other is not None and seat_input(remake(records, s, cut=False), other) == mine[other]
-                    except C.Refusal:       # what the other seat sees was changed past reading: it moved
-                        same = False
-                    # owed only where the frame shows the other seat a card this one may not see: a game lost at its
-                    # first ask, before a hand is dealt, has nothing for the swap to change (the restart read, 12-20)
-                    if same and other is not None and hides_from(records, s, other):
-                        note("swap: the other seat's input did not move (the swap changed nothing it sees)", where)
-                    elif same:
-                        totals["swap_nothing_hidden"] += 1
-            except Exception as e:  # noqa: BLE001
-                note(f"swap: {type(e).__name__}: {str(e)[:120]}", f"{where} seat {s}")
+        run.add(one)
+    bad, examples, totals, note = run.bad, run.examples, run.totals, run.note
+    by_cb, extras, pools, encoded_counts = run.by_cb, run.extras, run.pools, run.encoded_counts
 
     failed: list[str] = []
     ran = False

@@ -162,7 +162,9 @@ def cmd_sum(args: argparse.Namespace) -> int:
         plays = n["judge_plays"] if "judge_plays" in n else "an uncounted number of"
         print(f"\njudge: {sum(judge.values())} options judged in {plays} plays; walked whole "
               f"{n['judge_walked']}, sampled {n['judge_sampled']}; open options a wide play alone paid where the "
-              f"plain pass was sampled {n['judge_wide_only_sampled']} (no verdict)")
+              f"plain pass was sampled {n['judge_wide_only_sampled']} (no verdict); options sampled in which no play "
+              f"stood {n['judge_no_verdict']} (no verdict); open options the heuristic paid and no play of the judge, "
+              f"walked whole, did {n['judge_blind']}, sampled {n['judge_blind_sampled']}")
         jrows: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
         for k, v in judge.items():
             verdict, _, outcome = k.partition(">")

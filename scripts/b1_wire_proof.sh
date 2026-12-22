@@ -145,7 +145,7 @@ has() { [[ " $ARMS " == *" $1 "* ]]; }
 
 if has random; then
   play random "-v2frame beside-results -v2seat random" || { log "RESULT: FAILED, the random arm did not finish"; exit 3; }
-  read_ random-check uv run python scripts/v2_frame_check.py "$(latest random)" --self-test
+  read_ random-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest random)" --self-test
   read_ random-asks report asks "$(latest random)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --no-faults --require
 fi
 
@@ -180,10 +180,11 @@ for arm in served-a served-b; do
   read_ $arm-received report received "$(latest $arm)" "$OUT/$arm.dump" --require
   read_ $arm-faults report faults "$(latest $arm)" "$OUT/$arm.counters.json" --games "$GAMES" --require
   if [[ $arm == served-a ]]; then
-    read_ $arm-check uv run python scripts/v2_frame_check.py "$(latest $arm)" --self-test
+    read_ $arm-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest $arm)" --self-test
+    read_ $arm-closures report closures "$(latest $arm)" --require
     read_ $arm-asks report asks "$(latest $arm)" --need "$NEED_ASKS" --stock-allowed "$STOCK_ALLOWED" --require
   else
-    read_ $arm-check uv run python scripts/v2_frame_check.py "$(latest $arm)"
+    read_ $arm-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest $arm)"
   fi
 done
 if has served-a && has served-b; then
@@ -202,7 +203,7 @@ if has faults; then
   read_ faults-faults report faults "$(latest faults)" "$OUT/faults.counters.json" --games "$GAMES" --require \
     --need server_decline,model_error,unfit,trivial_ask,record,memory,invalid_reply,void:hang,void:late,void:drop,void:desync,void:cursor,void:open,unheld,inner,form:one,form:set,form:yes_no,form:order
   read_ faults-received report received "$(latest faults)" "$OUT/faults.dump" --counters "$OUT/faults.counters.json" --require
-  read_ faults-check uv run python scripts/v2_frame_check.py "$(latest faults)"
+  read_ faults-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest faults)"
   read_ faults-open report open "$(latest faults)" --checker "$OUT/faults-check.txt" --require
   read_ faults-asks report asks "$(latest faults)" --stock-allowed "$STOCK_ALLOWED"
 fi
@@ -216,7 +217,7 @@ if has inner; then
   unserve
   read_ inner-faults report faults "$(latest inner)" "$OUT/inner.counters.json" --games "$GAMES" --require \
     --need inner,inner-undone,void-inner
-  read_ inner-check uv run python scripts/v2_frame_check.py "$(latest inner)"
+  read_ inner-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest inner)"
   read_ inner-open report open "$(latest inner)" --checker "$OUT/inner-check.txt" --require
 fi
 
@@ -246,7 +247,7 @@ if has restart; then
   else
     MISSED=$((MISSED + 1)); log "MISSED: restart-frames, there is no served-a arm to hold the restart arm's games to"
   fi
-  read_ restart-check uv run python scripts/v2_frame_check.py "$(latest restart)"
+  read_ restart-check uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest restart)"
   read_ restart-open report open "$(latest restart)" --checker "$OUT/restart-check.txt" --require
 fi
 

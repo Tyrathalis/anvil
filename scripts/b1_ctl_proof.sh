@@ -101,10 +101,10 @@ uv run python scripts/b1_ctl_proof_report.py --inject "$(latest inject)" --oracl
   --games "$GAMES" --statics "$OUT/refused" --aim "$AT" --least "$LEAST" --require > "$OUT/report.txt" 2>&1
 rc=$?
 tail -n 60 "$OUT/report.txt" | tee -a "$OUT/queue.log"
-uv run python scripts/v2_frame_check.py "$(latest inject)" > "$OUT/frames.txt" 2>&1
+uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest inject)" > "$OUT/frames.txt" 2>&1
 fc=$?
 tail -n 6 "$OUT/frames.txt" | tee -a "$OUT/queue.log"
-uv run python scripts/v2_frame_check.py "$(latest oracle)" > "$OUT/frames-oracle.txt" 2>&1
+uv run python scripts/v2_frame_check.py --jobs "${CHECK_JOBS:-6}" "$(latest oracle)" > "$OUT/frames-oracle.txt" 2>&1
 fo=$?
 tail -n 6 "$OUT/frames-oracle.txt" | tee -a "$OUT/queue.log"
 [[ $fo -eq 0 ]] || fc=$fo

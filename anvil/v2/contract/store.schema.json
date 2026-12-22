@@ -284,6 +284,30 @@
              },
              "e": {
               "type": "integer"
+             },
+             "face": {
+              "type": "object",
+              "properties": {
+               "ak": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+               },
+               "see": {
+                "type": "array",
+                "items": {
+                 "type": "integer",
+                 "minimum": 0
+                },
+                "uniqueItems": true,
+                "description": "The seats that know the face."
+               }
+              },
+              "required": [
+               "ak",
+               "see"
+              ],
+              "additionalProperties": false,
+              "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
              }
             },
             "required": [
@@ -948,6 +972,30 @@
                 },
                 "e": {
                  "type": "integer"
+                },
+                "face": {
+                 "type": "object",
+                 "properties": {
+                  "ak": {
+                   "type": "string",
+                   "pattern": "^[0-9a-f]{16}$"
+                  },
+                  "see": {
+                   "type": "array",
+                   "items": {
+                    "type": "integer",
+                    "minimum": 0
+                   },
+                   "uniqueItems": true,
+                   "description": "The seats that know the face."
+                  }
+                 },
+                 "required": [
+                  "ak",
+                  "see"
+                 ],
+                 "additionalProperties": false,
+                 "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
                 }
                },
                "required": [
