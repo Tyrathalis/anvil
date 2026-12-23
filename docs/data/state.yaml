@@ -63,25 +63,22 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`688e79349e`"
+    value: "`5825f70ebc`"
     note: >-
-      `master` and `v2-build1`, pushed 12-20 07:08, on upstream `d39bff03e9`. Moved 12-20 by six
-      commits on `b1d42d8011`: interface version 5, in which the model's seat pays mana source by source,
-      decides its cost parts, chooses its targets and resolves its own triggers through its own asks, gets
-      a reply to a game's close, and writes a frame that is a function of the game alone
+      `master` and `v2-build1`, pushed 12-22 23:21, on upstream `d39bff03e9`. Moved 12-22 by 37 commits on
+      `688e79349e`: interface version 6, in which a refusal closes the answers that led to it and not the
+      whole option, an X and a payment set are bounded by what can be paid, a card an effect changed and a
+      face-down card show their public characteristics, and the last callbacks of the pools are asks
       ([lineage](docs/design/fork-lineage.md); [v2-interface.md](docs/design/v2-interface.md), Interface
-      version 5). It is not a boundary: flags off nothing of v2's runs, and the tip's jar matched the
-      era's forkcheck baseline on 500 of 500 seeds and the pin's served games of `iter-405` on 200 of 200.
-      The figures in the checkpoint row above stand. Version 5's proof on this commit
-      (`b1-v5-proofs-v5f`, the fifth run of a bar written before the build), 240 games an arm: 11,416
-      refused actions undone with no difference in the whole state and every game the same as its twin
-      that plays none, and 78 injections aimed at cost-part asks, again 240 of 240; a seat answered from
-      a recorded run, and two launches against one network served alone, play the same games in 240 of
-      240, held by the server byte for byte; with faults put in answers' places, the 74 and 102 games
-      the schedules lost are void and no other; with the server stopped under its workers 24 games are
-      void and the 216 others are the served games; the heuristic's games with the frame writer on are
-      the games with it off. An independent review of the proofs was answered before it
-      ([review](docs/ops/opus-v5-proofs-review-2026-12-19.md)), and one finding is routed (`O-187`). The served jar is `data/runs/m14-b1/forge-b1-v5f.jar`, and the
+      version 6). It is not a boundary: flags off nothing of v2's runs, and the jar matched the era's
+      forkcheck baseline on 500 of 500 seeds and the last pin's served games of `iter-405` on 200 of 200.
+      The figures in the checkpoint row above stand. The proof chain `b1-v6-proofs-v6s` met its bar on
+      `c0cfeea3ae`; the tip adds tests alone, and every class of its jar is the proven jar's. The chain:
+      the undo proof, the replay and two served launches the same in 240 of 240 games each, 56,989 options
+      judged with no unsound closure or cut, and no game void but by its fault schedule or a stop of the
+      server ([record](docs/design/m14-running-record.md), 12-22 22:34). An independent review of the
+      results found nothing against the pin ([review](docs/ops/opus-v6s-results-review-2026-12-22.md)).
+      The served jar is `data/runs/m14-b1/forge-b1-v6t.jar`, and the
       jar names its commit: the harness refuses a jar that is not the commit of the checkout its workers
       run in (`--allow-jar-mismatch` overrides, on the record). The three pins of 12-17 are not a
       boundary for games without lookahead and without the Monte Carlo opponent, against `08a27b571b`.
