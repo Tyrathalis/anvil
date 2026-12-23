@@ -935,4 +935,4 @@ items:
     source: M14 Build 1, the review of the proof chain's results, 12-22 ([review](docs/ops/opus-v6s-results-review-2026-12-22.md))
     destination: m14-build1
     state: open
-    note: "The first is on the recorded seat alone, so it touches a teacher's frames: `random` games 13 and 165 of the chain `v6s`. Fix it before the teacher's labels are written. The options stand in `workers/*/cmd.txt` only."
+    note: "The first is on the recorded seat alone, so it touches a teacher's frames: `random` games 13 and 165 of the chain `v6s`. Fix it before the teacher's labels are written. The options stand in `workers/*/cmd.txt` only. A third goes with the next fork change: the header of `callbacks.yaml` says a fault `record` voids the game, and it does not where the frame cannot hold an ask's options (`rowless`). The fork holds that file's hash, so a comment alone parts the two."

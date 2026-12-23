@@ -11,7 +11,7 @@
 | 1. Sub-clauses that nothing carried | Seven fork tests exchange a hidden card on each road (`5825f70ebc`), and `tests/test_v2_contract.py` has a test of number asks and one of the encoded input |
 | 2. The read-not-barred figures | In the record, 12-22 22:59 |
 | 3. The undos that are left | `O-207` |
-| 4. A heuristic answer with no server fault | Stated in the record and in the header of `callbacks.yaml` |
+| 4. A heuristic answer with no server fault | Stated in the record and in [v2-interface.md](../design/v2-interface.md); the header of `callbacks.yaml` is corrected at the fork's next change (`O-208`), since the fork holds that file's hash |
 | 5. The smaller things | The missing `par` and the run's JVM options are `O-208`; the rest is stated in the report |
 
 The reviewer's programs are in `data/runs/opus-2026-12-22-v6s-results/`. Its figures were read here and not run again.

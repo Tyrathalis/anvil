@@ -313,6 +313,8 @@ On the 240 pairs and seeds of the controller's proof, pool `cf2ca6ba`, seat 0 v2
 - **Read and not barred:** undos a game by kind and by failed prefix's ask, the X casts that stand, attempts, completions and truncations of actions apart, options closed whole, `trunc` asks by reason, and payment asks as a share of the seat's asks with the colour, convoke, delve and waterbend asks inside payments counted with them. The `isAI()` branches the model's seat takes (`O-162`) are read once against the person's road and written in the record.
 - **A missed line is fixed before the pin moves and the chain is run again whole,** and an independent reviewer reads the raw frames, the independently specified witnesses and each case's result before the pin moves.
 
+**A fault `record` with no void.** An ask whose options a frame cannot hold is counted as the fault `record` and as `rowless:<callback>`. No record is lost: no row is written, the heuristic answers, and the game stands. The header of `callbacks.yaml` says such a game is void, and is corrected with the fork's next change (`O-208`).
+
 ## At a fork bump
 
 `uv run python scripts/v2_engine_callbacks.py --jar <jar> --commit <commit>` rewrites the three engine lists. The tests then fail on any callback whose name or parameter types changed, and on any cost part or event whose name or field names changed, and the catalogue is edited until they pass. They do not hold a return type or what a callback does. Upstream changed one callback's signature at the merge of 12-15.

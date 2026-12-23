@@ -31,8 +31,7 @@ fault_reasons: [server_decline, model_error, invalid_reply, unfit, trivial_ask, 
 coverage_reason: unenumerated
 # A fault at a step of a payment writes no redo, since what was paid stays paid; the heuristic pays what is left.
 # A fault `record` is a record the worker could not write or a frame cursor the server does not hold (wire.proto):
-# the game is void. An ask whose options a frame cannot hold is counted under the same name (`rowless:<callback>`)
-# where no record was lost: no row is written, the heuristic answers it, and the game stands.
+# the game is void.
 callbacks:
   "addKeywordCost(SpellAbility,Cost,KeywordInterface,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: announce}], note: "Delegates to chooseNumberForKeywordCost at the pin; kept as a row because a controller may override it."}
   "announceRequirements(SpellAbility,int,int,String)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
