@@ -1319,3 +1319,65 @@ def test_a_pick_is_open_exactly_where_some_answer_not_excluded_holds_it():
             checked += 1
             todo += [picks + [i] for i in still]
     assert checked > 3000
+
+
+def test_a_number_is_open_exactly_where_it_is_in_range_and_not_excluded():
+    """The number asks of the test above (interface version 6, points 1 and 9): the values excluded, the runs a
+    decoder may pick, the forced count and the answer's check, each against the values written out."""
+    import random
+
+    rng = random.Random(20261222)
+    forced = 0
+    for _ in range(400):
+        lo = rng.randint(0, 5)
+        hi = lo + rng.randint(1, 12)
+        out = sorted(rng.sample(range(max(0, lo - 2), hi + 3), rng.randint(1, min(6, hi - lo))))
+        dec = {"form": "number", "lo": lo, "hi": hi, "out": out}
+        allowed = {v for v in range(lo, hi + 1) if v not in out}
+        assert K.number_out(dec) == set(range(lo, hi + 1)) - allowed
+        for u in range(lo, hi + 1):
+            for v in range(u, hi + 1):
+                assert K.number_run_open(dec, u, v) == any(u <= x <= v for x in allowed), (dec, u, v)
+        assert K.answers(dec) == min(2, len(allowed)), dec
+        forced += len(allowed) == 1
+        for v in range(lo - 1, hi + 2):
+            assert (K.check_answer(dec, {"num": v}) == []) == (v in allowed), (dec, v)
+    assert forced
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_a_permanents_public_characteristics_move_the_other_seats_encoded_input(down):
+    """The bar of interface version 6, Changed characteristics and Face-down cards: power and toughness, types,
+    colours and keywords (a ward among them) reach the input of the seat that does not control the card, face up
+    and face down. What a face-down card is does not."""
+    check = frame_check()
+    tables = check.every_row_tables()
+    f = frame()
+    f = f[:next(i for i, r in enumerate(f) if r["k"] == "dec" and any(
+        e["z"] == "battlefield" and e["c"] != r["p"] for e in r.get("obs", {}).get("ents", []))) + 1]
+    seat = f[-1]["p"]
+    at = next(i for i, e in enumerate(f[-1]["obs"]["ents"]) if e["z"] == "battlefield" and e["c"] != seat)
+
+    def read(**fields):
+        g = copy.deepcopy(f)
+        card = g[-1]["obs"]["ents"][at]
+        for k in ("fd", "ty", "col", "kw", "vis", "cho"):
+            card.pop(k, None)
+        card.update(pt=[2, 2], ty=["Creature"], col=[], kw=[])
+        if down:
+            card["fd"] = 1
+        card.update(fields)
+        jsonschema.validate(g[-1], K.store_schema())
+        got = check.encoded_input(g, seat, tables)[-1]
+        assert not isinstance(got, str), got
+        return got
+
+    base = read()
+    assert read() == base
+    seen = [base]
+    for fields in ({"pt": [2, 3]}, {"ty": ["Creature", "Land"]}, {"col": ["R"]}, {"kw": ["Flying"]},
+                   {"kw": ["Ward:2"]}, {"kw": ["Ward:3"]}):
+        got = read(**fields)
+        assert got not in seen, fields
+        seen.append(got)
+    assert (read(n="Hill Giant") == base) == down
