@@ -1,6 +1,6 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 6, frozen 12-22 when its proof chain met the bar (section "Interface version 6"). Version 5 was frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames"). The pin has held version 6 since 12-22. **Version 7 is proposed and waits on the user (section "Interface version 7").**
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 6, frozen 12-22 when its proof chain met the bar (section "Interface version 6"). Version 5 was frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames"). The pin has held version 6 since 12-22. **Version 7 is agreed and being built (section "Interface version 7").**
 
 ## What is frozen
 
@@ -315,9 +315,9 @@ On the 240 pairs and seeds of the controller's proof, pool `cf2ca6ba`, seat 0 v2
 
 **A fault `record` with no void.** An ask whose options a frame cannot hold is counted as the fault `record` and as `rowless:<callback>`. No record is lost: no row is written, the heuristic answers, and the game stands. The header of `callbacks.yaml` says such a game is void, and is corrected with the fork's next change (`O-208`).
 
-## Interface version 7 (proposed 12-23, not agreed)
+## Interface version 7 (agreed 12-23, being built)
 
-**The recommendation is one more version before the teacher's labels are written.** [Astra](../ops/gpt-v6-frozen-review-2026-12-23.md) and [Neon](../ops/neon-v6-frozen-review-2026-12-23.md) each held the labels on version 6 without seeing the other's report, and six checkers confirmed the main reasons. The labels are not written yet, so a change now costs a proof chain and no corpus. Nothing here is built.
+**One more version comes before the teacher's labels are written (the user, 12-23).** [Astra](../ops/gpt-v6-frozen-review-2026-12-23.md) and [Neon](../ops/neon-v6-frozen-review-2026-12-23.md) each held the labels on version 6 without seeing the other's report, and six checkers confirmed the main reasons. The labels are not written yet, so a change now costs a proof chain and no corpus.
 
 ### What the seat is shown (the fork, in fields that exist)
 
@@ -359,6 +359,43 @@ The earlier bars asked whether a seat is shown what it must not see. These ask w
 19. Changing a public fact changes the input, over every public field of the engine's card and player.
 20. A recorded action played through the served seat meets the same asks, menus and views.
 21. Every permanent's characteristics are recovered from its name's row or its fields.
+
+### The fields and the build, ruled in writing 12-23
+
+These are the session's choices, for the user to overturn. The four parts of the build are written against them.
+
+**The version.** `sv` and `iv` are 7. A field not named here keeps its meaning. A field is left out where it is empty, zero or false.
+
+| Where | Field | What it holds |
+|---|---|---|
+| stack entry | `nodes` | The instantiated ability from its root, in resolution order: the root, each chosen mode and each part with targets. Each is `{"ak": key, "tgt": [refs], "div": [ints]}`; `tgt` in the order chosen, `div` beside it for a divided amount. It replaces the entry's `tgt`. A mode chosen twice stands twice. A face-down spell has the root alone, under the face-down key |
+| stack entry | `x` | The announced X, 0 included where one was announced |
+| stack entry | `paid` | Mana spent on it by colour, in the keys of a player's `mana` |
+| stack entry | `occ` | As the schema allows today and now written: `alt`, `opt` (a multikicker's name once for each time), `face`, `cause` |
+| event `SpellAbilityCast` | `nodes`, `x`, `paid`, `occ` | The same, by the same writer; its event keeps `history: true` |
+| `glob` | `first` | The seat that plays first, from the moment it is settled |
+| player | `speed`, `ring` | Speed; the number of times the Ring has tempted the player |
+| player | `manar` | Floating mana with a restriction or a rider: `[{"m": key, "n": count, "r": symbol}]`, `r` the restriction as the engine writes it with ids removed. `mana` still counts all of it |
+| card | `attp` | The seat an Aura enchants, where `att` cannot name one |
+| card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A hidden card's reference carries `see` as any does |
+| card | `room`, `lvl` | A dungeon's current room by name; a Class's level |
+| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, and `door:<name>` for each unlocked door of a Room |
+| card | `goad` | The seats that goaded it |
+| card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name |
+| ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |
+| ask | `cond.budget` | As it stands, now written for a pawprint mode choice |
+
+**One name.** Every place that writes a card's name for a seat uses the observation's writer, `V2Know.nameOf`.
+
+**How the recorded seat's asks are made (points 5 to 7).** The heuristic decides an action as it does today, on its own road, and its games do not change by one step. Before that road runs, the action is played on the model's road with the heuristic's decisions given as the answers, at the undo point the model's seat uses, and then undone. The asks, menus, `need`, `par` and observations written are those the model's road makes, so they are the served seat's by construction and are not rebuilt beside it. The heuristic's own road then plays the action for the game.
+
+- The mark `replay` on the asks' action says whether the two roads ended alike, by comparing the committed action's stack entry, paid sources and cost cards. Where the replay is refused, asks something the heuristic's decision does not answer, or ends unlike the heuristic's road, its asks are written `stock` with the action marked `replay_failed:<why>`, they are no labels, and each reason is counted. Nothing is repaired or guessed.
+- The events of the action are written once, from the replay where it stood, so that an ask sees what a served seat sees between its asks.
+- Attacks and blocks go the same way: the declaration is given back creature by creature from the board before it.
+- A decision the heuristic did not weigh (one of two equal sources) is written as it was taken and is not marked. An action the engine's rules refuse on the model's road is `replay_failed:illegal`, which leaves Lazotep Quarry's fault out of the labels.
+- A name choice of the heuristic keeps its row and is marked `reads_hidden` on the ask's answer, and no reader trains on it.
+
+**The branches.** The fork's parts start from `5825f70ebc`: the view on `v7-view`, the recorded seat on `v7-recorder`, legality on `v7-legal`. They merge into `v2-v6`'s successor, `v2-v7`. The Python part is on Anvil's `v7-python`. `V2Asks.declareAttackers` and `declareBlockers` belong to the recorded seat's part, point 14's menu included. The contract's files are written on `v7-python` and copied to the fork by commit.
 
 ### Left out by name
 
