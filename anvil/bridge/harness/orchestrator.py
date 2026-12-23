@@ -138,8 +138,14 @@ def _v2_names(a, pool_fields: dict, run_dir: Path) -> tuple[dict, list[str]]:
     src = getattr(a, "v2_names", None)
     v2_on = any(t.startswith("-v2") for t in (getattr(a, "forge_args", None) or "").split())
     if not src and v2_on and pool_fields.get("pool_version"):
-        own = pool_dir(pool_fields.get("pool_format", "dc")) / f"pool-{pool_fields['pool_version']}-names.txt"
-        src = own if own.exists() else None
+        # The version is a hash of the pool's cards, so it names one pool in any format's folder. A run on
+        # a pairs file knows its pool by the version alone.
+        name = f"pool-{pool_fields['pool_version']}-names.txt"
+        top = pool_dir("dc")
+        src = next((p for p in [top / name, *sorted(top.glob(f"*/{name}"))] if p.exists()), None)
+        if src is None:
+            raise SystemExit(f"v2 is on and pool {pool_fields['pool_version']} has no names list ({name} under {top}): "
+                             "write it or pass --v2-names")
     if not src:
         if v2_on:
             print("[harness] v2 is on and no names list is known: a name ask offers the whole card database")

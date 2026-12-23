@@ -34,3 +34,18 @@ def test_a_run_without_v2_gets_no_list_and_an_explicit_list_wins(tmp_path, monke
     assert fields["v2_names_source"].endswith("mine.txt")
     with pytest.raises(SystemExit):
         O._v2_names(args("-v2seat random", str(tmp_path / "missing.txt")), {}, tmp_path)
+
+
+def test_a_precon_pools_list_is_found_by_its_version_alone(tmp_path, monkeypatch):
+    # a run on a pairs file sets no pool format
+    monkeypatch.setattr(anvil.pool, "POOL_DIR", tmp_path)
+    (tmp_path / "precon").mkdir()
+    (tmp_path / "precon" / "pool-869c95f1-names.txt").write_text("Fire\n")
+    fields, _ = O._v2_names(args("-v2seat random"), {"pool_version": "869c95f1"}, tmp_path)
+    assert fields["v2_names_source"].endswith("precon/pool-869c95f1-names.txt")
+
+
+def test_a_known_pool_without_its_list_stops_the_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(anvil.pool, "POOL_DIR", tmp_path)
+    with pytest.raises(SystemExit):
+        O._v2_names(args("-v2seat random"), {"pool_version": "abcd1234"}, tmp_path)
