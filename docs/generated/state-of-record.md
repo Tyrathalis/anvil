@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-Nothing waits on the user.
+- `O-209` Interface version 7, one more revision before the teacher's labels are written - its scope waits on the user's word. The scope is in [v2-interface.md](docs/design/v2-interface.md), section 'Interface version 7'. Both reviewers hold the labels on version 6, and the checks agree. The main reasons are that recorded combat asks show their own answers, that the stack does not say what a spell is doing, and that tokens, back faces and changed copies are described wrongly or not at all. The session recommends the whole scope as one version with one proof chain. The teacher's labels wait on it. Source: The reviews of version 6 as frozen, 12-23 ([Astra](../ops/gpt-v6-frozen-review-2026-12-23.md), [Neon](../ops/neon-v6-frozen-review-2026-12-23.md)).
 
-The registry holds 94 open and 8 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
+The registry holds 97 open and 8 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

@@ -1,6 +1,6 @@
 # The v2 interface freeze: the files the fork, the network and the store build against
 
-**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 6, frozen 12-22 when its proof chain met the bar (section "Interface version 6"). Version 5 was frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames"). The pin has held version 6 since 12-22.
+**Doc status:** living · written 2026-12-16 for [ADR-0144](../decisions/ADR-0144-m14-charter-amendments.md), point 1, as Build 1's first step ([plan](m14-plan.md)). **It is at interface version 6, frozen 12-22 when its proof chain met the bar (section "Interface version 6"). Version 5 was frozen 12-20 by the test of 12-16, that real frames pass: the frames of 240 games an arm in which the model's seat pays, decides its cost parts and aims through its own asks pass every check the files hold (section "Interface version 5"; [record](m14-running-record.md), 12-20 06:25).** Version 4 is version 3 with the changes an Opus instance's review asked for the same night, after it found leaks the swap test could not see (section "The review of version 3"). Astra reviewed the first draft 12-16 and held that the sessions could not split on it ([review](../ops/gpt-v2-interface-review-2026-12-16.md)). An Opus instance attacked the second draft with code the same day and held that no session should start before three changes ([review](../ops/opus-v2-interface-review-2026-12-16.md)); the three are made in the files, and the section "The second draft's review" says what the fork now owes. The [contracts](v2-contracts.md) stay the prose; the files in `anvil/v2/contract/` are their executable form, and `tests/test_v2_contract.py` holds them together. Version 4 was frozen 12-16 on 240 heuristic games written by a prototype (section "Real frames"). The pin has held version 6 since 12-22. **Version 7 is proposed and waits on the user (section "Interface version 7").**
 
 ## What is frozen
 
@@ -314,6 +314,58 @@ On the 240 pairs and seeds of the controller's proof, pool `cf2ca6ba`, seat 0 v2
 - **A missed line is fixed before the pin moves and the chain is run again whole,** and an independent reviewer reads the raw frames, the independently specified witnesses and each case's result before the pin moves.
 
 **A fault `record` with no void.** An ask whose options a frame cannot hold is counted as the fault `record` and as `rowless:<callback>`. No record is lost: no row is written, the heuristic answers, and the game stands. The header of `callbacks.yaml` says such a game is void, and is corrected with the fork's next change (`O-208`).
+
+## Interface version 7 (proposed 12-23, not agreed)
+
+**The recommendation is one more version before the teacher's labels are written.** [Astra](../ops/gpt-v6-frozen-review-2026-12-23.md) and [Neon](../ops/neon-v6-frozen-review-2026-12-23.md) each held the labels on version 6 without seeing the other's report, and six checkers confirmed the main reasons. The labels are not written yet, so a change now costs a proof chain and no corpus. Nothing here is built.
+
+### What the seat is shown (the fork, in fields that exist)
+
+1. **Every permanent's characteristics can be recovered.** `ty`, `col` and `kw` are written for every token, every face but the front and every copy an effect changed. A back face is named as itself.
+2. **One card has one name** in the observation, the options, the stack and the events.
+3. **A public card keeps its name as it leaves play,** in its move and in the triggers from it. The seat that tutored a card to the top of its library still knows it after the shuffle.
+4. **A `Value` event keeps its text** where the value is a colour, a land type or a player.
+
+### The recorded seat is asked as the served seat is (the fork)
+
+5. **Recorded combat is played again step by step** from the board before the declaration, so no ask shows its own answer.
+6. **Build 1's sixth item is part of this version:** targets, X, divisions, mana sources, cost parts and convoke colours, with `need` and `par`.
+7. **No ask is written that was no choice:** a cost that cannot be paid, an option whose required target has no candidate, or the single asks nested in a set ask.
+8. **Vote, discard-unless and exert are asked,** and every catalogue ask left out is counted.
+
+### New fields (the format)
+
+9. **A stack entry says what the spell is doing:** its modes, its targets by part, X, divisions, kicker, what was paid and a trigger's cause. The cast's history event carries the same.
+10. **Public state that is missing:** the first player at the mulligan, an enchanted player, linked cards, the dungeon's room, a class's level, speed, the Ring, the restriction on floating mana, the face of a two-faced land, and goad and the marks like it.
+11. **A prompt names its object** (`subj`) where it has one.
+
+### Legal answers (the fork)
+
+12. **A mode budget is written and enforced.**
+13. **A source of two or more mana asks for its colours in a payment,** and a source of one asks where the spell counts colours.
+14. **Block menus are read again before each blocker.** An all-or-none choice stays one. The engine's divider entries leave the source lists.
+15. **The small ones of the reviews:** Flagbearer with several targets, forage beside a Food, and convoke's colourless pick with no generic part left.
+
+### Python, in Build 2 and not in the pin
+
+16. Partner commanders are named by place. Earlier answers of one resolution are pending answers. The order of a pending scry or sacrifice does not show in the input. Chosen names use the card table. A name menu fits the encoder. The decoder has no dead end under a budget with an excluded answer. Cut menus and name labels that read hidden cards are not trained on.
+17. Before an outcome source runs: the trace does not advance on an ask with one answer, and the void rule of `O-193` holds.
+
+### The bar's new lines
+
+The earlier bars asked whether a seat is shown what it must not see. These ask whether what it is shown is right and enough.
+
+18. Changing a recorded answer does not change that ask's input.
+19. Changing a public fact changes the input, over every public field of the engine's card and player.
+20. A recorded action played through the served seat meets the same asks, menus and views.
+21. Every permanent's characteristics are recovered from its name's row or its fields.
+
+### Left out by name
+
+- **The rules faults of the heuristic and of one card script** (`O-210`). Fixing them changes the games the era's figures were read on. They wait for the next boundary, and the heuristic's illegal actions are left out of the labels.
+- **A format for votes and grouped choices beyond point 8,** due before the precon corpus.
+- **Coin and clash winners, and surveil's graveyard order.**
+- **K'rrik with Phyrexian mana, floating mana that hides other mana, and a planeswalker's lethal damage** (`O-212`). Each has another line of play or was never seen.
 
 ## At a fork bump
 
