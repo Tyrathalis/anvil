@@ -261,11 +261,15 @@ def cmd_same(args: argparse.Namespace) -> int:
 def cmd_rows(args: argparse.Namespace) -> int:
     """The result rows of two runs, every field but the wall time. It is the read of the writer against no
     writer: an arm that writes no frame has no events to compare, and a game that plays differently differs
-    in its turns, its count of priority windows or its winner sooner or later."""
+    in its turns, its count of priority windows or its winner sooner or later. A loop made only of probes is
+    named `loop:probe:<method>` where a frame is written and `loop:<method>` where none is (ADR-0147), so the
+    two names are read as one cap."""
     def rows(run: Path) -> dict[int, str]:
         out: dict[int, str] = {}
         for line in (run / "games.jsonl").read_text().splitlines():
             d = json.loads(line)
+            if isinstance(d.get("cap"), str):
+                d["cap"] = re.sub(r"^loop:probe:", "loop:", d["cap"])
             out[d["i"]] = json.dumps({k: v for k, v in sorted(d.items()) if k != "ms"})
         return out
 

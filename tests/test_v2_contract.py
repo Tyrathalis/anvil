@@ -1119,6 +1119,19 @@ ENCODED_ON_A_VARIANT = {
     "a reader that counts the engine ids of the hidden cards as a pending answer (the encoded input)": "aliases"}
 
 
+def test_the_swap_keeps_another_seats_open_action_and_its_events_together():
+    """The remake renumbers an action on its events and on the ask that opened it alike. With the ask's number left
+    as it was, the reader held none of the action's events back, and the swap reported a leak in every game that
+    ended inside another seat's action (the proof chain of 12-22)."""
+    game = {"k": "game", "players": [{"name": "a", "deck": "a"}, {"name": "b", "deck": "b"}]}
+    ev = {"k": "ev", "c": 0, "s": 0, "t": 1, "ph": "MAIN1", "kind": "CardTapped", "act": 4,
+          "f": {"card": {"e": 1, "n": "Forest"}, "tapped": True}}
+    dec = {"k": "dec", "s": 0, "t": 1, "ph": "MAIN1", "p": 1, "act": 4, "call": 0}
+    out = frame_check().remake([game, dec, ev], 0)
+    acts = {r["k"]: r["act"] for r in out if "act" in r}
+    assert acts["dec"] == acts["ev"] != 4
+
+
 def test_the_swap_compares_the_encoded_input_on_every_remake_variant(monkeypatch):
     """Interface version 6, point 12, after the reviews of 12-21 (`O-192`): the encoded input was compared on
     the base remake alone. Three readers leak, as a pending answer, one thing the base remake keeps and one

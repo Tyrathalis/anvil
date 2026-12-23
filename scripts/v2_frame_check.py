@@ -462,7 +462,9 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
     for r in records:
         if cut and r["k"] == "dec" and r["p"] != seat:
             # another seat's ask is, to this seat, the seat, the action and the call (point 12)
-            out.append({k: r[k] for k in ("k", "s", "t", "p", "act", "call") if k in r})
+            r = {k: r[k] for k in ("k", "s", "t", "p", "act", "call") if k in r}
+            renumber(r)                             # as the action's events are, or the reader takes them for no seat's
+            out.append(r)
             continue
         if cut and r["k"] == "ret" and asked_by.get(r["s"], seat) != seat:
             out.append({"k": "ret", "s": r["s"], "by": "stock"})

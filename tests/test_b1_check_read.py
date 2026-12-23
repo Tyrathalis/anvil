@@ -109,3 +109,17 @@ def test_an_audit_arm_whose_judge_never_ran_fails(tmp_path: Path) -> None:
 def test_a_play_the_wide_pass_alone_pays_fails(tmp_path: Path) -> None:
     write_run(tmp_path, [(0, [end({**SOUND, "judge:open>cut:wide_only": 1, "judge_unsound": 1})])])
     assert read(tmp_path) == 3
+
+
+def test_the_rows_of_a_written_game_and_an_unwritten_one_name_a_loop_of_probes_alike(tmp_path: Path) -> None:
+    """The frame's writer names a loop made only of probes apart, and the game is the same (the proof chain of
+    12-22, game 98). A cap of another method still differs."""
+    def run(name: str, cap: str | None) -> str:
+        (tmp_path / name).mkdir()
+        row = {"i": 0, "status": "draw", "turns": 28, "cap": cap, "ms": len(name)}
+        (tmp_path / name / "games.jsonl").write_text(json.dumps(row) + "\n")
+        return str(tmp_path / name)
+
+    a = run("written", "loop:probe:chooseCardsForConvokeOrImprovise")
+    for other, rc in (("loop:chooseCardsForConvokeOrImprovise", 0), ("loop:chooseNumber", 3), (None, 3)):
+        assert b1_check_read.cmd_rows(argparse.Namespace(a=a, b=run(f"b{other}", other), games=1)) == rc
