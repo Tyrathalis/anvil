@@ -247,6 +247,7 @@ def build() -> list[dict[str, Any]]:
     f.ev("Shown", {"cards": [{"e": 41, "n": "Swords to Plowshares", "see": [1]}], "zone": "hand",
                    "owner": {"pi": 1}, "how": "look"}, 15, see=[1])
     f.ev("Shuffle", {"player": {"pi": 1}}, 15)
+    f.ev("SpellResolved", {"spell": {"e": 13, "ak": E2}, "hasFizzled": False}, 15)
 
     # An attack is the attackers and then a defender for each that has more than one. The engine judges it
     # whole. The first declaration is refused: a redo closes its call, and the asks that follow are a new
@@ -395,7 +396,7 @@ def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         {"e": 81, "n": "Isochron Scepter", "z": "battlefield", "c": 1, "link": [{"e": 82, "n": "Lightning Helix"}]},
         {"e": 82, "n": "Lightning Helix", "z": "exile", "c": 1},
         {"e": 83, "n": "Mosswort Bridge", "z": "battlefield", "c": 1, "link": [{"e": 84, "n": "Time Warp", "see": [1]}]},
-        {"e": 84, "n": "Time Warp", "z": "exile", "c": 1, "fd": 1, "vis": [1]},
+        {"e": 84, "n": "Time Warp", "z": "exile", "c": 1, "fd": 1, "vis": [1], "st": ["door:Vault"]},
         {"e": 85, "n": "Undercity", "z": "command", "c": 0, "room": "Secret Entrance"},
         {"e": 87, "n": "Druid Class", "z": "battlefield", "c": 0, "lvl": 2},
         {"e": 88, "n": "Bottomless Pool", "z": "battlefield", "c": 0, "st": ["door:Bottomless Pool"]},

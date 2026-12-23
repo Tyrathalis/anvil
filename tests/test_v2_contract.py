@@ -1056,11 +1056,11 @@ def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
 
 
 def test_the_frame_checks_self_test_holds_on_the_fixture():
-    """The weakened readers of versions 5 and 6 and the broken marks are caught on the fixture, but those the
+    """The weakened readers of versions 5 to 7 and the broken marks are caught on the fixture, but those the
     fixture holds no shape for: they are held on real frames."""
     v2_frame_check = frame_check()
     lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
-    assert lines[0] == "the reader as it is: passes" and len(lines) == 51
+    assert lines[0] == "the reader as it is: passes" and len(lines) == 53
     # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
     # frames. Every reader of version 5 and every broken mark is caught on the fixture.
     first = next(i for i, ln in enumerate(lines) if "id of an engine call" in ln)
@@ -1073,10 +1073,10 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
                     "a reader that gives a hidden card's counts of lost sight",
                     "a frame whose library places are mirrored, bottom for top"}
     failed = v2_frame_check.self_test_failed(new)
-    assert len(new) == 37 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
+    assert len(new) == 39 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
     # two of the refused are the call rules of the proofs' review of 12-19: a call made inside another call
     # than it was, and a payment's need that grows
-    assert sum(ln.split(": ", 1)[1].startswith("caught") for ln in new) == 19
+    assert sum(ln.split(": ", 1)[1].startswith("caught") for ln in new) == 21
     assert sum(ln.endswith(": refused") for ln in new) == 15
     assert "a reader that gives the length of a hidden card's choices: caught (by the remake that varies lengths)" in new
     assert "a reader that gives another seat's answers as pending (the encoded input): caught" in new
@@ -1160,9 +1160,9 @@ def test_the_swap_of_a_seat_names_the_variant_the_encoded_input_moved_with(monke
     assert check.swap_seat(records, 0, check.seat_input(records, 0), tables)[0] == []
     pend = store.SeatReader._pending
 
-    def lengths(self, dec):
+    def lengths(self, dec, ask):
         hidden = [c for c in (dec.get("obs") or {}).get("ents", ()) if not K.sees(c, self.seat)]
-        return pend(self, dec) + [{"cb": "leak", "num": sum(len(c.get("cho", ())) for c in hidden)}]
+        return pend(self, dec, ask) + [{"cb": "leak", "num": sum(len(c.get("cho", ())) for c in hidden)}]
 
     monkeypatch.setattr(store.SeatReader, "_pending", lengths)
     problems, _ = check.swap_seat(records, 0, check.seat_input(records, 0), tables)

@@ -167,6 +167,50 @@ def test_a_sampled_answer_depends_on_its_seed_and_not_on_its_batch():
         decode.act(net, enc, asks, span=SPAN, greedy=False)
 
 
+def name_ask(n: int, form: str = "one", **more) -> store.Position:
+    """A position whose options are card names: one of the table's three, the rest outside it."""
+    pos = hand_ask(form, 3, cb="chooseCardName(SpellAbility,Predicate,String,String)", **more)
+    names = ["Counterspell", *(f"name {i}" for i in range(n - 1))]
+    pos.ask["opts"] = [{"id": {"sy": x, "sp": "card"}} for x in names]
+    return pos
+
+
+def test_a_menu_of_every_name_of_the_precon_pool_is_answered_whole():
+    """Interface version 7, point 16: 6,864 names against a limit of 2,048 tokens. A name is a loose token, so
+    the trunk reads the position and not the menu, and the served and the recomputed log probability are one."""
+    net = small_net(3)
+    pos = [name_ask(6864, min=1, max=1), hand_ask("order", 5), name_ask(3, "set", min=0, max=3), number_ask(0, 500)]
+    enc = encoded(pos)
+    assert enc[0].n_loose == 6864 and enc[0].n_tok < 20 and enc[1].n_loose == 0
+    b = B.collate(enc)
+    assert b.pad.shape[1] == max(e.n_tok for e in enc) and int(b.n_loose) == 6867
+    replies = decode.act(net, enc, [p.ask for p in pos], span=SPAN, greedy=False, seeds=[1, 2, 3, 4])
+    for p, r in zip(pos, replies):
+        assert C.check_answer(p.ask, r.ans) == []
+        assert abs(sum(r.logp) - logp_of(net, p, r.ans).item()) < 1e-8
+
+
+def test_a_name_beside_another_option_is_scored_at_its_own_place():
+    """The names are encoded after the other options, and each score stands at its option's place."""
+    net = small_net(4)
+    mixed = name_ask(4, min=1, max=1)
+    mixed.ask["opts"].insert(1, {"id": {"lit": "none"}})
+    (e,) = encoded([mixed])
+    assert e.n_loose == 4 and e.opt_tok[1] == e.n_tok - 1
+    turned = name_ask(4, min=1, max=1)
+    turned.ask["opts"] = [mixed.ask["opts"][i] for i in (1, 4, 0, 3, 2)]
+    for place, old in enumerate((1, 4, 0, 3, 2)):
+        assert abs(logp_of(net, mixed, {"picks": [old]}) - logp_of(net, turned, {"picks": [place]})) < 1e-9
+
+
+def test_a_loose_option_and_its_pick_give_the_leaves_a_gradient():
+    net = small_net()
+    pos = [name_ask(3, "set", min=2, max=2)]
+    b = B.collate(encoded(pos), [B.answer_steps(pos[0].ask, {"picks": [0, 2]}, SPAN)])
+    torch.nn.functional.cross_entropy(net(b)["scores"], b.step_label).backward()
+    assert float(net.loose[-1].weight.grad.abs().sum()) > 0
+
+
 # --- the charter's two tests -------------------------------------------------------------
 
 

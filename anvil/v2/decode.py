@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+import numpy as np
 import torch
 
 from anvil.v2 import batch as B
@@ -51,9 +52,10 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
         raise ValueError("a sampled answer needs a seed for each position")
     dev = next(net.parameters()).device
     b = B.collate(encoded).to(dev)
-    feats = net.encode(b)
+    feats, vectors = net.encode(b)
     state, ask_out = feats[:, 0], net._ask(feats, b)
-    opts = net.option_candidates(feats, b)
+    keys = net.key(vectors)
+    first = b.opt_first.tolist()
     value = torch.sigmoid(net.value(feats).double()).tolist()
     alloc = torch.sigmoid(net.allocation(feats, b).double()).tolist()
     n = len(encoded)
@@ -88,18 +90,24 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
             break
         idx = torch.tensor([i for i, _, _ in todo], device=dev)
         n_c = max(len(r) if r is not None else max(o) + 1 for _, o, r in todo)
-        cand = torch.zeros(len(todo), n_c, net.d, dtype=feats.dtype, device=dev)
-        open_ = torch.zeros(len(todo), n_c, dtype=torch.bool, device=dev)
-        for k, (i, opened, runs) in enumerate(todo):
-            open_[k, opened] = True
+        numbers = [B.number_features(runs, asks[i]["lo"], asks[i]["hi"]) for i, _, runs in todo if runs is not None]
+        step_vecs, step_keys = vectors, keys
+        if numbers:
+            made = net.number_candidates(torch.from_numpy(np.concatenate(numbers)).to(dev)).to(vectors.dtype)
+            step_vecs, step_keys = torch.cat([vectors, made]), torch.cat([keys, net.key(made)])
+        vec: list[np.ndarray] = []                          # each step's open candidates, by their vectors
+        at = len(vectors)
+        for i, opened, runs in todo:
             if runs is None:
-                width = min(n_c, opts.shape[1])
-                cand[k, :width] = opts[i, :width]
+                vec.append(B.option_vectors(np.asarray(opened), first[i]))
             else:
-                a = asks[i]
-                f = torch.from_numpy(B.number_features(runs, a["lo"], a["hi"])).to(dev)
-                cand[k, : len(runs)] = net.number_candidates(f).to(cand.dtype)
-        scores = net.scores(state[idx], ask_out[idx], mem[idx], place[idx], cand, open_)
+                vec.append(at + np.asarray(opened))
+                at += len(runs)
+        q = net.queries(state[idx], ask_out[idx], mem[idx], place[idx])
+        scores = net.scores(
+            q, step_keys, torch.tensor([k for k, (_, o, _) in enumerate(todo) for _ in o], device=dev),
+            torch.tensor([c for _, o, _ in todo for c in o], device=dev),
+            torch.from_numpy(np.concatenate(vec)).to(dev), n_c)
         lp = torch.log_softmax(scores.double() / (1.0 if greedy else temperature), -1).cpu()
         for k, (i, opened, runs) in enumerate(todo):
             row = lp[k]
@@ -122,7 +130,8 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
             else:
                 picks[i].append(c - 1)
             if not done[i]:
-                left = net.memory(cand[k, c].unsqueeze(0), place[i].unsqueeze(0))[0]
+                taken = int(vec[k][opened.index(c)])
+                left = net.memory(step_vecs[taken].unsqueeze(0), place[i].unsqueeze(0))[0]
                 mem[i] = mem[i] + left
                 place[i] += 1
     return [Reply(answers[i], logp[i], value[i], alloc[i],

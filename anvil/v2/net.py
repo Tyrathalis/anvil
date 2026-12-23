@@ -6,8 +6,9 @@ The input is `encode.Encoded` positions, collated by `batch.collate`: tokens of
 typed leaves, with no fixed width. One trunk reads every token. Three outputs
 read the trunk after its output norm:
 
-- **The scorer.** A candidate is an option's token after the trunk, a number
-  built from its own features and its place in the legal range, or the stop.
+- **The scorer.** A candidate is an option's token after the trunk, a card's
+  name built from its token's leaves outside the trunk, a number built from its
+  own features and its place in the legal range, or the stop.
   Every answer is decoded one pick at a time against `contract.open_picks`
   (the charter's decision 3); a pick is fed back with its place in the answer,
   so two answers that differ only in order give different states (4.1.6). A
@@ -133,6 +134,7 @@ class V2Net(nn.Module):
         self.stop = nn.Parameter(torch.zeros(d))
         nn.init.normal_(self.stop, std=0.02)
         self.num_cand = _mlp(D_NUM_CAND, d)
+        self.loose = _mlp(d, d)                   # an option the trunk does not read: a card's name
         self.key = _mlp(d, d)
         self.query = _mlp(3 * d, d)
         self.pick_mem = _mlp(d + D_NUM, d)        # a pick and its place in the answer
@@ -181,7 +183,7 @@ class V2Net(nn.Module):
             "leaves": [self.sym, self.card_id, self.card_fuse, self.abil_proj, self.num_proj,
                        self.ptr_proj, self.bind, self.tok_norm],
             "trunk": [self.trunk, self.out_norm],
-            "scorer": [self.num_cand, self.key, self.query, self.pick_mem, self.count_proj],
+            "scorer": [self.num_cand, self.loose, self.key, self.query, self.pick_mem, self.count_proj],
             "value": [self.value_head],
             "alloc": [self.alloc_head],
         }
@@ -194,8 +196,9 @@ class V2Net(nn.Module):
 
     # --- the trunk ----------------------------------------------------------------
 
-    def tokens(self, b: Any) -> torch.Tensor:
-        """The token vectors before the trunk: each the sum of its leaves. (B, T, d)."""
+    def tokens(self, b: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        """The token vectors before the trunk: each the sum of its leaves. The
+        trunk's (B, T, d), and the loose tokens' (N, d)."""
         d = self.d
         dt = self.sym.weight.dtype
         path = self.sym(b.leaf_path).sum(1)                       # (L, d)
@@ -222,13 +225,19 @@ class V2Net(nn.Module):
             vec = torch.where(bound.unsqueeze(-1),
                               self.bind(torch.cat([path, payload], -1)).to(path.dtype), path)
         n_b, n_t = b.pad.shape
-        flat = torch.zeros(n_b * n_t, d, dtype=vec.dtype, device=vec.device)
-        flat = flat.index_add(0, b.leaf_tok, vec)
-        return self.tok_norm(flat.view(n_b, n_t, d))
+        flat = torch.zeros(n_b * n_t + int(b.n_loose), d, dtype=vec.dtype, device=vec.device)
+        flat = self.tok_norm(flat.index_add(0, b.leaf_tok, vec))
+        return flat[: n_b * n_t].view(n_b, n_t, d), flat[n_b * n_t:]
 
-    def encode(self, b: Any) -> torch.Tensor:
-        """The trunk's output after its norm. (B, T, d)."""
-        return self.out_norm(self.trunk(self.tokens(b), src_key_padding_mask=b.pad))
+    def encode(self, b: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        """The trunk's output after its norm, (B, T, d), and the vectors of the
+        stop and of every option of the batch, (1 + O, d): the candidates that
+        are not numbers. An option in the trunk is its token's output, and a
+        loose one its token through a layer of its own."""
+        toks, loose = self.tokens(b)
+        feats = self.out_norm(self.trunk(toks, src_key_padding_mask=b.pad))
+        every = torch.cat([feats.reshape(-1, self.d), self.loose(loose).to(feats.dtype)])
+        return feats, torch.cat([self.stop.to(feats.dtype).unsqueeze(0), every[b.opt_at]])
 
     # --- the outputs --------------------------------------------------------------
 
@@ -249,15 +258,6 @@ class V2Net(nn.Module):
     def _ask(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
         return feats[torch.arange(feats.shape[0], device=feats.device), b.ask_tok]
 
-    def option_candidates(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
-        """A position's candidates that are tokens: the stop, then each option.
-        (B, 1 + K, d); a place past a position's options is zeros."""
-        n_b = feats.shape[0]
-        idx = b.opt_tok.clamp(min=0)
-        opts = feats.gather(1, idx.unsqueeze(-1).expand(-1, -1, self.d))
-        opts = opts * (b.opt_tok >= 0).unsqueeze(-1)
-        return torch.cat([self.stop.to(feats.dtype).expand(n_b, 1, -1), opts], 1)
-
     def number_candidates(self, feat: torch.Tensor) -> torch.Tensor:
         """Candidates that are numbers, from `batch.number_features`. (..., F) -> (..., d)."""
         return self.num_cand(feat.to(self.num_cand[0].weight.dtype))  # type: ignore[union-attr]
@@ -269,14 +269,21 @@ class V2Net(nn.Module):
         dt = self.sym.weight.dtype
         return self.pick_mem(torch.cat([picked.to(dt), number_features(place).to(dt)], -1))
 
-    def scores(self, state: torch.Tensor, ask: torch.Tensor, mem: torch.Tensor,
-               n_picked: torch.Tensor, cand: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
-        """One decoder step for N answers. state, ask, mem (N, d); n_picked (N,);
-        cand (N, C, d); open_ (N, C). Scores (N, C), closed candidates at NEG."""
+    def queries(self, state: torch.Tensor, ask: torch.Tensor, mem: torch.Tensor,
+                n_picked: torch.Tensor) -> torch.Tensor:
+        """One decoder step's query for each of N answers. state, ask, mem (N, d); n_picked (N,)."""
         mem = mem + self.count_proj(number_features(n_picked).to(self.sym.weight.dtype))
-        q = self.query(torch.cat([state, ask, mem], -1))
-        s = (self.key(cand) @ q.unsqueeze(-1)).squeeze(-1) / self.d ** 0.5
-        return s.masked_fill(~open_, NEG)
+        return self.query(torch.cat([state, ask, mem], -1))
+
+    def scores(self, q: torch.Tensor, keys: torch.Tensor, step: torch.Tensor, place: torch.Tensor,
+               vec: torch.Tensor, width: int) -> torch.Tensor:
+        """The scores of N steps' open candidates in a table (N, width), closed
+        places at NEG. `q` (N, d) are the queries and `keys` (V, d) the keys of
+        the vectors; candidate i stands at `place[i]` of step `step[i]` and is
+        vector `vec[i]`. The trainer and the server both score here."""
+        s = (keys[vec] * q[step]).sum(-1) / self.d ** 0.5
+        out = torch.full((q.shape[0], width), NEG, dtype=s.dtype, device=s.device)
+        return out.index_put((step, place), s)
 
     def forward(self, b: Any) -> dict[str, torch.Tensor]:
         """Teacher-forced: every decoder step of every answer in the batch.
@@ -286,29 +293,15 @@ class V2Net(nn.Module):
         position's stop and options, or the numbers of its level; its memory
         holds the picks before it in the same answer (`b.pair_src`,
         `b.pair_dst`)."""
-        feats = self.encode(b)
+        feats, vectors = self.encode(b)
         out = {"feats": feats, "value": self.value(feats), "alloc": self.allocation(feats, b)}
-        n_s = b.step_pos.shape[0]
-        if n_s == 0:
+        if b.step_pos.shape[0] == 0:
             out["scores"] = feats.new_zeros(0, 1)
             return out
-        cand = self.step_candidates(feats, b)
-        picked = cand[torch.arange(n_s, device=cand.device), b.step_label.clamp(min=0)]
-        left = self.memory(picked, b.step_place)
+        vectors = torch.cat([vectors, self.number_candidates(b.num_feat).to(vectors.dtype)])
+        left = self.memory(vectors[b.step_vec], b.step_place)
         mem = torch.zeros_like(left).index_add(0, b.pair_dst, left[b.pair_src])
-        out["scores"] = self.scores(feats[b.step_pos, 0], self._ask(feats, b)[b.step_pos], mem,
-                                    b.step_place, cand, b.step_open)
+        q = self.queries(feats[b.step_pos, 0], self._ask(feats, b)[b.step_pos], mem, b.step_place)
+        out["scores"] = self.scores(q, self.key(vectors), b.cand_step, b.cand_place, b.cand_vec,
+                                    b.step_open.shape[1])
         return out
-
-    def step_candidates(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
-        """Each step's candidates. (S, C, d)."""
-        opt = self.option_candidates(feats, b)                    # (B, 1 + K, d)
-        n_c = b.step_open.shape[1]
-        cand = feats.new_zeros(b.step_pos.shape[0], n_c, self.d)
-        is_num = b.step_num
-        if (~is_num).any():
-            take = opt[b.step_pos[~is_num]]
-            cand[~is_num, : take.shape[1]] = take
-        if is_num.any():
-            cand[is_num] = self.number_candidates(b.num_feat[is_num]).to(cand.dtype)
-        return cand

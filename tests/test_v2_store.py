@@ -181,7 +181,7 @@ def test_a_window_over_its_limit_is_counted_and_never_cut_silently():
 def test_the_asks_of_one_engine_call_are_one_declaration():
     """A block is an ask for each creature and the engine judges it whole: no event tells the seat
     what it answered for the first blocker when it is asked about the second. The asks are joined by
-    their call and by nothing else: an event or an ask of another call may stand between them, and a
+    their call: an event or an ask of another call may stand between them, and a
     refused call's answers reach no later ask."""
     game = records()[0]
     blk = "declareBlockers(Player,Combat)"
@@ -199,7 +199,7 @@ def test_the_asks_of_one_engine_call_are_one_declaration():
     recs = (block(1, 7, 0) + block(2, 7, 1) + [_event("Shuffle", 3, player={"pi": 0})] + other
             + block(3, 7, 2) + [redo] + block(4, 10, 0, catt=1) + block(5, 10, 1, catt=1))
     pos = _feed(store.SeatReader(game, 0), recs)
-    assert [len(p.pending) for p in pos] == [0, 1, 0, 2, 0, 1]
+    assert [len(p.pending) for p in pos] == [0, 1, 2, 3, 1, 2]          # call 8 is of the same resolution, and call 7 went
     assert pos[1].pending[0]["step"] == "blocker" and len(pos[1].pending[0]["picks"]) == 1
     # another seat's redo of a call with the same id takes nothing from this seat
     reader = store.SeatReader(game, 0)
@@ -242,7 +242,7 @@ def test_every_position_of_the_fixture_encodes_and_points_at_its_options():
             e = enc.encode(p)
             n += 1
             assert len(e.opt_tok) == len(p.ask.get("opts", []))
-            assert e.leaf_tok.max() < e.n_tok and len(set(e.opt_tok.tolist())) == len(e.opt_tok)
+            assert e.leaf_tok.max() < e.n_tok + e.n_loose and len(set(e.opt_tok.tolist())) == len(e.opt_tok)
     assert n and enc.counts["positions"] == n
 
 
@@ -402,7 +402,7 @@ def test_a_stack_option_points_at_the_entry_at_its_place_and_no_other_of_its_hos
     assert rows == {at: len(ents) + len(stack) - 1 - at for at in (0, 1, 2)}
     assert stack[len(stack) - 1 - 1]["e"] == stack[len(stack) - 1 - 2]["e"]      # the two of one host
     # an entry's target that is another entry is the same pointer
-    target = np.asarray(enc._path("stack.tgt[0].e"))
+    target = np.asarray(enc._path("stack.nodes[0].tgt[0].e"))
     aimed = e.leaf_row[(e.leaf_kind == encode.PTR) & (e.leaf_path == target).all(1)].tolist()
     assert aimed == [len(ents) + len(stack) - 1 - 0]
 
@@ -548,3 +548,118 @@ def test_a_number_candidate_tells_the_maximum_from_two_under_it():
     g = B.number_features(B.number_runs(0, 7, 64), 0, 7)
     assert not np.allclose(f[7], g[7])                 # 7 of 0..9 is not 7 of 0..7
     assert f[9, -1] == 1 and f[7, -1] == 0 and g[7, -1] == 1 and f[0, -2] == 1
+
+
+# --- interface version 7 -----------------------------------------------------------
+
+
+def _choice(s: int, call: int, form: str, opts: list[dict], picks: list[int], **more) -> list[dict]:
+    ask = _ask(s, 3, more.pop("cb", "chooseCardsForEffect(CardCollectionView,SpellAbility,String,int,int,boolean,Map)"),
+               form=form, opts=opts, min=len(picks), max=len(picks), call=call, ci=0, **more)
+    ask["obs"]["ents"] = [{"e": e, "n": f"card {e}", "z": "battlefield", "c": 0} for e in range(50, 60)]
+    return [ask, {"k": "ret", "s": s, "by": "model", "ans": {"picks": picks},
+                  "mdl": {"logp": [-0.1] * len(picks), "temp": 1.0}}]
+
+
+CARDS = [{"id": {"e": e}} for e in (50, 51, 52)]
+
+
+def test_the_answers_of_one_resolution_are_given_as_pending():
+    """Two asks of one resolution are two engine calls, and no event need tell the second what the first
+    answered. An ability that resolved, or a priority ask, ends the stretch."""
+    game = records()[0]
+    resolved = _event("SpellResolved", 3, spell={"e": 50, "n": "card 50"}, hasFizzled=False)
+    first, second = _choice(1, 7, "one", CARDS, [0], host=57), _choice(2, 8, "one", CARDS, [1], host=57, ak="a" * 16)
+    priority = _ask(5, 3, "chooseSpellAbilityToPlay()", form="one", opts=[{"id": {"lit": "pass"}}], call=9)
+    for between, want in (([], 1), ([resolved], 0), ([priority], 0)):
+        pos = _feed(store.SeatReader(game, 0), first + between + second)
+        assert len(pos[-1].pending) == want
+    pos = _feed(store.SeatReader(game, 0), first + second)
+    assert pos[1].pending[0]["cb"].startswith("chooseCardsForEffect") and len(pos[1].pending[0]["picks"]) == 1
+
+
+def test_a_single_pick_nested_in_a_set_ask_does_not_show_the_set_its_answer():
+    """The heuristic answers some set asks by asking itself for single cards. The set's label holds that pick."""
+    game = records()[0]
+    single = _choice(1, 7, "one", CARDS[:2], [0], host=57, ak="a" * 16)
+    whole = _choice(2, 8, "set", CARDS, [0, 2], host=57, ak="a" * 16)
+    reader = store.SeatReader(game, 0)
+    assert [len(p.pending) for p in _feed(reader, single + whole)] == [0, 0]
+    assert reader.counts["nested_single_withheld"] == 1
+    # another ability's set over the same cards is another question
+    other = _choice(2, 8, "set", CARDS, [0, 2], host=57, ak="b" * 16)
+    assert [len(p.pending) for p in _feed(store.SeatReader(game, 0), single + other)] == [0, 1]
+
+
+def test_a_pending_set_shows_its_cards_and_not_the_order_they_were_picked_in():
+    """A scry keeps a set and then orders it: the order the set was given in was the order's own label."""
+    game = records()[0]
+    order = _choice(2, 7, "order", CARDS, [2, 0, 1])
+    seen = [_feed(store.SeatReader(game, 0), _choice(1, 7, "set", CARDS, list(picks)) + order)[1].pending
+            for picks in ((2, 0, 1), (0, 1, 2), (1, 2, 0))]
+    assert seen[0] == seen[1] == seen[2] and len(seen[0][0]["picks"]) == 3
+    # an order's own picks keep their order
+    kept = [_feed(store.SeatReader(game, 0), _choice(1, 7, "order", CARDS, list(picks)) + order)[1].pending
+            for picks in ((2, 0, 1), (0, 1, 2))]
+    assert kept[0] != kept[1]
+
+
+def test_an_answer_that_gives_no_label_says_why_and_keeps_its_place():
+    by_s = {p.s: p for seat in (0, 1) for p in positions(seat)}
+    assert {s: p.unlearned for s, p in by_s.items() if p.unlearned}.items() >= {
+        42: "replay_failed:illegal", 43: "reads_hidden"}.items()
+    assert all(by_s[s].unlearned is None for s in (39, 40, 41, 44, 45, 46, 47))
+    assert by_s[42].stood and by_s[42].answer is not None
+    cut = [s for s, p in by_s.items() if "trunc" in p.ask]
+    assert cut and all(by_s[s].unlearned.startswith("trunc:") for s in cut)
+
+
+def test_a_stack_entrys_nodes_are_read_with_their_targets():
+    pos = next(p for p in positions(0) if p.s == 44)
+    enc, base = _paths(pos)
+    (entry,) = [s for s in pos.ask["obs"]["stack"] if "nodes" in s][:1]
+    assert {"num:stack.x", "num:stack.nodes[0].tgt[0].div", "num:stack.nodes[0].tgt[1].div"} <= set(enc.paths)
+    assert enc.paths["ptr:stack.nodes[0].tgt[0].e"] >= 1
+    assert any(p.startswith("num:stack.paid.") for p in enc.paths)
+    for change in (lambda n: n["tgt"].reverse(), lambda n: n["div"].reverse(), lambda n: n.update(ak="0" * 16)):
+        other = copy.deepcopy(pos)
+        change(next(s for s in other.ask["obs"]["stack"] if "nodes" in s)["nodes"][0])
+        assert not encode.same_input(base, encode.Encoder(tables()).encode(other))
+    assert entry["nodes"][0]["div"] == [1, 4]
+
+
+def test_an_events_stack_target_is_no_pointer_to_the_present_stack():
+    """`at` in an event is the place an entry had then. The entry that stands there now is another."""
+    pos = copy.deepcopy(next(p for p in positions(0) if p.s == 6))
+    top = pos.ask["obs"]["stack"][0]
+    pos.history = [{"t": 1, "ph": "MAIN1", "kind": "SpellAbilityCast", "f": {
+        "nodes": [{"ak": "a" * 16, "tgt": [{"e": 9999, "ns": "stack", "at": 0}]}]}}]
+    enc, _ = _paths(pos)
+    path = "event.f:SpellAbilityCast.nodes[0].tgt[0]"
+    assert enc.paths[f"sym:{path}.e"] == 1 and enc.paths[f"num:{path}.at"] == 1 and f"ptr:{path}.e" not in enc.paths
+    pos.history[0]["f"]["nodes"][0]["tgt"][0]["e"] = top["e"]
+    enc, _ = _paths(pos)
+    assert enc.paths[f"ptr:{path}.e"] == 1
+
+
+def test_partner_commanders_are_named_by_place_and_a_chosen_name_by_the_card_table():
+    pos = copy.deepcopy(next(p for p in positions(0) if p.s == 45))
+    pos.header = {**pos.header, "cmd": [["Counterspell", "Thundering Falls"], []]}
+    base = encode.Encoder(tables()).encode(pos)
+    turned = copy.deepcopy(pos)
+    turned.header["cmd"][0].reverse()
+    assert not encode.same_input(base, encode.Encoder(tables()).encode(turned))
+    card = next(c for c in pos.ask["obs"]["ents"] if "e" in c)
+    card["cho"] = {"nam": ["Counterspell"], "typ": "Elf"}
+    enc, _ = _paths(pos)
+    assert enc.paths["card:card.cho.nam[]"] == 1 and enc.paths["sym:card.cho.typ"] == 1
+
+
+def test_a_long_list_of_shown_cards_shares_no_place():
+    """A list of references is a set of pointers: past 32 cards the places ran together."""
+    pos = copy.deepcopy(next(p for p in positions(0) if p.s == 45))
+    pos.history = [{"t": 1, "ph": "MAIN1", "kind": "Shown", "f": {
+        "cards": [{"e": 1000 + i, "n": f"card {i}"} for i in range(60)]}}]
+    enc, _ = _paths(pos)
+    assert enc.counts["list_place_shared"] == 0
+    assert enc.paths["sym:event.f:Shown.cards[].n"] == 60
