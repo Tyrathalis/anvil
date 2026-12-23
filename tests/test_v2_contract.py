@@ -128,7 +128,8 @@ def test_fixture_fits_the_schema_and_the_frame_rules():
     assert {r["form"] for r in FRAME if r["k"] == "dec"} == set(K.FORMS)
     assert {r["by"] for r in FRAME if r["k"] == "ret"} == {
         "model", "stock", "forced", "fault", "coverage"}
-    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {"commit", "undo", "redo", "rollback", "drop"}
+    assert {r["m"] for r in FRAME if r["k"] == "mark"} == {
+        "commit", "undo", "redo", "rollback", "drop", "replay", "replay_failed"}
     # It holds every shape of interface version 5 (the program that writes it lists them).
     decs = [r for r in FRAME if r["k"] == "dec"]
     opts = [o for r in decs for o in r.get("opts", [])]
@@ -143,7 +144,7 @@ def test_fixture_fits_the_schema_and_the_frame_rules():
     assert any(c.get("ph") for c in ents)
     assert any(len(p.get("cdmg", ())) == 2 for r in decs if r.get("obs") for p in r["obs"]["players"])
     assert any(t.get("ns") == "stack" for r in decs if r.get("obs") for st in r["obs"]["stack"]
-               for t in st.get("tgt", ()))
+               for node in st.get("nodes", ()) for t in node.get("tgt", ()))
     assert FRAME[0]["asks"] == {"plain_taps": False, "cost_order": False}
 
 
@@ -402,7 +403,7 @@ def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
     labels give seat 0 the same asks, answers and history."""
     a, b = frame(), frame()
     # Plains and Swords to Plowshares are not swapped here: seat 0 is shown them before the game ends.
-    swap = {"Hidden Agenda Card": "Another Card", "Tundra": "Scrubland"}
+    swap = {"Hidden Agenda Card": "Another Card", "Tundra": "Scrubland", "Time Warp": "Time Stretch"}
 
     def remake(v, key=None):
         if isinstance(v, list):
@@ -422,7 +423,7 @@ def test_a_seats_whole_input_does_not_move_with_what_it_cannot_know():
         if r["k"] == "dec":
             if r.get("obs"):
                 r["obs"] = remake(r["obs"])
-            for k in ("opts", "host", "subj", "trunc"):
+            for k in ("opts", "host", "subj", "about", "trunc"):
                 if k in r:
                     r[k] = remake(r[k], k)
         elif r["k"] == "ev":
@@ -473,7 +474,7 @@ def test_a_reference_the_seat_may_not_see_is_hidden_wherever_it_stands():
     hidden = {"e": 44, "n": "Force of Will", "see": [1]}
     dec["opts"][0]["occ"] = {"cause": [{"k": "Card", "r": dict(hidden)}]}
     dec["obs"]["stack"] = [{"e": 13, "c": 0, "ak": dec["opts"][0]["id"]["ak"],
-                            "occ": {"cause": [{"k": "Card", "r": dict(hidden)}]}, "tgt": [dict(hidden)]}]
+                            "occ": {"cause": [{"k": "Card", "r": dict(hidden)}]}, "nodes": [{"ak": "00000000000000aa", "tgt": [dict(hidden)]}]}]
     K.validate(dec)
     before = len(view._alias)
     flat = json.dumps(view.ask(dec))
@@ -530,6 +531,8 @@ def test_a_seats_input_does_not_move_with_the_order_or_the_count_of_what_it_cann
                     pl["cdmg"].reverse()
         if isinstance(r.get("s"), int) and r["s"] >= 4 and r["k"] in ("dec", "ret", "ev", "mark"):
             r["s"] += 100
+        if "from" in r:
+            r["from"] += 100
         if "act" in r:
             r["act"] += 50
         for k in ("call", "par"):
@@ -848,7 +851,7 @@ BROKEN_V5 = {
     "stack_place_outside": (lambda f: by_s(f, 6)["opts"][2]["id"].update(at=3), "names stack entries [(149, 3)]"),
     "stack_host_disagrees": (lambda f: by_s(f, 6)["opts"][0]["id"].update(e=149, at=0),
                              "names stack entries [(149, 0)]"),
-    "stack_target_outside": (lambda f: by_s(f, 6)["obs"]["stack"][0]["tgt"][0].update(at=5),
+    "stack_target_outside": (lambda f: by_s(f, 6)["obs"]["stack"][0]["nodes"][0]["tgt"][0].update(at=5),
                              "names stack entries [(27, 5)]"),
     "ask_after_a_rollback": (lambda f: by_s(f, 24).update(act=3, ai=1), "of action 3, which is closed"),
     "rollback_then_commit": (lambda f: f.insert(f.index(mark(f, "rollback")) + 1,
@@ -1001,7 +1004,7 @@ def test_a_seat_is_given_the_fields_of_version_5_each_by_its_rule():
         entry = spell["obs"]["stack"][K.stack_index(spell["obs"], o["id"]["at"])]
         assert entry["e"] == o["id"]["e"] and o["id"]["ns"] == "stack"
     assert sorted(o["id"]["at"] for o in spell["opts"]) == [0, 1, 2]
-    aimed = spell["obs"]["stack"][0]["tgt"][0]
+    aimed = spell["obs"]["stack"][0]["nodes"][0]["tgt"][0]
     assert aimed == {"e": spell["obs"]["stack"][2]["e"], "ns": "stack", "at": 0}
     # a phased-out permanent is public, and commander damage comes by owner and place
     board = asks[16]["obs"]
@@ -1282,16 +1285,17 @@ def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swa
 
 
 def test_a_pick_is_open_exactly_where_some_answer_not_excluded_holds_it():
-    """Interface version 6, points 1 and 9: `open_picks` with `out` is the fork's `V2Ask.open`, which closes a
-    pick at any depth where every whole answer that holds it is excluded. Held against a brute force."""
-    import collections
+    """`open_picks` opens a pick exactly where some whole answer holds it that the ask's sizes and its budget allow
+    and that no failed prefix excludes, and the stop where the picks are such an answer. Held against a brute force
+    over both conditions together: version 6 judged them apart, and a budget with an excluded pair was a dead end
+    (Astra's review of 12-23, finding 7). The fork's `V2Ask.open` owes the same rule."""
     import itertools
     import random
 
     rng = random.Random(20261220)
-    checked = 0
-    for _ in range(600):
-        form = rng.choice(["set", "one"])
+    checked = collections.Counter()
+    for _ in range(2500):
+        form = rng.choice(["set", "set", "one"])
         n = rng.randint(1, 4)
         rep = form == "set" and rng.random() < 0.4
         lo, hi = (1, 1) if form == "one" else sorted((rng.randint(0, 3), rng.randint(0, 4)))
@@ -1300,10 +1304,20 @@ def test_a_pick_is_open_exactly_where_some_answer_not_excluded_holds_it():
         every = [c for k in range(lo, top + 1) for c in combos(range(n), k)]
         if not every:
             continue
-        out = rng.sample(every, rng.randint(1, min(3, len(every))))
-        allowed = set(every) - set(out)
+        out = rng.sample(every, rng.randint(0, min(3, len(every))))
         dec = {"form": form, "opts": [{"id": {"lit": str(i)}} for i in range(n)], "min": lo, "max": hi,
-               "rep": rep, "out": [list(o) for o in out]}
+               "rep": rep, **({"out": [list(o) for o in out]} if out else {})}
+        allowed = set(every) - set(out)
+        if form == "set" and rng.random() < 0.6:
+            w, total = [rng.randint(0, 4) for _ in range(n)], rng.randint(0, 8)
+            dec["cond"] = {"budget": {"total": total, "w": w}}
+            allowed = {a for a in allowed if sum(w[i] for i in a) <= total}
+        elif not out:
+            continue
+        kind = ("budget" if "cond" in dec else "") + ("out" if out else "")
+        assert K.answers(dec) == min(2, len(allowed)), dec
+        if not allowed:
+            continue
 
         def holds(a, prefix):
             have = collections.Counter(a)
@@ -1316,9 +1330,18 @@ def test_a_pick_is_open_exactly_where_some_answer_not_excluded_holds_it():
             room = [i for i in range(n) if rep or i not in picks] if len(picks) < top else []
             assert still == [i for i in room if any(holds(a, picks + [i]) for a in allowed)], (dec, picks)
             assert end == (tuple(sorted(picks)) in allowed), (dec, picks)
-            checked += 1
+            assert still or end, (dec, picks)
+            checked[kind] += 1
             todo += [picks + [i] for i in still]
-    assert checked > 3000
+    assert min(checked[k] for k in ("out", "budget", "budgetout")) > 1000
+
+
+def test_the_reviews_board_of_a_budget_with_an_excluded_pair_is_no_dead_end():
+    """Season of Loss as version 6 had it: weights 1, 2 and 3 of 5 with {1, 2} excluded. After the first pick
+    nothing leads to a place with no pick and no stop."""
+    dec = {"form": "set", "opts": [{"id": {"num": i}} for i in range(3)], "min": 2, "max": 2,
+           "cond": {"budget": {"total": 5, "w": [2, 2, 3]}}, "out": [[1, 2]]}
+    assert K.open_picks(dec, [1]) == ([0], False) and K.open_picks(dec, [2]) == ([0], False)
 
 
 def test_a_number_is_open_exactly_where_it_is_in_range_and_not_excluded():

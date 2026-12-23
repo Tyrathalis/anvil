@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "anvil/v2/contract/store.schema.json",
- "title": "A record of a v2 game frame, schema version 5",
+ "title": "A record of a v2 game frame, schema version 7",
  "description": "A game is one zstd frame of JSON lines: a game record, then dec, ret, ev and mark records in the order written, then an end record (contracts 3.1). Readers refuse a version they do not know. The wire carries these records as written (wire.proto).",
  "oneOf": [
   {
@@ -533,7 +533,8 @@
      "type": "integer"
     },
     "n": {
-     "type": "string"
+     "type": "string",
+     "description": "The name of the face that is up; a copy's is the copied name. A card has this one name in the observation, the options, the stack and the events."
     },
     "z": {
      "type": "string"
@@ -682,7 +683,7 @@
      "items": {
       "type": "string"
      },
-     "description": "The card's types, sorted, where they are public and not its printed card's: a face-down card's, or a face-up card's an effect changed (point 4). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` stand too, an empty list for none (a reader takes an absent one as none), and a reader takes the three over the card's row."
+     "description": "The card's types, sorted. Written with `col` and `kw` for every token, every copy an effect changed, every face but the front, every face-down card, and every other card that differs from its printed front face (interface version 7). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` stand too, an empty list for none (a reader takes an absent one as none), and a reader takes the three over the card's row."
     },
     "col": {
      "type": "array",
@@ -703,6 +704,81 @@
       "type": "string"
      },
      "description": "With `ty`: the card's keywords, sorted, each as the engine writes it with its parameters (Ward:2)."
+    },
+    "attp": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The seat an Aura enchants. `att` names an enchanted card and never a seat."
+    },
+    "link": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "e": {
+        "type": "integer"
+       },
+       "stk": {
+        "const": 1
+       },
+       "n": {
+        "type": "string"
+       },
+       "see": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "uniqueItems": true,
+        "description": "The seats that may know which card this is; every seat when absent."
+       },
+       "sg": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+       }
+      },
+      "required": [
+       "e"
+      ],
+      "additionalProperties": false
+     },
+     "description": "The cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A reference a seat may not see carries `see`, as any reference does."
+    },
+    "room": {
+     "type": "string",
+     "minLength": 1,
+     "description": "A dungeon's current room, by name."
+    },
+    "lvl": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "A Class's level."
+    },
+    "st": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "pattern": "^(monstrous|renowned|suspected|saddled|solved|harnessed|ringbearer|foretold|plotted|door:.+)$"
+     },
+     "description": "The card's public marks, sorted. door:<name> stands for each unlocked door of a Room and names a face, so it is written on a card that is face up."
+    },
+    "goad": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "uniqueItems": true,
+     "minItems": 1,
+     "description": "The seats that goaded it, in seat order."
     }
    },
    "required": [
@@ -766,6 +842,11 @@
       },
       "day": {
        "type": "string"
+      },
+      "first": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "The seat that plays first, from the moment it is settled."
       }
      },
      "required": [
@@ -837,6 +918,46 @@
          "additionalProperties": false
         },
         "description": "Combat damage taken from each commander: o is the commander's owner, k its place among the owner's commanders in the game record's cmd, n the damage. A commander that has dealt none has no entry."
+       },
+       "speed": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The player's speed; absent where the player has none."
+       },
+       "ring": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The times the Ring has tempted the player."
+       },
+       "manar": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "properties": {
+          "m": {
+           "type": "string",
+           "description": "The mana, a key of `mana`."
+          },
+          "n": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "r": {
+           "type": "string",
+           "minLength": 1,
+           "description": "The restriction or the rider as the engine writes it, with ids removed."
+          }
+         },
+         "required": [
+          "m",
+          "n",
+          "r"
+         ],
+         "additionalProperties": false,
+         "description": "Alike units of floating mana with one restriction or rider."
+        },
+        "description": "The floating mana that has a restriction or a rider. `mana` counts it too."
        }
       },
       "required": [
@@ -896,7 +1017,7 @@
           "items": {
            "type": "string"
           },
-          "description": "The optional costs taken, in name order."
+          "description": "The optional costs taken, in name order. A multikicker's name stands once for each time it was paid."
          },
          "cost": {
           "type": "string",
@@ -1052,84 +1173,6 @@
         "additionalProperties": false,
         "description": "What tells this option from another with the same identity (docs/design/v2-interface.md, identity). It holds no engine object id."
        },
-       "tgt": {
-        "type": "array",
-        "items": {
-         "oneOf": [
-          {
-           "type": "object",
-           "properties": {
-            "e": {
-             "type": "integer"
-            },
-            "stk": {
-             "const": 1
-            },
-            "n": {
-             "type": "string"
-            },
-            "see": {
-             "type": "array",
-             "items": {
-              "type": "integer",
-              "minimum": 0
-             },
-             "uniqueItems": true,
-             "description": "The seats that may know which card this is; every seat when absent."
-            },
-            "sg": {
-             "type": "array",
-             "items": {
-              "type": "integer",
-              "minimum": 0
-             },
-             "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
-            }
-           },
-           "required": [
-            "e"
-           ],
-           "additionalProperties": false
-          },
-          {
-           "type": "object",
-           "properties": {
-            "pi": {
-             "type": "integer",
-             "minimum": 0
-            }
-           },
-           "required": [
-            "pi"
-           ],
-           "additionalProperties": false
-          },
-          {
-           "type": "object",
-           "properties": {
-            "e": {
-             "type": "integer"
-            },
-            "ns": {
-             "const": "stack"
-            },
-            "at": {
-             "type": "integer",
-             "minimum": 0
-            }
-           },
-           "required": [
-            "e",
-            "ns",
-            "at"
-           ],
-           "additionalProperties": false,
-           "description": "A stack entry: its host and its place in the observation's stack, counted from the bottom."
-          }
-         ]
-        },
-        "description": "What the entry targets: a card, a seat, or another entry of this stack by its host and its place counted from the bottom."
-       },
        "face": {
         "type": "object",
         "properties": {
@@ -1153,6 +1196,17 @@
         ],
         "additionalProperties": false,
         "description": "A face-down card's own ability key, beside the face-down key that stands in `ak`, for the seats that know the face (interface version 6, point 4)."
+       },
+       "nodes": {
+        "$ref": "#/$defs/nodes"
+       },
+       "x": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "The announced X, written where one was announced, 0 included."
+       },
+       "paid": {
+        "$ref": "#/$defs/paid"
        }
       },
       "required": [
@@ -1250,10 +1304,10 @@
      "const": "game"
     },
     "sv": {
-     "const": 6
+     "const": 7
     },
     "iv": {
-     "const": 6
+     "const": 7
     },
     "g": {
      "type": "integer"
@@ -1566,7 +1620,7 @@
         "w"
        ],
        "additionalProperties": false,
-       "description": "A set whose picks' weights may not pass the total; w has one weight for each option."
+       "description": "A set whose picks' weights may not pass the total; w has one weight for each option. A mode choice by pawprints is written so."
       },
       "whole": {
        "const": true,
@@ -1695,6 +1749,102 @@
      ],
      "additionalProperties": false,
      "description": "The menu or range is not complete (the rule under points 1 to 3): a reader never takes it for a complete one."
+    },
+    "about": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "e": {
+          "type": "integer"
+         },
+         "stk": {
+          "const": 1
+         },
+         "n": {
+          "type": "string"
+         },
+         "see": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "uniqueItems": true,
+          "description": "The seats that may know which card this is; every seat when absent."
+         },
+         "sg": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+         }
+        },
+        "required": [
+         "e"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "pi": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "required": [
+         "pi"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "e": {
+          "type": "integer"
+         },
+         "ns": {
+          "const": "stack"
+         },
+         "at": {
+          "type": "integer",
+          "minimum": 0
+         }
+        },
+        "required": [
+         "e",
+         "ns",
+         "at"
+        ],
+        "additionalProperties": false,
+        "description": "A stack entry: its host and its place in the observation's stack, counted from the bottom."
+       },
+       {
+        "type": "object",
+        "properties": {
+         "sy": {
+          "type": "string"
+         },
+         "sp": {
+          "const": "zone"
+         }
+        },
+        "required": [
+         "sy",
+         "sp"
+        ],
+        "additionalProperties": false,
+        "description": "A destination zone, named as a card's `z` is."
+       }
+      ]
+     },
+     "description": "The objects the callback is given and the ask does not otherwise name, in the callback's order (interface version 7). The cards of a collection the engine holds as a set stand in the order of the frame's ids."
     }
    },
    "required": [
@@ -1801,6 +1951,10 @@
      ],
      "additionalProperties": false,
      "description": "What the outcome source needs of the generating network (contracts 4.4)."
+    },
+    "reads_hidden": {
+     "const": true,
+     "description": "The heuristic's answer read cards the seat may not know (a name choice). The row is kept and no reader trains on it (interface version 7)."
     }
    },
    "required": [
@@ -1883,6 +2037,20 @@
        ]
       }
      }
+    },
+    {
+     "if": {
+      "required": [
+       "reads_hidden"
+      ]
+     },
+     "then": {
+      "properties": {
+       "by": {
+        "const": "stock"
+       }
+      }
+     }
     }
    ]
   },
@@ -1938,7 +2106,39 @@
     "kind",
     "f"
    ],
-   "additionalProperties": false
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "SpellAbilityCast"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "f": {
+        "properties": {
+         "nodes": {
+          "$ref": "#/$defs/nodes"
+         },
+         "x": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "paid": {
+          "$ref": "#/$defs/paid"
+         },
+         "occ": {
+          "$ref": "#/$defs/obs/properties/stack/items/properties/occ"
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
   },
   "mark": {
    "type": "object",
@@ -1953,9 +2153,11 @@
       "undo",
       "rollback",
       "redo",
-      "drop"
+      "drop",
+      "replay",
+      "replay_failed"
      ],
-     "description": "commit and undo close an action; rollback closes an action the engine returned to its owner by its own procedure; redo closes a call the engine refused whole. drop marks an attempt inside an action that did not stand: a call or a mana activation superseded or abandoned, or a play the seat agreed to as an effect resolved and the engine refused (interface version 6, point 10)."
+     "description": "commit and undo close an action; rollback closes an action the engine returned to its owner by its own procedure; redo closes a call the engine refused whole. drop marks an attempt inside an action that did not stand: a call or a mana activation superseded or abandoned, or a play the seat agreed to as an effect resolved and the engine refused (interface version 6, point 10). replay and replay_failed are written for a recorded heuristic seat (interface version 7): the seat's asks from `from` to `s` are those the model's road made when it was given the heuristic's decisions. replay says that road and the heuristic's own ended alike. replay_failed says they did not, or that the replay stopped, for the reason in `why`: the asks give no label."
     },
     "s": {
      "type": "integer"
@@ -1981,12 +2183,12 @@
     },
     "why": {
      "type": "string",
-     "description": "The engine's reason for refusing an undone action. On a redo, one of: refused, the engine's test of the whole refused the call; dead_end, a payment was left with no source; fault:<reason>, a step of the call came to a fault of that reason."
+     "description": "The engine's reason for refusing an undone action. On a redo, one of: refused, the engine's test of the whole refused the call; dead_end, a payment was left with no source; fault:<reason>, a step of the call came to a fault of that reason. On a replay_failed: a word for the reason, each counted in the end record; refused, unanswered, unlike and illegal are the ones ruled."
     },
     "from": {
      "type": "integer",
      "minimum": 0,
-     "description": "On a drop: the first ask of the attempt."
+     "description": "On a drop: the first ask of the attempt. On a replay or a replay_failed: the first ask of what was replayed, an action's priority ask or a declaration's first."
     },
     "fail": {
      "type": "integer",
@@ -2100,6 +2302,59 @@
        "m": {
         "const": "undo"
        }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "enum": [
+         "replay",
+         "replay_failed"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "from",
+       "p"
+      ]
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "const": "replay_failed"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "why"
+      ],
+      "properties": {
+       "why": {
+        "pattern": "^[a-z0-9_]+(:[A-Za-z0-9_.]+)?$"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "m": {
+        "const": "replay"
+       }
+      }
+     },
+     "then": {
+      "not": {
+       "required": [
+        "why"
+       ]
       }
      }
     }
@@ -2289,6 +2544,125 @@
      }
     }
    ]
+  },
+  "nodes": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "properties": {
+     "ak": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+     },
+     "tgt": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "e": {
+           "type": "integer"
+          },
+          "stk": {
+           "const": 1
+          },
+          "n": {
+           "type": "string"
+          },
+          "see": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "uniqueItems": true,
+           "description": "The seats that may know which card this is; every seat when absent."
+          },
+          "sg": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+          }
+         },
+         "required": [
+          "e"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "pi": {
+           "type": "integer",
+           "minimum": 0
+          }
+         },
+         "required": [
+          "pi"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "e": {
+           "type": "integer"
+          },
+          "ns": {
+           "const": "stack"
+          },
+          "at": {
+           "type": "integer",
+           "minimum": 0
+          }
+         },
+         "required": [
+          "e",
+          "ns",
+          "at"
+         ],
+         "additionalProperties": false,
+         "description": "A stack entry: its host and its place in the observation's stack, counted from the bottom."
+        }
+       ]
+      },
+      "description": "What the node targets, in the order chosen: a card, a seat, or a stack entry by its host and its place counted from the bottom. In an observation the place is in that observation's stack; in an event it is the place when the event happened."
+     },
+     "div": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "integer"
+      },
+      "description": "Beside tgt, one number for each target: the share of a divided amount it was given."
+     }
+    },
+    "required": [
+     "ak"
+    ],
+    "additionalProperties": false,
+    "description": "One node of the instantiated ability.",
+    "dependentRequired": {
+     "div": [
+      "tgt"
+     ]
+    }
+   },
+   "description": "The instantiated ability from its root, in resolution order: the root, each chosen mode and each part with targets (interface version 7). A mode chosen twice stands twice. A face-down spell has its root alone, under the face-down key."
+  },
+  "paid": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer",
+    "minimum": 1
+   },
+   "description": "The mana spent on it by colour, in the keys of a player's `mana`."
   }
  }
 }

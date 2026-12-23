@@ -1,0 +1,152 @@
+"""Interface version 7's shapes: what a frame may hold, what the checks refuse and what each seat is given."""
+
+from __future__ import annotations
+
+import copy
+import json
+
+import jsonschema
+import pytest
+
+from anvil.v2 import contract as K
+
+FRAME = [json.loads(ln) for ln in (K.HERE / "fixtures" / "frame.jsonl").read_text().splitlines()]
+
+
+def by_s(records, s, k="dec"):
+    return next(r for r in records if r["k"] == k and r["s"] == s)
+
+
+def mark(records, m):
+    return next(r for r in records if r["k"] == "mark" and r["m"] == m)
+
+
+def asks_of(seat, records=FRAME):
+    view = K.SeatView(records[0], seat)
+    out = {}
+    for r in records[1:]:
+        if r["k"] == "dec":
+            got = view.ask(r)
+            if got is not None:
+                out[r["s"]] = got
+        else:
+            view.feed(r)
+    return out, view.history()
+
+
+def card(ask, **has):
+    return next(c for c in ask["obs"]["ents"] if all(c.get(k) == v for k, v in has.items()))
+
+
+def test_the_shapes_of_version_7_fit_the_schema_and_near_ones_do_not():
+    cast = next(r for r in FRAME if r.get("kind") == "SpellAbilityCast" and "nodes" in r["f"])
+    ask, mode = by_s(FRAME, 42), by_s(FRAME, 45)
+    ents = {c["e"]: i for i, c in enumerate(ask["obs"]["ents"])}
+    for r, change in (
+            (cast, lambda r: r["f"]["nodes"].clear()), (cast, lambda r: r["f"]["nodes"][0].pop("tgt")),
+            (cast, lambda r: r["f"].update(paid={"R": 0})), (cast, lambda r: r["f"].update(x=-1)),
+            (ask, lambda r: r["obs"]["stack"][0].update(tgt=[{"pi": 0}])),
+            (ask, lambda r: r["obs"]["stack"][0]["nodes"][0].update(n="a name")),
+            (ask, lambda r: r["obs"]["players"][0]["manar"][0].pop("r")),
+            (ask, lambda r: r["obs"]["ents"][ents[81]].update(link=[82])),
+            (ask, lambda r: r["obs"]["ents"][ents[89]].update(st=["cursed"])),
+            (ask, lambda r: r["obs"]["ents"][ents[89]].update(goad=[])),
+            (ask, lambda r: r["obs"]["ents"][ents[80]].update(attp={"pi": 0})),
+            (mode, lambda r: r["about"].append({"sy": "graveyard", "sp": "card"})),
+            (by_s(FRAME, 44, "ret"), lambda r: r.update(reads_hidden=True)),
+            (mark(FRAME, "replay"), lambda r: r.update(why="illegal")),
+            (mark(FRAME, "replay"), lambda r: r.pop("from")),
+            (mark(FRAME, "replay_failed"), lambda r: r.pop("why")),
+            (mark(FRAME, "replay_failed"), lambda r: r.update(why="Not A Word"))):
+        K.validate(r)
+        bad = copy.deepcopy(r)
+        change(bad)
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(bad)
+
+
+BROKEN = {
+    "a_replay_taken_out": (lambda f: f.remove(mark(f, "replay")), "no replay mark names its asks"),
+    "a_replay_of_the_models_seat": (lambda f: mark(f, "replay").update({"p": 0, "from": 38}), "which is no recorded seat"),
+    "a_replay_of_a_part": (lambda f: mark(f, "replay").update({"from": 40}), "names a part of action 9"),
+    "a_replay_of_no_ask": (lambda f: mark(f, "replay").update({"from": 38}), "is no earlier ask of seat 1"),
+    "two_replays_of_one_ask": (lambda f: mark(f, "replay_failed").update({"from": 39}), "which another replay names"),
+    "a_replay_before_its_answers": (lambda f: f.insert(f.index(by_s(f, 41, "ret")), f.pop(f.index(mark(f, "replay")))),
+                                    "which have no answer"),
+    "a_name_not_marked": (lambda f: by_s(f, 43, "ret").pop("reads_hidden"), "is not marked reads_hidden"),
+    "a_node_aimed_past_the_stack": (
+        lambda f: by_s(f, 42)["obs"]["stack"][0]["nodes"][0].update(tgt=[{"e": 86, "ns": "stack", "at": 4}]),
+        "names stack entries [(86, 4)]"),
+    "about_an_entry_past_the_stack": (lambda f: by_s(f, 45).update(about=[{"e": 86, "ns": "stack", "at": 0}]),
+                                      "names stack entries [(86, 0)]"),
+    "a_link_to_an_unshown_card": (
+        lambda f: next(c for c in by_s(f, 45)["obs"]["ents"] if c["e"] == 81).update(link=[{"e": 999}]), "with no `see`"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN))
+def test_a_frame_that_breaks_a_rule_of_version_7_is_refused(name):
+    change, says = BROKEN[name]
+    f = copy.deepcopy(FRAME)
+    assert K.check_frame(f) == []
+    change(f)
+    got = K.check_frame(f)
+    assert any(says in b for b in got), got
+
+
+def test_a_seat_is_given_the_fields_of_version_7_each_by_its_rule():
+    mine, history = asks_of(0)
+    theirs, _ = asks_of(1)
+    ask = mine[45]
+    assert ask["obs"]["glob"]["first"] == 0
+    assert {"speed": 2, "ring": 1}.items() <= ask["obs"]["players"][0].items()
+    assert card(ask, n="Curse of Opulence")["attp"] == 0 and card(ask, n="Druid Class")["lvl"] == 2
+    assert card(ask, n="Undercity")["room"] == "Secret Entrance"
+    assert card(ask, n="Spirit Token")["goad"] == [1] and card(ask, n="Spirit Token")["st"] == ["suspected"]
+    # a link names its card by the seat's alias, and hides the card the seat does not know
+    assert card(ask, n="Isochron Scepter")["link"] == [{"e": card(ask, n="Lightning Helix")["e"], "n": "Lightning Helix"}]
+    assert card(ask, n="Mosswort Bridge")["link"] == [{"hid": 1}]
+    assert card(theirs[47], n="Mosswort Bridge")["link"][0]["n"] == "Time Warp"
+    assert ask["about"] == [{"e": card(ask, n="Runeclaw Bear")["e"], "n": "Runeclaw Bear"},
+                            {"sy": "graveyard", "sp": "zone"}]
+    # the stack's nodes and the cast's are the same, with the targets in the order chosen
+    entry = mine[44]["obs"]["stack"][0]
+    cast = next(e for e in history if e["kind"] == "SpellAbilityCast" and "nodes" in e["f"])["f"]
+    assert {k: entry[k] for k in ("nodes", "x", "paid", "occ")} == {k: cast[k] for k in ("nodes", "x", "paid", "occ")}
+    assert entry["nodes"][0]["tgt"] == [{"e": card(mine[44], n="Spirit Token")["e"], "n": "Spirit Token"}, {"pi": 0}]
+    assert entry["nodes"][0]["div"] == [1, 4]
+
+
+def test_a_card_a_seat_does_not_know_gives_no_field_that_names_it():
+    """A room, a level and an open door say which card it is, as its name does. The other marks are public."""
+    f = copy.deepcopy(FRAME)
+    hidden = next(c for c in by_s(f, 45)["obs"]["ents"] if c["e"] == 84)
+    hidden.update(room="Throne", lvl=3, st=["door:Vault", "foretold"])
+    seen = card(asks_of(0, f)[0][45], z="exile", hid=1)
+    assert seen["st"] == ["foretold"] and not {"n", "room", "lvl"} & set(seen)
+    only_door = copy.deepcopy(f)
+    next(c for c in by_s(only_door, 45)["obs"]["ents"] if c["e"] == 84).update(st=["door:Vault"])
+    assert "st" not in card(asks_of(0, only_door)[0][45], z="exile", hid=1)
+    plain = K.view_obs(by_s(f, 45)["obs"], 0)
+    got = next(c for c in plain["ents"] if c.get("e") == 84)
+    assert got["st"] == ["foretold"] and not {"n", "room", "lvl"} & set(got)
+    assert next(c for c in plain["ents"] if c.get("e") == 83)["link"] == [{"hid": 1}]
+
+
+def test_a_replays_marks_and_a_hidden_readers_mark_reach_no_seat():
+    f = [r for r in copy.deepcopy(FRAME) if not (r["k"] == "mark" and r["m"] in K.REPLAYS)]
+    for r in f:
+        r.pop("reads_hidden", None)
+    for seat in (0, 1):
+        assert asks_of(seat) == asks_of(seat, f)
+    view = K.SeatView(FRAME[0], 1)
+    dec = by_s(FRAME, 43)
+    view.ask(dec)
+    assert view.answer(dec, by_s(FRAME, 43, "ret")) == {"by": "stock", "ans": {"picks": [0]}}
+
+
+def test_an_unknown_field_of_a_node_is_refused():
+    f = copy.deepcopy(FRAME)
+    by_s(f, 44)["obs"]["stack"][0]["nodes"][0]["odd"] = 1
+    with pytest.raises(ValueError, match="no rule"):
+        asks_of(0, f)

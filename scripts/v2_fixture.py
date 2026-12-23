@@ -32,7 +32,17 @@ answerer but a handover, and by the count of its asks (`s`):
   that did not stand inside the cast that did (`drop`), and a priority ask
   that names an option closed whole (`trunc`); a face-up creature an effect
   gave flying (`ty`, `col`, `kw`) and a face-down spell on the stack whose
-  own key is held in `face` for its controller.
+  own key is held in `face` for its controller;
+- 39 to 47, interface version 7: a recorded heuristic seat's cast that the
+  model's road replayed alike (`replay`), with a target ask and a payment, an
+  X, two targets with a division and what was paid, on the stack entry and on
+  the cast's event; a play whose replay the rules refused (`replay_failed`); a
+  name the heuristic chose from hidden cards (`reads_hidden`); a mode choice
+  by pawprints with a budget; a prompt that names the card and the zone it is
+  about (`about`); a discard of two or of one of a type; and a vote. Their
+  board holds each new public field: the first player, speed, the Ring,
+  restricted mana, an enchanted seat, links seen and unseen, a dungeon's
+  room, a Class's level, a Room's open door, public marks and goad.
 
 `--check` writes nothing and fails when the file on disk is not what this
 program writes. The checked-in file is the record; this program saves
@@ -186,8 +196,8 @@ def build() -> list[dict[str, Any]]:
     # Three spells on the stack, listed from the top. Two have one host, and an option names an entry by
     # its place counted from the bottom. The top entry targets the bottom one, in the same way.
     spells = obs()
-    spells["stack"] = [{"e": 149, "c": 1, "ak": D2, "tgt": [{"e": 27, "ns": "stack", "at": 0}]},
-                       {"e": 149, "c": 1, "ak": D2, "tgt": [{"pi": 0}]}, {"e": 27, "c": 1, "ak": D2}]
+    spells["stack"] = [{"e": 149, "c": 1, "ak": D2, "nodes": [{"ak": D2, "tgt": [{"e": 27, "ns": "stack", "at": 0}]}]},
+                       {"e": 149, "c": 1, "ak": D2, "nodes": [{"ak": D2, "tgt": [{"pi": 0}]}]}, {"e": 27, "c": 1, "ak": D2}]
     f.dec(6, 0, "chooseTargetsFor(SpellAbility)", "set", o=spells, step="target", host=11, ak=B, act=1, ai=2,
           att=0, opts=[{"id": {"e": 27, "ns": "stack", "at": 0}}, {"id": {"e": 149, "ns": "stack", "at": 1}},
                        {"id": {"e": 149, "ns": "stack", "at": 2}}])
@@ -360,6 +370,8 @@ def build() -> list[dict[str, Any]]:
                                                                        "f": {"kind": "spell"}}]})
     f.ret(38, "forced", {"picks": [0]})
 
+    version_7(f)
+
     decs = [r for r in f.records if r["k"] == "dec"]
     f.records.append(dict(
         k="end", cause="win", marked=[0], winner=0, turns=1, grants=12, loop={"cb": None, "streak": 0}, ms=12,
@@ -370,6 +382,73 @@ def build() -> list[dict[str, Any]]:
         faults=[{"cb": "confirmTrigger(WrappedAbility)", "why": "invalid_reply", "n": 1},
                 {"cb": ATTACK, "why": "invalid_reply", "n": 1}]))
     return f.records
+
+
+def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The observation with every public field of interface version 7."""
+    o = obs("MAIN2", stage=2)
+    o["glob"]["first"] = 0
+    o["players"][0].update(speed=2, ring=1, mana={"R": 2, "U": 1}, manar=[
+        {"m": "R", "n": 1, "r": "Spend this mana only to cast a creature spell."}])
+    o["ents"] += [
+        {"e": 80, "n": "Curse of Opulence", "z": "battlefield", "c": 1, "attp": 0},
+        {"e": 81, "n": "Isochron Scepter", "z": "battlefield", "c": 1, "link": [{"e": 82, "n": "Lightning Helix"}]},
+        {"e": 82, "n": "Lightning Helix", "z": "exile", "c": 1},
+        {"e": 83, "n": "Mosswort Bridge", "z": "battlefield", "c": 1, "link": [{"e": 84, "n": "Time Warp", "see": [1]}]},
+        {"e": 84, "n": "Time Warp", "z": "exile", "c": 1, "fd": 1, "vis": [1]},
+        {"e": 85, "n": "Undercity", "z": "command", "c": 0, "room": "Secret Entrance"},
+        {"e": 87, "n": "Druid Class", "z": "battlefield", "c": 0, "lvl": 2},
+        {"e": 88, "n": "Bottomless Pool", "z": "battlefield", "c": 0, "st": ["door:Bottomless Pool"]},
+        {"e": 89, "n": "Spirit Token", "z": "battlefield", "c": 0, "tok": 1, "pt": [1, 1], "ty": ["Creature", "Spirit"],
+         "col": ["W"], "kw": ["Flying"], "st": ["suspected"], "goad": [1]},
+        {"e": 86, "n": "Crackle with Power", "z": "stack" if stack else "hand", "c": 1}]
+    o["stack"] = stack or []
+    return o
+
+
+def version_7(f: Frame) -> None:
+    """The asks that interface version 7 adds a shape to."""
+    crackle, sol = "00000000000000dd", "00000000000000ee"
+    more: dict[str, Any] = {"ph": "MAIN2"}
+    # The heuristic's cast, asked as the model's road asks it, and the mark that says both roads ended alike.
+    f.dec(39, 1, PRIORITY, "one", o=board_7(), act=9, ai=0, att=0, **more,
+          opts=[{"id": {"lit": "pass"}}, {"id": {"e": 86, "ak": crackle}, "f": {"kind": "spell"}}])
+    f.ret(39, "stock", {"picks": [1]})
+    f.dec(40, 1, "chooseTargetsFor(SpellAbility)", "set", o=board_7(), step="target", host=86, ak=crackle, act=9, ai=1,
+          att=0, max=2, **more, opts=[{"id": {"pi": 0}}, {"id": {"e": 20}}, {"id": {"e": 89}}])
+    f.ret(40, "stock", {"picks": [2, 0]})
+    f.dec(41, 1, PAY, "one", step="source", host=86, ak=crackle, act=9, ai=2, att=0, forced=True, **more,
+          need=[{"sy": "R", "sp": "mana"}], opts=[{"id": {"sy": "R", "sp": "mana"}}])
+    f.ret(41, "forced", {"picks": [0]})
+    cast: dict[str, Any] = {
+        "nodes": [{"ak": crackle, "tgt": [{"e": 89, "n": "Spirit Token"}, {"pi": 0}], "div": [1, 4]}],
+        "x": 1, "paid": {"R": 4, "C": 1}, "occ": {"opt": ["Kicker", "Kicker"]}}
+    f.ev("SpellAbilityCast", {"sa": {"e": 86, "ak": crackle}, "stackIndex": 0, **cast}, 41, ph="MAIN2", act=9)
+    f.mark("commit", 41, act=9, att=0, p=1)
+    f.mark("replay", 41, **{"from": 39}, p=1)
+    entry = {"e": 86, "c": 1, "ak": crackle, **cast}
+    # A play the rules refuse on the model's road. The heuristic's own road played it.
+    f.dec(42, 1, PRIORITY, "one", o=board_7([entry]), act=10, ai=0, att=0, **more,
+          opts=[{"id": {"lit": "pass"}}, {"id": {"e": 81, "ak": sol}, "f": {"kind": "ability"}}])
+    f.ret(42, "stock", {"picks": [1]})
+    f.mark("commit", 42, act=10, att=0, p=1)
+    f.mark("replay_failed", 42, **{"from": 42}, p=1, why="illegal")
+    f.dec(43, 1, "chooseCardName(SpellAbility,Predicate,String,String)", "one", o=board_7(), host=81, **more,
+          opts=[{"id": {"sy": "Counterspell", "sp": "card"}}, {"id": {"sy": "Sol Ring", "sp": "card"}}])
+    f.ret(43, "stock", {"picks": [0]}, reads_hidden=True)
+    f.dec(44, 0, "chooseModeForAbility(SpellAbility,List,int,int,boolean)", "set", o=board_7([entry]), host=11, ak=D2,
+          min=0, max=5, rep=True, cond={"budget": {"total": 5, "w": [1, 2, 3]}}, **more,
+          opts=[{"id": {"e": 11, "ak": A}}, {"id": {"e": 11, "ak": B}}, {"id": {"e": 11, "ak": C2}}])
+    f.ret(44, "model", {"picks": [1, 0, 1]})
+    f.dec(45, 0, "confirmReplacementEffect(ReplacementEffect,SpellAbility,GameEntity,String)", "yes_no", o=board_7(),
+          host=13, ak=E2, about=[{"e": 20, "n": "Runeclaw Bear"}, {"sy": "graveyard", "sp": "zone"}], opts=YN, **more)
+    f.ret(45, "model", {"picks": [1]})
+    f.dec(46, 0, "chooseCardsToDiscardUnlessType(int,CardCollectionView,String[],SpellAbility)", "set", o=board_7(),
+          host=81, min=1, max=2, cond={"whole": True}, opts=[{"id": {"e": 9}}, {"id": {"e": 11}}], **more)
+    f.ret(46, "model", {"picks": [1, 0]})
+    f.dec(47, 1, "vote(SpellAbility,String,List,ListMultimap,Player,boolean)", "one", o=board_7(), host=83, **more,
+          opts=[{"id": {"e": 20}}, {"id": {"e": 81}}, {"id": {"lit": "none"}}])
+    f.ret(47, "stock", {"picks": [0]})
 
 
 def main() -> int:

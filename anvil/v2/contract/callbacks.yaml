@@ -20,7 +20,7 @@
 #                 stamped and counted as coverage (contracts 2.2.7)
 #
 # An overloaded method has one row for each signature.
-version: 6
+version: 7
 fork_commit: 08a27b571b
 forms: [one, yes_no, set, order, number]
 identity_kinds: [entity, player, ability, number, symbol, literal]
@@ -30,8 +30,9 @@ fault_reasons: [server_decline, model_error, invalid_reply, unfit, trivial_ask, 
   exhausted]
 coverage_reason: unenumerated
 # A fault at a step of a payment writes no redo, since what was paid stays paid; the heuristic pays what is left.
-# A fault `record` is a record the worker could not write or a frame cursor the server does not hold (wire.proto):
-# the game is void.
+# A fault `record` has two causes. An ask whose options a frame cannot hold is counted `rowless:<callback>`: no row
+# is written, the heuristic answers and the game stands. A frame cursor the server does not hold (wire.proto) voids
+# the game.
 callbacks:
   "addKeywordCost(SpellAbility,Cost,KeywordInterface,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: announce}], note: "Delegates to chooseNumberForKeywordCost at the pin; kept as a row because a controller may override it."}
   "announceRequirements(SpellAbility,int,int,String)": {d: ask, asks: [{step: "", form: number, ids: [number], task: announce}]}
@@ -46,8 +47,8 @@ callbacks:
   "cheatShuffle(CardCollectionView)": {d: outside, note: "Returns its argument for every seat; a controller that reorders here is refused by the proof of contracts 2.9."}
   "chooseBinary(SpellAbility,String,BinaryChoiceType,Boolean)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: binary}], note: "The ask's qualifier is the engine's binary choice type, which says what yes and no stand for."}
   "chooseBinary(SpellAbility,String,BinaryChoiceType,Map)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: binary}], note: "The ask's qualifier is the engine's binary choice type, which says what yes and no stand for."}
-  "chooseCardName(SpellAbility,List,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5)."}
-  "chooseCardName(SpellAbility,Predicate,String,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5)."}
+  "chooseCardName(SpellAbility,List,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5). The heuristic's own row carries reads_hidden on its answer, and no reader trains on it."}
+  "chooseCardName(SpellAbility,Predicate,String,String)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: name}], stock_reads_hidden: true, note: "The candidates are the faces of the game's pool that pass the engine's test (naming.md). The stock answer reads hidden cards, so a fault here is answered by the blind fallback (contracts 2.2.5). The heuristic's own row carries reads_hidden on its answer, and no reader trains on it."}
   "chooseCardToKeepStickers(CardCollectionView)": {d: unenumerated}
   "chooseCardsForConvokeOrImprovise(SpellAbility,ManaCost,CardCollectionView,boolean,boolean,Integer)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: pay}], probed: true, note: "The engine also calls this while it lists options and tests a cost (CostAdjustment.adjust). Such a call is a probe: the fork answers it by a fixed rule, writes no record and counts it."}
   "chooseCardsForCost(CardCollectionView,SpellAbility,CostPartWithList,int,boolean,String)": {d: procedure, note: "A cost part paid while an effect resolves. Its ask is a cost ask like any other: the cost decision's callback, with the part's name and the step cards (the cost_parts table below), a set of exactly the count."}
@@ -60,7 +61,7 @@ callbacks:
   "chooseCardsToDiscardFrom(Player,SpellAbility,CardCollection,int,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsToDiscardFrom(Player,SpellAbility,CardCollection,int,int,DelayedReveal)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsToDiscardToMaximumHandSize(int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
-  "chooseCardsToDiscardUnlessType(int,CardCollectionView,String[],SpellAbility)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
+  "chooseCardsToDiscardUnlessType(int,CardCollectionView,String[],SpellAbility)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}], note: "The least pick is 1 and the most is the count to discard, and the ask is marked whole: a set of one card that has the type, or a set of the count, is legal, and any other set is refused and asked again."}
   "chooseCardsToRevealFromHand(int,int,CardCollectionView)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: entity_set}]}
   "chooseCardsYouWonToAddToDeck(List)": {d: outside}
   "chooseColor(String,SpellAbility,ColorSet)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: color}]}
@@ -73,7 +74,7 @@ callbacks:
   "chooseFlipResult(SpellAbility,Player,boolean)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: binary}]}
   "chooseKeywordForPump(List,SpellAbility,String,Card)": {d: ask, asks: [{step: "", form: one, ids: [symbol], task: symbol_one}]}
   "chooseManaFromPool(List)": {d: procedure, note: "The seat takes the first, as a person outside full control does. The colour a payment spends is the payment's own ask."}
-  "chooseModeForAbility(SpellAbility,List,int,int,boolean)": {d: ask, asks: [{step: "", form: set, ids: [ability], task: mode}], note: "A mode may repeat when the engine allows it."}
+  "chooseModeForAbility(SpellAbility,List,int,int,boolean)": {d: ask, asks: [{step: "", form: set, ids: [ability], task: mode}], note: "A mode may repeat when the engine allows it. A choice by pawprints carries cond.budget, a weight for each mode and the total."}
   "chooseNewTargetsFor(SpellAbility,Predicate,boolean)": {d: ask, asks: [{step: "change", form: yes_no, ids: [literal], task: target}, {step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: one, ids: [number], task: divide}], note: "A yes or no where the engine lets the old targets stand, then the target ask of chooseTargetsFor, then for each new target of a divided node one ask among the amounts the old targets had. The subject of a divide ask is the target. The three are steps of one call."}
   "chooseNumber(SpellAbility,String,List,Player)": {d: ask, asks: [{step: "", form: one, ids: [number], task: number}], note: "An explicit list of numbers."}
   "chooseNumber(SpellAbility,String,int,int)": {d: ask, asks: [{step: "", form: number, ids: [number], task: number}]}
@@ -122,7 +123,7 @@ callbacks:
   "divideShield(Card,Map,int)": {d: unenumerated}
   "endTempShowCards()": {d: lifecycle}
   "enlistAttackers(List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: attack}]}
-  "exertAttackers(List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: attack}]}
+  "exertAttackers(List)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: attack}], note: "Asked once the attack is declared, over the attackers that may be exerted, none allowed."}
   "getAbilityToPlay(Card,List,ITriggerEvent)": {d: ask, asks: [{step: "", form: one, ids: [ability], task: ability_one}], note: "A card with one ability to play is no ask."}
   "getAnteResult()": {d: outside}
   "getCostDecisionMaker(Player,SpellAbility,boolean)": {d: procedure, note: "Each cost part with a real choice is asked as its own step; the steps are the cost_parts table below (contracts 2.7.5)."}
@@ -167,7 +168,7 @@ callbacks:
   "specifyManaCombo(SpellAbility,ColorSet,int,boolean)": {d: ask, asks: [{step: "", form: number, ids: [number], task: pay}], note: "One number ask for each colour but the last, in one call. The subject is the colour, a symbol in the space mana."}
   "tempShowCards(Iterable)": {d: shown}
   "tuckCardsViaMulligan(CardCollectionView,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: tuck}]}
-  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": {d: ask, asks: [{step: "", form: one, ids: [entity, player, symbol, ability], task: vote}]}
+  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": {d: ask, asks: [{step: "", form: one, ids: [entity, player, symbol, ability, literal], task: vote}], note: "One ask for each vote, among the things that may be voted for. The literal none is offered where the effect lets the seat vote for fewer. The votes already cast are Value events of the history."}
   "willPutCardOnTop(Card)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
 
 # The cost parts the controller's cost decisions can be asked (engine_cost_parts.txt), each with
