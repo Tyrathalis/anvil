@@ -953,7 +953,7 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
     casts: list[tuple[Any, dict[str, Any]]] = []                    # the casts on the stack: whose, and the event
     here: dict[str, dict[Any, Any]] = {"tap": {}, "dmg": {}, "cnt": {}, "att": {}, "link": {}}
     at_open: dict[Any, dict[str, Any]] = {}
-    exiled: list[int] = []                  # cards exiled since the last resolution or cast
+    exiled: list[tuple[int, Any]] = []      # cards exiled since the last resolution, cast or priority, each with its action
     worded: set[Any] = set()
     tapped_at: dict[Any, int] = {}          # the ask a card's last tap or untap stands after
 
@@ -986,7 +986,7 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
                 for linked in here["link"].values():
                     linked.discard(e)
                 if (f.get("to") or {}).get("z") == "exile" and e is not None:
-                    exiled.append(e)
+                    exiled.append((e, act))
             elif kind == "CardDamaged" and f.get("type") == "Normal":
                 here["dmg"][e] = here["dmg"].get(e, 0) + f["amount"]
             elif kind == "CardRegenerated":
@@ -1002,8 +1002,10 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
                 spent[act].update(COLOUR.get(c, c) for c in f["colors"])
             elif kind in ("SpellResolved", "SpellAbilityCast"):
                 ref = f["spell"] if kind == "SpellResolved" else f["sa"]
-                if exiled and faces is not None and LINKING.search(faces.script(ref.get("n", ""))):
-                    here["link"].setdefault(ref.get("e"), set()).update(exiled)
+                # a cast exiled what its own action did, as a cost: what an effect exiled just before is not its doing
+                mine = {x for x, of in exiled if kind == "SpellResolved" or act is not None and of == act}
+                if mine and faces is not None and LINKING.search(faces.script(ref.get("n", ""))):
+                    here["link"].setdefault(ref.get("e"), set()).update(mine)
                 exiled = []
                 if kind == "SpellAbilityCast":
                     _cast(r, answers, spent, payers, casts, hold)
@@ -1018,6 +1020,8 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
         elif k == "dec":
             if r["cb"].startswith("payManaCost"):
                 payers[act].add(r.get("host"))
+            if r["cb"].startswith("chooseSpellAbilityToPlay"):
+                exiled = []         # a seat has priority: nothing resolves, and what was exiled has its cause behind it
             if r.get("obs"):
                 _board(r, here, casts, hold)
                 if faces is not None:

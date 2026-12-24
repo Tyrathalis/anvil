@@ -372,7 +372,7 @@ These are the session's choices, for the user to overturn. The four parts of the
 |---|---|---|
 | stack entry | `nodes` | The instantiated ability from its root, in resolution order: the root, each chosen mode and each part with targets. Each is `{"ak": key, "tgt": [refs], "div": [ints]}`; `tgt` in the order chosen, `div` beside it for a divided amount. It replaces the entry's `tgt`. A mode chosen twice stands twice. A face-down spell has the root alone, under the face-down key |
 | stack entry | `x` | The announced X, 0 included where one was announced |
-| stack entry | `paid` | Mana spent on it by colour, in the keys of a player's `mana` |
+| stack entry | `paid` | Mana spent on it by colour, in the keys of a player's `mana`. A face-down spell has it too: all saw the mana leave the pool |
 | stack entry | `occ` | As the schema allows today and now written: `alt`, `opt` (a multikicker's name once for each time), `face`, `cause` |
 | event `SpellAbilityCast` | `nodes`, `x`, `paid`, `occ` | The same, by the same writer; its event keeps `history: true` |
 | `glob` | `first` | The seat that plays first, from the moment it is settled |
@@ -382,10 +382,11 @@ These are the session's choices, for the user to overturn. The four parts of the
 | player | `cast`, `drawn` | The spells the player cast this turn; the cards the player drew this turn |
 | player | `speed`, `ring` | Speed; the number of times the Ring has tempted the player |
 | player | `manar` | Floating mana with a restriction or a rider: `[{"m": key, "n": count, "r": symbol}]`, `r` the restriction as the engine writes it with ids removed. `mana` still counts all of it |
+| card | `z`, `att` | A card merged with a permanent (mutate) stands in the zone `merged`, and its `att` names the permanent it is a part of |
 | card | `attp` | The seat an Aura enchants, where `att` cannot name one |
 | card | `prot` | The seat that protects a battle |
 | card | `cho.mode`, `cho.parity` | The modes chosen as the permanent entered, a list; the chosen parity, `even` or `odd` |
-| card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. On an effect in the command zone, what the effect remembers, which is what it affects: players as `{"pi": n}`, first and in seat order, then cards by id. A hidden card's reference carries `see` as any does |
+| card | `link` | References to the cards the permanent is linked to and it or its card's other face reads: imprinted, exiled with it, encoded, haunting, paired. On an effect in the command zone, what the effect remembers, which is what it affects: players as `{"pi": n}`, first and in seat order, then cards by id. A hidden card's reference carries `see` as any does |
 | card | `cp` | 1 where the card is a copy; given to a seat with the name |
 | card | `shield` | The regeneration shields on it |
 | card | `used` | The keys of the permanent's abilities that may be used only so many times in a turn or in the game, and have been used that often: a printed limit on activations, boast, exhaust, power-up, a trigger with a limit, and every loyalty ability of a planeswalker once it has used its one of the turn. Given to a seat with the name |
@@ -394,7 +395,8 @@ These are the session's choices, for the user to overturn. The four parts of the
 | card | `goad` | The seats that goaded it |
 | card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name. `kw` holds the engine's hidden keywords too, in its words (`CARDNAME can't block.`), on a face-down permanent as well, and a card with one writes `ty` and `col` beside it |
 | card | `vis`, `top` | As they stand. Of several cards one effect puts at the same end of a library, only the seat that was asked for their order keeps them, and every other seat loses them |
-| events of a move into a library | their order | Where one effect puts several cards into a library, the events of their moves are written in name order, so the order of the events does not tell the order of the cards |
+| events of a move into a library | their order | Where one effect puts several cards into a library, the events of their moves are written in name order, so the order of the events does not tell the order of the cards. A shuffle and a card that leaves a library stay where they were among them. What the engine posts of the cards that stay (`CardStatsChanged`, `CardAttachment`, `ControllerChanged`) follows the moves, the changed characteristics as one event without the cards that went |
+| events | `c` | The event's place among the events written, with no gap |
 | ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |
 | ask | `cond.budget` | As it stands, now written for a pawprint mode choice |
 | ask | `need` | As it stands. A cost of X alone whose X is 0 is the one number 0, so that it is not read as no cost |

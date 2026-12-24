@@ -512,3 +512,22 @@ def test_a_corpus_leaves_a_bad_game_out_whole_and_says_so(tmp_path):
     (run / "workers/24/v2.zst").write_bytes(b"x" * 10)
     refused: list = []
     assert list(store.frames(run, refused=refused)) == [] and len(refused) == 2
+
+
+def test_an_exile_with_a_cause_of_its_own_is_no_link_of_the_next_cast():
+    """A creature that dies is exiled by a rule, and the seat then uses an ability of a card that reads what it exiled.
+    What the ability's own action exiled as its cost is held to the card's links all the same."""
+    board = next(r for r in _cast_game() if r["k"] == "dec")
+    cast = {"k": "ev", "c": 901, "s": 91, "t": 1, "ph": "MAIN2", "kind": "SpellAbilityCast", "act": 60,
+            "f": {"sa": {"e": 2, "n": "Jailer", "ak": "c" * 16}, "si": {"e": 2}, "stackIndex": 0, "nodes": [{"ak": "c" * 16}]}}
+
+    def played(**kw) -> list[str]:
+        gone = {"k": "ev", "c": 900, "s": 90, "t": 1, "ph": "MAIN2", "kind": "CardChangeZone",
+                "f": {"card": {"e": 4, "n": "Pinger"}, "from": {"z": "battlefield", "pi": 1}, "to": {"z": "exile", "pi": 1}}, **kw}
+        late = [{**copy.deepcopy(board), "s": 92 + i} for i in range(5)]
+        for r in late:
+            r["obs"]["ents"].append({"e": 4, "n": "Pinger", "z": "exile", "c": 1})
+        return _writer(_cast_game() + [gone, cast, *late])
+
+    assert played() == []
+    assert any(x.startswith("links") for x in played(act=60))
