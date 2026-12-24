@@ -1244,6 +1244,22 @@ def test_a_call_refused_whole_with_no_redo_mark_is_a_problem_of_the_writer():
     assert mark(frame(), "redo", 1)["why"] == "fault:invalid_reply"
 
 
+def test_a_targeting_nodes_last_refusal_is_marked_as_its_fault_and_counts():
+    """The fifth set the engine refuses for one node closes its call with `fault:reask_exhausted` (Shred Memory,
+    12-24: a seat that mixed two graveyards five times). For any other callback that reason is no refusal."""
+    check = frame_check()
+    for cb, wrong in (("chooseTargetsFor(SpellAbility)", 0), ("declareAttackers(Player,Combat)", 1)):
+        rs = json.loads(json.dumps(frame()))
+        m = next(r for r in rs if r["k"] == "mark" and r["m"] == "redo" and r["why"] == "refused")
+        for r in rs:
+            if r["k"] == "dec" and r.get("call") == m["call"]:
+                r["cb"] = cb
+        m["why"] = "fault:reask_exhausted"
+        rs[-1]["n"].pop("whole_refused:declareAttackers(Player,Combat)")
+        rs[-1]["n"][f"whole_refused:{cb}"] = 1
+        assert sum("calls refused whole" in b for b in check.writer_rules(rs)) == wrong
+
+
 def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypatch):
     """The self-test's first games may hold nothing a weakened reader reads wrongly. Each such reader is
     tried on the run's later games, those readers alone, until a game catches it."""

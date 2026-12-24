@@ -1016,13 +1016,18 @@ def call_rules(records: list[dict[str, Any]]) -> list[str]:
     return bad
 
 
+LAST_REFUSAL = ("fault:reask_exhausted", "fault:exhausted")     # how a targeting node marks the refusal that ends it
+
+
 def writer_rules(records: list[dict[str, Any]]) -> list[str]:
     """Rules for the fork's writer that the review of interface version 3
     found broken: a name holds no engine id, and a `Zone` event names no card
     to a seat that the move's own `CardChangeZone` hides from it. And one of
     version 5: every call the engine refused whole is closed by a `redo` mark,
     so the marks with the reason `refused` are, callback by callback, as many
-    as the end record counts (`whole_refused:<callback>`). A refused call
+    as the end record counts (`whole_refused:<callback>`). A targeting node's
+    last refusal is marked as the fault it ends in (v2-interface.md, version 5,
+    point 18), so for it those marks count too. A refused call
     that left no mark would leave its answers in the seat's later asks."""
     bad: list[str] = []
     seats = range(len(records[0]["players"]))
@@ -1031,7 +1036,9 @@ def writer_rules(records: list[dict[str, Any]]) -> list[str]:
                if k.startswith("whole_refused:")}
     of_call = {r["call"]: r["cb"] for r in records if r["k"] == "dec" and "call" in r}
     marked = collections.Counter(of_call.get(r.get("call"), "?") for r in records
-                                 if r["k"] == "mark" and r["m"] == "redo" and r.get("why") == "refused")
+                                 if r["k"] == "mark" and r["m"] == "redo" and (
+                                     r.get("why") == "refused" or r.get("why") in LAST_REFUSAL
+                                     and of_call.get(r.get("call"), "").startswith("chooseTargetsFor(")))
     for cb in sorted(set(counted) | set(marked)):
         if counted.get(cb, 0) != marked[cb]:
             bad.append(f"the end record: {counted.get(cb, 0)} calls refused whole and {marked[cb]} redo marks "

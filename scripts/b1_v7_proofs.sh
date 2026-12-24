@@ -11,7 +11,9 @@
 #   prove    scripts/b1_prove.sh        flags off: the forkcheck on 500 seeds and the served games of iter-405
 #   wire     scripts/b1_wire_proof.sh   the seven arms of the wire; no callback may be the heuristic's on v2's seat
 #   bar      scripts/v2_bar_check.py    lines 18, 19 and 21 and the writer against its other sources on the arms
-#                                       `random`, `served-a` and `rec`, line 20 on the recorded against the served, and
+#                                       `random`, `served-a` and `rec`, line 20 on the recorded against the served, with
+#                                       160 games more that give v2's seat the decks of rarely asked surfaces
+#                                       (b1_surface_pairs.txt: dungeons, Tireless Provisioner), and
 #                                       the self-test, whose every weakened writer and reader must be caught
 #   replay   scripts/b1_replay_read.py  240 heuristic games with recording off and on, compared at every priority ask
 #   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout,
@@ -33,7 +35,7 @@
 # the GPU and stay in one stream. It exits 3 when a stage missed its bar. Launch:
 #   uv run python -m anvil.runs launch --name b1-v7-proofs-<tag> --dir data/runs/m14-b1/v7-proofs-<tag> \
 #     --watch 'data/runs/cp-<tag>-*' --watch 'data/runs/wp-<tag>-*' --watch 'data/runs/ck-<tag>-*' \
-#     --watch 'data/runs/sa-<tag>-*' --watch 'data/runs/fd-<tag>-*' --watch 'data/runs/rp-<tag>-*' --watch 'data/runs/px-<tag>-*' --watch 'data/runs/sp-<tag>arm-*' --watch 'data/forkcheck/run-b1-<tag>' \
+#     --watch 'data/runs/sa-<tag>-*' --watch 'data/runs/fd-<tag>-*' --watch 'data/runs/rp-<tag>-*' --watch 'data/runs/px-<tag>-*' --watch 'data/runs/sx-<tag>-*' --watch 'data/runs/sp-<tag>arm-*' --watch 'data/forkcheck/run-b1-<tag>' \
 #     --launched-by '<name> [<ref>]' --stall-min 60 -- bash scripts/b1_v7_proofs.sh <tag>
 set -u
 TAG=${1:?usage: b1_v7_proofs.sh <tag>}
@@ -94,9 +96,13 @@ precon() {
   return $rc
 }
 bar() {
-  local run="$(latest "rp-$TAG-on")"
-  uv run python scripts/v2_bar_check.py "$(latest "wp-$TAG-served-a")" "$(latest "wp-$TAG-random")" "$run" \
-    --jobs "$CHECK_JOBS" --engine-source "$WT" --self-test > "$OUT/bar.txt" 2>&1; local rc=$?
+  local run="$(latest "rp-$TAG-on")" rc=0
+  play "sx-$TAG-random" 160 "" --pairs-file scripts/b1_surface_pairs.txt --pool-version cf2ca6ba --bridge-seats 0 \
+    --forge-args "-v2frame beside-results -v2seat random" || return 1
+  uv run python scripts/v2_frame_check.py "$(latest "sx-$TAG-random")" --jobs "$CHECK_JOBS" > "$OUT/surface-check.txt" 2>&1 || rc=1
+  tail -n 3 "$OUT/surface-check.txt"
+  uv run python scripts/v2_bar_check.py "$(latest "wp-$TAG-served-a")" "$(latest "wp-$TAG-random")" "$run" "$(latest "sx-$TAG-random")" \
+    --jobs "$CHECK_JOBS" --engine-source "$WT" --self-test > "$OUT/bar.txt" 2>&1 || rc=1
   bar_says "$OUT/bar.txt"; return $rc
 }
 facedown() {
