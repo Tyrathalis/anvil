@@ -88,7 +88,7 @@ def _changes(x: Any) -> list[Any]:
     if isinstance(x, (int, float)):
         return [x + 1, 0 if x else 7]
     if isinstance(x, str):
-        return [x + "~"]
+        return ["~" + x]             # at the front: a split card is read by its first face
     return ["~"]
 
 
