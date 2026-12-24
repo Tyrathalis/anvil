@@ -420,6 +420,10 @@ def test_an_open_ask_is_a_void_games_last_and_no_other(tmp_path, capsys):
     assert b1_wire_report.main_of(["open", str(hole), "--require"]) == 3
     early = write_frames(tmp_path / "early", [[r for r in recs[:cut] if not (r["k"] == "ret" and r["s"] == 3)] + [crash]])
     assert b1_wire_report.main_of(["open", str(early), "--require"]) == 3
+    # a loop's cap falls inside the callback it counts, so that game too ends on an ask; no other cap does
+    for reason, rc in (("loop:probe:chooseCardsForConvokeOrImprovise", 0), ("turns", 3)):
+        capped = write_frames(tmp_path / reason[:4], [recs[:cut] + [{**recs[-1], "cause": "cap", "reason": reason}]])
+        assert b1_wire_report.main_of(["open", str(capped), "--require"]) == rc
     capsys.readouterr()
 
 

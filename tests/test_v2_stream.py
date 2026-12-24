@@ -297,3 +297,11 @@ def test_the_bound_takes_a_seats_game_as_one_draw():
     assert taskread.low(x, group) == pytest.approx(0.75 - 1.96 * x.reshape(4, 25)[:, 0].std(ddof=1) / 2)
     assert taskread.low(x, np.arange(100)) > taskread.low(x, group)
     assert C.STORE_SCHEMA == 7
+
+
+@pytest.mark.parametrize("agreement,prior,surprise,verdict", [
+    (0.995, 0.993, 0.03, "copied"), (0.985, 0.993, 0.001, "not copied"), (0.9, 0.5, 0.2, "learned"),
+    (0.9, 0.5, 0.6, "not learned"), (0.999, 0.98, 0.6, "not learned")])
+def test_a_task_the_teacher_always_answers_the_same_way_has_a_bar_of_its_own(agreement, prior, surprise, verdict):
+    r = taskread.TaskRead("a task", 100, 50, agreement, agreement - 0.01, surprise, prior, 1.0, 0.0)
+    assert r.verdict == verdict

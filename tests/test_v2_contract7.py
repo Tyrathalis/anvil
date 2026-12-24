@@ -195,6 +195,29 @@ def test_a_card_that_was_public_is_named_after_it_left_for_a_library():
     assert K.unmarked_refs(dec, {6: True}) == []    # but a token that died was last seen by all
 
 
+def test_a_token_returned_to_a_hand_is_named_as_one_that_died():
+    """A spell on the stack still names the token it targets, which every seat saw leave for a hand and end."""
+    f = copy.deepcopy(FRAME)
+    at = f.index(by_s(f, 44))
+    ref = {"e": 89, "n": "Spirit Token"}
+    for r in f[at:]:
+        if r["k"] == "dec" and r.get("obs"):
+            r["obs"]["ents"] = [c for c in r["obs"]["ents"] if c["e"] != 89]
+    f[at]["obs"]["stack"][0]["occ"] = {"cause": [{"k": "Card", "r": ref}]}
+
+    def named(records):
+        return [b for b in K.check_frame(records) if b.startswith("ask 44: names cards")]
+    move = {"k": "ev", "c": f[at - 1].get("c", 0), "s": 43, "t": f[at]["t"], "ph": f[at]["ph"], "kind": "CardChangeZone",
+            "f": {"card": ref, "from": {"z": "battlefield", "pi": 1}, "to": {"z": "hand", "pi": 1}}}
+    assert named(f[:at] + [move] + f[at:]) == []
+    # a card that was no token is in that hand, and the seat may not know it
+    for r in f[:at]:
+        for c in (r.get("obs") or {}).get("ents", []):
+            if c["e"] == 89:
+                c.pop("tok")
+    assert len(named(f[:at] + [move] + f[at:])) == 1
+
+
 @pytest.mark.parametrize("need,good", [
     ([{"num": 0}], True), ([{"num": 2}], True), ([{"sy": "U", "sp": "mana"}, {"num": 1}], True), ([], True),
     ([{"sy": "U", "sp": "mana"}, {"num": 0}], False), ([{"num": -1}], False), ([{"num": 1}, {"num": 2}], False)])

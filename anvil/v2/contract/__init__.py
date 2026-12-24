@@ -407,7 +407,8 @@ def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> li
     fork writes `see` on every such reference; one without it would reach the
     seat as a card it knows. `met` holds each card the frame has
     shown in a public zone, true where that is the last place it was: a token
-    that died is named as any public thing is. One that has since left for a
+    that died, or that left for a hand or a library, is named as any public
+    thing is. One that has since left for a
     hidden zone is named as it was, and its reference says so by its `sg`
     (interface version 7, point 3)."""
     met = met or {}
@@ -544,6 +545,7 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     stood: set[int] = set()                             # the actions a commit closed
     last_call: int | None = None                        # the call of the last ask
     met: dict[int, bool] = {}                           # the cards once in a public zone: whether they are yet
+    tokens: set[int] = set()                            # the tokens an observation held in a public zone
     refused: dict[tuple[int, str], dict[str, Any]] = {}  # (seat, callback) -> the refused calls a new call owes
     last_t = 0
     if sum(r.get("k") == "end" for r in records) > 1:
@@ -562,7 +564,7 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             e, was, now = (r["f"].get("card") or {}).get("e"), *(
                 (r["f"].get(x) or {}).get("z") not in HIDDEN_ZONES for x in ("from", "to"))
             if e is not None and (was or now):
-                met[e] = now
+                met[e] = now or e in tokens     # a token that leaves for a hidden zone ceases to exist, as one that dies
         if k == "dec":
             if not 0 <= r["p"] < len(game["players"]):
                 bad.append(f"ask {r['s']}: seat {r['p']} is not in the game")
@@ -575,6 +577,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if not (r.get("forced") or r.get("obs")):
                 bad.append(f"ask {r['s']}: a decision with no observation")
             for c in (r.get("obs") or {}).get("ents", []):
+                if c.get("tok") and c["z"] not in HIDDEN_ZONES:
+                    tokens.add(c["e"])
                 if c["z"] not in HIDDEN_ZONES or c["e"] in met:
                     met[c["e"]] = c["z"] not in HIDDEN_ZONES
             if r.get("obs") and unmarked_refs(r, met):

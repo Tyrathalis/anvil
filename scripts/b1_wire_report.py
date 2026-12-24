@@ -231,6 +231,13 @@ def void_of(lines: list[bytes]) -> str | None:
     return str(end.get("reason")) if end["cause"] == "crash" else None
 
 
+def capped_in_an_ask(lines: list[bytes]) -> bool:
+    """Whether a game was capped for a loop. The cap falls inside the callback it counts (interface version 6,
+    point 7) and shuts the frame, so the last ask of such a game may stand with no answer, as in the contract."""
+    end = json.loads(lines[-1]) if lines else {}
+    return end.get("cause") == "cap" and str(end.get("reason", "")).startswith("loop")
+
+
 # what each loss of the schedule reads as at the worker (`wire_void:<kind>` in the end record's counters)
 LOSS_READS_AS = {"hang": {"deadline"}, "late": {"deadline"}, "drop": {"stream", "send"}, "desync": {"desync"},
                  "cursor": {"cursor"}, "open": {"stream", "send"}}
@@ -283,6 +290,11 @@ def cmd_faults(a: argparse.Namespace) -> int:
         fork = Counter({(f["cb"], f["why"]): f["n"] for f in recs[-1]["faults"]})
         rowless = Counter({(k[8:], "record"): n for k, n in recs[-1]["n"].items() if k.startswith("rowless:")})
         stamped = Counter((dec[r["s"]]["cb"], r["why"]) for r in recs if r["k"] == "ret" and r["by"] == "fault")
+        answered = {r["s"] for r in recs if r["k"] == "ret"}
+        if dec and max(dec) not in answered and recs[-1].get("cause") == "cap" \
+                and str(recs[-1].get("reason", "")).startswith("loop"):
+            # the heuristic was answering the last ask for a fault when the loop's cap shut the frame
+            rowless[(dec[max(dec)]["cb"], "record")] += 1
         for key, n in fork.items():
             if stamped[key] < n - rowless[key]:
                 bad.append(f"game {g}, {key[0]} {key[1]}: {n} faults, {rowless[key]} of them with no row, and "
@@ -442,7 +454,8 @@ def cmd_voids(a: argparse.Namespace) -> int:
 def cmd_open(a: argparse.Namespace) -> int:
     """The asks of a run that have no answer row. Every ask of a frame has an answer, a fault's among them,
     but the one a game that ended by a stop or a crash stopped at. So each ask with no answer is the last ask
-    of a game that is void as `wire_void`, a game has one at the most, and there is no other.
+    of a game that is void as `wire_void` or that was capped for a loop, a game has one at the most, and there is
+    no other.
 
     `--checker` is the frame checker's output on the run: it names no problem. The checker's own rule allows
     the one open ask of a void game and nothing else, so this read and the checker hold the same line from
@@ -460,6 +473,8 @@ def cmd_open(a: argparse.Namespace) -> int:
                 continue
             if i == len(decs) - 1 and void == "wire_void":
                 kinds["the ask a void game was lost in"] += 1
+            elif i == len(decs) - 1 and capped_in_an_ask(lines):
+                kinds["the ask a loop was capped in"] += 1
             else:
                 kinds["another"] += 1
                 bad.append(f"game {g}: ask {r['s']} ({r['cb']}) has no answer"

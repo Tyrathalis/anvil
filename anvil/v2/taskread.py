@@ -169,6 +169,9 @@ def answers(net: V2Net, examples: list[Example], span: int) -> tuple[np.ndarray,
 
 # --- the read --------------------------------------------------------------------------------
 
+# the whole-answer agreement from which a task is one the teacher always answers the same way (v2-first-rung.md, 4)
+COPIED = 0.99
+
 
 @dataclass
 class TaskRead:
@@ -188,6 +191,14 @@ class TaskRead:
     def learned(self) -> bool:
         """The bar's second condition: at most half the prior's surprise, and an agreement above the prior's."""
         return self.surprise <= 0.5 * self.prior_surprise and self.agreement_low > self.prior_agreement
+
+    @property
+    def verdict(self) -> str:
+        """`copied` or `not copied` for a task whose prior is right 99% of the time or more, where there is nothing
+        for the network to beat and it must agree as often; `learned` or `not learned` for every other."""
+        if self.prior_agreement >= COPIED:
+            return "copied" if self.agreement >= COPIED else "not copied"
+        return "learned" if self.learned else "not learned"
 
 
 @dataclass
