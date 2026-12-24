@@ -322,6 +322,33 @@ def test_vtrace_off_policy_clips_the_two_ratios_apart():
     assert torch.equal(a.target, b.target) and torch.equal(a.advantage, b.advantage)
 
 
+def test_the_trace_does_not_advance_on_an_ask_with_one_answer():
+    """Interface version 7, point 17: forced asks put anywhere among the decisions change no decision's target,
+    advantage or ratio, whatever their values are. Without the rule each one decays the trace by lambda."""
+    g = torch.Generator().manual_seed(5)
+    n, lam, score = 8, 0.9, 1.0
+    values = torch.rand(n, generator=g, dtype=torch.float64)
+    ratio, acted = torch.randn(n, generator=g, dtype=torch.float64), torch.rand(n, generator=g) > 0.3
+    want = S.vtrace(values, ratio, acted, score, lam)
+    for forced in ([0], [3, 4, 5], [10], list(range(0, 12, 3))):
+        total = n + len(forced)
+        chosen = torch.ones(total, dtype=torch.bool)
+        chosen[forced] = False
+        v, r = torch.rand(total, generator=g, dtype=torch.float64), torch.zeros(total, dtype=torch.float64)
+        a = torch.zeros(total, dtype=torch.bool)
+        v[chosen], r[chosen], a[chosen] = values, ratio, acted
+        got = S.vtrace(v, r, a, score, lam, chosen=chosen)
+        assert torch.equal(got.target[chosen], want.target) and torch.equal(got.advantage[chosen], want.advantage)
+        assert torch.equal(got.ratio[chosen], want.ratio) and torch.all(got.advantage[~chosen] == 0.0)
+        for i in forced:                    # a forced ask's target is the next decision's, or the score
+            later = [j for j in range(i, total) if chosen[j]]
+            assert got.target[i] == (got.target[later[0]] if later else score)
+        if 0 not in forced or len(forced) > 1:      # a forced ask before every decision decays nothing
+            assert not torch.allclose(S.vtrace(v, r, a, score, lam).advantage[chosen], want.advantage)
+    none = S.vtrace(values, ratio, acted, score, lam, chosen=torch.zeros(n, dtype=torch.bool))
+    assert torch.all(none.target == score) and torch.all(none.advantage == 0.0)
+
+
 def test_vtrace_passes_no_gradient():
     values = torch.rand(5, dtype=torch.float64, requires_grad=True)
     log_ratio = torch.zeros(5, dtype=torch.float64, requires_grad=True)
@@ -523,7 +550,8 @@ def test_a_fault_a_forced_ask_a_handover_and_coverage_have_no_weight():
         rec = S.game_record(frame, store.read_seat(frame, seat), span=64)
         for d in rec.decisions:
             seen.add(d.by)
-            assert d.weightless == (d.by in ("fault", "forced", "handover", "coverage") or not d.pos.decision)
+            assert d.weightless == (d.by in ("fault", "forced", "handover", "coverage") or not d.pos.decision
+                                    or d.pos.unlearned is not None)
     assert {"fault", "forced", "model"} <= seen
 
 
@@ -582,3 +610,38 @@ def test_the_sharpening_projection_is_the_gradient_along_scaling_the_scores():
     (want,) = torch.autograd.grad((ratio * advantage * logp).sum(), eps)
     assert got.item() == pytest.approx(want.item(), abs=1e-9)
     assert torch.all(S.sharpening(scores, open_)[~open_] == 0.0)
+
+
+# --- interface version 7 -----------------------------------------------------------------
+
+
+def test_an_answer_that_gives_no_label_is_kept_with_no_weight_and_counted():
+    """Point 16: the asks of a `replay_failed` play, an answer that read hidden cards and a cut menu."""
+    frame = _frame()
+    seen: collections.Counter = collections.Counter()
+    for seat in (0, 1):
+        rec = S.game_record(frame, store.read_seat(frame, seat), span=64)
+        for d in rec.decisions:
+            if d.pos.unlearned is not None:
+                assert d.weightless
+                seen[f"unlearned:{d.pos.unlearned}"] += 1
+        assert {k: n for k, n in rec.counts.items() if k.startswith("unlearned:")} == {
+            f"unlearned:{w}": n for w, n in collections.Counter(
+                d.pos.unlearned for d in rec.decisions if d.pos.unlearned).items()}
+    assert seen["unlearned:replay_failed:illegal"] == 1 and seen["unlearned:reads_hidden"] == 1
+    assert any(k.startswith("unlearned:trunc:") for k in seen)
+    # with the replay's mark one of a replay that ended alike, the same ask is a label
+    good = _with(frame, lambda rs: [r.update(m="replay") or r.pop("why") for r in rs
+                                    if r["k"] == "mark" and r["m"] == "replay_failed"])
+    rec = S.game_record(good, store.read_seat(good, 1), span=64)
+    assert next(d for d in rec.decisions if d.pos.s == 42).pos.unlearned is None
+
+
+def test_a_game_the_heuristic_played_too_much_of_gives_no_outcome():
+    """`O-193`'s void rule: a share at its limit is allowed, and either share over its own is not."""
+    rec = S.GameRecord("k", 0, [], "win", "", 1.0, {}, collections.Counter(
+        {"choices": 100, "choice_by:fault": 5, "choice_by:handover": 2}))
+    assert rec.outcome_void(0.05, 0.02) is None
+    assert rec.outcome_void(0.04, 1.0) == "fallback" and rec.outcome_void(1.0, 0.01) == "handover"
+    rec.score = None
+    assert rec.outcome_void(1.0, 1.0) == "end:win"
