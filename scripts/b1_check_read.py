@@ -64,7 +64,7 @@ WIDE_KINDS = ("pay_elig", "pay_twin", "pay_reflect")
 
 def frames(run: Path) -> Iterator[tuple[int, list[dict[str, Any]]]]:
     """Each game's records, one game at a time."""
-    for idx_path in sorted(run.glob("workers/inv-*/v2.idx.jsonl")):
+    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
         store = idx_path.with_name("v2.zst")
         with store.open("rb") as f:
             for line in idx_path.read_text().splitlines():

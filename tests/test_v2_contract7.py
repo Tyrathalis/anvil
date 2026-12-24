@@ -146,6 +146,25 @@ def test_a_card_a_seat_does_not_know_gives_no_field_that_names_it():
     assert next(c for c in plain["ents"] if c.get("e") == 83)["link"] == [{"hid": 1}]
 
 
+def test_what_an_effect_affects_and_the_counts_of_the_turn_are_given():
+    """The fields of 12-23: an effect of the command zone names the players and the cards it remembers, the players
+    first and each by the seat's alias, and a copy and the abilities used are given with the card's name."""
+    ask = asks_of(0)[0][45]
+    token = card(ask, n="Spirit Token")
+    assert card(ask, n="Artful Dodge's Effect")["link"] == [{"pi": 1}, {"e": token["e"], "n": "Spirit Token"}]
+    assert (token["cp"], token["shield"], token["kw"]) == (1, 2, ["CARDNAME can't block.", "Flying"])
+    keeper = card(ask, n="Gatekeeper of Malakir")
+    assert keeper["st"] == ["kicked"] and keeper["used"] == ["00000000000000aa"]
+    assert (ask["obs"]["players"][0]["cast"], ask["obs"]["players"][0]["drawn"]) == (2, 3)
+    dec = copy.deepcopy(by_s(FRAME, 45))
+    for c in dec["obs"]["ents"]:
+        if c["e"] in (89, 94):
+            c.update(fd=1, vis=[])
+    hidden = K.SeatView(FRAME[0], 0).obs(dec["obs"])
+    assert not any({"cp", "used"} & set(c) for c in hidden["ents"] if c.get("fd") and c.get("hid"))
+    assert any(c.get("shield") == 2 for c in hidden["ents"] if c.get("hid"))
+
+
 def test_a_replays_marks_and_a_hidden_readers_mark_reach_no_seat():
     f = [r for r in copy.deepcopy(FRAME) if not (r["k"] == "mark" and r["m"] in K.REPLAYS)]
     for r in f:

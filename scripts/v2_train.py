@@ -96,6 +96,8 @@ def main() -> int:
     corpus = train.Corpus.from_run(args.store, tables, recipe, Limits(span=recipe.span), args.games)
     print(f"corpus: {len(corpus.tracks)} seat-games, {len(corpus.examples)} positions, "
           f"skipped {dict(corpus.skipped)}, {time.monotonic() - start:.0f} s", flush=True)
+    for key, why in corpus.refused:
+        print(f"a game that does not read, left out whole: {key}: {why}", file=sys.stderr, flush=True)
     if state is not None:
         trainer = train.Trainer.load(state, corpus, args.device)
         print(f"continuing from {state}", flush=True)
@@ -118,7 +120,9 @@ def main() -> int:
               f"surprise per pick {rows[0]['nll_per_pick']:.3f} -> "
               f"{sum(r['nll_per_pick'] for r in tail) / len(tail):.3f}, "
               f"value {rows[0]['value']:.3f} -> {sum(r['value'] for r in tail) / len(tail):.3f}", flush=True)
-    return 0
+    if corpus.refused:
+        print(f"{len(corpus.refused)} games of the store did not read; the fit is of the others", file=sys.stderr)
+    return 1 if corpus.refused else 0
 
 
 if __name__ == "__main__":

@@ -5,14 +5,16 @@ from __future__ import annotations
 import collections
 import copy
 import importlib.util
+import itertools
 import json
 import sys
 from pathlib import Path
 
 import pytest
+import zstandard
 
 from anvil.v2 import contract as C
-from anvil.v2 import encode, store
+from anvil.v2 import encode, store, train
 
 ROOT = Path(__file__).resolve().parent.parent
 FRAME = [json.loads(ln) for ln in (C.HERE / "fixtures" / "frame.jsonl").read_text().splitlines()]
@@ -152,11 +154,62 @@ def test_the_screen_catches_the_new_fields_showing_an_answer(where):
     assert len(bad) == 1 and ("stack top.x" in bad[0] if where == "x" else "stack top.nodes[].tgt[]" in bad[0])
 
 
+def _asks(make, n: int = 60) -> list[store.Position]:
+    """n asks of one surface; `make` gives the i-th ask's own fields, its cards and its answer."""
+    out = []
+    for i in range(n):
+        ask, ents, pending, picks = make(i)
+        ask = {"cb": "chooseSomething(X)", "form": "one", "min": 1, "max": 1, "ak": "a" * 16,
+               "obs": {"glob": {}, "players": [], "stack": [], "ents": ents}, **ask}
+        out.append(store.Position(0, i, {}, ask, [], pending, answer={"by": "stock", "ans": {"picks": picks}}))
+    return out
+
+
+def _cards(**by: dict) -> list[dict]:
+    return [{"e": e, "n": f"card {e}", "z": "battlefield", "c": 0, **by.get(f"c{e}", {})} for e in range(3)]
+
+
+CARD_OPTS = [{"id": {"e": e}} for e in range(3)]
+
+
+def test_a_habit_is_no_leak():
+    """The heuristic takes floating mana first, whether or not it took the like before: the pick that is pending names
+    nothing. Where the pick follows the pending one and is otherwise rare, it is named."""
+    opts = [{"id": {"sy": "R", "sp": "mana"}}, *CARD_OPTS]
+    pend = [{"cb": "payManaCost(X)", "step": "source", "picks": [opts[0]]}]
+    assert B.names_the_pick(B.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0])))) == ([], [])
+    bad, _ = B.names_the_pick(B.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0 if i % 2 else 1]))))
+    assert "'pending payManaCost:source.sy' holds 30 options" in bad[1]
+
+
+@pytest.mark.parametrize("how,says", [
+    (lambda p: ({"about": [{"e": p}]}, _cards()), "'about[]' holds 60 options"),
+    (lambda p: ({"need": [{"e": p}]}, _cards()), "'need[]' holds 60 options"),
+    (lambda p: ({}, _cards(**{f"c{p}": {"dmg": 1}})), "'has dmg' holds 60 options"),
+    (lambda p: ({}, _cards(**{f"c{e}": {"pt": [3 if e == p else 2, 2]} for e in range(3)})), "'changed pt (up)' holds")])
+def test_the_screen_reads_the_asks_own_fields_and_a_cards_numbers(how, says):
+    def make(i):
+        ask, ents = how(i % 3)
+        return {"opts": CARD_OPTS, **ask}, ents, [], [i % 3]
+
+    bad, _ = B.names_the_pick(B.screen(_asks(make)))
+    assert any(says in b for b in bad)
+    assert B.names_the_pick(B.screen(_asks(lambda i: ({"opts": CARD_OPTS}, _cards(), [], [i % 3])))) == ([], [])
+
+
+def test_the_screen_reads_a_yes_or_a_no():
+    yn = [{"id": {"lit": "no"}}, {"id": {"lit": "yes"}}]
+    ask = lambda pi: lambda i: ({"form": "yes_no", "opts": yn, "about": [{"pi": pi(i)}]}, _cards(), [], [i * 7 % 3 % 2])
+    bad, _ = B.names_the_pick(B.screen(_asks(ask(lambda i: i * 7 % 3 % 2))))
+    assert "'about[].pi' says the answer in 60 of 60 asks" in bad[1]
+    assert B.names_the_pick(B.screen(_asks(ask(lambda i: i // 2 % 2)))) == ([], [])
+
+
 # --- line 19 -----------------------------------------------------------------------
 
 
 def test_every_public_fact_of_the_fixture_reaches_the_input():
-    bad, tried = B.public_facts(frame(), tables(), every=1)
+    bad, tried, _ = B.public_facts(frame(), tables(), every=1)
     assert bad == []
     assert set(tried) == {*B.card_changes(2, 0), *B.PLAYER_CHANGES, *B.GLOB_CHANGES, *B.STACK_CHANGES}
 
@@ -167,8 +220,24 @@ def test_a_reader_that_drops_a_public_fact_is_caught(field, monkeypatch):
     record = encode.Encoder._record
     monkeypatch.setattr(encode.Encoder, "_record", lambda self, tok, what, row, rules: record(
         self, tok, what, {k: v for k, v in row.items() if k != field}, rules))
-    bad, _ = B.public_facts(frame(), tables(), every=1 if field == "x" else 8)
+    bad, _, _ = B.public_facts(frame(), tables(), every=1 if field == "x" else 8)
     assert bad and all(f".{field} " in b for b in bad)
+
+
+@pytest.mark.parametrize("name", sorted(B.WEAK_READERS))
+def test_a_reader_blind_off_the_board_or_below_the_top_is_caught(name):
+    bad, _, _ = B.public_facts(_deep_stack(), tables(), 10 ** 9, B.weak_encoder(B.WEAK_READERS[name]))
+    assert bad
+
+
+def _deep_stack() -> list[dict]:
+    """The fixture with a second entry under each stack, of two nodes."""
+    records = frame()
+    for r in records:
+        if r["k"] == "dec" and (r.get("obs") or {}).get("stack"):
+            r["obs"]["stack"].append({"e": 13, "c": 0, "ak": "a" * 16, "nodes": [{"ak": "a" * 16}, {"ak": "b" * 16}]})
+    assert B.public_facts(records, tables(), 10 ** 9)[0] == []
+    return records
 
 
 def test_the_list_of_public_facts_is_the_engines_and_covers_every_public_field():
@@ -203,10 +272,11 @@ def _game(ans: str, n: int = 300, **more) -> list[dict]:
 
 
 def _apart(*games: list[dict]) -> list[str]:
+    """What twelve of each game show apart."""
     t: collections.Counter = collections.Counter()
     for g in games:
-        t.update(B.surface_counts(g))
-    return B.surfaces_apart(t, {"recorded": 1, "served": 1})
+        t.update({k: 12 * v for k, v in B.surface_counts(g).items()})
+    return B.surfaces_apart(t, {"recorded": 12, "served": 12})
 
 
 def test_the_surfaces_of_two_like_seats_are_not_apart():
@@ -214,12 +284,12 @@ def test_the_surfaces_of_two_like_seats_are_not_apart():
 
 
 @pytest.mark.parametrize("change,says", [
-    ({"need": []}, "'field need' in 300 of 300 served asks and in none of 300 recorded ones"),
-    ({"max": 2}, "'max every option' in 300 of 300 recorded asks"),
-    ({"form": "set"}, "'form set' in 300 of 300 recorded asks"),
+    ({"need": []}, "'field need' in 3600 of 3600 served asks and in none of 3600 recorded ones"),
+    ({"max": 2}, "'max every option' in 3600 of 3600 recorded asks"),
+    ({"form": "set"}, "'form set' in 3600 of 3600 recorded asks"),
     ({"obs": {"ents": [{"e": 1, "z": "hand"}, {"e": 2, "z": "battlefield"}]}}, "'option's zone hand'"),
     ({"opts": [{"id": {"sy": "R", "sp": "mana"}}, {"id": {"lit": "none"}}]}, "'option symbol mana'"),
-    ({"step": "colour"}, "payManaCost:colour: 300 recorded asks and no served one")])
+    ({"step": "colour"}, "payManaCost:colour: 3600 recorded asks in 12 of 12 seat-games and no served one in 12")])
 def test_a_recorded_ask_unlike_the_served_one_is_named(change, says):
     got = _apart(_game("stock", **change), _game("model"))
     assert any(says in b for b in got), got
@@ -227,8 +297,11 @@ def test_a_recorded_ask_unlike_the_served_one_is_named(change, says):
 
 def test_a_surface_the_recorded_seat_never_asks_is_named():
     """Version 6: 1,027 source picks of a payment in 60 served games, and none recorded."""
-    t = B.surface_counts(_game("model"))
-    assert B.surfaces_apart(t, {"recorded": 1, "served": 1}) == ["payManaCost:source: 300 served asks and no recorded one"]
+    assert _apart(_game("model")) == ["payManaCost:source: 3600 served asks in 12 of 12 seat-games and no recorded one in 12"]
+    # one game's asks, however many, are too few games to say so: they are told apart as not settled
+    open_: list[str] = []
+    assert B.surfaces_apart(B.surface_counts(_game("model")), {"recorded": 1, "served": 1}, open_=open_) == []
+    assert open_ == ["payManaCost:source: 300 served asks in 1 of 1 seat-games and no recorded one in 1"]
 
 
 def test_the_asks_of_a_failed_replay_and_of_what_did_not_stand_are_no_recorded_asks():
@@ -296,3 +369,146 @@ def test_a_token_that_was_its_abilitys_cost_is_a_host_while_the_ability_is_on_th
     assert [b for b in F.consistency(records) if "host" in b] == [f"ask {dec['s']}: its host is not among the cards"]
     dec["obs"]["stack"].append({"e": 987, "c": 0, "ak": "a" * 16, "nodes": [{"ak": "a" * 16}]})
     assert [b for b in F.consistency(records) if "host" in b] == []
+
+
+# --- the writer --------------------------------------------------------------------
+
+SCRIPT = {"Pinger": ("Name:Pinger\nManaCost:1 R\nTypes:Creature Goblin\nPT:1/1\nK:Haste\n", "Pinger"),
+          "Jailer": ("Name:Jailer\nManaCost:1 W\nTypes:Creature Human\nPT:1/1\n", "Duration$ UntilHostLeavesPlay")}
+SCRIPTED = B.Faces({"Pinger", "Jailer"}, {}, set(), SCRIPT)
+
+
+def _cast_game(n: int = 8) -> list[dict]:
+    """A spell of two nodes cast with X = 3 at two targets of the second node, n times, before a board whose cards the
+    events tapped, damaged and gave counters, and one that exiled another."""
+    a, b = "a" * 16, "b" * 16
+    out: list[dict] = [copy.deepcopy(FRAME[0])]
+    c = itertools.count()
+
+    def ev(kind: str, f: dict, s: int, **kw) -> None:
+        out.append({"k": "ev", "c": next(c), "s": s, "t": 1, "ph": "MAIN1", "kind": kind, "f": f, **kw})
+
+    def ask(s: int, cb: str, ans: dict, stack: list, **kw) -> None:
+        board = [{"e": 1, "n": "Pinger", "z": "battlefield", "c": 0, "tap": 1, "dmg": 2, "cnt": {"P1P1": 1}, "pt": [2, 2],
+                  "ty": ["Creature", "Goblin"], "col": ["R"], "kw": ["Flying", "Haste"]},
+                 {"e": 2, "n": "Jailer", "z": "battlefield", "c": 0, "pt": [1, 1], "link": [{"e": 3, "n": "Pinger"}]},
+                 {"e": 3, "n": "Pinger", "z": "exile", "c": 1}]
+        out.append({"k": "dec", "s": s, "t": 1, "ph": "MAIN1", "p": 0, "cb": cb, "call": s, "ci": 0,
+                    "obs": {"glob": {"turn": 1}, "players": [], "ents": board, "stack": stack}, **kw})
+        out.append({"k": "ret", "s": s, "by": "stock", "ans": ans})
+
+    ev("CardTapped", {"card": {"e": 1}, "tapped": True}, 0)
+    ev("CardDamaged", {"card": {"e": 1}, "source": {"e": 9}, "amount": 2, "type": "Normal"}, 0)
+    ev("CardCounters", {"card": {"e": 1}, "type": "P1P1", "oldValue": 0, "newValue": 1}, 0)
+    ev("CardChangeZone", {"card": {"e": 3, "n": "Pinger"}, "from": {"z": "battlefield", "pi": 1}, "to": {"z": "exile", "pi": 1}}, 0)
+    ev("SpellResolved", {"spell": {"e": 2, "n": "Jailer"}}, 0)
+    for i in range(n):
+        s, of = 5 * i, {"host": 9, "ak": a, "act": i}
+        say = {"nodes": [{"ak": a}, {"ak": b, "tgt": [{"pi": 1}, {"e": 1, "n": "Pinger"}]}], "x": 3, "paid": {"R": 4}}
+        ask(s, "announceRequirements(SpellAbility,String)", {"num": 3}, [], form="number", lo=0, hi=9, **of)
+        ask(s + 1, "chooseTargetsFor(SpellAbility)", {"picks": [0, 1]}, [], form="set", step="target", min=0, max=2,
+            opts=[{"id": {"pi": 1}}, {"id": {"e": 1}}], **{**of, "ak": b})
+        ask(s + 2, "payManaCost(X)", {"picks": [0]}, [], form="one", step="source", opts=[{"id": {"e": 1, "ak": a}}], **of)
+        ev("ManaPool", {"player": {"pi": 0}, "mode": "Removed", "colors": ["RED"] * 4}, s + 2, act=i)
+        ev("SpellAbilityCast", {"sa": {"e": 9, "n": "Bolts", "ak": a}, "si": {"e": 9}, "stackIndex": 0, **copy.deepcopy(say)},
+           s + 2, act=i)
+        ask(s + 3, "chooseSpellAbilityToPlay()", {"picks": [0]}, [{"e": 9, "c": 0, "ak": a, **copy.deepcopy(say)}], form="one",
+            opts=[{"id": {"lit": "pass"}}], act=100 + i)
+        ev("SpellRemovedFromStack", {"sa": {"e": 9}}, s + 4)
+    return out
+
+
+def _writer(records: list[dict]) -> list[str]:
+    f = B.Found()
+    bad, n = B.writer_facts(records, SCRIPTED)
+    f.table.update(n)
+    for fact, where in bad:
+        f.note(fact, where)
+    return B.writer_misses(f)
+
+
+def test_a_true_writer_agrees_with_the_answers_the_events_and_the_scripts():
+    assert _writer(_cast_game()) == []
+
+
+@pytest.mark.parametrize("name", [k for k, (line, _) in B.WEAK_WRITERS.items() if line == "writer"])
+def test_each_weakened_writer_is_caught(name, monkeypatch):
+    monkeypatch.setattr(B, "WRITER_LEAST", 1)           # one worded card stands on this board
+    assert _writer(_cast_game()) == []
+    records = _cast_game()
+    B.WEAK_WRITERS[name][1](records)
+    assert _writer(records)
+
+
+def test_the_engines_line_names_a_spell_cast_by_leave_of_another_card():
+    """Its id is then the other card's, and the name before it is the target's. Another target is still a miss."""
+    own = [((146, "a" * 16), {"sa": {"e": 146, "n": "Repurposing Bay"}}), ((9, "b" * 16), {"sa": {"e": 9, "n": "Opt"}})]
+    text = "Repurposing Bay by Emry, Lurker of the Loch"
+    assert B._named_in_line(text, 201, {146}, own) == 146
+    assert B._named_in_line(text, 201, {9}, own) == 201 and B._named_in_line("Opt", 201, {9}, own) == 201
+    assert B._named_in_line(text, 201, set(), own) == 201
+
+
+def test_what_is_undone_is_no_source():
+    """Mana that left the pool in an action that was undone paid for nothing, and a tap in it did not happen."""
+    game = _cast_game(5)
+    undone = [{"k": "ev", "c": 900, "s": 90, "t": 1, "ph": "MAIN1", "kind": "CardTapped", "act": 55,
+               "f": {"card": {"e": 1}, "tapped": False}},
+              {"k": "mark", "m": "undo", "act": 55, "s": 90, "t": 1, "p": 0, "why": "x"}]
+    late = copy.deepcopy(next(r for r in game if r["k"] == "dec"))
+    assert _writer(game + undone + [{**late, "s": 91}]) == []
+    assert _writer(game + undone[:1] + [{**late, "s": 91}]) != []
+
+
+# --- a game that does not read -------------------------------------------------------
+
+
+def _run_dir(tmp_path: Path, games: list[list[dict]], worker: str = "24") -> Path:
+    d = tmp_path / "run" / "workers" / worker
+    d.mkdir(parents=True)
+    raw, rows = b"", []
+    for g, records in enumerate(games):
+        text = "".join(json.dumps(r) + "\n" for r in records).encode()
+        z = zstandard.ZstdCompressor().compress(text)
+        rows.append({"g": g, "off": len(raw), "clen": len(z), "rlen": len(text)})
+        raw += z
+    (d / "v2.zst").write_bytes(raw)
+    (d / "v2.idx.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return tmp_path / "run"
+
+
+def _bad_game() -> list[dict]:
+    """An option names a card the seat was never shown (the review of 12-23, finding 1)."""
+    records = frame()
+    r = next(r for r in records if r["k"] == "dec" and r.get("obs") and len(r.get("opts", [])) > 1)
+    r["opts"][1]["id"] = {"e": 7777}
+    return records
+
+
+def test_the_checks_go_on_past_a_bad_game_and_fail(tmp_path, monkeypatch, capsys):
+    """And they read a run whose worker folders are named by a number."""
+    run = _run_dir(tmp_path, [_bad_game(), frame()])
+    monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, *a: tables()))
+    monkeypatch.setattr(sys, "argv", ["x", str(run), "--only", "answers", "--jobs", "1"])
+    assert B.main() == 1
+    said = capsys.readouterr().out
+    assert "2 games, 1 of them NOT READ" in said and "not read: run/24 g0: Refusal" in said and "answers: holds" in said
+    monkeypatch.setattr(F, "check_game", lambda a, n, worker, g, records: (_ for _ in ()).throw(KeyError("x")) if g == 0
+                        else F.Tally(a.show))
+    monkeypatch.setattr(sys, "argv", ["x", str(run), "--no-swap"])
+    assert F.main() == 1
+    said = capsys.readouterr().out
+    assert "games 2;" in said and "the game was not read: KeyError" in said
+
+
+def test_a_corpus_leaves_a_bad_game_out_whole_and_says_so(tmp_path):
+    run = _run_dir(tmp_path, [_bad_game(), frame()])
+    with pytest.raises(C.Refusal):
+        list(store.read_game(next(store.frames(run))))
+    recipe = train.Recipe()
+    c = train.Corpus.from_run(run, tables(), recipe)
+    alone = train.Corpus.from_frames(list(store.frames(run))[1:], tables(), recipe)
+    assert [k for k, _ in c.refused] == ["run/24/0"] and len(c.examples) == len(alone.examples) and c.skipped == alone.skipped
+    (run / "workers/24/v2.zst").write_bytes(b"x" * 10)
+    refused: list = []
+    assert list(store.frames(run, refused=refused)) == [] and len(refused) == 2

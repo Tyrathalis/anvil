@@ -360,6 +360,8 @@ The earlier bars asked whether a seat is shown what it must not see. These ask w
 20. A recorded action played through the served seat meets the same asks, menus and views.
 21. Every permanent's characteristics are recovered from its name's row or its fields.
 
+A sixth check, `writer`, stands beside line 19, which holds the reader alone. It holds what the frame says of X, of what was paid, of each node's targets, of tap, damage, counters, attachments and links, and of a card's written words to another source: the seat's own answers, the engine's events, or the card's script.
+
 ### The fields and the build, ruled in writing 12-23
 
 These are the session's choices, for the user to overturn. The four parts of the build are written against them.
@@ -377,16 +379,22 @@ These are the session's choices, for the user to overturn. The four parts of the
 | `glob` | `xt` | 1 where the present turn is an extra one |
 | player | `landmax`, `handmax` | The land plays of this turn where they are not 1, and the maximum hand size where it is not 7; -1 is no limit |
 | player | `xturns` | The extra turns the player is owed |
+| player | `cast`, `drawn` | The spells the player cast this turn; the cards the player drew this turn |
 | player | `speed`, `ring` | Speed; the number of times the Ring has tempted the player |
 | player | `manar` | Floating mana with a restriction or a rider: `[{"m": key, "n": count, "r": symbol}]`, `r` the restriction as the engine writes it with ids removed. `mana` still counts all of it |
 | card | `attp` | The seat an Aura enchants, where `att` cannot name one |
 | card | `prot` | The seat that protects a battle |
 | card | `cho.mode`, `cho.parity` | The modes chosen as the permanent entered, a list; the chosen parity, `even` or `odd` |
-| card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A hidden card's reference carries `see` as any does |
+| card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. On an effect in the command zone, what the effect remembers, which is what it affects: players as `{"pi": n}`, first and in seat order, then cards by id. A hidden card's reference carries `see` as any does |
+| card | `cp` | 1 where the card is a copy; given to a seat with the name |
+| card | `shield` | The regeneration shields on it |
+| card | `used` | The keys of the permanent's abilities that may be used only so many times in a turn or in the game, and have been used that often: a printed limit on activations, boast, exhaust, power-up, a trigger with a limit, and every loyalty ability of a planeswalker once it has used its one of the turn. Given to a seat with the name |
 | card | `room`, `lvl` | A dungeon's current room by name; a Class's level |
-| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, `exerted`, `detained`, and `door:<name>` for each unlocked door of a Room |
+| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, `exerted`, `detained`, `kicked`, and `door:<name>` for each unlocked door of a Room |
 | card | `goad` | The seats that goaded it |
-| card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name |
+| card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name. `kw` holds the engine's hidden keywords too, in its words (`CARDNAME can't block.`), on a face-down permanent as well, and a card with one writes `ty` and `col` beside it |
+| card | `vis`, `top` | As they stand. Of several cards one effect puts at the same end of a library, only the seat that was asked for their order keeps them, and every other seat loses them |
+| events of a move into a library | their order | Where one effect puts several cards into a library, the events of their moves are written in name order, so the order of the events does not tell the order of the cards |
 | ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |
 | ask | `cond.budget` | As it stands, now written for a pawprint mode choice |
 | ask | `need` | As it stands. A cost of X alone whose X is 0 is the one number 0, so that it is not read as no cost |

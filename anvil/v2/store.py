@@ -112,9 +112,11 @@ def parse_records(raw: bytes) -> list[dict[str, Any]]:
     return [json.loads(ln) for ln in io.BytesIO(raw) if ln.strip()]
 
 
-def frames(run: str | Path, limit: int | None = None) -> Iterator[Frame]:
+def frames(run: str | Path, limit: int | None = None, refused: list[tuple[str, str]] | None = None) -> Iterator[Frame]:
     """Every game of a run directory, one in memory at a time, in the order of
-    its workers and of each worker's index."""
+    its workers and of each worker's index. A game that does not read raises;
+    with `refused` given, it is added there by its key and why, and the games
+    after it are read."""
     import zstandard
 
     run = Path(run)
@@ -125,12 +127,20 @@ def frames(run: str | Path, limit: int | None = None) -> Iterator[Frame]:
                 if limit is not None and n >= limit:
                     return
                 row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(
-                    f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                records = parse_records(raw)
-                check_header(records[0])
                 n += 1
+                try:
+                    f.seek(row["off"])
+                    raw = zstandard.ZstdDecompressor().decompress(
+                        f.read(row["clen"]), max_output_size=row["rlen"] + 1)
+                    records = parse_records(raw)
+                    if not records:
+                        raise FrameError("the frame holds no record")
+                    check_header(records[0])
+                except (ValueError, zstandard.ZstdError) as e:
+                    if refused is None:
+                        raise
+                    refused.append((f"{run.name}/{idx_path.parent.name}/{row['g']}", f"{type(e).__name__}: {e}"))
+                    continue
                 yield Frame(run.name, idx_path.parent.name, row["g"], records)
 
 
@@ -378,7 +388,8 @@ class SeatReader:
         elif "num" in ans:
             item["num"] = ans["num"]
         return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t"), "s": dec["s"],
-                "stretch": self._stretch, "menu": ask.get("opts", [])}
+                "stretch": self._stretch, "menu": ask.get("opts", []),
+                "names": {c["e"]: c["n"] for c in (ask.get("obs") or {}).get("ents", ()) if "e" in c and "n" in c}}
 
     def _pending(self, dec: dict[str, Any], ask: dict[str, Any]) -> list[dict[str, Any]]:
         """The seat's earlier answers an ask is given: those of its action when
@@ -386,6 +397,7 @@ class SeatReader:
         frame stands in. An action, a call and a resolution end with their
         turn, so an older turn's answers are let go here."""
         self._done = [d for d in self._done if d["t"] == dec.get("t")]
+        here = {c["e"] for c in (ask.get("obs") or {}).get("ents", ()) if "e" in c}
         out = []
         for d in self._done:
             if d["act"] == dec.get("act") and ("act" in dec or d["call"] == dec["call"]
@@ -393,8 +405,19 @@ class SeatReader:
                 if d["call"] != dec["call"] and self._nested(d, ask):
                     self.counts["nested_single_withheld"] += 1
                 else:
-                    out.append(d["item"])
+                    out.append(self._named(d, here))
         return out
+
+    @staticmethod
+    def _named(d: dict[str, Any], here: set[int]) -> dict[str, Any]:
+        """An earlier answer, with the name of each card it picked that the present observation does not hold:
+        a card put on the bottom of a library is known by nothing else."""
+        item = d["item"]
+        if all(p["id"].get("e") in here or p["id"].get("e") not in d["names"] for p in item.get("picks") or ()):
+            return item
+        return {**item, "picks": [
+            p if p["id"].get("e") in here or p["id"].get("e") not in d["names"]
+            else {**p, "id": {**p["id"], "n": d["names"][p["id"]["e"]]}} for p in item["picks"]]}
 
     @staticmethod
     def _nested(d: dict[str, Any], ask: dict[str, Any]) -> bool:

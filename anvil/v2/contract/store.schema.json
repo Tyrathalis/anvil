@@ -689,7 +689,7 @@
     "top": {
      "type": "integer",
      "minimum": 0,
-     "description": "A library card's place from the top, written when a seat knows it."
+     "description": "A library card's place from the top, written when a seat knows it. Of several cards one effect puts at the same end of a library, only the seat asked for their order knows the places."
     },
     "ordv": {
      "type": "array",
@@ -725,7 +725,7 @@
      "items": {
       "type": "string"
      },
-     "description": "With `ty`: the card's keywords, sorted, each as the engine writes it with its parameters (Ward:2)."
+     "description": "With `ty`: the card's keywords, sorted, each as the engine writes it with its parameters (Ward:2). The keywords the engine keeps for a rule and prints on no card stand here too, in its words (CARDNAME can't block.)."
     },
     "attp": {
      "type": "integer",
@@ -736,41 +736,58 @@
      "type": "array",
      "minItems": 1,
      "items": {
-      "type": "object",
-      "properties": {
-       "e": {
-        "type": "integer"
-       },
-       "stk": {
-        "const": 1
-       },
-       "n": {
-        "type": "string"
-       },
-       "see": {
-        "type": "array",
-        "items": {
-         "type": "integer",
-         "minimum": 0
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "e": {
+          "type": "integer"
+         },
+         "stk": {
+          "const": 1
+         },
+         "n": {
+          "type": "string"
+         },
+         "see": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "uniqueItems": true,
+          "description": "The seats that may know which card this is; every seat when absent."
+         },
+         "sg": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
+         }
         },
-        "uniqueItems": true,
-        "description": "The seats that may know which card this is; every seat when absent."
+        "required": [
+         "e"
+        ],
+        "additionalProperties": false
        },
-       "sg": {
-        "type": "array",
-        "items": {
-         "type": "integer",
-         "minimum": 0
+       {
+        "type": "object",
+        "properties": {
+         "pi": {
+          "type": "integer",
+          "minimum": 0
+         }
         },
-        "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
+        "required": [
+         "pi"
+        ],
+        "additionalProperties": false
        }
-      },
-      "required": [
-       "e"
-      ],
-      "additionalProperties": false
+      ]
      },
-     "description": "The cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A reference a seat may not see carries `see`, as any reference does."
+     "description": "What the card is linked to and still reads: the cards imprinted on it, exiled with it, encoded, haunting or paired, and on an effect in the command zone the cards and the players (pi) it remembers, which are what it affects. A reference a seat may not see carries `see`, as any reference does."
     },
     "room": {
      "type": "string",
@@ -788,7 +805,7 @@
      "uniqueItems": true,
      "items": {
       "type": "string",
-      "pattern": "^(monstrous|renowned|suspected|saddled|solved|harnessed|ringbearer|foretold|plotted|exerted|detained|door:.+)$"
+      "pattern": "^(monstrous|renowned|suspected|saddled|solved|harnessed|ringbearer|foretold|plotted|exerted|detained|kicked|door:.+)$"
      },
      "description": "The card's public marks, sorted. door:<name> stands for each unlocked door of a Room and names a face, so it is written on a card that is face up."
     },
@@ -801,6 +818,25 @@
      "uniqueItems": true,
      "minItems": 1,
      "description": "The seats that goaded it, in seat order."
+    },
+    "cp": {
+     "const": 1,
+     "description": "The permanent or the spell is a copy. Its name and its characteristics are the copied card's; a seat that does not know the card is not given this."
+    },
+    "shield": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "The regeneration shields on it."
+    },
+    "used": {
+     "type": "array",
+     "minItems": 1,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+     },
+     "description": "The keys, sorted, of the permanent's abilities that may be used only so many times in a turn or in the game and have been used that often: a printed limit, boast, exhaust, power-up, a trigger with a limit, and every loyalty ability of a planeswalker that has used its one of the turn. A seat that does not know the card is not given them."
     }
    },
    "required": [
@@ -975,6 +1011,16 @@
         "type": "integer",
         "minimum": 1,
         "description": "The extra turns the player is owed."
+       },
+       "cast": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The spells the player cast this turn."
+       },
+       "drawn": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The cards the player drew this turn."
        },
        "manar": {
         "type": "array",

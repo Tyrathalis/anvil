@@ -164,7 +164,7 @@ class Encoded:
 # type), symnum (a map from a symbol to a number), nums (a short list of numbers by place),
 # cdmg (commander damage: a number for each owner and place), nodes (an ability's nodes with
 # their targets), manar (a count for each mana and restriction), choice (what was chosen for a
-# card, its names read by the card table), players (a set of seats), objects (references by
+# card, its names read by the card table), players (a set of seats), abils (a set of ability keys), objects (references by
 # their place), need (what is left of a cost:
 # a count for each symbol and the generic amount), or a reason in brackets for a field that
 # is no input.
@@ -173,11 +173,13 @@ GLOB_RULES = {"turn": "num", "ph": "sym", "ap": "player", "mono": "player", "ini
               "day": "sym", "first": "player", "xt": "flag"}
 PLAYER_RULES = {"life": "num", "hand": "num", "lib": "num", "cmdcast": "nums", "lands": "num",
                 "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "cdmg", "speed": "num", "ring": "num",
-                "manar": "manar", "landmax": "num", "handmax": "num", "xturns": "num"}
+                "manar": "manar", "landmax": "num", "handmax": "num", "xturns": "num",
+                "cast": "num", "drawn": "num"}
 CARD_RULES = {"z": "sym", "c": "player", "o": "player", "tap": "flag", "sick": "flag",
               "tok": "flag", "fd": "flag", "ph": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
               "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "choice",
               "attp": "player", "prot": "player", "link": "value", "room": "sym", "lvl": "num", "st": "value", "goad": "players",
+              "cp": "flag", "shield": "num", "used": "abils",
               "pt": "nums", "e": "[self]", "top": "num",
               # a card's public types, colours and keywords where they are not its name's row's: a face-down
               # card's, or a face-up card's an effect changed (interface version 6, point 4); with `ty` present,
@@ -284,22 +286,33 @@ class Encoder:
             self._leaf(tok, ABIL, path, row=row)
 
     def _alias(self, tok: int, path: str, alias: int, stack: bool = False) -> None:
-        row = (self._stack_row if stack else self._ent_row).get(alias)
-        if row is None and not stack:
-            row = self._stack_row.get(alias)
+        """A pointer to a card, or with `stack` to the stack entry of that host.
+        A stack entry that has left is read as its card, wherever the card is
+        now: the path says it was a spell or an ability, and which one it was is
+        known by its card and name."""
+        here, there = self._ent_row.get(alias), self._stack_row.get(alias)
+        row = here if there is None or here is not None and not stack else there
         if row is None:
             self.counts["reference_not_in_observation"] += 1
             self._sym(tok, path, "absent")
         else:
+            if stack and there is None:
+                self.counts["stack_entry_gone"] += 1
+                self._sym(tok, path, "gone")
             self._leaf(tok, PTR, path, row=row)
 
-    def _stack_at(self, tok: int, path: str, at: int) -> None:
+    def _stack_at(self, tok: int, path: str, at: int, host: Any) -> None:
         """A pointer to the stack entry at a place counted from the bottom. The
         observation lists the stack from the top (`contract.stack_index`). An
-        earlier answer may name an entry the present stack no longer holds: it
-        is then read as absent, with its place."""
-        if 0 <= at < self._n_stack:
-            self._leaf(tok, PTR, path, row=self._n_ents + self._n_stack - 1 - at)
+        earlier answer may name an entry the present stack no longer holds, its
+        place past the end or another host's: it is then read by its host, as
+        an event's is, with its place."""
+        i = self._n_stack - 1 - at
+        if 0 <= i < self._n_stack and (host is None or self._stack_host[i] in (None, host)):
+            self._leaf(tok, PTR, path, row=self._n_ents + i)
+        elif isinstance(host, int):
+            self._num(tok, f"{path}.at", at)
+            self._alias(tok, path, host, stack=True)
         else:
             self.counts["reference_not_in_observation"] += 1
             self._sym(tok, path, "absent")
@@ -320,8 +333,7 @@ class Encoder:
                 self._num(tok, f"{path}.at", rest.pop("at"))
             elif stack and isinstance(rest.get("at"), int):
                 # A stack entry named by its place: the pointer is to that entry and no other of its host.
-                rest.pop("e", None)
-                self._stack_at(tok, f"{path}.e", rest.pop("at"))
+                self._stack_at(tok, f"{path}.e", rest.pop("at"), rest.pop("e", None))
             if isinstance(rest.get("e"), int):
                 self._alias(tok, f"{path}.e", rest.pop("e"), stack)
             if isinstance(rest.get("n"), str):
@@ -389,6 +401,9 @@ class Encoder:
                 self._name(tok, path, v)
             elif rule == "abil":
                 self._abil(tok, path, v)
+            elif rule == "abils":
+                for x in v:
+                    self._abil(tok, f"{path}[]", x)
             elif rule == "symnum":
                 for name, x in v.items():
                     self._num(tok, f"{path}.{name}", x)
@@ -492,6 +507,7 @@ class Encoder:
         # (an option, a target) or, where a record names only its source, by the source's alias.
         self._n_ents, self._n_stack = len(ents), len(stack)
         self._ent_row = {c["e"]: i for i, c in enumerate(ents) if "e" in c}
+        self._stack_host = [st.get("e") for st in stack]
         self._stack_row = {}
         for i, st in enumerate(stack):
             if isinstance(st.get("e"), int):

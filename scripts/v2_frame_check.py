@@ -80,7 +80,7 @@ SEES = C.sees       # the remake's own reading of who sees a card, held apart fr
 
 def rows(run: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
     """The index row of every game of a run, with its index file."""
-    for idx_path in sorted(run.glob("workers/inv-*/v2.idx.jsonl")):
+    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
         for line in idx_path.read_text().splitlines():
             yield idx_path, json.loads(line)
 
@@ -502,6 +502,10 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
                         e["room"] = f"#hidden-{next(fresh_id)}"
                     if "lvl" in ent:
                         e["lvl"] = 1 + rnd.randrange(5)
+                    if "used" in ent:
+                        e["used"] = [f"{rnd.randrange(1 << 64):016x}"]
+                    if "cp" in ent:
+                        del e["cp"]                 # a copy is said with the name
                     if "st" in ent:
                         e["st"] = [x if not x.startswith(C.DOOR) else f"{C.DOOR}#{next(fresh_id)}" for x in ent["st"]]
                     if "cho" in ent:
@@ -795,6 +799,57 @@ def knowledge(records: list[dict[str, Any]]) -> list[str]:
                     gap.add((s, e))
         if r["k"] == "dec" and r.get("ai") == 0 and "act" in r and r["act"] not in at_open:
             at_open[r["act"]] = copy.deepcopy((told, before, shuffled, unseen_out, reshown, last_sg, gap, phased))
+    return bad
+
+
+def named_moves(records: list[dict[str, Any]]) -> list[str]:
+    """Each card named to a seat as it moves from a hidden zone to a hidden zone, held to what the seat could
+    know: the hand's owner sees its own hand, and another seat knows the card only where it stood in the open or
+    was shown to that seat, and its library has not been shuffled since. Who put a card back into its library is
+    not in the event, so there a `see` is taken at its word. A writer that leaves `see` off the reference names
+    every such move to every seat."""
+    n = len(records[0]["players"])
+    knows: list[set[int]] = [set() for _ in range(n)]
+    library: dict[int, int] = {}                                # a card moved into a library -> the owner
+    bad: list[str] = []
+
+    def told(ref: dict[str, Any], see: Any) -> None:
+        if isinstance(ref.get("e"), int):
+            for s in range(n):
+                if s in see and s in ref.get("see", range(n)):
+                    knows[s].add(ref["e"])
+
+    for r in records[1:]:
+        if r["k"] == "dec":
+            for ent in (r.get("obs") or {}).get("ents", ()):
+                for s in range(n):
+                    if SEES(ent, s):
+                        knows[s].add(ent["e"])
+                if ent["z"] == "library":
+                    library[ent["e"]] = ent["c"]
+        if r["k"] != "ev":
+            continue
+        f, see = r["f"], r.get("see", range(n))
+        if r["kind"] == "Shuffle":
+            gone = {e for e, o in library.items() if o == f["player"]["pi"]}
+            for known in knows:
+                known -= gone
+        elif r["kind"] in ("Shown", "MayLook"):
+            for c in f["cards"] if r["kind"] == "Shown" else [f["card"]]:
+                told(c, see)
+        elif r["kind"] == "CardChangeZone" and isinstance(f["card"].get("e"), int):
+            c, ends = f["card"], (f.get("from") or {}, f.get("to") or {})
+            if all(z.get("z") in C.HIDDEN_ZONES for z in ends):
+                for s in range(n):
+                    if "n" in c and s in see and s in c.get("see", range(n)) and c["e"] not in knows[s] and not any(
+                            z["z"] == "hand" and z.get("pi") == s for z in ends) and not (
+                            "see" in c and ends[0]["z"] == ends[1]["z"] == "library"):
+                        bad.append(f"event {r['c']}: seat {s} is told that card {c['e']} moved from a {ends[0]['z']} "
+                                   f"to a {ends[1]['z']}, and it was never shown the card")
+            told(c, see)
+            library.pop(c["e"], None)
+            if ends[1].get("z") == "library":
+                library[c["e"]] = ends[1].get("pi", -1)
     return bad
 
 
@@ -1539,8 +1594,21 @@ def broken_marks(games: list[list[dict[str, Any]]], only: set[str] | None = None
                 first[r["call"]] = i
         return None
 
+    def named_to_all(records: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+        """Every reference of an event without its `see`."""
+        def walk(v: Any) -> Any:
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            if isinstance(v, dict):
+                return {k: walk(x) for k, x in v.items() if k != "see" or "e" not in v}
+            return v
+        moves = [r for r in records if r["k"] == "ev" and r["kind"] == "CardChangeZone" and "see" in r["f"]["card"]
+                 and "n" in r["f"]["card"] and all((r["f"].get(k) or {}).get("z") in C.HIDDEN_ZONES for k in ("from", "to"))]
+        return [walk(r) if r["k"] == "ev" else r for r in records] if moves else None
+
     out = []
     for label, make, rule in (
+            ("a frame whose events name a hidden card's move to every seat", named_to_all, named_moves),
             ("a frame whose call is made inside another call of its seat than it was", reparented, writer_rules),
             ("a frame whose payment needs more at a later step", need_grown, writer_rules),
             ("a frame whose library places are mirrored, bottom for top", mirrored, places)):
@@ -1660,7 +1728,7 @@ def check_game(a: argparse.Namespace, n: int, worker: str, g: int, records: list
             if tok.rstrip(":").isdigit() or tok.startswith("["):
                 key = key.replace(tok, "#")
         t.note("frame: " + key, f"{where}: {b[:160]}")
-    for b in knowledge(records):
+    for b in knowledge(records) + named_moves(records):
         key = b.split(": ", 1)[1]
         for tok in key.split():
             if tok.isdigit() or tok.startswith("["):
@@ -1748,7 +1816,26 @@ def _begin(a: argparse.Namespace) -> None:
 
 def _read(job: tuple[argparse.Namespace, int, Path, dict[str, Any]]) -> Tally:
     a, n, idx_path, row = job
-    return check_game(a, n, idx_path.parent.name, row["g"], frame_at(idx_path, row))
+    try:
+        return check_game(a, n, idx_path.parent.name, row["g"], frame_at(idx_path, row))
+    except Exception as e:  # noqa: BLE001 - one bad game is a fault of that game, and the run is read on
+        t = Tally(a.show)
+        t.note(f"the game was not read: {type(e).__name__}: {re.sub(r'[0-9]+', '#', str(e))[:120]}",
+               f"{idx_path.parent.name} g{row['g']}: {str(e)[:200]}")
+        return t
+
+
+def whole_games(run: Path) -> Iterator[list[dict[str, Any]]]:
+    """The games of a run the self-test stands on: a game the reader refuses is reported by the checks and shows
+    nothing of a weakened one."""
+    for idx_path, row in rows(run):
+        try:
+            records = frame_at(idx_path, row)
+            for s in range(len(records[0]["players"])):
+                seat_input(records, s)
+        except Exception:  # noqa: BLE001 - reported by `_read`
+            continue
+        yield records
 
 
 def tallies(a: argparse.Namespace) -> Iterator[Tally]:
@@ -1788,8 +1875,8 @@ def main() -> int:
         except OSError as e:
             print(f"the tables a real read uses are not here ({e}); give --cards and --abilities, or --no-swap")
             return 2
-    held = [records for _, _, records in itertools.islice(
-        frames(a.run), min(a.games or SELF_TEST_GAMES, SELF_TEST_GAMES))] if a.self_test else []
+    held = list(itertools.islice(
+        whole_games(a.run), min(a.games or SELF_TEST_GAMES, SELF_TEST_GAMES))) if a.self_test else []
     run = Tally(a.show)
     games = 0
     for one in tallies(a):
@@ -1804,7 +1891,7 @@ def main() -> int:
         if held:
             # The run's games first and the fixture last, so that what only the fixture shows is said apart.
             lines = self_test(held) + broken_marks(held)
-            later = (records for n, (_, _, records) in enumerate(frames(a.run))
+            later = (records for n, records in enumerate(whole_games(a.run))
                      if n >= len(held) and not (a.games and n >= a.games))
             lines, read = widen(lines, later)
             lines, _ = retry(lines, [fixture()], FIXTURE_ONLY)

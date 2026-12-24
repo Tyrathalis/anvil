@@ -642,6 +642,47 @@ def test_an_events_stack_target_is_no_pointer_to_the_present_stack():
     assert enc.paths[f"ptr:{path}.e"] == 1
 
 
+def test_a_reference_to_a_stack_entry_that_left_is_read_as_its_card():
+    """What a counterspell hit is off the stack once it resolves, and its card is still in the observation (the
+    review of 12-23, finding 5: 3,940 of 4,231 such references were read as absent). An event's reference and a
+    pending answer's alike: two cards give two inputs."""
+    base = copy.deepcopy(next(p for p in positions(0) if p.s == 45))
+    a, b = [c["e"] for c in base.ask["obs"]["ents"] if "e" in c and c["z"] == "battlefield"][:2]
+    hosts = [s.get("e") for s in base.ask["obs"]["stack"]]
+    assert a not in hosts and b not in hosts
+
+    before = _paths(base)[0].counts["reference_not_in_observation"]     # the fixture's own
+
+    def event(pos, e):
+        pos.history = [{"t": 1, "ph": "MAIN1", "kind": "SpellAbilityCast", "f": {
+            "nodes": [{"ak": "a" * 16, "tgt": [{"e": e, "ns": "stack", "at": 0}]}]}}]
+
+    def pending(pos, e):
+        pos.pending = [{"cb": "chooseTargetsFor(SpellAbility)", "form": "set", "picks": [{"id": {"e": e, "ns": "stack", "at": 0}}]}]
+
+    for write, path in ((event, "event.f:SpellAbilityCast.nodes[0].tgt[0].e"), (pending, "pending.pick.id.e")):
+        got = []
+        for e in (a, b):
+            pos = copy.deepcopy(base)
+            write(pos, e)
+            enc, out = _paths(pos)
+            assert enc.paths[f"ptr:{path}"] == 1 and enc.paths[f"sym:{path}"] == 1 and enc.counts["stack_entry_gone"] == 1
+            assert enc.counts["reference_not_in_observation"] <= before
+            got.append(out)
+        assert not encode.same_input(*got)
+
+
+def test_an_earlier_pick_that_left_the_observation_keeps_its_name():
+    """A card put on the bottom of a library is in no later observation, and an answer names it by its alias alone."""
+    game = records()[0]
+    recs = _choice(1, 7, "set", CARDS, [0, 2]) + _choice(2, 7, "one", CARDS[1:2], [0])
+    recs[2]["ci"] = 1
+    recs[2]["obs"]["ents"] = [c for c in recs[2]["obs"]["ents"] if c["e"] != 50]
+    pending = _feed(store.SeatReader(game, 0), recs)[1].pending
+    names = [p["id"].get("n") for p in pending[0]["picks"]]
+    assert sorted(names, key=str) == [None, "card 50"]          # the other is read by its alias, as before
+
+
 def test_partner_commanders_are_named_by_place_and_a_chosen_name_by_the_card_table():
     pos = copy.deepcopy(next(p for p in positions(0) if p.s == 45))
     pos.header = {**pos.header, "cmd": [["Counterspell", "Thundering Falls"], []]}

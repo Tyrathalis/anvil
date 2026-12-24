@@ -298,6 +298,9 @@ def build() -> list[dict[str, Any]]:
     f.ev("CardChangeZone", {"card": dict(swords), "from": {"z": "stack", "pi": 1}, "to": {"z": "hand", "pi": 1}},
          23, act=3)
     f.mark("rollback", 23, act=3, att=0, p=1, why="cannot_pay")
+    # A draw: a move from a hidden zone to a hidden zone, which names the card to the hand's owner alone.
+    f.ev("CardChangeZone", {"card": {"e": 95, "n": "Island", "see": [1]}, "from": {"z": "library", "pi": 1},
+                            "to": {"z": "hand", "pi": 1}}, 23)
     f.dec(24, 1, PRIORITY, "one", o=obs(stage=2), act=4, ai=0, att=0,
           opts=[{"id": {"lit": "pass"}}, {"id": {"e": 41, "ak": SWORDS}, "f": {"kind": "spell"}}])
     f.ret(24, "stock", {"picks": [0]})
@@ -392,7 +395,7 @@ def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     o = obs("MAIN2", stage=2)
     o["glob"].update(first=0, xt=1)
     o["players"][0].update(speed=2, ring=1, mana={"R": 2, "U": 1}, manar=[
-        {"m": "R", "n": 1, "r": "Spend this mana only to cast a creature spell."}], landmax=2, xturns=1)
+        {"m": "R", "n": 1, "r": "Spend this mana only to cast a creature spell."}], landmax=2, xturns=1, cast=2, drawn=3)
     o["players"][1].update(landmax=-1, handmax=-1)
     o["ents"] += [
         {"e": 80, "n": "Curse of Opulence", "z": "battlefield", "c": 1, "attp": 0},
@@ -404,8 +407,13 @@ def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         {"e": 87, "n": "Druid Class", "z": "battlefield", "c": 0, "lvl": 2},
         {"e": 88, "n": "Bottomless Pool", "z": "battlefield", "c": 0, "st": ["door:Bottomless Pool"]},
         {"e": 89, "n": "Spirit Token", "z": "battlefield", "c": 0, "tok": 1, "pt": [1, 1], "ty": ["Creature", "Spirit"],
-         "col": ["W"], "kw": ["Flying"], "st": ["detained", "exerted", "suspected"], "goad": [1]},
+         "col": ["W"], "kw": ["CARDNAME can't block.", "Flying"], "st": ["detained", "exerted", "suspected"], "goad": [1],
+         "cp": 1, "shield": 2},
         {"e": 90, "n": "Invasion of Ikoria", "z": "battlefield", "c": 0, "prot": 1},
+        {"e": 93, "n": "Artful Dodge's Effect", "z": "command", "c": 0, "tok": 1, "ty": [], "col": [], "kw": [],
+         "link": [{"e": 89, "n": "Spirit Token"}, {"pi": 1}]},
+        {"e": 94, "n": "Gatekeeper of Malakir", "z": "battlefield", "c": 0, "pt": [2, 2], "st": ["kicked"],
+         "used": ["00000000000000aa"]},
         {"e": 91, "n": "Frostcliff Siege", "z": "battlefield", "c": 1, "cho": {"mode": ["Jeskai"]}},
         {"e": 92, "n": "Sanctum Prelate", "z": "battlefield", "c": 1, "cho": {"parity": "even"}},
         {"e": 86, "n": "Crackle with Power", "z": "stack" if stack else "hand", "c": 1}]

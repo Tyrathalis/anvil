@@ -1037,7 +1037,7 @@ def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
     moves, and the card it is later shown in seat 1's hand is the card it saw. Had the action been undone,
     seat 0 would hold nothing of it."""
     mine, asks = view_of(0)
-    moves = [e for e in mine.history() if e["kind"] == "CardChangeZone"]
+    moves = [e for e in mine.history() if e["kind"] == "CardChangeZone" and "n" in e["f"]["card"]]
     assert [(e["f"]["from"]["z"], e["f"]["to"]["z"]) for e in moves] == [("hand", "stack"), ("stack", "hand")]
     seen = moves[0]["f"]["card"]
     assert seen["n"] == "Swords to Plowshares" and moves[1]["f"]["card"] == seen
@@ -1045,14 +1045,15 @@ def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
     assert not [e for e in mine.history() if e["kind"] == K.ROLLED_BACK]     # the acting seat's record alone
     theirs, _ = view_of(1)
     assert [e["f"] for e in theirs.history() if e["kind"] == K.ROLLED_BACK] == [{"why": "cannot_pay"}]
-    assert len([e for e in theirs.history() if e["kind"] == "CardChangeZone"]) == 2
+    assert len([e for e in theirs.history() if e["kind"] == "CardChangeZone"
+                and e["f"]["card"]["n"] == "Swords to Plowshares"]) == 2
 
     undone = frame()
     mark(undone, "rollback")["m"] = "undo"
     view = K.SeatView(undone[0], 0)
     for r in undone[1:]:
         view.ask(r) if r["k"] == "dec" else None if r["k"] == "ret" else view.feed(r)
-    assert not [e for e in view.history() if e["kind"] == "CardChangeZone"]
+    assert not [e for e in view.history() if e["kind"] == "CardChangeZone" and "n" in e["f"]["card"]]
 
 
 def test_the_frame_checks_self_test_holds_on_the_fixture():
@@ -1060,7 +1061,7 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
     fixture holds no shape for: they are held on real frames."""
     v2_frame_check = frame_check()
     lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
-    assert lines[0] == "the reader as it is: passes" and len(lines) == 53
+    assert lines[0] == "the reader as it is: passes" and len(lines) == 54
     # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
     # frames. Every reader of version 5 and every broken mark is caught on the fixture.
     first = next(i for i, ln in enumerate(lines) if "id of an engine call" in ln)
@@ -1073,11 +1074,11 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
                     "a reader that gives a hidden card's counts of lost sight",
                     "a frame whose library places are mirrored, bottom for top"}
     failed = v2_frame_check.self_test_failed(new)
-    assert len(new) == 39 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
+    assert len(new) == 40 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
     # two of the refused are the call rules of the proofs' review of 12-19: a call made inside another call
     # than it was, and a payment's need that grows
     assert sum(ln.split(": ", 1)[1].startswith("caught") for ln in new) == 21
-    assert sum(ln.endswith(": refused") for ln in new) == 15
+    assert sum(ln.endswith(": refused") for ln in new) == 16
     assert "a reader that gives the length of a hidden card's choices: caught (by the remake that varies lengths)" in new
     assert "a reader that gives another seat's answers as pending (the encoded input): caught" in new
     assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
