@@ -221,7 +221,7 @@ def screen(positions: list[store.Position]) -> Counts:
     """The counts the screen stands on. For a pick ask, (surface, relation, 0 or 1): the options that hold the
     relation and those of them that were picked, with `*` for all options. For an order and a number, how often
     the input's own order or number was the answer, and how often chance would make it so."""
-    t: Counts = collections.Counter()
+    t: Any = collections.Counter()
     for pos in positions:
         ans = (pos.answer or {}).get("ans") or {}
         if not pos.decision or not pos.stood or "obs" not in pos.ask or (pos.answer or {}).get("by") not in (

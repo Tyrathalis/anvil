@@ -395,6 +395,12 @@ These are the session's choices, for the user to overturn. The four parts of the
 - A decision the heuristic did not weigh (one of two equal sources) is written as it was taken and is not marked. An action the engine's rules refuse on the model's road is `replay_failed:illegal`, which leaves Lazotep Quarry's fault out of the labels.
 - A name choice of the heuristic keeps its row and is marked `reads_hidden` on the ask's answer, and no reader trains on it.
 
+**The marks' shapes,** as the schema holds them:
+
+- `{"k": "mark", "m": "replay", "s": <last ask>, "from": <first ask>, "t": turn, "p": seat}`, written after the last answer it names. `replay_failed` is the same with `why`, a reason in lower case that may carry one detail after a colon (such as `unanswered:<callback>`, `unlike:<what>` or `illegal`). A mark names whole actions, and no ask stands under two.
+- Every play of a `stock` seat that was committed stands under one of the two. The checker refuses a frame where one does not.
+- `reads_hidden: true` stands on the answer's record (`ret`), only beside `by: stock`. It is required on the callbacks the catalogue marks `stock_reads_hidden`.
+
 **The branches.** The fork's parts start from `5825f70ebc`: the view on `v7-view`, the recorded seat on `v7-recorder`, legality on `v7-legal`. They merge into `v2-v6`'s successor, `v2-v7`. The Python part is on Anvil's `v7-python`. `V2Asks.declareAttackers` and `declareBlockers` belong to the recorded seat's part, point 14's menu included. The contract's files are written on `v7-python` and copied to the fork by commit.
 
 ### Left out by name

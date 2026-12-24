@@ -236,8 +236,8 @@ def collate(encoded: Sequence[Encoded], steps: Sequence[Sequence[Step]] | None =
             vec = option_vectors(opened, int(opt_first[i]))
             step_vec[k] = option_vectors(np.asarray([s.label]), int(opt_first[i]))[0]
         else:
-            first = 1 + len(opt_at) + n_num
-            vec, step_vec[k] = first + opened, first + s.label
+            base = 1 + len(opt_at) + n_num
+            vec, step_vec[k] = base + opened, base + s.label
             numbers.append(s.numbers)
             n_num += len(s.numbers)
         cand_step.append(np.full(len(opened), k, np.int64))

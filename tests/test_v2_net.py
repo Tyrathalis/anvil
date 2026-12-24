@@ -190,6 +190,13 @@ def test_a_menu_of_every_name_of_the_precon_pool_is_answered_whole():
         assert abs(sum(r.logp) - logp_of(net, p, r.ans).item()) < 1e-8
 
 
+def test_a_batch_marks_the_first_step_of_each_answer_beside_a_number_ask():
+    pos = [hand_ask("order", 3), number_ask(0, 9), name_ask(3, min=1, max=1)]
+    b = B.collate(encoded(pos), [B.answer_steps(p.ask, a, SPAN) for p, a in
+                                 zip(pos, ({"picks": [2, 0, 1]}, {"num": 4}, {"picks": [1]}))])
+    assert b.step_first.tolist() == [True, False, False, True, False, True]     # a number is given coarse, then fine
+
+
 def test_a_name_beside_another_option_is_scored_at_its_own_place():
     """The names are encoded after the other options, and each score stands at its option's place."""
     net = small_net(4)
@@ -208,7 +215,8 @@ def test_a_loose_option_and_its_pick_give_the_leaves_a_gradient():
     pos = [name_ask(3, "set", min=2, max=2)]
     b = B.collate(encoded(pos), [B.answer_steps(pos[0].ask, {"picks": [0, 2]}, SPAN)])
     torch.nn.functional.cross_entropy(net(b)["scores"], b.step_label).backward()
-    assert float(net.loose[-1].weight.grad.abs().sum()) > 0
+    grad = dict(net.loose.named_parameters())[f"{len(net.loose) - 1}.weight"].grad
+    assert grad is not None and float(grad.abs().sum()) > 0
 
 
 # --- the charter's two tests -------------------------------------------------------------
