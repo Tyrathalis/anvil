@@ -1062,3 +1062,13 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Expected to miss again:** the restart arm's game 73 (`O-219`), by the engine's own order.
   - The bar stage now runs right after the wire stage, and the check stage before the audit.
   - **Surprised:** both outside reviews of 12-23 had counted this surface (0 recorded asks, 47 served), and it was answered with a note in the catalogue. The bar's line 20 is what made it a fault.
+
+- **12-24 15:25, the proof chain `b1-v7-proofs-v7e` ended: every stage met its bar but `bar`, whose one missed line holds once the seat is given the decks that ask it** (fork `v2-v7` at `270ee3763d`, unpushed; `O-209`). The move of the pin and the push wait on the user.
+  - **Play with the flags off is the pin's:** 500 of 500 seeds of the forkcheck and 200 of 200 served games of `iter-405`. By ADR-0025 the pin would be no dataset boundary.
+  - **The audits found nothing unsound:** 53,221 options judged in 200 games, and 3,528 in the 48 games of a served seat.
+  - **The missed line.** The ask for one of several abilities (`chooseSingleSpellForEffect`) was recorded 145 times in 33 seat-games and never put to the served seat. The wire arms play 48 pairs, and v2's seat never held the Acererak deck in them. In 320 more games with such decks on its seat it was asked 34 times. The whole bar check over all 1,040 games holds on its six lines, with 22 of 22 self-tests (`bar-with-sx.txt` beside the stage logs). The chain now plays 160 such games in its bar stage.
+  - **A false alarm of the frame checker is mended.** A targeting node's fifth refused set is marked with the fault it ends in, as the interface says, and the checker did not count that mark. A random seat met it by mixing two graveyards for Shred Memory.
+  - **The restart arm read 224 of 224 games the same.** The case of game 73 did not recur. Nothing was done about its cause (`O-219`).
+  - **An independent review of the results and of the last commit** (an Opus instance, read-only) found nothing that holds the pin or the label games. Two of its findings were checked again here and are new items. The reader drops the heuristic's use of a card when its replay fails and keeps every time it passed the card over, which must be settled before the first fit (`O-221`). New targets for a copied spell are asked of the served seat alone (`O-222`).
+  - It did not read the whole diff of version 7 line by line, and says so.
+  - **Surprised:** seat-games were counted as if each were a draw of its own, and five games of one pair are not. The same line's silence on `O-222` is the opposite fault: a surface asked under 20 times is not named at all.

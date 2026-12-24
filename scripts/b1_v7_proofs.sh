@@ -13,7 +13,7 @@
 #   bar      scripts/v2_bar_check.py    lines 18, 19 and 21 and the writer against its other sources on the arms
 #                                       `random`, `served-a` and `rec`, line 20 on the recorded against the served, with
 #                                       160 games more that give v2's seat the decks of rarely asked surfaces
-#                                       (b1_surface_pairs.txt: dungeons, Tireless Provisioner), and
+#                                       (b1_surface_pairs.txt; the dungeons are what they reach), and
 #                                       the self-test, whose every weakened writer and reader must be caught
 #   replay   scripts/b1_replay_read.py  240 heuristic games with recording off and on, compared at every priority ask
 #   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout,
