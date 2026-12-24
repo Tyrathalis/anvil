@@ -997,3 +997,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Raised:** `O-209` to `O-212`.
   - **Surprised:** every proof so far asked whether a seat sees what it must not, and none asked whether what it sees is right. A land on the back of a spell stood as the spell in about a quarter of the decisions of a chain that met its bar.
   - **Surprised:** the first check of flexible mana sources found them sound by argument, and casting the spells showed some legal payments that fail in every order.
+
+- **12-23 17:48, interface version 7 is built and its parts are merged; nothing of it is proven** (the user's go-ahead 12-23; `O-209`). The fork's part is `v2-v7` at `5e6db23f21` (unpushed) and the Python part is on `main` (`3eefd73`, unpushed).
+  - **How the heuristic's choices are recorded.** Each play is run on the heuristic's road muted, undone, run on v2's controller with the same choices as answers, undone, and then played for the game. In 48 games 98.3% of 4,240 plays replayed alike; plain lands are counted apart and not run. The rest are marked `replay_failed` and are no labels. 47 of the 70 failures are the heuristic's own illegal choices (Spider-Man 2099's trigger, Lazotep Quarry).
+  - **The heuristic's games.** Off and on agree at every one of 30,226 priority asks but 17, all in one game, where an effect's printed name holds an ability id. Recording takes 3.6 times as long as playing without it, and 2.5 times by CPU.
+  - **The bar's new lines** fail on version 6's frames where the reviews found faults, and hold on 28 small games of version 7.
+  - **Next:** two independent reviews of the code, their fixes, and the proof chain `scripts/b1_v7_proofs.sh`.
+  - **Surprised:** the undo missed two storm copies in one game, because the engine held their list only in the frame of the method that was running. A mark now holds the arguments of those callbacks.
