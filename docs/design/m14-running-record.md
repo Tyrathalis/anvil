@@ -1024,3 +1024,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 - **12-23 21:35, the proof chain's first large results, and the trainer's rate.** On 527a17de20 the forkcheck is identical on 500 of 500 seeds and `iter-405`'s served games on 200 of 200. Recording on against off agrees at all 135,256 priority asks of 240 pool games, with 98.1% of 19,391 plays replayed, and the frame check finds nothing on them. These are read again on the mended commit.
   - The streaming reader is built on `v2-stream` and not merged while the chain runs (`O-217`).
   - **Surprised:** v2's trainer learns from only 300 to 360 examples a second, so the first rung's fits would cost more box time than its games (`O-218`).
+
+- **12-23 22:06, the proof chain is launched again on the mended commit** as `b1-v7-proofs-v7b` (fork `v2-v7` at `61d00aefd6`, unpushed; `O-209`). `b1-v7-proofs-v7a` was stopped in its wire and audit stages and is not resumed.
+  - **What was mended.** The order of a library's cards no longer shows for an empty library or across a shuffle, and events held to the end of a move leave no gap in the count. A card merged into another by mutate is shown, a face-down spell says what was paid for it, and Ludevic is linked to what it exiled. One of the four failed checks was the check's own fault. In 208 games none of the review's first three cases occurred, so those rest on tests.
+  - **The branches `v7-fix-check` and `v2-stream` are merged** into `main` (`O-217`). 582 fork tests and the Python suite pass on the joined code.
+  - **Surprised:** the frame check's self-test, unnoticed in version 6's chain, spent most of an hour on one core in the wire stage. Its lines now run side by side in five minutes.
