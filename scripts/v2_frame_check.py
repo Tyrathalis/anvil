@@ -1104,13 +1104,15 @@ def input_scan(records: list[dict[str, Any]], seat: int, made: dict[str, Any]) -
 
 
 SELF_TEST_GAMES = 6
+WIDEN_GAMES = 40         # the later games a line of the self-test is tried on where the first six do not settle it
 
 
 NO_PLACE = "no frame of the self-test has a place for it"
 
 
 def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
-              tables: encode.Tables | None = None) -> list[str]:
+              tables: encode.Tables | None = None,
+              kept: dict[str, Any] | None = None) -> list[str]:
     """Whether the swap catches a weakened reader, over some games (not every
     game holds what a weakening reads). Each line should say `caught`. One
     that says `NOT caught` is a reader whose input differs from the true
@@ -1118,9 +1120,11 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     it is a reader whose input on these games is the true reader's: the games
     hold nothing it reads wrongly. Either fails the command, and so does
     `FAILS` for the reader as it is. With `only`, the readers of those labels
-    alone are tried."""
+    alone are tried. `kept` holds what the true reader and the remakes gave, for
+    the next call on the same games and tables."""
     out = []
-    made: dict[tuple[int, int, str | None], list[dict[str, Any]]] = {}
+    kept = {} if kept is None else kept
+    made: dict[tuple[int, int, str | None], list[dict[str, Any]]] = kept.setdefault("made", {})
     # the run's tables where a run is read, and tables that hold every name where there is none
     tables = tables or TABLES or every_row_tables()
 
@@ -1167,9 +1171,11 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
             return
         out.append(f"{label}: {'NOT caught' if differs else NO_PLACE}")
 
-    as_it_is = [[twins_folded(seat_input(records, s)) for s in range(len(records[0]["players"]))]
-                for records in games]
-    encoded_true: list[list[Any]] = []
+    if "as_it_is" not in kept:
+        kept["as_it_is"] = [[twins_folded(seat_input(records, s)) for s in range(len(records[0]["players"]))]
+                            for records in games]
+    as_it_is = kept["as_it_is"]
+    encoded_true: list[list[Any]] = kept.setdefault("encoded", [])
 
     def as_encoded() -> list[list[Any]]:
         if not encoded_true:
@@ -1177,7 +1183,7 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
                                 for records in games)
         return encoded_true
 
-    if only is None:
+    if only is None or "the reader as it is" in only:
         out.append(f"the reader as it is: {'passes' if passes() else 'FAILS'}")
     keep = C.sees
     C.sees = lambda ent, seat: True                                 # every card shown to every seat
@@ -1646,6 +1652,53 @@ def broken_marks(games: list[list[dict[str, Any]]], only: set[str] | None = None
 
 
 FIXTURE_ONLY = "in the fixture only"
+HELD: list[list[dict[str, Any]]] = []       # a worker's games of the self-test, and what `self_test` keeps of them
+KEPT: dict[str, Any] = {}
+
+
+def hold_games(run: Path, games: int, tables: "encode.Tables | None") -> None:
+    """A self-test worker's start: its games and its tables."""
+    global TABLES
+    TABLES = tables
+    KEPT.clear()
+    HELD[:] = itertools.islice(whole_games(run), min(games or SELF_TEST_GAMES, SELF_TEST_GAMES))
+
+
+def one_line(label: str) -> list[str]:
+    """One line of the self-test on the held games."""
+    return self_test(HELD, {label}, kept=KEPT) + broken_marks(HELD, {label})
+
+
+def one_later(task: tuple[list[dict[str, Any]], str]) -> str:
+    """One line of the self-test on one later game."""
+    records, label = task
+    return (self_test([records], {label}) + broken_marks([records], {label}))[0]
+
+
+def whole_self_test(run: Path, limit: int, jobs: int) -> tuple[list[str], int]:
+    """Every line of the self-test in its order, and the count of later games read for those the held games left
+    open. An open line is tried on `WIDEN_GAMES` later games and then on the fixture. The bound hides no failure: a
+    line that no game settles passes only on the fixture, which is asked either way, and is listed apart."""
+    labels = [label_of(ln) for ln in self_test([]) + broken_marks([])]
+    read = 0
+    with multiprocessing.get_context("fork").Pool(jobs, hold_games, (run, limit, TABLES)) as pool:
+        done = pool.map(one_line, labels, chunksize=1)
+        lines = [ln for one in done for ln in one]
+        if [label_of(ln) for ln in lines] != labels:
+            raise RuntimeError("a line of the self-test is missing or was given twice")
+        held = min(limit or SELF_TEST_GAMES, SELF_TEST_GAMES)
+        later = itertools.islice(whole_games(run), held, min(limit or held + WIDEN_GAMES, held + WIDEN_GAMES))
+        while (open_ := [label_of(ln) for ln in lines if is_open(ln)]) and (few := list(itertools.islice(later, 8))):
+            read += len(few)
+            found: dict[str, str] = {}
+            for ln in pool.map(one_later, [(records, label) for records in few for label in open_], chunksize=1):
+                lab, verdict = label_of(ln), ln.split(": ", 1)[1]
+                if verdict.startswith("caught") or verdict == "refused":
+                    found[lab] = f"{lab}: {verdict.split(' (')[0]}, in a later game"
+                elif verdict.startswith("NOT"):
+                    found.setdefault(lab, ln)
+            lines = [found.get(label_of(ln), ln) for ln in lines]
+    return retry(lines, [fixture()], FIXTURE_ONLY)[0], read
 
 
 def self_test_failed(lines: list[str]) -> list[str]:
@@ -1890,11 +1943,7 @@ def main() -> int:
     if a.self_test:
         if held:
             # The run's games first and the fixture last, so that what only the fixture shows is said apart.
-            lines = self_test(held) + broken_marks(held)
-            later = (records for n, records in enumerate(whole_games(a.run))
-                     if n >= len(held) and not (a.games and n >= a.games))
-            lines, read = widen(lines, later)
-            lines, _ = retry(lines, [fixture()], FIXTURE_ONLY)
+            lines, read = whole_self_test(a.run, a.games, a.jobs)
             for line in lines:
                 print("self-test:", line)
             failed = self_test_failed(lines)
