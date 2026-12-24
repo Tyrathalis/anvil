@@ -966,3 +966,9 @@ items:
     destination: conditional
     state: open
     note: "The first is the engine's: triggers stand in the order the cards moved, and the heuristic's ordering keeps it, so Terminus shows a caster's order of two cards with a leave trigger (fork test `theStockOrderOfTriggersFollowsTheMoves`). The fix sorts the triggers before the heuristic orders them, which changes heuristic games, so it is taken only at a dataset boundary. In the second the observation shows which creatures have left so far (Terminus with a commander among them); hiding that would show cards where they no longer are. It comes back at the next boundary."
+  - id: O-214
+    item: The 178 precon decks tagged by strategy, so that a precon read says which kinds of deck the model plays better and worse than the heuristic does.
+    source: the user, 12-23, on enzie's report that their bot is weak with control ([Discord survey](docs/design/discord-ai-plotting-survey.md), 12-19 to 12-23)
+    destination: m14-build4
+    state: open
+    note: "Wanted by the precon run's first read by deck, and designed with that read's document (`O-070`). The baseline is on file: the heuristic mirror of 11-19, about 225 games a deck, with a rating a deck and the trend by release year ([precon-deck-analysis.md](docs/design/precon-deck-analysis.md)). The user's idea is to set the model's strength with a deck against the heuristic's and against the release-year trend. The session's proposals, not ruled - the tags are fixed before any read by deck is opened, and serve evaluation only, never an input to the network; a deck may hold several; and counts taken from the list (creatures, instants, counterspells, board wipes, mean mana value) stand beside them, since few precons may be true control decks. The year trend explains 31% of the spread in rating, so it is a weak measure of one deck. A read of 5,000 games gives the model about 28 with each deck, so it can speak of a tag and not of a deck."
