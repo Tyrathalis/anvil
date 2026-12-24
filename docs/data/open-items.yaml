@@ -1002,3 +1002,9 @@ items:
     destination: conditional
     state: open
     note: "v2's own listing sorts them since `0d511d6e5c`. The heuristic can still pick either after a restart. Commit `835d0bb268` (`v7-fix-perm`) keeps the maps in the order they were filled; it changed 1 of 200 served games of `iter-405` with the flags off (no result changed), so it is taken only at a dataset boundary, with O-213. It was seen in the chain `v7d` too: in game 73 of the restart arm the heuristic took the other of two equal permissions (Tangle Wire by two effects of Emry), and that one label is the only record of 42,632 that differs."
+  - id: O-220
+    item: The codebase quality pass. Three surveys of 12-24 found 184 spent scripts to delete, and duplicated and overgrown code in v2's proof tools and the fork's controller.
+    source: "The user's question of 12-24; [quality-pass.md](docs/design/quality-pass.md)"
+    destination: m14-build2
+    state: open
+    note: "Nothing before the pin of version 7. Deletions first, then v2's code with the speed work under one proof chain (O-215, O-216, O-218), then shared code while the label games run. O-039 is part of its first step."
