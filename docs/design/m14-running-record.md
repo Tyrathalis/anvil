@@ -1029,3 +1029,5 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **What was mended.** The order of a library's cards no longer shows for an empty library or across a shuffle, and events held to the end of a move leave no gap in the count. A card merged into another by mutate is shown, a face-down spell says what was paid for it, and Ludevic is linked to what it exiled. One of the four failed checks was the check's own fault. In 208 games none of the review's first three cases occurred, so those rest on tests.
   - **The branches `v7-fix-check` and `v2-stream` are merged** into `main` (`O-217`). 582 fork tests and the Python suite pass on the joined code.
   - **Surprised:** the frame check's self-test, unnoticed in version 6's chain, spent most of an hour on one core in the wire stage. Its lines now run side by side in five minutes.
+
+- **12-23 22:33, the user ruled on tasks the teacher always answers the same way** ([v2-first-rung.md](v2-first-rung.md), The bar for a task; `O-145`). Where the prior agrees 99% of the time or more, the network passes on 99% agreement and the task is reported as copied, with nothing learned.

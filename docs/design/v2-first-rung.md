@@ -76,6 +76,8 @@ A task is served when all three hold, read on the held-out games.
 2. **It has learned:** its surprise at the teacher's answers is at most half that of the prior, which knows only the kind of ask and how often each kind of answer is given. The 95% bound of its whole-answer agreement is above the prior's.
 3. **It uses what it is shown:** each input that version 7 added has a nonzero gradient.
 
+**A task the teacher always answers the same way has a bar of its own** (the user, 12-23). Where the prior's whole-answer agreement on the held-out games is 99% or more, as for playing first, there is nothing for the second line to beat. The network's whole-answer agreement must then be 99% or more, and the first line holds as for any task. The report lists such a task as copied, with nothing learned.
+
 A task that fails the first is given targeted games: decks that hold its cards, up to 4,608 more. If it still fails, the heuristic answers it and the report says so.
 
 A task that fails only the second may be one where many answers are equally good, such as which land to tap. It is played: 1,000 paired games with the network answering it against the heuristic answering it. It is served unless it loses more than 3pp. On 1,000 pairs that resolves only a large loss, which is what "dramatically" asks.
@@ -101,3 +103,4 @@ The user accepted the four recommendations of the draft.
 2. **The speed work comes before the games** (`O-215`, `O-216`).
 3. **The bar for a task is the one above.** Half of the prior's surprise and the 3pp are judgement with no evidence behind them. They are fixed before a fit is read and are not moved after.
 4. **A rare task may stay with the heuristic for the first rung,** reported by name. The rung's coverage is then not certified for that task, and the outcome run may still start.
+5. **A task the teacher always answers the same way** passes on 99% agreement and is reported as copied, with nothing learned. This was added the same evening, before any fit was read.
