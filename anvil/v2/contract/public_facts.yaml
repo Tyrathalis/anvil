@@ -30,8 +30,8 @@ card:
   Cloned: card.cp
   FlipCard: {not: "printed"}
   SplitCard: {not: "printed"}
-  MergedCards: {not: "gap: the cards under a mutated permanent; its characteristics are written"}
-  MergedCardsCollection: {not: "gap: as MergedCards"}
+  MergedCards: card.att
+  MergedCardsCollection: card.att
   PaperCardBackup: {not: "art"}
   Attacking: card.atk
   Blocking: card.blk
