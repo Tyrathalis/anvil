@@ -2590,7 +2590,7 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
 - **Fuzz (12-20 23:11)** asked which projects are active in this space.
 - **khaliostr (12-21 02:20, 02:21)** offered paul.edouard notes on manabrew's own port of Forge to Rust, which they
   stopped in favour of running Forge directly through WASM, and asked whether paul.edouard ports or rewrites. That
-  question has a thread of 19 messages, which is not in the paste.
+  question's thread is recorded below.
 - **khaliostr (02:25)** listed the engines they follow. The right-hand columns are GitHub's, read 12-23.
 
   | Repository | khaliostr's words, in short | Language | Stars | Last push (UTC) |
@@ -2674,3 +2674,95 @@ support after porting that many more features. The three columns are three order
   correctly. Nothing here changes our choice of engine.
 - *Not checked.* What paul.edouard counts as a staple; any engine's own claim of coverage (ironsmith's page claims all
   legal cards); whether enzie's pods are won by best record or by beating every deck. No code was read.
+
+#### 12-21 → 12-23, the thread "are you porting directly or rewriting": paul.edouard's three design documents (read 12-23 from the user's paste, three PDFs and one image; nothing posted from here)
+
+- **paul.edouard (12-21 04:07):** the port is heavily inspired by Forge and is not a copy; its internal design differs,
+  to run faster. The interface between engine and bot is new, and the current one is kept alive so that Java bots
+  can play Rust bots. They offered their design files.
+- **khaliostr (04:23):** gorge and gaussian are the nearest to Forge besides manabrew. Manabrew's own port kept as close
+  to Forge's architecture as it could, which "quickly gives bottlenecks", and it is deprecated in favour of forge-wasm.
+  They pointed to the [Manabrew protocol](https://docs.manabrew.app/protocol/) for play across engines.
+- **paul.edouard (04:45)** posted three PDFs and a picture of their explorer's ladder page, as work in progress. They
+  expect very good support of Pauper soon and will design bots for that format alone while the port goes on. **khaliostr
+  (06:31)** will read them.
+- **candy (12-23 17:47)** asked why manabrew's port stopped when its repository still gets commits, whether to build
+  their simulator on it, where forge-wasm is discussed, and whether it runs multiplayer games between AIs with no
+  screen at a good speed. No answer is in the paste.
+- **The files** are at `data/discord-attachments/2026-12-21-paul-edouard/`, outside git: this repository is public and
+  the documents are paul.edouard's. They are three of a set of six, dated 12-21. The figures below are theirs.
+
+**01 Engines.** Forge stays the judge, and the port is right when it does exactly what Forge does.
+
+- *The port* is about 100,000 lines of Rust. 70.3% of card scripts have no gap, after 837 cards were set aside for a
+  mismatch with Forge. The rules are done and the card features are what is left. A feature not ported stops
+  the game with its name and never plays on without it.
+- *Speed.* Random-bot games run at 210 to 220 a second on one thread, against 2.1 to 3.4 in Java. A game copy takes about
+  0.001 ms against 10 ms.
+- *The proof is lockstep.* Forge records a game's decisions, options, random draws and a hash of each state, and Rust
+  replays it. The gauntlet plays each supported card in three games, and random seats find the rare rules, since they
+  pick what Forge's AI never picks. In the last four pre-merge runs 3 to 12 games in about 1,000 disagreed.
+- *Its price* is 11% of the code. Of about 45 fixes sorted by hand, 21 were rules bugs in Rust, 14 were bookkeeping
+  and 10 were on Forge's side.
+- *Their Java work* kept every game the same and cut allocation by 57%, from 703 to 305 MB a game. One warm worker plays
+  126 games a minute and 12 play 734. A step they list is splitting methods over 8,000 bytes of bytecode, which HotSpot
+  never compiles. The rest of the time is the replacement walk at 20%, the AI's combat prediction at 16%, the listing of
+  plays at 14%, last-known copies at 9% and static checks at 8%.
+
+**02 Engine interface.** Two formats of the decision between an engine and a bot.
+
+- *Format 2* lists whole plays, with targets and X inside the option, and Forge's payer pays. *Format 3* asks in
+  stages: the play, X, modes, targets, the payment, other costs. The bot may cancel until something is paid. A
+  payment is one answer that names its sources, and the engine checks it and does not list the sets.
+- 85% of decisions have one legal answer. Merging options that are exactly equivalent removes 28.5% of decisions that
+  had a choice.
+- *The weaknesses they name* include a lockstep that depends on Java's random draws, answers by index, a state hash that
+  misses granted abilities and delayed triggers, and hidden cards that a bot is trusted not to read.
+
+**06 Ladder.** An entrant is a deck with a bot, and one Bradley-Terry fit over all games rates them on the Elo scale.
+
+- *The bots,* on 73 decks and about 75,000 games: Forge's AI with Monte Carlo is 35 ± 8 above Forge's AI on the same
+  decks, and the Rust turn planner is 34 ± 14 below it.
+- *By deck,* the planner's gap to Forge's AI on the same decks, with 95% intervals over the decks:
+
+  | Decks | Gap | Decks | Gap |
+  |---|---|---|---|
+  | Red (30) | -1 ± 18 | No counterspell (58) | -20 ± 13 |
+  | Black (23) | -23 ± 25 | 1 to 3 (3) | -54 ± 113 |
+  | Green (31) | -44 ± 21 | 4 to 7 (5) | -67 ± 54 |
+  | White (16) | -48 ± 34 | 8 or more (7) | -109 ± 84 |
+  | Blue (23) | -60 ± 34 | Aggro (17) | +12 ± 28 |
+  | | | Tempo (8) | -61 ± 90 |
+  | | | Combo (5) | -90 ± 80 |
+  | | | No clear style (39) | -35 ± 14 |
+
+- *Their cause:* the planner always passes in the opponent's turn. On five replays of a control deck with 12
+  counterspells it acted in 0 of 88 chances there, and Forge's AI in 41 of 574.
+- *The picture* is of the ladder's page, filtered to Pauper, at 17,802 games and 314 entrants. Its top entrant is
+  Red Rally with Forge's AI and Monte Carlo, at 1450. The games are scheduled where they tell the most: close ratings,
+  wide intervals, few games together.
+
+**Our reading.**
+
+- *The ladder's table by deck is the read `O-214` asks for,* done on another bot. A gap on the same deck takes the
+  deck's strength out, and the count of counterspells said more than the style label, which left 39 of 73 decks with no
+  clear style. That supports counts from the list beside the tags. Its intervals are wide with 5 to 8 decks in a
+  group, so a group of ours needs more decks than that or a caution.
+- *It is the third report of weakness with control,* after enzie's and candy's, and the first with a cause: a seat that
+  does not act in the opponent's turn. A count of our own seat's actions there, by deck, is a cheap thing to put in
+  the same read. v2's fixed stops skip a step where the seat acts under 1% of the time over all decks
+  ([contracts](v2-contracts.md), 2.10). That average can hide a deck that acts there often, so the stops are worth
+  reading by deck too.
+- *Methods too large to compile are in our jar as well.* Read from the class files of `forge-b1-v6t.jar`, five on the
+  game's side are over the 8,000 bytes: `CardProperty.cardHasProperty` (14,231), `AbilityUtils.xCount` (10,697),
+  `AnvilRun.run` (10,394) and `CardFactoryUtil`'s `addTriggerAbility` (9,091) and `addSpellAbility` (8,396). By HotSpot's
+  default these run in the interpreter for ever, and the first two are asked at nearly every filter and count. What it
+  costs us was not measured. `-XX:-DontCompileHugeMethods` tries it with no code change (`O-215`).
+- *Format 3 and v2's interface agree on the shape:* plays in stages, X before modes, and the seat pays its own mana.
+  They differ on the payment, where ours asks for one source at a time
+  ([v2-interface.md](v2-interface.md)), and on a mistake, where theirs repairs the answer and ours undoes the action.
+- *An independent finding of a bug we hold.* Their open item on `Card.copyFrom` sharing hidden-keyword lists is our Tier
+  0.15 ([worklist](upstream-worklist.md)), fixed in our fork by `f3f123279f` and queued for upstream. Two reports
+  strengthen that request.
+- *Not checked.* None of the code was read, and no link to it is in the paste. The Java speed figures are for 20-life
+  Constructed games on their machine and do not compare with ours.
