@@ -1001,4 +1001,4 @@ items:
     source: "Proof chains `b1-v7-proofs-v7b` and `v7c`, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"
     destination: conditional
     state: open
-    note: "v2's own listing sorts them since `0d511d6e5c`. The heuristic can still pick either after a restart. Commit `835d0bb268` (`v7-fix-perm`) keeps the maps in the order they were filled; it changed 1 of 200 served games of `iter-405` with the flags off (no result changed), so it is taken only at a dataset boundary, with O-213."
+    note: "v2's own listing sorts them since `0d511d6e5c`. The heuristic can still pick either after a restart. Commit `835d0bb268` (`v7-fix-perm`) keeps the maps in the order they were filled; it changed 1 of 200 served games of `iter-405` with the flags off (no result changed), so it is taken only at a dataset boundary, with O-213. It was seen in the chain `v7d` too: in game 73 of the restart arm the heuristic took the other of two equal permissions (Tangle Wire by two effects of Emry), and that one label is the only record of 42,632 that differs."
