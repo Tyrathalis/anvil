@@ -1004,3 +1004,13 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The bar's new lines** fail on version 6's frames where the reviews found faults, and hold on 28 small games of version 7.
   - **Next:** two independent reviews of the code, their fixes, and the proof chain `scripts/b1_v7_proofs.sh`.
   - **Surprised:** the undo missed two storm copies in one game, because the engine held their list only in the frame of the method that was running. A mark now holds the arguments of those callbacks.
+
+- **12-23 20:26, version 7 was reviewed, mended and joined, and its proof chain `b1-v7-proofs-v7a` is launched** (fork `v2-v7` at `527a17de20`, unpushed; jar `forge-b1-v7a.jar`; `O-209`). It supersedes the entry of 17:48 where the two differ.
+  - **The heuristic's games had changed.** The review of the replay ([report](../../data/runs/v7-review-a/report.md)) found 5 of 80 precon games that differ with recording on. The undo skipped anonymous classes, and a morph or disguise cast is one, so an undone cast left its card in the hand and on the stack. The 48 games quoted at 17:48 hold no such cast. After the fix 80 precon and 48 pool games agree at every ask in phase, random draws, AI memory and results; the boards differ only by engine ids in the printed names of three games.
+  - **The X ask showed the answer.** The model's road began with the heuristic's targets on the ability, so the range of X shrank to them (Change of Plans). The road now starts with nothing the heuristic decided.
+  - **The view leaked orders.** The review of the view ([report](../../data/runs/v7-review-b/report.md)) found that events gave the random or private order of cards put into a library (Endurance, cascade, Terminus). They are written in name order now, or without names. Jeskai Infiltrator had shown which face-down card it was. Two small cases stay open (`O-213`).
+  - **The bar's checks were weak.** Several passed frames broken on purpose. They now catch each broken writer and reader the review built (`--self-test`), and a new line holds the writer to the events and the card scripts.
+  - **Also new:** spells cast and cards drawn this turn, copies, kicked, regeneration shields, used-up abilities, hidden keywords, and the cards a lasting effect remembers.
+  - **Cost:** recorded play takes about 3.6 times as long as unrecorded on the pool and 1.4 times on precons, on a shared box. About two thirds of it is capturing and restoring the game. No gain was taken.
+  - **Running beside the chain:** a second review, of the fixes alone.
+  - **Surprised:** the undo's skip predates version 7, so the pin's undo of a refused face-down cast should have the same fault. It was not run there.
