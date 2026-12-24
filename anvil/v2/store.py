@@ -56,7 +56,9 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, NamedTuple
+
+import zstandard
 
 from anvil import outcome
 from anvil.v2 import contract as C
@@ -112,36 +114,60 @@ def parse_records(raw: bytes) -> list[dict[str, Any]]:
     return [json.loads(ln) for ln in io.BytesIO(raw) if ln.strip()]
 
 
+class Row(NamedTuple):
+    """Where a game's frame is, by its line of a worker's index."""
+
+    path: str                   # the frames file
+    run: str
+    worker: str
+    g: int                      # the game's number in its run
+    off: int
+    clen: int
+    rlen: int
+
+    @property
+    def key(self) -> str:
+        return f"{self.run}/{self.worker}/{self.g}"
+
+
+UNREADABLE = (ValueError, zstandard.ZstdError)       # what a game that does not read raises
+
+
+def rows(run: str | Path, by_worker: bool = False) -> list[Row]:
+    """The games of a run directory in the order of their numbers, which is the order the harness was given them
+    in; with `by_worker`, in the order of its workers and of each worker's index."""
+    run = Path(run)
+    out = [Row(str(idx.with_name("v2.zst")), run.name, idx.parent.name, r["g"], r["off"], r["clen"], r["rlen"])
+           for idx in sorted(run.glob("workers/*/v2.idx.jsonl")) for r in map(json.loads, idx.read_text().splitlines())]
+    return out if by_worker else sorted(out, key=lambda r: r.g)
+
+
+def read_row(row: Row) -> Frame:
+    """One game's frame. One that does not read raises an error of `UNREADABLE`."""
+    with open(row.path, "rb") as f:
+        f.seek(row.off)
+        raw = zstandard.ZstdDecompressor().decompress(f.read(row.clen), max_output_size=row.rlen + 1)
+    records = parse_records(raw)
+    if not records:
+        raise FrameError("the frame holds no record")
+    check_header(records[0])
+    return Frame(row.run, row.worker, row.g, records)
+
+
 def frames(run: str | Path, limit: int | None = None, refused: list[tuple[str, str]] | None = None) -> Iterator[Frame]:
     """Every game of a run directory, one in memory at a time, in the order of
     its workers and of each worker's index. A game that does not read raises;
     with `refused` given, it is added there by its key and why, and the games
     after it are read."""
-    import zstandard
-
-    run = Path(run)
-    n = 0
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        with open(idx_path.with_name("v2.zst"), "rb") as f:
-            for line in idx_path.read_text().splitlines():
-                if limit is not None and n >= limit:
-                    return
-                row = json.loads(line)
-                n += 1
-                try:
-                    f.seek(row["off"])
-                    raw = zstandard.ZstdDecompressor().decompress(
-                        f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                    records = parse_records(raw)
-                    if not records:
-                        raise FrameError("the frame holds no record")
-                    check_header(records[0])
-                except (ValueError, zstandard.ZstdError) as e:
-                    if refused is None:
-                        raise
-                    refused.append((f"{run.name}/{idx_path.parent.name}/{row['g']}", f"{type(e).__name__}: {e}"))
-                    continue
-                yield Frame(run.name, idx_path.parent.name, row["g"], records)
+    for row in rows(run, by_worker=True)[:limit]:
+        try:
+            frame = read_row(row)
+        except UNREADABLE as e:
+            if refused is None:
+                raise
+            refused.append((row.key, f"{type(e).__name__}: {e}"))
+            continue
+        yield frame
 
 
 def history_kinds() -> frozenset[str]:

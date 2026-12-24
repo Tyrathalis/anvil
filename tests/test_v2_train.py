@@ -110,11 +110,12 @@ def test_imitation_fits_the_teachers_answers():
     # median of the first steps and of the last.
     # At the other tests' rate of 1e-2 the fit is unstable late; at this one three seeds in three reach zero.
     r = recipe(steps=200, lr=3e-3)
-    t = train.Trainer(small_net(), r, corpus(r))
+    c = corpus(r)
+    t = train.Trainer(small_net(), r, c)
     nll = [t.step()["nll_per_pick"] for _ in range(r.steps)]
     assert statistics.median(nll[-40:]) < statistics.median(nll[:10]) * 0.5
     assert t.fit["value"]["served"] and all(rec["decisions"] > 0 for rec in t.fit.values())
-    assert set(t.fit) - {"value"} == {e.task for e in t.corpus.examples if t.learns(e) and e.task}
+    assert set(t.fit) - {"value"} == {e.task for e in c.examples if t.learns(e) and e.task}
 
 
 def test_a_corpus_takes_no_outcome_from_a_game_over_the_recipes_shares():
