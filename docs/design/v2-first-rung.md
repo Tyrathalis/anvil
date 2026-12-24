@@ -1,6 +1,6 @@
 # The first rung: the heuristic's games, the fits and the bars
 
-**Doc status:** living · **proposed 12-23, not agreed.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). Nothing here has run. The section "Decisions for the user" holds what is not settled.
+**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). Nothing here has run. The section "Decided by the user, 12-23" holds the four choices.
 
 v2 starts from an empty network that learns to copy the heuristic on every ask. This page is that step on the pool `cf2ca6ba`. The precon pool runs the same recipe later, with its own games.
 
@@ -46,7 +46,7 @@ The counts are from 24 recorded games on `cf2ca6ba` (`vf3-fold-on`) and 80 on th
 
 Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` among them) are met on the precon pool at 0.01 to 0.10 a game.
 
-## The proposal
+## The plan
 
 ### 1. Before any label is written
 
@@ -93,9 +93,11 @@ The whole-game reads are the plan's: 5,000 games against the heuristic, 5,000 on
 - **It activates mana abilities outside a payment 13 times in 240 games,** and v2's seat is not offered them (`O-159`).
 - **Its own mistakes are copied.** The main run is what improves on them.
 
-## Decisions for the user
+## Decided by the user, 12-23
 
-1. **One corpus of 46,080 games, or stop at the smallest that is enough?** Recommended: generate all of it, since the rare tasks need the count and it is one or two days of box time.
-2. **Is the speed work done before the games?** Recommended: yes.
-3. **Is the bar for a task the one above?** The half of the prior's surprise and the 3pp are this page's own figures and have no evidence behind them yet. They have to be fixed before a fit is read.
-4. **May a rare task stay with the heuristic for the first rung?** Recommended: yes, reported by name. The rung's coverage then counts as not certified for that task, and the outcome run may still start.
+The user accepted the four recommendations of the draft.
+
+1. **The whole corpus is generated:** 46,080 games, since the rare tasks need the count.
+2. **The speed work comes before the games** (`O-215`, `O-216`).
+3. **The bar for a task is the one above.** Half of the prior's surprise and the 3pp are judgement with no evidence behind them. They are fixed before a fit is read and are not moved after.
+4. **A rare task may stay with the heuristic for the first rung,** reported by name. The rung's coverage is then not certified for that task, and the outcome run may still start.
