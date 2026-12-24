@@ -7,7 +7,8 @@ is changing the recipe.
 
 **Nothing here draws from a random stream that is not a function of the
 recipe's salt and the run's counters.** The positions of step `k` of iteration
-`i` are `sample(salt, i, k)`. A run's state is therefore its files and its
+`i` are `sample(salt, i, k)`, or, where imitation reads its games from disk
+(`anvil.v2.stream`), the next ones from the place the state holds. A run's state is therefore its files and its
 counters, and a clone with the same salt continues identically because it has
 nothing else to carry.
 
@@ -35,7 +36,7 @@ import time
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Sequence
 
 import numpy as np
 import torch
@@ -45,6 +46,9 @@ from anvil.v2 import sources as S
 from anvil.v2 import store
 from anvil.v2.encode import Encoded, Encoder, Limits, OverLimit, Tables
 from anvil.v2.net import V2Net
+
+if TYPE_CHECKING:
+    from anvil.v2.stream import Stream
 
 SOURCES = ("imitation", "outcome")
 TERMS = ("policy", "value")
@@ -90,6 +94,7 @@ class Recipe:
     grad_clip: float = 1.0
     value_stopgrad: bool = False
     alloc_stopgrad: bool = True      # the allocation head's fit is Build 5's
+    block_games: int = 256           # the games whose examples are shuffled together (`stream.Stream`)
     span: int = 64
     max_history: int | None = None
     grad_rows_every: int = 50        # steps between gradient-norm rows; 0 is never
@@ -101,6 +106,15 @@ class Recipe:
         for name in ("max_fallback_share", "max_handover_share"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} is a share from 0 to 1")
+        if self.block_games < 1:
+            raise ValueError("a block holds at least one game")
+
+    def learns(self, by: str, weightless: bool, drawn: bool = True) -> bool:
+        """Whether the source learns from an answer: imitation from a teacher's, the outcome from the model's own
+        drawn at temperature 1. A fault, a forced ask, a handover and a coverage answer are in neither (4.4.12)."""
+        if weightless:
+            return False
+        return by in S.TEACHERS if self.source == "imitation" else by == S.MODEL and drawn
 
 
 # --- the corpus --------------------------------------------------------------------------
@@ -120,6 +134,7 @@ class Example:
     mu_logp: list[float] | None
     drawn: bool = True               # a model's answer was sampled at temperature 1, so its ratio is one
     chosen: bool = True              # the ask had more than one answer: the trace advances on it
+    s: int = -1                      # the frame's count of the ask, which with the game and the seat names it
 
 
 @dataclass
@@ -145,11 +160,13 @@ class Corpus:
     skipped: Counter = field(default_factory=Counter)
     refused: list[tuple[str, str]] = field(default_factory=list)      # the games that did not read, and why
 
-    def add(self, frame: store.Frame, encoder: Encoder, recipe: Recipe) -> None:
+    def add(self, frame: store.Frame, encoder: Encoder, recipe: Recipe, learned_only: bool = False) -> None:
         """Add both seats of a game. A position with no observation is a forced
         row the engine did not show and is left out; a position over a
         registered limit is counted and its seat-game is left out whole, since
-        a trace with a hole is not the game's."""
+        a trace with a hole is not the game's. With `learned_only` the asks
+        the recipe's source learns from are encoded and no other, and a
+        position over a limit is left out alone: imitation reads no trace."""
         for game in store.read_game(frame, recipe.max_history):
             rec = S.game_record(frame, game, recipe.span)
             for k, n in rec.counts.items():
@@ -158,16 +175,25 @@ class Corpus:
             void = rec.outcome_void(recipe.max_fallback_share, recipe.max_handover_share)
             if void is not None:
                 self.skipped[f"outcome_void:{void}"] += 1
-            rows = []
+            rows: list[Example] = []
             try:
                 for d in rec.decisions:
+                    if learned_only and not recipe.learns(d.by, d.weightless, d.on_policy_draw):
+                        continue
                     if not d.observed:
                         self.skipped["no_observation"] += 1
                         continue
                     ask = {k: v for k, v in d.pos.ask.items() if k != "obs"}     # the arrays hold it
-                    rows.append(Example(encoder.encode(d.pos), d.steps, ask, d.pos.task,
+                    try:
+                        enc = encoder.encode(d.pos)
+                    except OverLimit:
+                        if not learned_only:
+                            raise
+                        self.skipped["position_over_limit"] += 1
+                        continue
+                    rows.append(Example(enc, d.steps, ask, d.pos.task,
                                         len(self.tracks), d.by, d.weightless, d.mu_logp,
-                                        d.on_policy_draw, d.pos.decision))
+                                        d.on_policy_draw, d.pos.decision, d.pos.s))
                     if d.by == S.MODEL and not d.weightless and not d.on_policy_draw:
                         self.skipped["not_drawn_at_temperature_one"] += 1
             except OverLimit:
@@ -176,6 +202,17 @@ class Corpus:
             self.tracks.append(Track(rec.key, rec.seat, rec.score if void is None else None, rec.end_kind,
                                      len(self.examples), len(rows)))
             self.examples.extend(rows)
+
+    def take(self, frame: store.Frame, encoder: Encoder, recipe: Recipe, learned_only: bool = False) -> None:
+        """Add a game, or count it as refused and add nothing of it."""
+        before = len(self.examples), len(self.tracks), Counter(self.skipped)
+        try:
+            self.add(frame, encoder, recipe, learned_only)
+        except ValueError as e:
+            # The game is void whole (`contract.Refusal`): no seat of it is learned from, and the rest is read.
+            del self.examples[before[0]:], self.tracks[before[1]:]
+            self.skipped = before[2]
+            self.refused.append((frame.key, f"{type(e).__name__}: {e}"))
 
     @classmethod
     def from_frames(cls, frames: Iterable[store.Frame], tables: Tables, recipe: Recipe,
@@ -186,14 +223,7 @@ class Corpus:
         n = 0
         for frame in frames:
             n += 1
-            before = len(corpus.examples), len(corpus.tracks), Counter(corpus.skipped)
-            try:
-                corpus.add(frame, encoder, recipe)
-            except ValueError as e:
-                # The game is void whole (`contract.Refusal`): no seat of it is learned from, and the rest is read.
-                del corpus.examples[before[0]:], corpus.tracks[before[1]:]
-                corpus.skipped = before[2]
-                corpus.refused.append((frame.key, f"{type(e).__name__}: {e}"))
+            corpus.take(frame, encoder, recipe)
         corpus.stores.append({**(ref or {}), "games": n, "examples": len(corpus.examples),
                               "encoding": encoding_reference(tables, limits, recipe)})
         return corpus
@@ -255,7 +285,7 @@ def sample(salt: int, iteration: int, step: int, pool: Sequence[int], k: int) ->
 
 
 class Trainer:
-    def __init__(self, net: V2Net, recipe: Recipe, corpus: Corpus, device: str | torch.device = "cpu"):
+    def __init__(self, net: V2Net, recipe: Recipe, corpus: "Corpus | Stream", device: str | torch.device = "cpu"):
         self.net = net.to(device)
         self.recipe = recipe
         self.corpus = corpus
@@ -276,18 +306,19 @@ class Trainer:
         self.lineage: list[dict[str, Any]] = []     # the clones behind this run, oldest first
         self.rows: list[dict[str, Any]] = []       # gradient-norm rows since the last save
         self.log: list[dict[str, Any]] = []
+        self._decisions: list[int] = []
+        self._tracks: list[int] = []
+        if not isinstance(corpus, Corpus):         # a stream encodes what imitation learns from and nothing else
+            if corpus.recipe != recipe:
+                raise StateError("the stream was opened with another recipe")
+            return
         self._decisions = [i for i, e in enumerate(corpus.examples) if self.learns(e)]
         # The outcome reads the scored games of the seats the model played.
         self._tracks = [i for i, t in enumerate(corpus.tracks) if t.score is not None and any(
             self.learns(e) for e in corpus.examples[t.first:t.first + t.count])]
 
     def learns(self, e: Example) -> bool:
-        """Whether the recipe's source learns from an answer: imitation from a
-        teacher's, the outcome from the model's own drawn at temperature 1. A fault, a forced ask, a
-        handover and a coverage answer are in neither (4.4.12)."""
-        if e.weightless:
-            return False
-        return e.by in S.TEACHERS if self.recipe.source == "imitation" else e.by == S.MODEL and e.drawn
+        return self.recipe.learns(e.by, e.weightless, e.drawn)
 
     # --- the schedule ------------------------------------------------------------------
 
@@ -393,7 +424,8 @@ class Trainer:
     def terms(self, iteration: int, step: int) -> tuple[list[int], Iterable[dict[str, torch.Tensor]]]:
         r = self.recipe
         if r.source == "imitation":
-            idx = sample(r.salt, iteration, step, self._decisions, r.batch)
+            idx = (sample(r.salt, iteration, step, self._decisions, r.batch) if isinstance(self.corpus, Corpus)
+                   else self.corpus.draw(r.batch))
             return idx, [self.imitation_terms(idx)]
         idx = sample(r.salt, iteration, step, self._tracks, r.batch)
         return idx, self.outcome_terms(idx)
@@ -467,6 +499,7 @@ class Trainer:
         if self.recipe.source == "imitation":
             examples = [self.corpus.examples[i] for i in idx]
         else:
+            assert isinstance(self.corpus, Corpus)
             examples = [e for t in idx for e in self.corpus.examples[
                 self.corpus.tracks[t].first:self.corpus.tracks[t].first + self.corpus.tracks[t].count]
                 if self.learns(e)]
@@ -497,7 +530,8 @@ class Trainer:
         return self.save(run)
 
     def state_record(self) -> dict[str, Any]:
-        return {"recipe": asdict(self.recipe), "net": self.net.cfg.to_json(),
+        place = {} if isinstance(self.corpus, Corpus) else {"place": dict(self.corpus.place)}
+        return {**place, "recipe": asdict(self.recipe), "net": self.net.cfg.to_json(),
                 "counters": self.counters,
                 "schedule": {"kind": "linear_warmup", "step": self.counters["step"],
                              "lr_next": self.lr_at(self.counters["step"])},
@@ -529,7 +563,7 @@ class Trainer:
         return final
 
     @classmethod
-    def load(cls, state: str | Path, corpus: Corpus, device: str | torch.device = "cpu",
+    def load(cls, state: str | Path, corpus: "Corpus | Stream", device: str | torch.device = "cpu",
              net: V2Net | None = None) -> "Trainer":
         """Restore a trainer from a committed iteration. The corpus must be the
         stores the state names, in their order."""
@@ -558,6 +592,8 @@ class Trainer:
         self.counters = rec["counters"]
         self.fit = rec["fit"]
         self.guards = rec["guards"]
+        if not isinstance(corpus, Corpus):
+            corpus.seek(rec["place"])
         if (state / LINEAGE).exists():
             self.lineage = json.loads((state / LINEAGE).read_text())
         return self
