@@ -14,7 +14,9 @@
 #                                       `random`, `served-a` and `rec`, line 20 on the recorded against the served, and
 #                                       the self-test, whose every weakened writer and reader must be caught
 #   replay   scripts/b1_replay_read.py  240 heuristic games with recording off and on, compared at every priority ask
-#   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout
+#   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout,
+#                                       the recorded compared with recording off as in `replay` (a face-down cast the
+#                                       undo missed showed only there)
 #   served-audit  the audit on v2's seat served by the network `wire` fitted (its `fit`): 48 games, every eighth ask
 #                 judged and every closure made after a refusal
 #   ctl      scripts/b1_ctl_proof.sh    the undo point, with injections by depth
@@ -74,10 +76,13 @@ bar_says() { # a bar check's output without what holds in the self-test: the gam
 }
 precon() {
   local rc=0 a t=(--cards data/embeddings/869c95f1-qwen3 --abilities data/embeddings/abil-precon-m14-qwen3)
-  play "px-$TAG-rec" 80 "" --pairs-file scripts/b1_precon_pairs.txt --pool-version 869c95f1 --bridge-seats 2 \
+  play "px-$TAG-off" 80 "-Danvil.v2.fold=$OUT/fold-px-off" --pairs-file scripts/b1_precon_pairs.txt --pool-version 869c95f1 \
+    --bridge-seats 2 || return 1
+  play "px-$TAG-rec" 80 "-Danvil.v2.fold=$OUT/fold-px-on" --pairs-file scripts/b1_precon_pairs.txt --pool-version 869c95f1 --bridge-seats 2 \
     --forge-args "-v2frame beside-results" || return 1
   play "px-$TAG-random" 80 "" --pairs-file scripts/b1_precon_pairs.txt --pool-version 869c95f1 --bridge-seats 0 \
     --forge-args "-v2frame beside-results -v2seat random" || return 1
+  uv run python scripts/b1_replay_read.py "$OUT/fold-px-off" "$OUT/fold-px-on" "$(latest "px-$TAG-rec")" --games 80 || rc=1
   for a in rec random; do
     uv run python scripts/v2_frame_check.py "$(latest "px-$TAG-$a")" --jobs "$CHECK_JOBS" "${t[@]}" > "$OUT/precon-$a.txt" 2>&1 || rc=1
     grep -E "^games 80;" "$OUT/precon-$a.txt" || { echo "not 80 games of $a"; rc=1; }
