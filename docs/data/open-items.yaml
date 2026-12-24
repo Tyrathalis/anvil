@@ -960,3 +960,9 @@ items:
     destination: m14-build1
     state: open
     note: "Each was run or read by a checker (`check-pay.md` and `check-events.md` in `data/runs/neon-2026-12-23-v6-frozen/`). The first two have another line of play, the third stood in no frame, no card of either pool reaches the fourth, and the last acts only in proof runs. Taken whenever that code is touched."
+  - id: O-213
+    item: Two small leaks of a private order that version 7 leaves open - the default stack order of simultaneous triggers, and an ask that comes between two moves of one effect to a seat that did not choose the order.
+    source: "The build of interface version 7, the fixes after its review, 12-23 ([v2-interface.md](docs/design/v2-interface.md))"
+    destination: conditional
+    state: open
+    note: "The first is the engine's: triggers stand in the order the cards moved, and the heuristic's ordering keeps it, so Terminus shows a caster's order of two cards with a leave trigger (fork test `theStockOrderOfTriggersFollowsTheMoves`). The fix sorts the triggers before the heuristic orders them, which changes heuristic games, so it is taken only at a dataset boundary. In the second the observation shows which creatures have left so far (Terminus with a commander among them); hiding that would show cards where they no longer are. It comes back at the next boundary."
