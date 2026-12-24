@@ -710,7 +710,8 @@ def _size(n: Any) -> str:
 
 
 def ask_features(dec: dict[str, Any]) -> Iterator[str]:
-    """What a surface's asks are compared by."""
+    """What a surface's asks are compared by. An option closed whole after refused answers (`trunc`, `closed_whole`)
+    is a trace of a refusal, as `out` is, and a recorded action is never refused: it is not compared."""
     yield f"form {dec['form']}"
     if dec["form"] != "number":
         opts = dec.get("opts", [])
@@ -726,14 +727,15 @@ def ask_features(dec: dict[str, Any]) -> Iterator[str]:
             for k in o.get("occ") or {}:
                 yield f"option's occ.{k}"
     for k in ASK_SHAPE:
-        if dec.get(k):
+        if dec.get(k) and not (k == "trunc" and dec[k].get("why") == "closed_whole"):
             yield f"field {k}" + (f" ({', '.join(sorted(dec[k]))})" if k == "cond" else "")
 
 
 def surface_counts(records: Records) -> Counts:
     """(side, surface) -> asks, the same with "in", "seat-games" -> the seat-games that have one, and
     (side, surface, feature) -> asks that show it. An ask counts where the seat
-    chose, its play stood and, on a recorded seat, its replay did not fail."""
+    chose, its play stood and, on a recorded seat, its replay did not fail. (side, surface, "in", "faulted") -> the
+    asks that were put to the seat and answered by a fault."""
     t: Counts = collections.Counter()
     side = ["recorded" if p.get("ans") == "stock" else "served" for p in records[0]["players"]]
     out: set[int] = set()
@@ -750,9 +752,12 @@ def surface_counts(records: Records) -> Counts:
     by = {r["s"]: r["by"] for r in records if r["k"] == "ret"}
     met: set[Any] = set()
     for d in decs:
-        if d.get("forced") or d.get("skip") or d["s"] in out or by.get(d["s"]) not in ("stock", "model"):
+        if d.get("forced") or d.get("skip") or d["s"] in out or by.get(d["s"]) not in ("stock", "model", "fault"):
             continue
         at = (side[d["p"]], d["cb"].split("(")[0] + (":" + d["step"] if d.get("step") else ""))
+        if by[d["s"]] == "fault":
+            t[(*at, "in", "faulted")] += 1
+            continue
         t[at] += 1
         if (d["p"], at) not in met:
             met.add((d["p"], at))
@@ -766,7 +771,8 @@ def surfaces_apart(t: Counts, games: dict[str, int], least: int = SURFACE_MIN, s
                    open_: list[str] | None = None) -> list[str]:
     """What one side shows and the other never does, where the other had `least` asks of the surface to show it. A
     surface one side never asks is a line where that side has the seat-games to show it (`SURFACE_GAMES`), and
-    goes into `open_` where it has not."""
+    goes into `open_` where it has not. A surface the other side was asked and answered by faults alone (the network
+    had no fit for its task) goes into `open_` too: the ask is there, and its shape is not compared."""
     bad = []
     pair = ("recorded", "served")
     for at in sorted({k[1] for k in t}):
@@ -776,10 +782,11 @@ def surfaces_apart(t: Counts, games: dict[str, int], least: int = SURFACE_MIN, s
                 of = t[(a, at, "in", "seat-games")]
                 expect = of * games.get(b, 0) / max(1, games.get(a, 0))
                 line = f"{at}: {n[a]} {a} asks in {of} of {games.get(a, 0)} seat-games and no {b} one in {games.get(b, 0)}"
-                if expect >= SURFACE_GAMES:
+                faulted = t[(b, at, "in", "faulted")]
+                if expect >= SURFACE_GAMES and not faulted:
                     bad.append(line)
                 elif open_ is not None:
-                    open_.append(line)
+                    open_.append(line + (f", but {faulted} answered by a fault" if faulted else ""))
             elif n[b] >= least:
                 for f in sorted({k[2] for k in t if len(k) == 3 and k[:2] == (a, at)}):
                     x = t[(a, at, f)]
@@ -985,7 +992,8 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
                     d.pop(e, None)
                 for linked in here["link"].values():
                     linked.discard(e)
-                if (f.get("to") or {}).get("z") == "exile" and e is not None:
+                # a card that goes from exile to exile was on its way elsewhere, and what replaced that move exiled it
+                if (f.get("to") or {}).get("z") == "exile" and (f.get("from") or {}).get("z") != "exile" and e is not None:
                     exiled.append((e, act))
             elif kind == "CardDamaged" and f.get("type") == "Normal":
                 here["dmg"][e] = here["dmg"].get(e, 0) + f["amount"]
@@ -1506,7 +1514,7 @@ def main() -> int:
             unsettled: list[str] = []
             surfaces_apart(f.table, dict(f.counts), open_=unsettled)
             for x in unsettled:
-                print("    not settled, too few seat-games:", x)
+                print("    not settled:", x)
     return 1 if failed or unread or any(out.values()) else 3 if empty else 0
 
 

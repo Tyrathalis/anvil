@@ -304,6 +304,23 @@ def test_a_surface_the_recorded_seat_never_asks_is_named():
     assert open_ == ["payManaCost:source: 300 served asks in 1 of 1 seat-games and no recorded one in 1"]
 
 
+def test_a_surface_answered_by_faults_alone_is_asked_and_not_settled():
+    faulted = [{**r, "by": "fault", "why": "unfit"} if r["k"] == "ret" else r for r in _game("model", 1)]
+    t = B.surface_counts(_game("stock"))
+    t.update(B.surface_counts(faulted))
+    for at in list(t):
+        t[at] *= 12
+    open_: list[str] = []
+    assert B.surfaces_apart(t, {"recorded": 12, "served": 12}, open_=open_) == []
+    assert len(open_) == 1 and open_[0].endswith("but 12 answered by a fault")
+
+
+def test_a_truncation_is_compared_unless_a_refusal_made_it():
+    closed = {"why": "closed_whole", "closed": [{"id": {"e": 1, "ak": "a"}}]}
+    assert _apart(_game("stock"), _game("model", trunc=closed)) == []
+    assert any("'field trunc'" in b for b in _apart(_game("stock"), _game("model", trunc={"why": "span"})))
+
+
 def test_the_asks_of_a_failed_replay_and_of_what_did_not_stand_are_no_recorded_asks():
     game = _game("stock", 30)
     assert B.surface_counts(game)[("recorded", "payManaCost:source")] == 30
@@ -521,9 +538,9 @@ def test_an_exile_with_a_cause_of_its_own_is_no_link_of_the_next_cast():
     cast = {"k": "ev", "c": 901, "s": 91, "t": 1, "ph": "MAIN2", "kind": "SpellAbilityCast", "act": 60,
             "f": {"sa": {"e": 2, "n": "Jailer", "ak": "c" * 16}, "si": {"e": 2}, "stackIndex": 0, "nodes": [{"ak": "c" * 16}]}}
 
-    def played(**kw) -> list[str]:
+    def played(origin: str = "battlefield", **kw) -> list[str]:
         gone = {"k": "ev", "c": 900, "s": 90, "t": 1, "ph": "MAIN2", "kind": "CardChangeZone",
-                "f": {"card": {"e": 4, "n": "Pinger"}, "from": {"z": "battlefield", "pi": 1}, "to": {"z": "exile", "pi": 1}}, **kw}
+                "f": {"card": {"e": 4, "n": "Pinger"}, "from": {"z": origin, "pi": 1}, "to": {"z": "exile", "pi": 1}}, **kw}
         late = [{**copy.deepcopy(board), "s": 92 + i} for i in range(5)]
         for r in late:
             r["obs"]["ents"].append({"e": 4, "n": "Pinger", "z": "exile", "c": 1})
@@ -531,3 +548,5 @@ def test_an_exile_with_a_cause_of_its_own_is_no_link_of_the_next_cast():
 
     assert played() == []
     assert any(x.startswith("links") for x in played(act=60))
+    # Currency Converter puts a card it exiled into a graveyard, and Rest in Peace exiles it anew: it is no longer its card
+    assert played(origin="exile", act=60) == []

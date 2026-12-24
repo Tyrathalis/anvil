@@ -41,7 +41,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 B1=$REPO/data/runs/m14-b1; OUT=$B1/v7-proofs-$TAG; mkdir -p "$OUT"
 export WT; WT=$(cd "${WT:-$REPO/../forge-b1c}" && pwd)
 export WORKERS=${WORKERS:-8} CHECK_JOBS=${CHECK_JOBS:-4}
-STREAM_A=${STREAM_A-prove wire served-audit ctl-aim facedown bar}
+STREAM_A=${STREAM_A-prove wire bar served-audit ctl-aim facedown}
 STREAM_B=${STREAM_B-replay audit ctl check precon}
 TESTS=${TESTS:-1}; AUDIT_GAMES=${AUDIT_GAMES:-48}; AIM_AT=${AIM_AT:-getCostDecisionMaker}; AIM_LEAST=${AIM_LEAST:-50}
 PAIRS=$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt
