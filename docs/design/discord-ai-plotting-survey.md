@@ -2576,3 +2576,95 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
 
 - The figures behind it are the 09-14 profile's: the view layer at about 20% of CPU in search play, last-known
   copies over half of that, and the subset safe to skip about a third. The reply gives no figure.
+
+### 12-19 → 12-23 `#ai-plotting`: the Rust engines counted, the active projects, enzie's results in words, candy's four-player simulations (read 12-23 from the user's paste and one image; the user posted once, 12-21)
+
+- The paste opens with enzie's 15:11 message of 12-18, recorded above, and paul.edouard's 15:15 answer to it.
+- **Cole (12-19 10:00)** pointed to phase-rs as a rules engine already in Rust, less complete than Forge. **enzie
+  (10:22)** counts at least five Rust engines less complete than Forge.
+- **paul.edouard (12-19 11:14)** is at 73% of cards and gains a few percent every day. The tail is long, about 1,000
+  features to reach 95%, so matching Forge "seems unlikely". They posted a table of the coverage each next feature
+  buys (transcribed below). **itemfive (23:43)** asked how a feature is counted. **paul.edouard (12-20 00:21):** from
+  Forge's card scripts, one for each distinct piece, such as "keyword Dash", "static CastWithFlash", "trigger
+  SpellCast TargetsValid" or "filter IsCommander".
+- **Fuzz (12-20 23:11)** asked which projects are active in this space.
+- **khaliostr (12-21 02:20, 02:21)** offered paul.edouard notes on manabrew's own port of Forge to Rust, which they
+  stopped in favour of running Forge directly through WASM, and asked whether paul.edouard ports or rewrites. That
+  question has a thread of 19 messages, which is not in the paste.
+- **khaliostr (02:25)** listed the engines they follow. The right-hand columns are GitHub's, read 12-23.
+
+  | Repository | khaliostr's words, in short | Language | Stars | Last push (UTC) |
+  |---|---|---|---|---|
+  | [Chiplis/ironsmith](https://github.com/Chiplis/ironsmith) | probably the most complete engine in Rust | Rust | 20 | 12-21 |
+  | [phase-rs/phase](https://github.com/phase-rs/phase) | similar, with a long tail ahead | Rust | 364 | 12-24 |
+  | [witchesofthehill/manabrew](https://github.com/witchesofthehill/manabrew) | Forge through WASM in the browser; Commander against the AI, and PvP | Rust | 120 | 12-24 |
+  | [wingedsheep/argentum-engine](https://github.com/wingedsheep/argentum-engine) | inspired by Forge | Kotlin | 93 | 12-24 |
+  | [adams-shaun/gorge](https://github.com/adams-shaun/gorge) | a port of Forge to Go, then to Rust | Go | 6 | 12-13 |
+  | [mtg-by-numbers/gaussian](https://github.com/mtg-by-numbers/gaussian) | named beside gorge | Rust | 4 | 12-24 |
+  | [parun-mtg/parun](https://github.com/parun-mtg/parun) | "for the haskell fans" | Haskell | 12 | 12-24 |
+
+- **Fuzz (03:05, 04:38):** engine rewrites are not exactly AI, and the channel is for expanding the current AI
+  system. **paul.edouard (04:13)** calls a fast engine a big enabler. **khaliostr (04:22)** adds that a few of these
+  engines are written with AI workloads in mind.
+- **The user (06:46)** answered Fuzz: Anvil is active, a neural bot for constructed formats for now. It got above a
+  60% winrate against the default heuristic at the price of a lot of training time, and is being rebuilt.
+- **enzie (07:24, 07:50)** gave Ariadne's results in words. In Limited it wins about 80% of its matches and about 93%
+  of its pods against the heuristic. It wins about 55% of pods against ranked humans in general: it loses to
+  mythic players and beats nearly everyone else, by more as their skill falls. It also plays FRF constructed, can
+  sideboard, and wins about 70% of its games there against the heuristic. It is very good with aggro and midrange and
+  much worse with control. That format has not been tried against people. **Fuzz (12:38):** "If it plays games,
+  it's doing good."
+- **candy (12-23 17:40) introduced themselves**, sent by MostCromulent. They wrote a Monte Carlo simulator in Rust to
+  tune Commander decks, at roughly 50,000 simplified games a second over a MacBook and an M4 Mac Mini. Its opponents
+  were terrible, so they brought in Forge. Four-player Commander simulations take from 17 seconds to 10 minutes, and
+  the goal is to be under a minute consistently, spread over 18 CPU cores. They prefer improving Forge to a
+  rewrite. With tens of thousands of games a week they would try training a small model. They have over seven
+  years as a programmer and no machine learning experience. Their deck is mono-blue control, and they want Forge to
+  pilot control better.
+- **candy (18:13)** asked paul.edouard and enzie for updates, and suspects there is plenty of speed to win in the
+  Java code. **enzie (18:15): the updated Forge goes up as a fork soon, once the paper is on arXiv.** Control is
+  a persistent weak spot. Nothing has been tested outside M10 to M15 and Foundations, so Commander's cards or
+  multiplayer may break it. Much of Forge's cost is memory allocation and not only CPU: they have 24 cores and
+  flatten out at 12, from evictions in the L3 cache. A different data model might fix that, as a much larger project.
+- **candy (18:34)** is finding unnecessary checks that use CPU and has not met a memory limit yet. The rest, to
+  19:43, is hardware and subscriptions: their Mac Mini has 16 GB, which they think too small for a useful coding
+  model, and Fuzz agrees it is small for unified memory.
+- **In the 12-18 speed thread, candy (12-23 18:07):** "I figured there were many things making Forge slow besides
+  Java. This makes sense", and they would like to improve Forge's headless mode. Only this message of the thread was
+  pasted, so whether the reply on the views drafted above was posted is not recorded here.
+
+**The image, transcribed.** Each cell is the percentage of all cards, then of staples, that the Rust engine would
+support after porting that many more features. The three columns are three orders of porting; paul.edouard uses the last.
+
+| Features ported | By cards | By staples | Half each (the order used) |
+|---|---|---|---|
+| today | 72.8 / 89.0 | 72.8 / 89.0 | 72.8 / 89.0 |
+| +20 | 75.8 / 90.3 | 74.3 / 92.9 | 75.3 / 92.2 |
+| +50 | 78.3 / 91.5 | 75.7 / 95.0 | 77.2 / 94.4 |
+| +100 | 81.1 / 92.9 | 77.2 / 96.9 | 80.3 / 95.7 |
+| +200 | 84.9 / 94.1 | 79.5 / 98.5 | 83.9 / 97.3 |
+| +500 | 90.7 / 96.6 | 85.5 / 99.8 | 90.3 / 99.1 |
+| +1000 | 94.6 / 98.6 | 90.6 / 100.0 | 94.3 / 99.8 |
+
+- *Ours, enzie's figures beside ours.* They do not compare: Limited or FRF constructed against Commander, and matches
+  against games. If a match is best of three with independent games, 80% of matches is about 71% of games, which
+  agrees with their 70% in constructed. Our checkpoint of record reads 0.6116 ± 0.0069 of single games on the pool
+  ([state of record](../generated/state-of-record.md)).
+- *Ours, enzie's code.* It is now to appear as a fork, where on 12-18 it was to be pull requests. The three reads of
+  `O-164` stand and can start from the fork, before any pull request. Their warning about Commander's cards is
+  the case our forkcheck covers.
+- *Ours, the control weakness.* enzie's bot is weak with control and candy finds Forge's AI weak with it. That is two
+  reports and no measurement of ours. It sits beside the question of one tactic for every deck, raised from Kryptic's
+  run of 09-19, and a read of our winrate by deck type would say whether we share it. Not scheduled.
+- *Ours, for candy.* Three things we have measured bear on their goal.
+  - The profile of 09-14, above, puts the cost in the replacement-effect walk and the static checks, which agrees with
+    the "unnecessary checks" they are finding. It is of two-player search play.
+  - The parallel collector (`-XX:+UseParallelGC`) needs no code change. WalnutBoat measured 25 to 30% off a game. We
+    measured 4% on network play and 2% with lookahead ([M12 record](m12-running-record.md), 10-29 23:33).
+  - Under a minute a game is already enough for their volume. At one minute, 10,000 games are 167 core-hours, or about
+    9 hours on 18 cores if one game a core scales, which enzie's cache limit says it may not.
+- *Ours, the Rust engines.* The table prices the tail: the first 20 features add 2.5 points of all cards, and the last
+  500 add 4.0. Staples are nearly done at 500. It is a count of features and not a test that the cards play
+  correctly. Nothing here changes our choice of engine.
+- *Not checked.* What paul.edouard counts as a staple; any engine's own claim of coverage (ironsmith's page claims all
+  legal cards); whether enzie's pods are won by best record or by beating every deck. No code was read.
