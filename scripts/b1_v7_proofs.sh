@@ -10,8 +10,9 @@
 #                                       characteristics, face-down cards, the loop cap, the new asks
 #   prove    scripts/b1_prove.sh        flags off: the forkcheck on 500 seeds and the served games of iter-405
 #   wire     scripts/b1_wire_proof.sh   the seven arms of the wire; no callback may be the heuristic's on v2's seat
-#   bar      scripts/v2_bar_check.py    lines 18, 19 and 21 on the arms `random`, `served-a` and `rec`, and line 20
-#                                       on the recorded against the served
+#   bar      scripts/v2_bar_check.py    lines 18, 19 and 21 and the writer against its other sources on the arms
+#                                       `random`, `served-a` and `rec`, line 20 on the recorded against the served, and
+#                                       the self-test, whose every weakened writer and reader must be caught
 #   replay   scripts/b1_replay_read.py  240 heuristic games with recording off and on, compared at every priority ask
 #   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout
 #   served-audit  the audit on v2's seat served by the network `wire` fitted (its `fit`): 48 games, every eighth ask
@@ -68,6 +69,9 @@ replay() {
   tail -n 3 "$OUT/replay-check.txt"
   return $rc
 }
+bar_says() { # a bar check's output without what holds in the self-test: the games, each line's verdict and what fails
+  grep -E "^(the engine|[0-9]+ games|answers|facts|surfaces|words|writer|self-test: [0-9])|^    |NOT CAUGHT|FAILS" "$1" || tail -n 12 "$1"
+}
 precon() {
   local rc=0 a t=(--cards data/embeddings/869c95f1-qwen3 --abilities data/embeddings/abil-precon-m14-qwen3)
   play "px-$TAG-rec" 80 "" --pairs-file scripts/b1_precon_pairs.txt --pool-version 869c95f1 --bridge-seats 2 \
@@ -81,14 +85,14 @@ precon() {
   done
   uv run python scripts/v2_bar_check.py "$(latest "px-$TAG-rec")" "$(latest "px-$TAG-random")" --jobs "$CHECK_JOBS" "${t[@]}" \
     > "$OUT/precon-bar.txt" 2>&1 || rc=1
-  tail -n 6 "$OUT/precon-bar.txt"
+  bar_says "$OUT/precon-bar.txt"
   return $rc
 }
 bar() {
   local run="$(latest "rp-$TAG-on")"
   uv run python scripts/v2_bar_check.py "$(latest "wp-$TAG-served-a")" "$(latest "wp-$TAG-random")" "$run" \
-    --jobs "$CHECK_JOBS" --engine-source "$WT" > "$OUT/bar.txt" 2>&1; local rc=$?
-  tail -n 8 "$OUT/bar.txt"; return $rc
+    --jobs "$CHECK_JOBS" --engine-source "$WT" --self-test > "$OUT/bar.txt" 2>&1; local rc=$?
+  bar_says "$OUT/bar.txt"; return $rc
 }
 facedown() {
   local run; run=$(latest "fd-$TAG")

@@ -26,8 +26,8 @@ card:
   DoubleFaced: {not: "printed"}
   FacedownImageKey: {not: "art"}
   PaperFoil: {not: "art"}
-  Cloner: {not: "gap: that a card is a copy, and of what, is not said; its copied name and characteristics are"}
-  Cloned: {not: "gap: as Cloner"}
+  Cloner: card.cp
+  Cloned: card.cp
   FlipCard: {not: "printed"}
   SplitCard: {not: "printed"}
   MergedCards: {not: "gap: the cards under a mutated permanent; its characteristics are written"}
@@ -47,7 +47,7 @@ card:
   Damage: card.dmg
   AssignedDamage: {not: "gap: damage assigned to a blocker and not yet dealt; the asks that assign it carry it"}
   LethalDamage: {not: "follows from toughness and damage"}
-  ShieldCount: {not: "gap: regeneration shields; shield counters are counters"}
+  ShieldCount: card.shield
   ChosenType: card.cho
   ChosenType2: card.cho
   NotedTypes: {not: "gap: types noted for a card"}
@@ -70,14 +70,17 @@ card:
   Intensity: {not: "a digital card's rule, in no pool"}
   OverlayText: {not: "text for the screen"}
   MarkerText: {not: "text for the screen"}
-  Remembered: {not: "the engine's own note, printed for people; what a permanent still reads is card.link"}
+  # What an effect in the command zone remembers is what it affects: the creature that can't be blocked, the player
+  # that skips a step. On any other card the engine's note is a step of an ability's own working, and what the
+  # permanent still reads of it stands in the same field.
+  Remembered: card.link
   NamedCard: card.cho
   PlayerMayLook: {not: "what each seat knows (vis), which decides what a seat is given and is no field of its own"}
   EntityAttachedTo: [card.att, card.attp]
   EncodedCards: card.link
   UntilLeavesBattlefield: card.link
   GainControlTargets: {not: "gap: that a control change ends with this permanent; the controller is given"}
-  CloneOrigin: {not: "gap: as Cloner"}
+  CloneOrigin: {not: "the card copied, whose name the copy has"}
   ExiledWith: card.link
   PreparedSpell: {not: "in no pool"}
   MarkedColors: {not: "text for the screen"}
@@ -148,7 +151,7 @@ player:
   HasUnlimitedLandPlay: player.landmax
   NumLandThisTurn: player.lands
   DraftNotes: {not: "in no pool"}
-  NumDrawnThisTurn: {not: "gap: a count for the turn; the draws are in the history"}
+  NumDrawnThisTurn: player.drawn
   AdditionalVote: {not: "gap: extra votes"}
   OptionalAdditionalVote: {not: "gap: extra votes"}
   ControlVotes: {not: "gap: who chooses another player's votes"}
@@ -221,7 +224,7 @@ game:
   NumGamesInMatch: {not: "the match's"}
   NumPlayedGamesInMatch: {not: "the match's"}
   Stack: stack.nodes
-  StormCount: {not: "gap: the spells cast this turn; the casts are in the history"}
+  StormCount: player.cast
   PoisonCountersToLose: {not: "a constant of the format"}
   Object: {not: "the engine's own"}
   Dependencies: {not: "the engine's own"}
@@ -230,6 +233,10 @@ beyond:
   counters on a player: player.cnt
   "monstrous, renowned, suspected, saddled, solved, harnessed, plotted": card.st
   goaded, and by whom: card.goad
+  a permanent's kicker paid: card.st
+  "an ability with a limit on its uses, used that often": card.used
+  "the hidden keywords (can't block, doesn't untap)": card.kw
+  what an effect in the command zone affects: card.link
   the restriction on floating mana: player.manar
   speed: player.speed
   the seat that plays first: glob.first
@@ -242,5 +249,5 @@ beyond:
   the face a spell was cast as: [stack.occ, stack.face]
   the city's blessing: {not: "a card of the command zone, by its name"}
   whether a permanent blocked or attacked this turn: {not: "gap: the history holds one cycle of turns"}
-  effects that last with no permanent: {not: "gap: a prevention, a replacement or a rule until end of turn that no card shows"}
+  effects that last with no permanent: {not: "gap: a prevention, a replacement or a rule until end of turn that no card shows; one the engine keeps as a card of the command zone is given, with what it affects"}
   what a card may be cast for from a zone it is not cast from: {not: "the menu's, by its permission (occ)"}

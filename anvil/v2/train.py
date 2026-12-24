@@ -143,6 +143,7 @@ class Corpus:
     tracks: list[Track] = field(default_factory=list)
     stores: list[dict[str, Any]] = field(default_factory=list)
     skipped: Counter = field(default_factory=Counter)
+    refused: list[tuple[str, str]] = field(default_factory=list)      # the games that did not read, and why
 
     def add(self, frame: store.Frame, encoder: Encoder, recipe: Recipe) -> None:
         """Add both seats of a game. A position with no observation is a forced
@@ -184,8 +185,15 @@ class Corpus:
         encoder = Encoder(tables, limits)
         n = 0
         for frame in frames:
-            corpus.add(frame, encoder, recipe)
             n += 1
+            before = len(corpus.examples), len(corpus.tracks), Counter(corpus.skipped)
+            try:
+                corpus.add(frame, encoder, recipe)
+            except ValueError as e:
+                # The game is void whole (`contract.Refusal`): no seat of it is learned from, and the rest is read.
+                del corpus.examples[before[0]:], corpus.tracks[before[1]:]
+                corpus.skipped = before[2]
+                corpus.refused.append((frame.key, f"{type(e).__name__}: {e}"))
         corpus.stores.append({**(ref or {}), "games": n, "examples": len(corpus.examples),
                               "encoding": encoding_reference(tables, limits, recipe)})
         return corpus
@@ -193,8 +201,12 @@ class Corpus:
     @classmethod
     def from_run(cls, run: str | Path, tables: Tables, recipe: Recipe,
                  limits: Limits | None = None, games: int | None = None) -> "Corpus":
-        return cls.from_frames(store.frames(run, games), tables, recipe, limits,
-                               store_reference(run, games))
+        """The corpus of a run directory. A game that does not read is in `refused` and in no source."""
+        refused: list[tuple[str, str]] = []
+        corpus = cls.from_frames(store.frames(run, games, refused), tables, recipe, limits,
+                                 store_reference(run, games))
+        corpus.refused = refused + corpus.refused
+        return corpus
 
     def reference(self) -> list[dict[str, Any]]:
         return self.stores
