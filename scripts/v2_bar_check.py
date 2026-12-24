@@ -924,7 +924,7 @@ WRITER_LEAST = 5        # checks of a fact before its share of misses is read
 # The share of a fact's checks that may miss, by how the fact's name ends. An effect that made a card's words be written
 # may have taken a printed one; a target that left the stack is in its cast and not in the entry; and the engine takes
 # damage off a permanent with no event. The others missed nowhere in 64 games (12-23).
-WRITER_MISSES = {"by the script": 0.4, "by its cast": 0.01, "damage, by the events": 0.01, "": 0.001}
+WRITER_MISSES = {"while it asks to be paid": 0.0, "by the script": 0.4, "by its cast": 0.01, "damage, by the events": 0.01, "": 0.001}
 COLOUR = {"WHITE": "W", "BLUE": "U", "BLACK": "B", "RED": "R", "GREEN": "G", "COLORLESS": "C"}
 LINKING = re.compile(r"ExiledWith|UntilHostLeavesPlay|UntilLoseControlOfHost")
 ENTRY = ("nodes", "x", "paid", "occ")
@@ -1070,10 +1070,10 @@ def _board(r: dict[str, Any], here: dict[str, dict[Any, Any]], casts: list[tuple
         own = [c for of, c in casts if of == (s.get("e"), s.get("ak"))]
         if own:
             for k in ENTRY:
-                if k in ("x", "paid") and r["cb"].startswith("payManaCost") and r.get("host") == s.get("e"):
-                    continue        # a resolving ability asks to be paid, and the engine keeps that payment on it
                 if k in s or any(k in c for c in own):
-                    hold(f"a stack entry's {k}, by its cast", any(c.get(k) == s.get(k) for c in own),
+                    # a resolving ability that asks to be paid keeps its own: few asks, so they are a fact of their own
+                    paying = r["cb"].startswith("payManaCost") and r.get("host") == s.get("e")
+                    hold(f"a stack entry's {k}, " + ("while it asks to be paid" if paying else "by its cast"), any(c.get(k) == s.get(k) for c in own),
                          f"ask {r['s']}: entry {i} says {str(s.get(k))[:120]}, its cast {str(own[-1].get(k))[:120]}")
     zone = {c["e"]: c["z"] for c in r["obs"]["ents"]}
     for c in r["obs"]["ents"]:
