@@ -984,3 +984,9 @@ items:
     destination: m14-build1
     state: open
     note: "Taken after version 7's pin and not during its proofs (the user, 12-23), and before the teacher's labels are played, whose cost it sets. The rates are from a shared box and are measured again first. Caching class lookups and presizing the capture table gave nothing measurable. What is left is a design change: fewer captures, or captures of what changed alone. Engine improvements are in scope; one that changes play is a dataset boundary, and one that does not needs its ADR-0025 proof. `O-215` is the part of this that needs no change of code, and its rule that a speedup keeps the engine's full accuracy holds here too."
+  - id: O-217
+    item: v2's trainer holds every encoded position in memory, so it cannot read the first rung's corpus, and a reader that streams games from disk through a shuffle buffer is needed.
+    source: "The draft of the first rung, 12-23 ([v2-first-rung.md](docs/design/v2-first-rung.md))"
+    destination: m14-build2
+    state: open
+    note: "A position is 20 to 22 KB encoded and a game about 700 positions, so 11,520 games are about 180 GB on a box of 62. Encoding takes 1.7 ms a position on one core, so it can be done as the games are read. Imitation needs only the asks with a choice (522 of 703 a game). The clone's proof asks that a run's draws stay a function of its salt and counters. The training rate on real frames is measured with it."

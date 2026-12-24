@@ -90,6 +90,8 @@ Done when each adapter passes its test against the loss it replaces, the stop-gr
 
 ### Build 3 — the first rung and the outcome's calibration
 
+The rung is written out in [v2-first-rung.md](v2-first-rung.md), proposed 12-23: the games and their cost, the held-out set, the fits and the bar for a task.
+
 1. **Run supervision is hardened before a long run** (`O-029` to `O-033`).
 2. **The first rung's data** is games the heuristic plays in every seat on v2's bridge, on the pool's decks, with every ask recorded. It is three nested budgets of 11,520, 23,040 and 46,080 games, fitted at matched optimizer steps. M1's curve on the heuristic's picks rose to 50 thousand games and was flat to 100 thousand ([ADR-0006](../decisions/ADR-0006-500k-default-on-stopping-rule.md)).
 3. **A task is served when it has passed its own bar.** The bar is a count of training examples with a real choice, a held-out agreement above the task's prior, agreement on whole answers for sequences, and a nonzero gradient into each new input. A task with too little traffic gets targeted data first. The fixed stops are fitted on these games.

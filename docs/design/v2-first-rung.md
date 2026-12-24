@@ -1,0 +1,101 @@
+# The first rung: the heuristic's games, the fits and the bars
+
+**Doc status:** living · **proposed 12-23, not agreed.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). Nothing here has run. The section "Decisions for the user" holds what is not settled.
+
+v2 starts from an empty network that learns to copy the heuristic on every ask. This page is that step on the pool `cf2ca6ba`. The precon pool runs the same recipe later, with its own games.
+
+## What is already agreed
+
+- The teacher is the heuristic in both seats, with every ask recorded (the user, 12-15).
+- The budgets are 11,520, 23,040 and 46,080 games, each holding the one before it, fitted at the same number of optimizer steps ([plan](m14-plan.md), Build 3).
+- A task is served when it passes its own bar, and the bar is "not dramatically worse than the teacher", with a floor under the count of examples (the user, 12-17; `O-145`).
+- Outcome training may start when the network, with no handover, wins at least 0.40 of 5,000 games against the heuristic.
+
+## What was measured, 12-23
+
+The counts are from 24 recorded games on `cf2ca6ba` (`vf3-fold-on`) and 80 on the precon pool (`px-v7a-rec`), by `scripts/v2_corpus_count.py`. An example is an answer of the heuristic that stood, was replayed and had more than one choice. The pool's counts are from few games, so a rare task's figure is rough.
+
+| | `cf2ca6ba` | precon |
+|---|---|---|
+| Positions a game | 703 | 606 |
+| Examples a game | 522 | 358 |
+| Encoded size of a position | 22.0 KB | 20.0 KB |
+| Encoding, one core | 1.7 ms | 1.8 ms |
+| Recorded game, eight workers, shared box | 27 s (first 52 games) | 15 s |
+
+**Generation is affordable.** At those rates eight workers record about 1,000 games an hour on `cf2ca6ba`. All 46,080 games would take about two days at eight workers and about 20 hours at twenty, if the speed holds with more workers; that is not measured. The frames take about 140 KB a game, 6.6 GB in all.
+
+**The trainer cannot hold these games.** It keeps every encoded position in memory. 11,520 games are about 180 GB and 46,080 about 710 GB, and the box has 62 GB. A reader that streams games from disk is needed before any fit (`O-217`). Encoding is cheap enough to do as it reads: about 16 core-hours for the whole corpus.
+
+**The common tasks have far more examples than they need, and a few rare ones set the size.**
+
+| Task | Examples a game | In 11,520 games | In 46,080 games |
+|---|---|---|---|
+| priority | 387 | 4,460,000 | 17,800,000 |
+| pay | 69 | 798,000 | 3,190,000 |
+| attack | 10.8 | 125,000 | 499,000 |
+| target | 10.4 | 120,000 | 478,000 |
+| block | 3.3 | 38,000 | 152,000 |
+| cost | 2.3 | 26,000 | 104,000 |
+| mode | 1.0 | 11,500 | 46,000 |
+| announce (an X or an optional cost) | 0.58 | 6,700 | 27,000 |
+| replacement, damage | 0.25 | 2,900 | 11,500 |
+| color | 0.17 | 1,900 | 7,700 |
+| vote, ability_one | 0.08 | 960 | 3,800 |
+| number, binary | 0.04 | 480 | 1,900 |
+
+Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` among them) are met on the precon pool at 0.01 to 0.10 a game.
+
+## The proposal
+
+### 1. Before any label is written
+
+1. Interface version 7 is the pin.
+2. The speed work is done (`O-215`, `O-216`), since it sets this step's cost and the main run's.
+3. The streaming reader is built and gives the same batches as the reader in memory on a small store (`O-217`).
+4. **A pilot of 500 games** runs the whole path: generate, check, fit, serve. It must pass the frame check and the bar check with its self-test. The share of plays that replay is at least 97% (it is 98.7% over 128 games). The share of leaves outside the text tables is read, and its bar is set there (`O-142`).
+
+### 2. The games
+
+- **46,080 games for training, made in one go in nested order.** The small budgets are its first 11,520 and 23,040.
+- **4,608 more games are held out,** on seeds of their own. Every fit is read on the same ones. In a rare task they hold about 180 examples, enough to see a large gap and not a small one.
+- **The schedule is the pool's own:** decks are paired in shuffled passes, so that each of the 113 is played equally often.
+- **Raw frames are kept.** A change to the reader or the network then needs no new games. A change to the fork's format does.
+
+### 3. The fits
+
+- **The smallest budget is fitted first and played,** 1,000 games against the heuristic. It finds a broken path a day early, and decides nothing else.
+- **The three budgets are then fitted at matched steps** with one seed, and read on the held-out games. The largest is the one served. If the two larger budgets read level, the precon pool's rung is generated at 23,040.
+- The training rate of this network on real frames is not measured yet; the pilot gives it, and the step count is registered from it.
+
+### 4. The bar for a task
+
+A task is served when all three hold, read on the held-out games.
+
+1. **Enough data:** at least 1,000 training examples and 100 held-out ones.
+2. **It has learned:** its surprise at the teacher's answers is at most half that of the prior, which knows only the kind of ask and how often each kind of answer is given. The 95% bound of its whole-answer agreement is above the prior's.
+3. **It uses what it is shown:** each input that version 7 added has a nonzero gradient.
+
+A task that fails the first is given targeted games: decks that hold its cards, up to 4,608 more. If it still fails, the heuristic answers it and the report says so.
+
+A task that fails only the second may be one where many answers are equally good, such as which land to tap. It is played: 1,000 paired games with the network answering it against the heuristic answering it. It is served unless it loses more than 3pp. On 1,000 pairs that resolves only a large loss, which is what "dramatically" asks.
+
+Tasks inside one cast (mode, target, cost, payment) are served together or not at all.
+
+### 5. The close
+
+The whole-game reads are the plan's: 5,000 games against the heuristic, 5,000 on held-out precons, and the value head's calibration. The floor is 0.40. Copying the heuristic exactly would score 0.50.
+
+## What the labels cannot teach
+
+- **About 1.3% of the heuristic's plays give no label,** because the replay did not match. About half of those are plays the rules do not allow.
+- **It always chooses to play first,** so the network learns that and nothing about when to draw.
+- **It activates mana abilities outside a payment 13 times in 240 games,** and v2's seat is not offered them (`O-159`).
+- **Its own mistakes are copied.** The main run is what improves on them.
+
+## Decisions for the user
+
+1. **One corpus of 46,080 games, or stop at the smallest that is enough?** Recommended: generate all of it, since the rare tasks need the count and it is one or two days of box time.
+2. **Is the speed work done before the games?** Recommended: yes.
+3. **Is the bar for a task the one above?** The half of the prior's surprise and the 3pp are this page's own figures and have no evidence behind them yet. They have to be fixed before a fit is read.
+4. **May a rare task stay with the heuristic for the first rung?** Recommended: yes, reported by name. The rung's coverage then counts as not certified for that task, and the outcome run may still start.

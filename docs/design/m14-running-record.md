@@ -1014,3 +1014,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Cost:** recorded play takes about 3.6 times as long as unrecorded on the pool and 1.4 times on precons, on a shared box. About two thirds of it is capturing and restoring the game. No gain was taken.
   - **Running beside the chain:** a second review, of the fixes alone.
   - **Surprised:** the undo's skip predates version 7, so the pin's undo of a refused face-down cast should have the same fault. It was not run there.
+
+- **12-23 20:53, the first rung is drafted and waits on the user's four decisions** ([v2-first-rung.md](v2-first-rung.md); `O-145`). Counted on 24 recorded pool games and 80 precon games, a game gives 522 and 358 examples, and the rare tasks set the corpus's size and not the common ones. All 46,080 games are one to two days of box time.
+  - **Surprised:** v2's trainer holds its corpus in memory, and the smallest agreed budget would need about 180 GB (`O-217`).
+  - **The proof chain's precon stage failed** on 527a17de20. Recording changed no game in 80, but the frames missed three checks: a count of unplaced cards and an unshown option in game 35, the links of exiled cards, and what was paid for some entries. They are taken with the four faults a second review found in the order of library moves ([report](../../data/runs/v7-review-c/report.md)). The chain runs on for what else it finds, and is run again on the mended commit.
