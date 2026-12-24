@@ -1,0 +1,246 @@
+# What the engine holds of a public card, player, spell and combat, and where a seat is given it (interface
+# version 7, the bar's line 19).
+#
+# The engine's own list is the state its view objects track for a person's screen (`TrackableProperty`), kept in
+# engine_view_state.txt as `scripts/v2_bar_check.py --engine-source` reads it. Each name of that list stands here
+# once, with the field of the interface that carries it (`card.tap`, a field of the schema's record) or with
+# `not: <why>`. A `not` that begins with `gap` is a public fact of play that no seat is given: the list of them is
+# what a later version has to choose from. The others are no facts of play, or follow from what is given.
+#
+# `beyond` holds the public state the engine keeps and its view does not track. Its list is this session's reading
+# of the engine's card and player and is held to nothing: a fact missing from it is not found by any check.
+version: 7
+card:
+  Owner: card.o
+  Controller: card.c
+  Zone: card.z
+  GamePieceType: {not: "a token says so (card.tok), and an emblem, a dungeon or an effect by its name"}
+  IsEmblem: {not: "its name says so"}
+  IsBoon: {not: "its name says so"}
+  CanSpecialize: {not: "a digital card's rule, in no pool"}
+  Flipped: [card.n, card.ty, card.col, card.kw]
+  Facedown: card.fd
+  Foretold: card.st
+  Modal: {not: "printed"}
+  Secondary: {not: "printed"}
+  DoubleFaced: {not: "printed"}
+  FacedownImageKey: {not: "art"}
+  PaperFoil: {not: "art"}
+  Cloner: {not: "gap: that a card is a copy, and of what, is not said; its copied name and characteristics are"}
+  Cloned: {not: "gap: as Cloner"}
+  FlipCard: {not: "printed"}
+  SplitCard: {not: "printed"}
+  MergedCards: {not: "gap: the cards under a mutated permanent; its characteristics are written"}
+  MergedCardsCollection: {not: "gap: as MergedCards"}
+  PaperCardBackup: {not: "art"}
+  Attacking: card.atk
+  Blocking: card.blk
+  PhasedOut: card.ph
+  Sickness: card.sick
+  Tapped: card.tap
+  Token: card.tok
+  TokenCard: {not: "a card that stands for a token, in no pool"}
+  IsCommander: {not: "the commanders are named in the header (cmd), by place"}
+  IsRingBearer: card.st
+  CommanderAltType: {not: "another format's rule"}
+  LockedInCommandZone: {not: "another format's rule"}
+  Damage: card.dmg
+  AssignedDamage: {not: "gap: damage assigned to a blocker and not yet dealt; the asks that assign it carry it"}
+  LethalDamage: {not: "follows from toughness and damage"}
+  ShieldCount: {not: "gap: regeneration shields; shield counters are counters"}
+  ChosenType: card.cho
+  ChosenType2: card.cho
+  NotedTypes: {not: "gap: types noted for a card"}
+  ChosenColors: card.cho
+  ChosenCards: card.cho
+  ChosenNumber: card.cho
+  StoredRolls: {not: "gap: die results stored on a card"}
+  ChosenPlayer: card.cho
+  PromisedGift: {not: "gap: the player a gift was promised to; the cast's kicker names the gift"}
+  ProtectingPlayer: {not: "gap: a battle's protector"}
+  ChosenDirection: {not: "more than two players"}
+  ChosenEvenOdd: {not: "gap: a chosen parity"}
+  ChosenMode: {not: "gap: a mode chosen as a permanent entered"}
+  Sector: {not: "in no pool"}
+  Sprocket: {not: "in no pool"}
+  DraftAction: {not: "in no pool"}
+  ClassLevel: card.lvl
+  RingLevel: player.ring
+  CurrentRoom: card.room
+  Intensity: {not: "a digital card's rule, in no pool"}
+  OverlayText: {not: "text for the screen"}
+  MarkerText: {not: "text for the screen"}
+  Remembered: {not: "the engine's own note, printed for people; what a permanent still reads is card.link"}
+  NamedCard: card.cho
+  PlayerMayLook: {not: "what each seat knows (vis), which decides what a seat is given and is no field of its own"}
+  EntityAttachedTo: [card.att, card.attp]
+  EncodedCards: card.link
+  UntilLeavesBattlefield: card.link
+  GainControlTargets: {not: "gap: that a control change ends with this permanent; the controller is given"}
+  CloneOrigin: {not: "gap: as Cloner"}
+  ExiledWith: card.link
+  PreparedSpell: {not: "in no pool"}
+  MarkedColors: {not: "text for the screen"}
+  ImprintedCards: card.link
+  ExiledCards: card.link
+  HauntedBy: card.link
+  Haunting: card.link
+  MustBlockCards: {not: "gap: what a creature must block; the block asks' menus follow it"}
+  PairedWith: card.link
+  CurrentState: [card.n, card.ty, card.col, card.kw, card.pt]
+  AlternateState: {not: "printed"}
+  LeftSplitState: {not: "printed"}
+  RightSplitState: {not: "printed"}
+  Room: card.st
+  HiddenId: {not: "the engine's id"}
+  ExertedThisTurn: {not: "gap: that a creature was exerted; the event is in the history"}
+  Detained: {not: "gap: that a permanent is detained"}
+state:
+  Name: card.n
+  OracleName: {not: "printed"}
+  ImageKey: {not: "art"}
+  Colors: card.col
+  OriginalColors: {not: "printed"}
+  Type: card.ty
+  ManaCost: {not: "printed, and a token's or a copy's is the copied card's"}
+  OriginalManaCost: {not: "printed"}
+  SetCode: {not: "art"}
+  Rarity: {not: "art"}
+  OracleText: {not: "printed"}
+  RulesText: {not: "gap: the text of a token or of a card an effect gave an ability other than a keyword"}
+  HasPrintedPT: {not: "printed"}
+  StationLevels: {not: "printed"}
+  Power: card.pt
+  Toughness: card.pt
+  Loyalty: card.cnt
+  Defense: card.cnt
+  FunctionalVariant: {not: "art"}
+  AttractionLights: {not: "in no pool"}
+  ChangedColorWords: {not: "gap: a colour word an effect replaced in a card's text"}
+  HasChangedColors: {not: "follows from the colours"}
+  ChangedTypes: {not: "gap: a type word an effect replaced in a card's text"}
+  OrigProduceMana: {not: "printed"}
+  OrigProduceAnyMana: {not: "printed"}
+  Keywords: card.kw
+  HasAnnihilator: card.kw
+  HasWard: card.kw
+  BlockAdditional: {not: "gap: how many more creatures it can block; the block asks' maximum follows it"}
+  BlockAny: {not: "gap: as BlockAdditional"}
+  AbilityText: {not: "gap: as RulesText"}
+  NonAbilityText: {not: "gap: as RulesText"}
+  HasDivideDamage: {not: "printed"}
+  FoilIndex: {not: "art"}
+  CantHaveKeyword: {not: "gap: a keyword an effect forbids; the keywords it has are given"}
+player:
+  IsAI: {not: "who answers is no fact of the game"}
+  LobbyPlayerName: {not: "a name of a person"}
+  AvatarIndex: {not: "art"}
+  AvatarCardImageKey: {not: "art"}
+  SleeveIndex: {not: "art"}
+  SleeveArtKey: {not: "art"}
+  SleeveArtOffset: {not: "art"}
+  Opponents: {not: "every other seat"}
+  SharedTeam: {not: "more than two players"}
+  Life: player.life
+  MaxHandSize: {not: "gap: a changed maximum hand size"}
+  HasUnlimitedHandSize: {not: "gap: as MaxHandSize"}
+  MaxLandPlay: {not: "gap: the land plays a seat has; the lands it played are given"}
+  HasUnlimitedLandPlay: {not: "gap: as MaxLandPlay"}
+  NumLandThisTurn: player.lands
+  DraftNotes: {not: "in no pool"}
+  NumDrawnThisTurn: {not: "gap: a count for the turn; the draws are in the history"}
+  AdditionalVote: {not: "gap: extra votes"}
+  OptionalAdditionalVote: {not: "gap: extra votes"}
+  ControlVotes: {not: "gap: who chooses another player's votes"}
+  AdditionalVillainousChoices: {not: "gap: extra villainous choices"}
+  Commander: {not: "the header's cmd, by place"}
+  CommanderCast: player.cmdcast
+  CommanderDamage: player.cdmg
+  MindSlaveMaster: {not: "gap: a player who controls another, deferred by name (O-199)"}
+  Ante: {not: "in no pool"}
+  Battlefield: card.z
+  Command: card.z
+  Exile: card.z
+  Flashback: {not: "what may be cast is the menu's"}
+  Graveyard: card.z
+  Hand: player.hand
+  Library: player.lib
+  Sideboard: {not: "no card of a Commander deck"}
+  PlanarDeck: {not: "another format's rule"}
+  SchemeDeck: {not: "another format's rule"}
+  AttractionDeck: {not: "in no pool"}
+  ContraptionDeck: {not: "in no pool"}
+  Junkyard: {not: "in no pool"}
+  StickerSheets: {not: "in no pool"}
+  Stickers: {not: "in no pool"}
+  Mana: player.mana
+  IsExtraTurn: {not: "gap: that the present turn is an extra one"}
+  ExtraTurnCount: {not: "gap: the extra turns a seat is owed"}
+  HasPriority: {not: "the asked seat has it"}
+  HasLost: player.lost
+  HasAvailableActions: {not: "what a seat could do is its own"}
+  NumManaShards: {not: "in no pool"}
+ability:
+  HostCard: stack.e
+  Description: {not: "text for the screen"}
+  CanPlay: {not: "what may be played is the menu's"}
+  PromptIfOnlyPossibleAbility: {not: "the screen's"}
+  SA_IsSpell: stack.nodes
+stack:
+  Key: [stack.ak, stack.nodes]
+  SourceTrigger: stack.occ
+  SourceCard: stack.e
+  ActivatingPlayer: stack.c
+  TargetCards: stack.nodes
+  TargetPlayers: stack.nodes
+  TargetStackItems: stack.nodes
+  SubInstance: stack.nodes
+  Ability: stack.nodes
+  OptionalTrigger: {not: "printed"}
+  OptionalCosts: stack.occ
+combat:
+  CombatView: {not: "the combat is on its cards"}
+  AttackersWithDefenders: card.atk
+  AttackersWithBlockers: card.blk
+  AttackersWithPlannedBlockers: {not: "the screen's"}
+  BandsWithDefenders: {not: "gap: bands"}
+  BandsWithBlockers: {not: "gap: bands"}
+  BandsWithPlannedBlockers: {not: "the screen's"}
+game:
+  Players: {not: "the header's seats"}
+  GameType: {not: "the header's format"}
+  Title: {not: "the match's"}
+  Turn: glob.turn
+  PlayerTurn: glob.ap
+  Phase: glob.ph
+  WinningPlayerName: {not: "the end's"}
+  WinningTeam: {not: "the end's"}
+  Mulligan: {not: "the mulligan's ask says so"}
+  GameOver: {not: "the end's"}
+  MatchOver: {not: "the match's"}
+  NumGamesInMatch: {not: "the match's"}
+  NumPlayedGamesInMatch: {not: "the match's"}
+  Stack: stack.nodes
+  StormCount: {not: "gap: the spells cast this turn; the casts are in the history"}
+  PoisonCountersToLose: {not: "a constant of the format"}
+  Object: {not: "the engine's own"}
+  Dependencies: {not: "the engine's own"}
+beyond:
+  counters on a card: card.cnt
+  counters on a player: player.cnt
+  "monstrous, renowned, suspected, saddled, solved, harnessed, plotted": card.st
+  goaded, and by whom: card.goad
+  the restriction on floating mana: player.manar
+  speed: player.speed
+  the seat that plays first: glob.first
+  the monarch: glob.mono
+  the initiative: glob.init
+  day or night: glob.day
+  X announced: stack.x
+  the mana paid for a spell: stack.paid
+  a divided amount: stack.nodes
+  the face a spell was cast as: [stack.occ, stack.face]
+  the city's blessing: {not: "a card of the command zone, by its name"}
+  whether a permanent blocked or attacked this turn: {not: "gap: the history holds one cycle of turns"}
+  effects that last with no permanent: {not: "gap: a prevention, a replacement or a rule until end of turn that no card shows"}
+  what a card may be cast for from a zone it is not cast from: {not: "the menu's, by its permission (occ)"}

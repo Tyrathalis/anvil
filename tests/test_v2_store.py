@@ -663,3 +663,26 @@ def test_a_long_list_of_shown_cards_shares_no_place():
     enc, _ = _paths(pos)
     assert enc.counts["list_place_shared"] == 0
     assert enc.paths["sym:event.f:Shown.cards[].n"] == 60
+
+
+def test_another_faces_name_is_read_from_its_cards_row(tmp_path):
+    """A card is named by the face that is up. The table has a row for the front, whose text holds both faces."""
+    (tmp_path / "p-emb.json").write_text(json.dumps({"names": ["Counterspell", "Fable", "Reflection Too"]}))
+    (tmp_path / "a.json").write_text(json.dumps({"keys": []}))
+    stems = tmp_path / "p-emb", tmp_path / "a"
+    assert encode.Tables.load(*stems).face_row == {}
+    (tmp_path / "p-texts.json").write_text(json.dumps({
+        "Counterspell": "Name: Counterspell\nCost: {U}{U}",
+        "Fable": "Name: Fable\nText: x\n--- other face ---\nName: Reflection\nCost: no cost"
+                 "\n--- other face ---\nName: Reflection Too"}))
+    t = encode.Tables.load(*stems)
+    assert t.face_row == {"Reflection": 1}                  # a face with a row of its own keeps it
+    pos = copy.deepcopy(next(p for p in positions(0) if p.s == 45))
+    card = next(c for c in pos.ask["obs"]["ents"] if "n" in c)
+    seen = {}
+    for name in ("Fable", "Reflection", "Nobody"):
+        card["n"] = name
+        enc = encode.Encoder(t, track_paths=True)
+        seen[name] = encode.network_input(enc.encode(pos))
+        assert enc.paths["card:card.n.other_face"] == (name == "Reflection") == enc.counts["name_of_another_face"]
+    assert len(set(seen.values())) == 3

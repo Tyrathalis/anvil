@@ -218,6 +218,7 @@ def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[s
 
     return {"card_stem": str(tables.card_stem or ""), "abil_stem": str(tables.abil_stem or ""),
             "cards": digest(tables.card_row), "abilities": digest(tables.abil_row),
+            "faces": digest(tables.face_row),
             "n_cards": len(tables.card_row), "n_abilities": len(tables.abil_row),
             "limits": asdict(limits), "span": recipe.span, "max_history": recipe.max_history}
 

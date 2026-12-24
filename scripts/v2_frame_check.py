@@ -1823,7 +1823,7 @@ def main() -> int:
     if encoded_counts["read"]:
         # what the swap's encoded comparison stood on: the positions the encoder read on the frames as they are,
         # those it refused (a refusal compares by its words alone), and the names and keys that met a table row
-        for k in ("read", "refused", "name_in_table", "name_outside_table", "ability_in_table",
+        for k in ("read", "refused", "name_in_table", "name_of_another_face", "name_outside_table", "ability_in_table",
                   "ability_outside_table"):
             totals[f"encoded_{k}"] = encoded_counts[k]
         if not encoded_counts["name_in_table"] or not encoded_counts["ability_in_table"]:

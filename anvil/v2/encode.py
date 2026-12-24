@@ -91,20 +91,45 @@ def _hash2(s: str) -> tuple[int, int]:
 class Tables:
     """The public vocabularies a position is read against: the card table's
     names and the ability table's keys, each a row of a frozen embedding
-    table. `card_spaces` are the symbol spaces whose symbols are card names."""
+    table. `card_spaces` are the symbol spaces whose symbols are card names.
+    `face_row` gives a card's other faces the card's row, whose text holds
+    them: a card is named by the face that is up (interface version 7), and a
+    table has a row for a front face alone."""
 
     card_row: dict[str, int]
     abil_row: dict[str, int]
     card_stem: str = ""
     abil_stem: str = ""
     card_spaces: tuple[str, ...] = ("card",)
+    face_row: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def load(cls, card_stem: str | Path, abil_stem: str | Path) -> "Tables":
         names = json.loads(Path(f"{card_stem}.json").read_text())["names"]
         keys = json.loads(Path(f"{abil_stem}.json").read_text())["keys"]
-        return cls({n: i for i, n in enumerate(names)}, {k: i for i, k in enumerate(keys)},
-                   str(card_stem), str(abil_stem))
+        rows = {n: i for i, n in enumerate(names)}
+        return cls(rows, {k: i for i, k in enumerate(keys)}, str(card_stem), str(abil_stem),
+                   face_row=other_faces(card_stem, rows))
+
+
+OTHER_FACE = "--- other face ---\nName: "       # how `anvil.encoder.cardtext` puts a card's other face in its text
+
+
+def other_faces(card_stem: str | Path, card_row: dict[str, int]) -> dict[str, int]:
+    """The row of each face that has no row of its own, read from the texts the card table was made of
+    (`<pool>-texts.json` beside it). A table with no such file has none, and a face's name is then a
+    hashed symbol, which the encoder counts."""
+    stem = Path(card_stem)
+    path = stem.with_name(f"{stem.name.rsplit('-', 1)[0]}-texts.json")
+    if not path.exists():
+        return {}
+    out: dict[str, int] = {}
+    for name, text in sorted(json.loads(path.read_text()).items()):
+        for part in text.split(OTHER_FACE)[1:]:
+            face = part.split("\n", 1)[0].strip()
+            if face not in card_row and name in card_row:
+                out.setdefault(face, card_row[name])
+    return out
 
 
 @dataclass
@@ -232,7 +257,11 @@ class Encoder:
         if row is None and " // " in name:
             # the card table names a split card by its first face (anvil.encoder.cardtext)
             row = self.tables.card_row.get(name.split(" // ")[0])
-        if row is None:
+        if row is None and name in self.tables.face_row:
+            # A path of its own: the row's text begins with the card's front, and this is not it.
+            self.counts["name_of_another_face"] += 1
+            self._leaf(tok, CARD, f"{path}.other_face", row=self.tables.face_row[name])
+        elif row is None:
             self.counts["name_outside_table"] += 1
             self._sym(tok, path, name)
         else:

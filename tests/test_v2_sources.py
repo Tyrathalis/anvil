@@ -330,7 +330,7 @@ def test_the_trace_does_not_advance_on_an_ask_with_one_answer():
     values = torch.rand(n, generator=g, dtype=torch.float64)
     ratio, acted = torch.randn(n, generator=g, dtype=torch.float64), torch.rand(n, generator=g) > 0.3
     want = S.vtrace(values, ratio, acted, score, lam)
-    for forced in ([0], [3, 4, 5], [10], list(range(0, 12, 3))):
+    for forced in ([0], [3, 4, 5], [8], list(range(0, 12, 3))):
         total = n + len(forced)
         chosen = torch.ones(total, dtype=torch.bool)
         chosen[forced] = False

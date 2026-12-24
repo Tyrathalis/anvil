@@ -255,7 +255,7 @@
                "type": "integer",
                "minimum": 0
               },
-              "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+              "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
              }
             },
             "required": [
@@ -406,7 +406,7 @@
              "type": "integer",
              "minimum": 0
             },
-            "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+            "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
            }
           },
           "required": [
@@ -613,7 +613,7 @@
           "type": "integer",
           "minimum": 0
          },
-         "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+         "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
         }
        },
        "required": [
@@ -653,7 +653,7 @@
       "type": "integer",
       "minimum": 0
      },
-     "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+     "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
     },
     "vis": {
      "type": "array",
@@ -683,7 +683,7 @@
      "items": {
       "type": "string"
      },
-     "description": "The card's types, sorted. Written with `col` and `kw` for every token, every copy an effect changed, every face but the front, every face-down card, and every other card that differs from its printed front face (interface version 7). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` stand too, an empty list for none (a reader takes an absent one as none), and a reader takes the three over the card's row."
+     "description": "The card's types, sorted. Written with `col` and `kw` for every token, every copy, every face but the front, every face-down card, and every other card that differs from its printed front face (interface version 7). Every creature type is the word AllCreatureTypes. Where `ty` stands, `col` and `kw` stand too, an empty list for none (a reader takes an absent one as none), and a reader takes the three over the card's row."
     },
     "col": {
      "type": "array",
@@ -740,7 +740,7 @@
          "type": "integer",
          "minimum": 0
         },
-        "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+        "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
        }
       },
       "required": [
@@ -1064,7 +1064,7 @@
                   "type": "integer",
                   "minimum": 0
                  },
-                 "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+                 "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
                 }
                },
                "required": [
@@ -1782,7 +1782,7 @@
            "type": "integer",
            "minimum": 0
           },
-          "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+          "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
          }
         },
         "required": [
@@ -2587,7 +2587,7 @@
             "type": "integer",
             "minimum": 0
            },
-           "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros."
+           "description": "For each seat, the times it has lost sight of this card: seen, then moved where the seat could not follow it. A seat is given a card under a new alias each time. Written wherever it is not all zeros, and always on a reference to a card that was public and has left for a library."
           }
          },
          "required": [

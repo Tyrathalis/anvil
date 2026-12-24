@@ -150,3 +150,14 @@ def test_an_unknown_field_of_a_node_is_refused():
     by_s(f, 44)["obs"]["stack"][0]["nodes"][0]["odd"] = 1
     with pytest.raises(ValueError, match="no rule"):
         asks_of(0, f)
+
+
+def test_a_card_that_was_public_is_named_after_it_left_for_a_library():
+    """Interface version 7, point 3: the trigger of a permanent put into its library names it, by its `sg`."""
+    ref = {"e": 6, "n": "Thragtusk", "sg": [0, 0]}
+    dec = {"p": 1, "obs": {"ents": [], "stack": [{"e": 6, "c": 0, "occ": {"cause": [{"k": "Card", "r": ref}]}}]}}
+    assert K.unmarked_refs(dec) == [6]              # no frame showed it in a public zone
+    assert K.unmarked_refs(dec, {6: False}) == []
+    ref.pop("sg")
+    assert K.unmarked_refs(dec, {6: False}) == [6]  # and a reference with no `sg` says nothing of when it was seen
+    assert K.unmarked_refs(dec, {6: True}) == []    # but a token that died was last seen by all

@@ -401,11 +401,16 @@ def validate(record: dict[str, Any]) -> None:
     jsonschema.Draft202012Validator(store_schema()).validate(record)
 
 
-def unmarked_refs(dec: dict[str, Any]) -> list[int]:
+def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> list[int]:
     """The cards an ask names, outside an option's identity, that its
     observation does not show the asking seat and that carry no `see`. The
     fork writes `see` on every such reference; one without it would reach the
-    seat as a card it knows."""
+    seat as a card it knows. `met` holds each card the frame has
+    shown in a public zone, true where that is the last place it was: a token
+    that died is named as any public thing is. One that has since left for a
+    hidden zone is named as it was, and its reference says so by its `sg`
+    (interface version 7, point 3)."""
+    met = met or {}
     obs = dec.get("obs") or {}
     shown = {c["e"] for c in obs.get("ents", [])
              if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
@@ -418,7 +423,7 @@ def unmarked_refs(dec: dict[str, Any]) -> list[int]:
         elif isinstance(v, dict):
             # A reference to a stack entry names it by its host and its place: the entry is public.
             if (isinstance(v.get("e"), int) and "see" not in v and v.get("ns") != "stack"
-                    and v["e"] not in shown):
+                    and v["e"] not in shown and not (met.get(v["e"]) or v["e"] in met and "sg" in v)):
                 found.append(v["e"])
             for x in v.values():
                 walk(x)
@@ -538,6 +543,7 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     replayed: set[int] = set()                          # the asks a replay's mark names
     stood: set[int] = set()                             # the actions a commit closed
     last_call: int | None = None                        # the call of the last ask
+    met: dict[int, bool] = {}                           # the cards once in a public zone: whether they are yet
     refused: dict[tuple[int, str], dict[str, Any]] = {}  # (seat, callback) -> the refused calls a new call owes
     last_t = 0
     if sum(r.get("k") == "end" for r in records) > 1:
@@ -552,6 +558,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if r["t"] < last_t:
                 bad.append(f"turn {r['t']} after turn {last_t}")
             last_t = max(last_t, r["t"])
+        if k == "ev" and r["kind"] == "CardChangeZone":
+            e, was, now = (r["f"].get("card") or {}).get("e"), *(
+                (r["f"].get(x) or {}).get("z") not in HIDDEN_ZONES for x in ("from", "to"))
+            if e is not None and (was or now):
+                met[e] = now
         if k == "dec":
             if not 0 <= r["p"] < len(game["players"]):
                 bad.append(f"ask {r['s']}: seat {r['p']} is not in the game")
@@ -563,8 +574,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             bad += [f"ask {r['s']}: {b}" for b in check_ask(r)]
             if not (r.get("forced") or r.get("obs")):
                 bad.append(f"ask {r['s']}: a decision with no observation")
-            if r.get("obs") and unmarked_refs(r):
-                bad.append(f"ask {r['s']}: names cards {unmarked_refs(r)} the seat is not shown, with no `see`")
+            for c in (r.get("obs") or {}).get("ents", []):
+                if c["z"] not in HIDDEN_ZONES or c["e"] in met:
+                    met[c["e"]] = c["z"] not in HIDDEN_ZONES
+            if r.get("obs") and unmarked_refs(r, met):
+                bad.append(f"ask {r['s']}: names cards {unmarked_refs(r, met)} the seat is not shown, with no `see`")
             if r.get("obs") and unshown_options(r):
                 bad.append(f"ask {r['s']}: offers cards {unshown_options(r)} its observation does not show the seat")
             if misplaced_stack_refs(r):
