@@ -1579,7 +1579,7 @@
         "properties": {
          "num": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
          }
         },
         "required": [
@@ -1596,7 +1596,22 @@
      },
      "minContains": 0,
      "maxContains": 1,
-     "description": "On an ask that pays: the unpaid parts of the mana cost, a symbol in the space mana for each coloured, hybrid or Phyrexian part and one number for the generic amount, left out when it is 0."
+     "if": {
+      "contains": {
+       "properties": {
+        "num": {
+         "const": 0
+        }
+       },
+       "required": [
+        "num"
+       ]
+      }
+     },
+     "then": {
+      "maxItems": 1
+     },
+     "description": "On an ask that pays: the unpaid parts of the mana cost, a symbol in the space mana for each coloured, hybrid or Phyrexian part and one number for the generic amount. A generic amount of 0 is left out, but for a cost of X alone whose X is 0: it is the one number 0, since a cost of nothing is still a cost."
     },
     "cond": {
      "type": "object",

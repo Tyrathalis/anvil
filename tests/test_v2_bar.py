@@ -287,3 +287,12 @@ def test_the_verdict_says_what_had_nothing_to_read():
     out, empty = B.verdicts(found)
     assert empty == [] and out["answers"] == [] and out["facts"] == []
     assert B.verdicts({"surfaces": B.Found(), "words": B.Found()})[1] == ["surfaces", "words"]
+
+
+def test_a_token_that_was_its_abilitys_cost_is_a_host_while_the_ability_is_on_the_stack():
+    records = frame()
+    dec = next(r for r in records if r["k"] == "dec" and r.get("obs") and "host" in r)
+    dec["host"] = 987
+    assert [b for b in F.consistency(records) if "host" in b] == [f"ask {dec['s']}: its host is not among the cards"]
+    dec["obs"]["stack"].append({"e": 987, "c": 0, "ak": "a" * 16, "nodes": [{"ak": "a" * 16}]})
+    assert [b for b in F.consistency(records) if "host" in b] == []

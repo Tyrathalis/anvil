@@ -161,3 +161,16 @@ def test_a_card_that_was_public_is_named_after_it_left_for_a_library():
     ref.pop("sg")
     assert K.unmarked_refs(dec, {6: False}) == [6]  # and a reference with no `sg` says nothing of when it was seen
     assert K.unmarked_refs(dec, {6: True}) == []    # but a token that died was last seen by all
+
+
+@pytest.mark.parametrize("need,good", [
+    ([{"num": 0}], True), ([{"num": 2}], True), ([{"sy": "U", "sp": "mana"}, {"num": 1}], True), ([], True),
+    ([{"sy": "U", "sp": "mana"}, {"num": 0}], False), ([{"num": -1}], False), ([{"num": 1}, {"num": 2}], False)])
+def test_a_cost_of_x_alone_needs_the_number_0(need, good):
+    dec = next(r for r in copy.deepcopy(FRAME) if r["k"] == "dec" and "need" in r)
+    dec["need"] = need
+    if good:
+        K.validate(dec)
+    else:
+        with pytest.raises(jsonschema.ValidationError):
+            K.validate(dec)

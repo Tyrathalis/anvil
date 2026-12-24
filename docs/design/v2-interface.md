@@ -384,6 +384,7 @@ These are the session's choices, for the user to overturn. The four parts of the
 | card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name |
 | ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |
 | ask | `cond.budget` | As it stands, now written for a pawprint mode choice |
+| ask | `need` | As it stands. A cost of X alone whose X is 0 is the one number 0, so that it is not read as no cost |
 
 **One name.** Every place that writes a card's name for a seat uses the observation's writer, `V2Know.nameOf`.
 

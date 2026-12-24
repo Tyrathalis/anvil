@@ -56,7 +56,7 @@ PREFIXES = ("check_", "audit", "stock_pick", "shut_pick", "number_", "undo", "tg
 # The kinds of cut the judge reads inside an action (the fork's V2Judge): a pass of the audit has a count of the
 # times each was tried, in the games or on a constructed board (the bar of 12-21, registry O-201).
 CUT_KINDS = ("pay_source", "pay_colour", "pay_elig", "pay_reflect", "pay_twin", "set_none", "set_member", "set_size",
-             "set_strands", "delve", "keyword_count", "announce")
+             "set_strands", "delve", "keyword_count", "announce", "pay_combo")
 # A cut of these kinds stands by no mana of its own: it is read by the option's verdict, a play the wide pass alone
 # pays (`cut:wide_only`), so its count says the wide pass ran and not that the kind was judged answer by answer.
 WIDE_KINDS = ("pay_elig", "pay_twin", "pay_reflect")

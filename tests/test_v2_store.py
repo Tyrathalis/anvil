@@ -686,3 +686,15 @@ def test_another_faces_name_is_read_from_its_cards_row(tmp_path):
         seen[name] = encode.network_input(enc.encode(pos))
         assert enc.paths["card:card.n.other_face"] == (name == "Reflection") == enc.counts["name_of_another_face"]
     assert len(set(seen.values())) == 3
+
+
+def test_a_cost_of_nothing_is_not_read_as_no_cost():
+    """`need` of a cost of X alone whose X is 0 is the one number 0 (interface version 7)."""
+    pos = copy.deepcopy(next(p for p in positions(0) if p.ask.get("need")))
+    enc, seen = encode.Encoder(tables()), set()
+    for need in ([{"num": 0}], [{"num": 1}], None):
+        pos.ask.pop("need", None)
+        if need is not None:
+            pos.ask["need"] = need
+        seen.add(encode.network_input(enc.encode(pos)))
+    assert len(seen) == 3

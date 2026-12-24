@@ -110,9 +110,9 @@ callbacks:
   "chooseSticker(List,Card,SpellAbility,boolean)": {d: unenumerated}
   "chooseStickerNamePosition(Sticker,Card)": {d: unenumerated}
   "chooseTarget(SpellAbility,List)": {d: ask, asks: [{step: "", form: one, ids: [entity, player], task: target}]}
-  "chooseTargetsFor(SpellAbility)": {d: ask, asks: [{step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: number, ids: [number], task: divide}], note: "One set ask for each targeting node, among the candidates the engine's test passes when it is asked, then one number ask, from 1, for each target of a divided node but the last, with the target as its subject (contracts 2.7.3, 2.7.4). The target ask is marked whole where the engine judges later targets by earlier ones (more than one target, different controllers, a shared type): each pick is tested as it is applied and a refused set is a redo. A stack entry is an entity in the stack namespace, named by its place in the stack beside its host. A node's division is a step of the call its target ask is."}
+  "chooseTargetsFor(SpellAbility)": {d: ask, asks: [{step: "target", form: set, ids: [entity, player], task: target}, {step: "divide", form: number, ids: [number], task: divide}], note: "One set ask for each targeting node, among the candidates the engine's test passes when it is asked, then one number ask, from 1, for each target of a divided node but the last, with the target as its subject (contracts 2.7.3, 2.7.4). The target ask is marked whole where the engine judges later targets by earlier ones (more than one target, different controllers, a shared type): each pick is tested as it is applied and a refused set is a redo. A stack entry is an entity in the stack namespace, named by its place in the stack beside its host. A node's division is a step of the call its target ask is. Where one of several targets must be a Flagbearer, the node is two target asks of one call: a set of exactly one among the Flagbearers, then the rest among every candidate."}
   "complainCardsCantPlayWell(Deck)": {d: outside}
-  "confirmAction(SpellAbility,PlayerActionConfirmMode,String,List,Card,Map)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
+  "confirmAction(SpellAbility,PlayerActionConfirmMode,String,List,Card,Map)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}], note: "An optional choice of cards that is none or at least two is asked here first, with q OptionalChoose; a yes is followed by the set of chooseCardsForEffect with the engine's own least and most."}
   "confirmBidAction(SpellAbility,PlayerActionConfirmMode,String,int,Player)": {d: unenumerated}
   "confirmPayment(CostPart,String,SpellAbility)": {d: procedure, note: "A cost part's own confirmation. The seat chose to pay before a part is decided (it chose the action, or said yes to the payment), so it is answered yes and is no ask."}
   "confirmReplacementEffect(ReplacementEffect,SpellAbility,GameEntity,String)": {d: ask, asks: [{step: "", form: yes_no, ids: [literal], task: confirm}]}
@@ -165,7 +165,7 @@ callbacks:
   "revealUnsupported(Map)": {d: outside}
   "sideboard(Deck,GameType,String)": {d: outside}
   "sideboardsByItself()": {d: outside}
-  "specifyManaCombo(SpellAbility,ColorSet,int,boolean)": {d: ask, asks: [{step: "", form: number, ids: [number], task: pay}], note: "One number ask for each colour but the last, in one call. The subject is the colour, a symbol in the space mana."}
+  "specifyManaCombo(SpellAbility,ColorSet,int,boolean)": {d: ask, asks: [{step: "", form: number, ids: [number], task: pay}], note: "One number ask for each colour but the last, in one call. The subject is the colour, a symbol in the space mana. A source of two or more mana of a choice of colours asks it inside a payment, with the payment's call as its parent; a source of one mana asks chooseColor there, where the spell counts the colours spent."}
   "tempShowCards(Iterable)": {d: shown}
   "tuckCardsViaMulligan(CardCollectionView,int)": {d: ask, asks: [{step: "", form: set, ids: [entity], task: tuck}]}
   "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": {d: ask, asks: [{step: "", form: one, ids: [entity, player, symbol, ability, literal], task: vote}], note: "One ask for each vote, among the things that may be voted for. The literal none is offered where the effect lets the seat vote for fewer. The votes already cast are Value events of the history."}
@@ -197,6 +197,7 @@ cost_parts:
   CostExileFromStack: {asks: [{step: spell, form: set, ids: [entity]}]}
   CostExiledMoveToGrave: {asks: [{step: cards, form: set, ids: [entity]}]}
   CostFlipCoin: {asks: []}
+  # With a Food and three cards in the graveyard, food is a set of none or one, and none goes on to exile, a set of three.
   CostForage: {asks: [{step: food, form: set, ids: [entity]}, {step: exile, form: set, ids: [entity]}, {step: cards, form: set, ids: [entity]}]}
   CostGainControl: {asks: [{step: cards, form: set, ids: [entity]}]}
   CostGainLife: {asks: [{step: player, form: one, ids: [player]}]}

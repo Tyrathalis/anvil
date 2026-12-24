@@ -895,9 +895,10 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
                 if len(x["n"]) > unplaced:
                     bad.append(f"ask {r['s']}: more unplaced names than cards unplaced")
             seen = {ent["e"] for ent in obs["ents"] if SEES(ent, r["p"]) or ent["z"] not in C.HIDDEN_ZONES}
-            for key in ("host",):
-                if isinstance(r.get(key), int) and r[key] not in ids:
-                    bad.append(f"ask {r['s']}: its {key} is not among the cards")
+            # A token that was its own ability's cost has left the game, and its ability is still on the stack.
+            on_stack = {st.get("e") for st in obs.get("stack", ())}
+            if isinstance(r.get("host"), int) and r["host"] not in ids | on_stack:
+                bad.append(f"ask {r['s']}: its host is not among the cards")
             if isinstance(r.get("subj"), dict) and "e" in r["subj"] and r["subj"]["e"] not in seen:
                 bad.append(f"ask {r['s']}: its subject is a card the asked seat is not shown")
         elif k == "ret":
