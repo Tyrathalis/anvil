@@ -42,7 +42,9 @@ answerer but a handover, and by the count of its asks (`s`):
   about (`about`); a discard of two or of one of a type; and a vote. Their
   board holds each new public field: the first player, speed, the Ring,
   restricted mana, an enchanted seat, links seen and unseen, a dungeon's
-  room, a Class's level, a Room's open door, public marks and goad.
+  room, a Class's level, a Room's open door, public marks and goad, the land plays, hand
+  size and extra turns where they are not the usual, a battle's protector and
+  a chosen mode and parity.
 
 `--check` writes nothing and fails when the file on disk is not what this
 program writes. The checked-in file is the record; this program saves
@@ -388,9 +390,10 @@ def build() -> list[dict[str, Any]]:
 def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The observation with every public field of interface version 7."""
     o = obs("MAIN2", stage=2)
-    o["glob"]["first"] = 0
+    o["glob"].update(first=0, xt=1)
     o["players"][0].update(speed=2, ring=1, mana={"R": 2, "U": 1}, manar=[
-        {"m": "R", "n": 1, "r": "Spend this mana only to cast a creature spell."}])
+        {"m": "R", "n": 1, "r": "Spend this mana only to cast a creature spell."}], landmax=2, xturns=1)
+    o["players"][1].update(landmax=-1, handmax=-1)
     o["ents"] += [
         {"e": 80, "n": "Curse of Opulence", "z": "battlefield", "c": 1, "attp": 0},
         {"e": 81, "n": "Isochron Scepter", "z": "battlefield", "c": 1, "link": [{"e": 82, "n": "Lightning Helix"}]},
@@ -401,7 +404,10 @@ def board_7(stack: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         {"e": 87, "n": "Druid Class", "z": "battlefield", "c": 0, "lvl": 2},
         {"e": 88, "n": "Bottomless Pool", "z": "battlefield", "c": 0, "st": ["door:Bottomless Pool"]},
         {"e": 89, "n": "Spirit Token", "z": "battlefield", "c": 0, "tok": 1, "pt": [1, 1], "ty": ["Creature", "Spirit"],
-         "col": ["W"], "kw": ["Flying"], "st": ["suspected"], "goad": [1]},
+         "col": ["W"], "kw": ["Flying"], "st": ["detained", "exerted", "suspected"], "goad": [1]},
+        {"e": 90, "n": "Invasion of Ikoria", "z": "battlefield", "c": 0, "prot": 1},
+        {"e": 91, "n": "Frostcliff Siege", "z": "battlefield", "c": 1, "cho": {"mode": ["Jeskai"]}},
+        {"e": 92, "n": "Sanctum Prelate", "z": "battlefield", "c": 1, "cho": {"parity": "even"}},
         {"e": 86, "n": "Crackle with Power", "z": "stack" if stack else "hand", "c": 1}]
     o["stack"] = stack or []
     return o

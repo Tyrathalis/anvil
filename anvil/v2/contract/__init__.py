@@ -900,14 +900,14 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
 # face-up card's where an effect changed them from its printed card's (interface version 6, point 4).
 # What the permanent is linked to is public, and each reference hides by its own `see` (interface version 7).
 CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "ph", "cnt", "dmg", "att", "atk", "blk",
-               "pt", "ty", "col", "kw", "attp", "link", "st", "goad")
+               "pt", "ty", "col", "kw", "attp", "prot", "link", "st", "goad")
 # A dungeon's room and a Class's level say which card it is, as its name does.
 CARD_KNOWN = ("n", "cho", "room", "lvl")
 DOOR = "door:"                 # the marks (`st`) that name a face: a seat that does not know the card is not given them
 CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv", "sg"))
 PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg",
-                           "speed", "ring", "manar"))
-GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day", "first"))
+                           "speed", "ring", "manar", "landmax", "handmax", "xturns"))
+GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day", "first", "xt"))
 STACK_FIELDS = frozenset(("e", "c", "ak", "face", "lbl", "occ", "nodes", "x", "paid"))
 NODE_FIELDS = frozenset(("ak", "tgt", "div"))
 MANAR_FIELDS = frozenset(("m", "n", "r"))
@@ -965,7 +965,8 @@ class SeatView:
     - A stack entry's and a cast's `nodes`, `x` and `paid` (interface version
       7) are public, and a node's targets keep the order they were chosen in.
       In an event a target on the stack is named by the place it had then.
-    - `first`, `speed`, `ring`, `attp`, `st` and `goad` are public. `manar`
+    - `first`, `xt`, `speed`, `ring`, `landmax`, `handmax`, `xturns`, `attp`,
+      `prot`, `st` and `goad` are public. `manar`
       comes in the order of its keys. `link` is public and its references
       hide one by one, as every reference does. `room`, `lvl` and an unlocked
       door's mark say which card it is and are given with the name.

@@ -170,14 +170,14 @@ class Encoded:
 # is no input.
 
 GLOB_RULES = {"turn": "num", "ph": "sym", "ap": "player", "mono": "player", "init": "player",
-              "day": "sym", "first": "player"}
+              "day": "sym", "first": "player", "xt": "flag"}
 PLAYER_RULES = {"life": "num", "hand": "num", "lib": "num", "cmdcast": "nums", "lands": "num",
                 "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "cdmg", "speed": "num", "ring": "num",
-                "manar": "manar"}
+                "manar": "manar", "landmax": "num", "handmax": "num", "xturns": "num"}
 CARD_RULES = {"z": "sym", "c": "player", "o": "player", "tap": "flag", "sick": "flag",
               "tok": "flag", "fd": "flag", "ph": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
               "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "choice",
-              "attp": "player", "link": "value", "room": "sym", "lvl": "num", "st": "value", "goad": "players",
+              "attp": "player", "prot": "player", "link": "value", "room": "sym", "lvl": "num", "st": "value", "goad": "players",
               "pt": "nums", "e": "[self]", "top": "num",
               # a card's public types, colours and keywords where they are not its name's row's: a face-down
               # card's, or a face-up card's an effect changed (interface version 6, point 4); with `ty` present,

@@ -51,6 +51,14 @@ def test_the_shapes_of_version_7_fit_the_schema_and_near_ones_do_not():
             (ask, lambda r: r["obs"]["ents"][ents[81]].update(link=[82])),
             (ask, lambda r: r["obs"]["ents"][ents[89]].update(st=["cursed"])),
             (ask, lambda r: r["obs"]["ents"][ents[89]].update(goad=[])),
+            (ask, lambda r: r["obs"]["ents"][ents[90]].update(prot={"pi": 1})),
+            (ask, lambda r: r["obs"]["ents"][ents[91]].update(cho={"mode": "Jeskai"})),
+            (ask, lambda r: r["obs"]["ents"][ents[92]].update(cho={"parity": "both"})),
+            (ask, lambda r: r["obs"]["glob"].update(xt=0)),
+            (ask, lambda r: r["obs"]["players"][0].update(landmax=1)),
+            (ask, lambda r: r["obs"]["players"][0].update(handmax=7)),
+            (ask, lambda r: r["obs"]["players"][0].update(landmax=-2)),
+            (ask, lambda r: r["obs"]["players"][0].update(xturns=0)),
             (ask, lambda r: r["obs"]["ents"][ents[80]].update(attp={"pi": 0})),
             (mode, lambda r: r["about"].append({"sy": "graveyard", "sp": "card"})),
             (by_s(FRAME, 44, "ret"), lambda r: r.update(reads_hidden=True)),
@@ -99,10 +107,15 @@ def test_a_seat_is_given_the_fields_of_version_7_each_by_its_rule():
     theirs, _ = asks_of(1)
     ask = mine[45]
     assert ask["obs"]["glob"]["first"] == 0
-    assert {"speed": 2, "ring": 1}.items() <= ask["obs"]["players"][0].items()
+    assert {"speed": 2, "ring": 1, "landmax": 2, "xturns": 1}.items() <= ask["obs"]["players"][0].items()
+    assert {"landmax": -1, "handmax": -1}.items() <= ask["obs"]["players"][1].items() and ask["obs"]["glob"]["xt"] == 1
+    assert card(ask, n="Invasion of Ikoria")["prot"] == 1
+    assert card(ask, n="Frostcliff Siege")["cho"] == {"mode": ["Jeskai"]}
+    assert card(ask, n="Sanctum Prelate")["cho"] == {"parity": "even"}
     assert card(ask, n="Curse of Opulence")["attp"] == 0 and card(ask, n="Druid Class")["lvl"] == 2
     assert card(ask, n="Undercity")["room"] == "Secret Entrance"
-    assert card(ask, n="Spirit Token")["goad"] == [1] and card(ask, n="Spirit Token")["st"] == ["suspected"]
+    assert card(ask, n="Spirit Token")["goad"] == [1] and card(ask, n="Spirit Token")["st"] == [
+        "detained", "exerted", "suspected"]
     # a link names its card by the seat's alias, and hides the card the seat does not know
     assert card(ask, n="Isochron Scepter")["link"] == [{"e": card(ask, n="Lightning Helix")["e"], "n": "Lightning Helix"}]
     assert card(ask, n="Mosswort Bridge")["link"] == [{"hid": 1}]

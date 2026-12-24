@@ -374,12 +374,17 @@ These are the session's choices, for the user to overturn. The four parts of the
 | stack entry | `occ` | As the schema allows today and now written: `alt`, `opt` (a multikicker's name once for each time), `face`, `cause` |
 | event `SpellAbilityCast` | `nodes`, `x`, `paid`, `occ` | The same, by the same writer; its event keeps `history: true` |
 | `glob` | `first` | The seat that plays first, from the moment it is settled |
+| `glob` | `xt` | 1 where the present turn is an extra one |
+| player | `landmax`, `handmax` | The land plays of this turn where they are not 1, and the maximum hand size where it is not 7; -1 is no limit |
+| player | `xturns` | The extra turns the player is owed |
 | player | `speed`, `ring` | Speed; the number of times the Ring has tempted the player |
 | player | `manar` | Floating mana with a restriction or a rider: `[{"m": key, "n": count, "r": symbol}]`, `r` the restriction as the engine writes it with ids removed. `mana` still counts all of it |
 | card | `attp` | The seat an Aura enchants, where `att` cannot name one |
+| card | `prot` | The seat that protects a battle |
+| card | `cho.mode`, `cho.parity` | The modes chosen as the permanent entered, a list; the chosen parity, `even` or `odd` |
 | card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A hidden card's reference carries `see` as any does |
 | card | `room`, `lvl` | A dungeon's current room by name; a Class's level |
-| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, and `door:<name>` for each unlocked door of a Room |
+| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, `exerted`, `detained`, and `door:<name>` for each unlocked door of a Room |
 | card | `goad` | The seats that goaded it |
 | card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name |
 | ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |

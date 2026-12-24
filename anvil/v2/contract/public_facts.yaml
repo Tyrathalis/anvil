@@ -57,10 +57,10 @@ card:
   StoredRolls: {not: "gap: die results stored on a card"}
   ChosenPlayer: card.cho
   PromisedGift: {not: "gap: the player a gift was promised to; the cast's kicker names the gift"}
-  ProtectingPlayer: {not: "gap: a battle's protector"}
+  ProtectingPlayer: card.prot
   ChosenDirection: {not: "more than two players"}
-  ChosenEvenOdd: {not: "gap: a chosen parity"}
-  ChosenMode: {not: "gap: a mode chosen as a permanent entered"}
+  ChosenEvenOdd: card.cho
+  ChosenMode: card.cho
   Sector: {not: "in no pool"}
   Sprocket: {not: "in no pool"}
   DraftAction: {not: "in no pool"}
@@ -93,8 +93,8 @@ card:
   RightSplitState: {not: "printed"}
   Room: card.st
   HiddenId: {not: "the engine's id"}
-  ExertedThisTurn: {not: "gap: that a creature was exerted; the event is in the history"}
-  Detained: {not: "gap: that a permanent is detained"}
+  ExertedThisTurn: card.st
+  Detained: card.st
 state:
   Name: card.n
   OracleName: {not: "printed"}
@@ -142,10 +142,10 @@ player:
   Opponents: {not: "every other seat"}
   SharedTeam: {not: "more than two players"}
   Life: player.life
-  MaxHandSize: {not: "gap: a changed maximum hand size"}
-  HasUnlimitedHandSize: {not: "gap: as MaxHandSize"}
-  MaxLandPlay: {not: "gap: the land plays a seat has; the lands it played are given"}
-  HasUnlimitedLandPlay: {not: "gap: as MaxLandPlay"}
+  MaxHandSize: player.handmax
+  HasUnlimitedHandSize: player.handmax
+  MaxLandPlay: player.landmax
+  HasUnlimitedLandPlay: player.landmax
   NumLandThisTurn: player.lands
   DraftNotes: {not: "in no pool"}
   NumDrawnThisTurn: {not: "gap: a count for the turn; the draws are in the history"}
@@ -174,8 +174,8 @@ player:
   StickerSheets: {not: "in no pool"}
   Stickers: {not: "in no pool"}
   Mana: player.mana
-  IsExtraTurn: {not: "gap: that the present turn is an extra one"}
-  ExtraTurnCount: {not: "gap: the extra turns a seat is owed"}
+  IsExtraTurn: glob.xt
+  ExtraTurnCount: player.xturns
   HasPriority: {not: "the asked seat has it"}
   HasLost: player.lost
   HasAvailableActions: {not: "what a seat could do is its own"}

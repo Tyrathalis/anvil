@@ -161,7 +161,7 @@ def test_every_public_fact_of_the_fixture_reaches_the_input():
     assert set(tried) == {*B.card_changes(2, 0), *B.PLAYER_CHANGES, *B.GLOB_CHANGES, *B.STACK_CHANGES}
 
 
-@pytest.mark.parametrize("field", ["goad", "attp", "speed", "first", "x"])
+@pytest.mark.parametrize("field", ["goad", "attp", "speed", "first", "x", "landmax", "handmax", "xturns", "xt", "prot"])
 def test_a_reader_that_drops_a_public_fact_is_caught(field, monkeypatch):
     """Each of these was in no field of version 6. A reader that passes it over is one that never says so."""
     record = encode.Encoder._record

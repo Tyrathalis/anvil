@@ -180,7 +180,7 @@ def option_names(opt: dict[str, Any]) -> list[Any]:
     return [(tag, i[k]) for k, tag in (("e", "e"), ("pi", "p"), ("num", "num"), ("sy", "sy")) if k in i]
 
 
-CARD_AS = {"att": "e", "blk": "e", "goad": "p", "attp": "p"}          # card fields that name a thing by a bare number
+CARD_AS = {"att": "e", "blk": "e", "goad": "p", "attp": "p", "prot": "p"}          # card fields that name a thing by a bare number
 
 
 def relations(pos: store.Position) -> dict[Any, set[str]]:
@@ -318,18 +318,21 @@ def card_changes(seats: int, other: int) -> dict[str, Callable[[Any], Any]]:
         "card.cnt": lambda v: {**(v or {}), "CHARGE": (v or {}).get("CHARGE", 0) + 1},
         "card.dmg": lambda v: (v or 0) + 1,
         "card.att": lambda v: other if v != other else None,
-        "card.attp": lambda v: ((v or 0) + 1) % seats,
+        "card.attp": lambda v: ((v or 0) + 1) % seats, "card.prot": lambda v: ((v or 0) + 1) % seats,
         "card.atk": lambda v: {"pi": 0} if v != {"pi": 0} else {"pi": 1},
         "card.blk": lambda v: sorted(set(v or []) ^ {other}) or None,
         "card.ty": _set("Golem"), "card.col": _set("U"), "card.kw": _set("Shroud"),
         "card.link": lambda v: ref(v) or None,
         "card.st": lambda v: _set("monstrous")(v) or None, "card.st (door)": lambda v: _set("door:Vault")(v) or None,
+        "card.st (exerted)": lambda v: _set("exerted")(v) or None,
+        "card.st (detained)": lambda v: _set("detained")(v) or None,
         "card.goad": lambda v: sorted(set(v or []) ^ {1}) or None,
         "card.room": lambda v: "Another Room", "card.lvl": lambda v: (v or 1) + 1,
         "card.cho.col": _choice("col", ["red"], ["blue"]), "card.cho.typ": _choice("typ", "Elf", "Golem"),
         "card.cho.typ2": _choice("typ2", "Elf", "Golem"), "card.cho.num": _choice("num", 3, 4),
         "card.cho.pl": _choice("pl", {"pi": 0}, {"pi": 1}), "card.cho.ent": _choice("ent", [{"e": other}], []),
         "card.cho.nam": _choice("nam", ["Counterspell"], ["Opt"]),
+        "card.cho.mode": _choice("mode", ["Khans"], ["Dragons"]), "card.cho.parity": _choice("parity", "even", "odd"),
     }
 
 
@@ -345,12 +348,16 @@ PLAYER_CHANGES: dict[str, Callable[[Any], Any]] = {
     "player.cdmg": lambda v: [x for x in v or [] if (x["o"], x["k"]) != (0, 0)] + [
         {"o": 0, "k": 0, "n": 1 + next((x["n"] for x in v or [] if (x["o"], x["k"]) == (0, 0)), 0)}],
     "player.speed": lambda v: (v or 0) + 1, "player.ring": lambda v: (v or 0) + 1,
+    "player.landmax": lambda v: 2 if v is None else None if v == 2 else v + 3,
+    "player.landmax (no limit)": lambda v: None if v == -1 else -1,
+    "player.handmax": lambda v: 5 if v is None else None if v == 5 else v + 9,
+    "player.handmax (no limit)": lambda v: None if v == -1 else -1, "player.xturns": lambda v: (v or 0) + 1,
     "player.manar": lambda v: (v or []) + [{"m": "G", "n": 1, "r": "Spell.Creature"}],
 }
 GLOB_CHANGES: dict[str, Callable[[Any], Any]] = {
     "glob.turn": lambda v: v + 1, "glob.ph": lambda v: "END_OF_TURN" if v != "END_OF_TURN" else "MAIN1",
     "glob.ap": lambda v: 1 - v if v in (0, 1) else 0, "glob.mono": lambda v: 1 if v == 0 else 0,
-    "glob.init": lambda v: 1 if v == 0 else 0, "glob.first": lambda v: 1 if v == 0 else 0,
+    "glob.init": lambda v: 1 if v == 0 else 0, "glob.first": lambda v: 1 if v == 0 else 0, "glob.xt": _flag,
     "glob.day": lambda v: "night" if v == "day" else "day",
 }
 
@@ -456,13 +463,13 @@ def _facts_at(dec: dict[str, Any], seat: int, seats: int, reader: store.SeatRead
             yield fact, what, changed(put)
     for p in range(seats):
         for fact, make in PLAYER_CHANGES.items():
-            key = fact.split(".")[1]
+            key = fact.split(" ")[0].split(".")[1]
 
             def put_p(obs: dict[str, Any], p: int = p, key: str = key, make: Any = make) -> None:
                 _put(obs["players"][p], key, make(obs["players"][p].get(key)))
             yield fact, f"seat {p}", changed(put_p)
     for fact, make in GLOB_CHANGES.items():
-        key = fact.split(".")[1]
+        key = fact.split(" ")[0].split(".")[1]
 
         def put_g(obs: dict[str, Any], key: str = key, make: Any = make) -> None:
             _put(obs["glob"], key, make(obs["glob"].get(key)))
