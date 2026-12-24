@@ -2577,7 +2577,7 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
 - The figures behind it are the 09-14 profile's: the view layer at about 20% of CPU in search play, last-known
   copies over half of that, and the subset safe to skip about a third. The reply gives no figure.
 
-### 12-19 → 12-23 `#ai-plotting`: the Rust engines counted, the active projects, enzie's results in words, candy's four-player simulations (read 12-23 from the user's paste and one image; the user posted once, 12-21)
+### 12-19 → 12-23 `#ai-plotting`: the Rust engines counted, the active projects, enzie's results in words, candy's four-player simulations (read 12-23 from the user's paste and one image; the user posted once, 12-21, and once in the speed thread, 12-18)
 
 - The paste opens with enzie's 15:11 message of 12-18, recorded above, and paul.edouard's 15:15 answer to it.
 - **Cole (12-19 10:00)** pointed to phase-rs as a rules engine already in Rust, less complete than Forge. **enzie
@@ -2629,9 +2629,11 @@ The second is enzie's timing table, in seconds a game, exactly as posted.
 - **candy (18:34)** is finding unnecessary checks that use CPU and has not met a memory limit yet. The rest, to
   19:43, is hardware and subscriptions: their Mac Mini has 16 GB, which they think too small for a useful coding
   model, and Fuzz agrees it is small for unified memory.
-- **In the 12-18 speed thread, candy (12-23 18:07):** "I figured there were many things making Forge slow besides
-  Java. This makes sense", and they would like to improve Forge's headless mode. Only this message of the thread was
-  pasted, so whether the reply on the views drafted above was posted is not recorded here.
+- **In the 12-18 speed thread, the user posted the reply on the views drafted above (12-18 17:38).** **enzie (12-19
+  04:53)** agreed: views are game rules despite their name, and Claude keeps coming back to dropping them. Last-known
+  information can be cached, in their words, because it matters only when an object changes zones and for nearly
+  every state it is the current state. "A version is in my fork." **candy (12-23 18:07)** had suspected that much
+  besides Java makes Forge slow, and would like to improve its headless mode.
 
 **The image, transcribed.** Each cell is the percentage of all cards, then of staples, that the Rust engine would
 support after porting that many more features. The three columns are three orders of porting; paul.edouard uses the last.
@@ -2653,6 +2655,10 @@ support after porting that many more features. The three columns are three order
 - *Ours, enzie's code.* It is now to appear as a fork, where on 12-18 it was to be pull requests. The three reads of
   `O-164` stand and can start from the fork, before any pull request. Their warning about Commander's cards is
   the case our forkcheck covers.
+- *Ours, the last-known copies.* enzie's cache is aimed at the cost our reply named: over half of the view share in
+  the 09-14 profile was last-known copies recomputing a full view at each event. The same fix is the first of the 09-14
+  perf trio on the [upstream worklist](upstream-worklist.md), so enzie's version is read before we write one
+  (`O-164`). Their claim that it matters only at a change of zone was not checked in the engine.
 - *Ours, the control weakness.* enzie's bot is weak with control and candy finds Forge's AI weak with it. That is two
   reports and no measurement of ours. It sits beside the question of one tactic for every deck, raised from Kryptic's
   run of 09-19, and a read of our winrate by deck type would say whether we share it. Not scheduled.
