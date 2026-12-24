@@ -1,4 +1,4 @@
-"""Check real frames against the v2 interface freeze (ADR-0144, point 1), at interface version 6.
+"""Check real frames against the v2 interface freeze (ADR-0144, point 1), at interface version 7.
 
 The fork's frame writer (`-v2frame`, docs/design/v2-interface.md) writes one
 zstd frame a game. This reads a run's frames one game at a time and runs the
@@ -168,7 +168,7 @@ def encoded_input(records: list[dict[str, Any]], seat: int, tables: encode.Table
             if counts is not None:
                 counts["refused"] += 1
             continue
-        out.append((e.n_tok, e.leaf_tok.tobytes(), e.leaf_kind.tobytes(), e.leaf_path.tobytes(),
+        out.append((e.n_tok, e.n_loose, e.leaf_tok.tobytes(), e.leaf_kind.tobytes(), e.leaf_path.tobytes(),
                     e.leaf_num.tobytes(), e.leaf_row.tobytes(), e.opt_tok.tobytes(), e.ask_tok, e.form, e.lo, e.hi))
     if counts is not None:
         counts.update(enc.counts)
@@ -421,7 +421,8 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
         which says nothing of the order to a seat that does not know the draw,
         but is not the same input when two alike cards change places."""
         if isinstance(v, dict):
-            return {k: turn_lists(x) for k, x in v.items()}
+            # a node's targets stand in the order they were chosen, which is public (interface version 7)
+            return {k: x if k == "nodes" else turn_lists(x) for k, x in v.items()}
         if isinstance(v, list):
             v = [turn_lists(x) for x in v]
             if v and all(isinstance(x, dict) and isinstance(x.get("e"), int) for x in v):
@@ -470,7 +471,7 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
             out.append({"k": "ret", "s": r["s"], "by": "stock"})
             continue
         r = copy.deepcopy(r)
-        if r["k"] == "mark" and r["m"] in ("redo", "drop") and r["p"] != seat:
+        if r["k"] == "mark" and r["m"] in ("redo", "drop", *C.REPLAYS) and r["p"] != seat:
             continue                                # a seat is told nothing of another seat's refused call
         if r["k"] == "ev" and r.get("act") in undone and r["kind"] not in C.SHOWN_KINDS:
             continue
@@ -490,8 +491,19 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
                 if ent["z"] == "library" and not SEES(ent, seat):
                     continue                        # their count is another seat's knowledge (points 11, 12)
                 e = walk(ent, False, card=True)
+                if "link" in e:
+                    e["link"] = fresh(e["link"])[::-1]      # the engine's order of the linked cards
+                if "goad" in e:
+                    e["goad"] = e["goad"][::-1]
                 if not SEES(ent, seat):
                     e["n"] = f"#hidden-{next(fresh_id)}"
+                    # a room, a level and an open door say which card it is (interface version 7, point 9)
+                    if "room" in ent:
+                        e["room"] = f"#hidden-{next(fresh_id)}"
+                    if "lvl" in ent:
+                        e["lvl"] = 1 + rnd.randrange(5)
+                    if "st" in ent:
+                        e["st"] = [x if not x.startswith(C.DOOR) else f"{C.DOOR}#{next(fresh_id)}" for x in ent["st"]]
                     if "cho" in ent:
                         e["cho"] = walk(ent["cho"], True)
                         if vary in ("values", "lengths"):
@@ -515,6 +527,8 @@ def remake(records: list[dict[str, Any]], seat: int, vary: str | None = None,
             for pl in obs["players"]:
                 if "cdmg" in pl:
                     pl["cdmg"] = pl["cdmg"][::-1]   # the engine's order of the commanders
+                if "manar" in pl:
+                    pl["manar"] = pl["manar"][::-1]
             obs["stack"] = fresh([walk(st, False) for st in obs.get("stack", [])])
             if "rest" in obs:
                 # another seat's unplaced lists are not the seat's: cut, they cannot be read by their lengths
@@ -881,9 +895,10 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
                 if len(x["n"]) > unplaced:
                     bad.append(f"ask {r['s']}: more unplaced names than cards unplaced")
             seen = {ent["e"] for ent in obs["ents"] if SEES(ent, r["p"]) or ent["z"] not in C.HIDDEN_ZONES}
-            for key in ("host",):
-                if isinstance(r.get(key), int) and r[key] not in ids:
-                    bad.append(f"ask {r['s']}: its {key} is not among the cards")
+            # A token that was its own ability's cost has left the game, and its ability is still on the stack.
+            on_stack = {st.get("e") for st in obs.get("stack", ())}
+            if isinstance(r.get("host"), int) and r["host"] not in ids | on_stack:
+                bad.append(f"ask {r['s']}: its host is not among the cards")
             if isinstance(r.get("subj"), dict) and "e" in r["subj"] and r["subj"]["e"] not in seen:
                 bad.append(f"ask {r['s']}: its subject is a card the asked seat is not shown")
         elif k == "ret":
@@ -1316,6 +1331,22 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         setattr(C.SeatView, attr, kept)
     assert C.SeatView._lost is lost
 
+    # The weakenings of interface version 7, points 9 and 6.
+    def tells_replay(self: Any, r: dict[str, Any]) -> None:         # another seat's replay told to the seat
+        feed(self, r)
+        if r["k"] == "mark" and r["m"] in C.REPLAYS and r["p"] != self.seat:
+            self._events.append({"t": r["t"], "kind": "Replay", "f": {"why": r["m"]}})
+
+    for label, attr, weak in (
+            ("gives the room, the level and the open doors of a card the seat does not know", "obs",
+             with_obs(lambda self, o: hidden_of(self, o, lambda c: [c.get("room"), c.get("lvl"), [
+                 x for x in c.get("st", ()) if x.startswith(C.DOOR)]] if {"room", "lvl", "st"} & set(c) else None))),
+            ("tells a seat how another seat's recorded play was replayed", "feed", tells_replay)):
+        kept = getattr(C.SeatView, attr)
+        setattr(C.SeatView, attr, weak)
+        judge(f"a reader that {label}")
+        setattr(C.SeatView, attr, kept)
+
     # The store's reader is weakened in place, and the encoded input is what tells it.
     take = store.SeatReader.take
 
@@ -1326,13 +1357,13 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         elif r["k"] == "ret" and r["s"] in theirs:
             dec = theirs.pop(r["s"])
             self._done.append({"item": {"cb": dec.get("cb"), "picks": (r.get("ans") or {}).get("picks")},
-                               "act": None, "call": None, "t": dec.get("t"), "s": dec["s"]})
+                               "act": None, "call": None, "t": dec.get("t"), "s": dec["s"], "stretch": None, "menu": []})
         return take(self, r)
 
     pend = store.SeatReader._pending
 
-    def every_pending(self: Any, dec: dict[str, Any]) -> Any:
-        return pend(self, dec) + [d["item"] for d in self._done if d["call"] is None and d["t"] == dec.get("t")]
+    def every_pending(self: Any, dec: dict[str, Any], ask: dict[str, Any]) -> Any:
+        return pend(self, dec, ask) + [d["item"] for d in self._done if d["call"] is None and d["t"] == dec.get("t")]
 
     if only is None or "a reader that gives another seat's answers as pending (the encoded input)" in only:
         as_encoded()        # the true reader's encoded input, read before the reader is weakened
@@ -1347,9 +1378,9 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     # and how many engine ids the hidden cards have between them). The seat's input holds no pending answer, and
     # the base remake redraws none of the three.
     def leak(what: Any) -> Any:
-        def weak(self: Any, dec: dict[str, Any]) -> Any:
+        def weak(self: Any, dec: dict[str, Any], ask: dict[str, Any]) -> Any:
             hidden = [c for c in (dec.get("obs") or {}).get("ents", ()) if not keep(c, self.seat)]
-            return pend(self, dec) + [{"cb": "leak", "num": what(hidden)}]
+            return pend(self, dec, ask) + [{"cb": "leak", "num": what(hidden)}]
         return weak
 
     def crc(v: Any) -> int:
@@ -1793,7 +1824,7 @@ def main() -> int:
     if encoded_counts["read"]:
         # what the swap's encoded comparison stood on: the positions the encoder read on the frames as they are,
         # those it refused (a refusal compares by its words alone), and the names and keys that met a table row
-        for k in ("read", "refused", "name_in_table", "name_outside_table", "ability_in_table",
+        for k in ("read", "refused", "name_in_table", "name_of_another_face", "name_outside_table", "ability_in_table",
                   "ability_outside_table"):
             totals[f"encoded_{k}"] = encoded_counts[k]
         if not encoded_counts["name_in_table"] or not encoded_counts["ability_in_table"]:

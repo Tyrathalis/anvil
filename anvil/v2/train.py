@@ -80,6 +80,10 @@ class Recipe:
     lam: float = 0.97                # the charter, 12-16
     rho_clip: float = 1.0
     c_clip: float = 1.0
+    # A seat-game gives an outcome only where the heuristic answered no more than these shares of the seat's
+    # choices, after faults and by handovers (`O-193`). A registered recipe names both.
+    max_fallback_share: float = 0.05
+    max_handover_share: float = 0.05
     lr: float = 3e-4
     warmup: int = 100                # steps of linear warm-up
     weight_decay: float = 0.0
@@ -94,6 +98,9 @@ class Recipe:
     def __post_init__(self) -> None:
         if self.source not in SOURCES:
             raise ValueError(f"the trainer has no step for the source {self.source!r}")
+        for name in ("max_fallback_share", "max_handover_share"):
+            if not 0.0 <= getattr(self, name) <= 1.0:
+                raise ValueError(f"{name} is a share from 0 to 1")
 
 
 # --- the corpus --------------------------------------------------------------------------
@@ -111,11 +118,14 @@ class Example:
     by: str
     weightless: bool                 # no source learns from this answer (4.4.12)
     mu_logp: list[float] | None
+    drawn: bool = True               # a model's answer was sampled at temperature 1, so its ratio is one
+    chosen: bool = True              # the ask had more than one answer: the trace advances on it
 
 
 @dataclass
 class Track:
-    """One seat's game: its examples are `examples[first:first + count]`, in order."""
+    """One seat's game: its examples are `examples[first:first + count]`, in order.
+    `score` is None where the game gives no outcome (`GameRecord.outcome_void`)."""
 
     key: str
     seat: int
@@ -142,8 +152,11 @@ class Corpus:
         for game in store.read_game(frame, recipe.max_history):
             rec = S.game_record(frame, game, recipe.span)
             for k, n in rec.counts.items():
-                if k.startswith("unstood:"):
-                    self.skipped[k] += n                # what did not stand is in no source (point 16)
+                if k.startswith(("unstood:", "unlearned:")):
+                    self.skipped[k] += n                # in no source: it did not stand, or it gives no label
+            void = rec.outcome_void(recipe.max_fallback_share, recipe.max_handover_share)
+            if void is not None:
+                self.skipped[f"outcome_void:{void}"] += 1
             rows = []
             try:
                 for d in rec.decisions:
@@ -152,11 +165,14 @@ class Corpus:
                         continue
                     ask = {k: v for k, v in d.pos.ask.items() if k != "obs"}     # the arrays hold it
                     rows.append(Example(encoder.encode(d.pos), d.steps, ask, d.pos.task,
-                                        len(self.tracks), d.by, d.weightless, d.mu_logp))
+                                        len(self.tracks), d.by, d.weightless, d.mu_logp,
+                                        d.on_policy_draw, d.pos.decision))
+                    if d.by == S.MODEL and not d.weightless and not d.on_policy_draw:
+                        self.skipped["not_drawn_at_temperature_one"] += 1
             except OverLimit:
                 self.skipped["seat_game_over_limit"] += 1
                 continue
-            self.tracks.append(Track(rec.key, rec.seat, rec.score, rec.end_kind,
+            self.tracks.append(Track(rec.key, rec.seat, rec.score if void is None else None, rec.end_kind,
                                      len(self.examples), len(rows)))
             self.examples.extend(rows)
 
@@ -202,6 +218,7 @@ def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[s
 
     return {"card_stem": str(tables.card_stem or ""), "abil_stem": str(tables.abil_stem or ""),
             "cards": digest(tables.card_row), "abilities": digest(tables.abil_row),
+            "faces": digest(tables.face_row),
             "n_cards": len(tables.card_row), "n_abilities": len(tables.abil_row),
             "limits": asdict(limits), "span": recipe.span, "max_history": recipe.max_history}
 
@@ -254,11 +271,11 @@ class Trainer:
 
     def learns(self, e: Example) -> bool:
         """Whether the recipe's source learns from an answer: imitation from a
-        teacher's, the outcome from the model's own. A fault, a forced ask, a
+        teacher's, the outcome from the model's own drawn at temperature 1. A fault, a forced ask, a
         handover and a coverage answer are in neither (4.4.12)."""
         if e.weightless:
             return False
-        return e.by in S.TEACHERS if self.recipe.source == "imitation" else e.by == S.MODEL
+        return e.by in S.TEACHERS if self.recipe.source == "imitation" else e.by == S.MODEL and e.drawn
 
     # --- the schedule ------------------------------------------------------------------
 
@@ -313,9 +330,10 @@ class Trainer:
                 ratios.append(S.decision_log_ratio(out["scores"], b.step_open, b.step_label,
                                                    b.step_pos, len(part), mu))
         acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in idx], device=self.device)
+        chosen = torch.tensor([self.corpus.examples[i].chosen for i in idx], device=self.device)
         assert track.score is not None
         return S.vtrace(torch.cat(values), torch.cat(ratios), acted, track.score, r.lam,
-                        r.rho_clip, r.c_clip), idx
+                        r.rho_clip, r.c_clip, chosen), idx
 
     def _mu(self, i: int) -> list[float]:
         e = self.corpus.examples[i]

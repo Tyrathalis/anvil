@@ -38,7 +38,13 @@ seat's rows by who answered them, the `fault` rows before an answerless one
 is dropped, and what did not stand by its mark (`GameRecord.counts`); it gives
 the seat's share of fallbacks (fault rows) and of handovers, and says whether
 the game gives an outcome (`gives_outcome`: a void game, a stop and a cap made
-by the heuristic's payability probes give none, ADR-0147).
+by the heuristic's payability probes give none, ADR-0147; nor does a game
+whose fallbacks and handovers are over the shares the recipe allows,
+`outcome_void`).
+
+An answer that stood and teaches nothing (`Position.unlearned`, interface
+version 7) is a weightless decision: its events, its place in the trace and
+its counts stay, and no source learns from it.
 """
 
 from __future__ import annotations
@@ -81,7 +87,14 @@ class Decision:
 
     @property
     def weightless(self) -> bool:
-        return self.by not in (MODEL,) + TEACHERS or not self.pos.decision
+        return (self.by not in (MODEL,) + TEACHERS or not self.pos.decision
+                or self.pos.unlearned is not None)
+
+    @property
+    def on_policy_draw(self) -> bool:
+        """Whether a model's answer was drawn from its policy as the trainer computes it: sampled, at
+        temperature 1. The importance ratio of any other answer is not the one the outcome source needs."""
+        return not self.greedy and self.temperature == 1.0
 
     @property
     def observed(self) -> bool:
@@ -101,7 +114,8 @@ class GameRecord:
     score: float | None
     provenance: dict[str, Any] = field(default_factory=dict)
     # the seat's rows: `rows`, `by:<answerer>` for each answered row, `answerless` (a fault that applied no
-    # answer), `unstood:<mark>` for each row of what did not stand, and `decisions` the rows kept
+    # answer), `unstood:<mark>` for each row of what did not stand, `unlearned:<why>` for each kept row that
+    # gives no label, and `decisions` the rows kept
     counts: Counter = field(default_factory=Counter)
 
     @property
@@ -122,6 +136,18 @@ class GameRecord:
     @property
     def handover_share(self) -> float:
         return self.share("handover")
+
+    def outcome_void(self, max_fallback: float, max_handover: float) -> str | None:
+        """Why the game's end says nothing of the network that played it, or None (`O-193`): it has no score,
+        or the heuristic answered too large a share of the seat's choices, after faults (`fallback`) or by a
+        handover (`handover`). A share at its limit is allowed."""
+        if not self.gives_outcome:
+            return f"end:{self.end_kind}"
+        if self.fallback_share > max_fallback:
+            return "fallback"
+        if self.handover_share > max_handover:
+            return "handover"
+        return None
 
 
 def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
@@ -150,6 +176,8 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
         by, ans = pos.answer["by"], pos.answer["ans"]
         if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
             ans = {"picks": sorted(ans["picks"])}
+        if pos.unlearned is not None:
+            counts[f"unlearned:{pos.unlearned}"] += 1
         mdl = pos.mdl or {}
         decisions.append(Decision(
             pos, i, by, ans, pos.tried, B.answer_steps(pos.ask, ans, span),
@@ -258,7 +286,8 @@ class Trace:
 
 
 def vtrace(values: torch.Tensor, log_ratio: torch.Tensor, acted: torch.Tensor, score: float,
-           lam: float, rho_clip: float = 1.0, c_clip: float = 1.0) -> Trace:
+           lam: float, rho_clip: float = 1.0, c_clip: float = 1.0,
+           chosen: torch.Tensor | None = None) -> Trace:
     """V-trace with an explicit lambda over one seat's positions in order.
 
     `values` (T,) are the current value head's at each position. `log_ratio`
@@ -272,7 +301,22 @@ def vtrace(values: torch.Tensor, log_ratio: torch.Tensor, acted: torch.Tensor, s
     The trace coefficient is lambda times the clipped ratio, the ratio on the
     temporal-difference term is clipped apart from it, and the advantage
     bootstraps from the next value mixed with the next trace target by
-    lambda, which on policy makes it the lambda-return minus the value."""
+    lambda, which on policy makes it the lambda-return minus the value.
+
+    The trace does not advance on an ask with one answer (interface version
+    7, point 17). `chosen` (T,) marks the asks with more than one: the trace
+    runs over them alone, so how many forced asks stand between two decisions
+    changes neither one's return. A forced ask takes the value target of the
+    next decision, or the score after the last, and has no advantage."""
+    if chosen is not None and not bool(chosen.all()):
+        at = chosen.nonzero().squeeze(1)
+        t = vtrace(values[at], log_ratio[at], acted[at], score, lam, rho_clip, c_clip)
+        after = torch.cumsum(chosen.flip(0).long(), 0).flip(0)         # the decisions from each position on
+        ends = torch.cat([t.target, t.target.new_tensor([score])])
+        target = ends[len(at) - after]
+        advantage, ratio = torch.zeros_like(target), torch.ones_like(target)
+        advantage[at], ratio[at] = t.advantage, t.ratio
+        return Trace(target, advantage, ratio)
     v = values.detach().double()
     n = v.shape[0]
     ratio = torch.where(acted, log_ratio.detach().double().exp(), torch.ones_like(v))

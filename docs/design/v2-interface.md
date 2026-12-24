@@ -374,16 +374,22 @@ These are the session's choices, for the user to overturn. The four parts of the
 | stack entry | `occ` | As the schema allows today and now written: `alt`, `opt` (a multikicker's name once for each time), `face`, `cause` |
 | event `SpellAbilityCast` | `nodes`, `x`, `paid`, `occ` | The same, by the same writer; its event keeps `history: true` |
 | `glob` | `first` | The seat that plays first, from the moment it is settled |
+| `glob` | `xt` | 1 where the present turn is an extra one |
+| player | `landmax`, `handmax` | The land plays of this turn where they are not 1, and the maximum hand size where it is not 7; -1 is no limit |
+| player | `xturns` | The extra turns the player is owed |
 | player | `speed`, `ring` | Speed; the number of times the Ring has tempted the player |
 | player | `manar` | Floating mana with a restriction or a rider: `[{"m": key, "n": count, "r": symbol}]`, `r` the restriction as the engine writes it with ids removed. `mana` still counts all of it |
 | card | `attp` | The seat an Aura enchants, where `att` cannot name one |
+| card | `prot` | The seat that protects a battle |
+| card | `cho.mode`, `cho.parity` | The modes chosen as the permanent entered, a list; the chosen parity, `even` or `odd` |
 | card | `link` | References to the cards the permanent is linked to and still reads: imprinted, exiled with it, encoded, haunting, paired. A hidden card's reference carries `see` as any does |
 | card | `room`, `lvl` | A dungeon's current room by name; a Class's level |
-| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, and `door:<name>` for each unlocked door of a Room |
+| card | `st` | Sorted public marks: `monstrous`, `renowned`, `suspected`, `saddled`, `solved`, `harnessed`, `ringbearer`, `foretold`, `plotted`, `exerted`, `detained`, and `door:<name>` for each unlocked door of a Room |
 | card | `goad` | The seats that goaded it |
 | card | `ty`, `col`, `kw` | Written for every token, every copy an effect changed, every face but the front, and every other card that differs from its printed front face. `n` is the current face's name, a copy's the copied name |
 | ask | `about` | References to the objects the callback is given and the ask does not otherwise name, in the callback's order: a card, a player, a destination zone as a symbol |
 | ask | `cond.budget` | As it stands, now written for a pawprint mode choice |
+| ask | `need` | As it stands. A cost of X alone whose X is 0 is the one number 0, so that it is not read as no cost |
 
 **One name.** Every place that writes a card's name for a seat uses the observation's writer, `V2Know.nameOf`.
 
@@ -394,6 +400,12 @@ These are the session's choices, for the user to overturn. The four parts of the
 - Attacks and blocks go the same way: the declaration is given back creature by creature from the board before it.
 - A decision the heuristic did not weigh (one of two equal sources) is written as it was taken and is not marked. An action the engine's rules refuse on the model's road is `replay_failed:illegal`, which leaves Lazotep Quarry's fault out of the labels.
 - A name choice of the heuristic keeps its row and is marked `reads_hidden` on the ask's answer, and no reader trains on it.
+
+**The marks' shapes,** as the schema holds them:
+
+- `{"k": "mark", "m": "replay", "s": <last ask>, "from": <first ask>, "t": turn, "p": seat}`, written after the last answer it names. `replay_failed` is the same with `why`, a reason in lower case that may carry one detail after a colon (such as `unanswered:<callback>`, `unlike:<what>` or `illegal`). A mark names whole actions, and no ask stands under two.
+- Every play of a `stock` seat that was committed stands under one of the two. The checker refuses a frame where one does not.
+- `reads_hidden: true` stands on the answer's record (`ret`), only beside `by: stock`. It is required on the callbacks the catalogue marks `stock_reads_hidden`.
 
 **The branches.** The fork's parts start from `5825f70ebc`: the view on `v7-view`, the recorded seat on `v7-recorder`, legality on `v7-legal`. They merge into `v2-v6`'s successor, `v2-v7`. The Python part is on Anvil's `v7-python`. `V2Asks.declareAttackers` and `declareBlockers` belong to the recorded seat's part, point 14's menu included. The contract's files are written on `v7-python` and copied to the fork by commit.
 

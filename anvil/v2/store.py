@@ -1,7 +1,7 @@
 """The v2 store's reader: a game frame as each seat's policy is given it.
 
 Build 2 of docs/design/m14-plan.md, against `anvil.v2.contract` at interface
-version 5. A frame is read one game at a time. `SeatView` is the one maker of
+version 7. A frame is read one game at a time. `SeatView` is the one maker of
 a seat's input (docs/design/v2-interface.md, point 2); this module feeds it the
 frame's records in order and adds only what the contracts leave to the reader:
 
@@ -12,12 +12,22 @@ frame's records in order and adds only what the contracts leave to the reader:
   extra turn lengthens it. A window over the registered limit is a counted
   truncation and never a silent cut (3.3.6).
 - **The seat's answers that no event shows yet** (contracts 4.1.6). An ask of
-  an action is given the seat's earlier answers of that action, and an ask of
-  no action the earlier answers of its engine call (`call`: an attack is the
-  attackers and then a defender for each, and the engine judges the
-  declaration whole). The answers of a call a `redo` closed are given to no
-  later ask, as an undone action's are not: the engine applied none of them.
-  An action's answers go with the mark that closes it.
+  an action is given the seat's earlier answers of that action. An ask of no
+  action is given the earlier answers of its engine call (`call`: an attack is
+  the attackers and then a defender for each, and the engine judges the
+  declaration whole) and of its resolution (interface version 7): the seat's
+  answers outside an action since its last priority ask or the last ability
+  that resolved. The answers of a call a `redo` closed are given to no later
+  ask, as an undone action's are not: the engine applied none of them. An
+  action's answers go with the mark that closes it. A set's picks are given in
+  the order of the view's places: the order they were made in is no part of
+  the answer, and on a recorded seat it can be the next ask's label. A single
+  pick the engine asked inside a set ask over the same cards is not given to
+  that set ask (`_nested`).
+- **What gives no label** (interface version 7). The asks a `replay_failed`
+  mark names, an answer that `reads_hidden` and an ask whose menu or range is
+  cut (`trunc`) keep their place in the game, and their position says why no
+  source learns from its answer (`Position.unlearned`).
 - **What stood** (interface version 6, point 16). An ask of an action that was
   undone or rolled back, of a call a `redo` closed, or of an attempt a `drop`
   marks (the seat's asks from its `from` to the mark) did not stand, and its
@@ -54,6 +64,10 @@ from anvil.v2 import contract as C
 # The event that says whose turn began, as events.yaml names it. It is data: the reader
 # needs a turn's owner to find one cycle of turns, and the view gives it nowhere else.
 TURN_EVENT = {"kind": "TurnBegan", "owner": "turnOwner"}
+# The event that ends an ability's resolution, and the task of the ask that ends the stretch before it: between
+# two of them the seat's answers outside an action belong together.
+RESOLVED_EVENT = "SpellResolved"
+PRIORITY_TASK = "priority"
 # The records the view itself writes for the acting seat: of an undone action or a call
 # refused whole, and of an action the engine rolled back.
 REFUSED = C.REFUSED
@@ -153,6 +167,9 @@ class Position:
     # the mark that says the ask's action, call or attempt did not stand: undo, rollback, redo or
     # drop:<why>; None for an ask that stood (point 16). Set once the frame is read to its end.
     unstood: str | None = None
+    # why no source learns from the answer, though the ask stood: replay_failed:<why>, reads_hidden or
+    # trunc:<why> (interface version 7); None for an answer that may be learned from
+    unlearned: str | None = None
 
     @property
     def stood(self) -> bool:
@@ -169,7 +186,7 @@ class Position:
 
 
 # What a pending answer keeps of its ask: the fields that say which question it was.
-PENDING_CTX = ("cb", "step", "form", "host", "ak", "subj", "ai", "att", "ci", "catt", "q")
+PENDING_CTX = ("cb", "step", "form", "host", "ak", "face", "subj", "about", "ai", "att", "ci", "catt", "q")
 
 
 @dataclass
@@ -200,6 +217,8 @@ class SeatReader:
         self.unstood: dict[int, str] = {}               # the seat's asks that did not stand, and the mark that says so
         self._closed: set[Any] = set()                   # the seat's actions a mark or a pass has closed
         self._inside: dict[int, int | None] = {}         # each call by the frame's id: the call it was made inside
+        self._stretch = 0                                # the resolution the frame stands in, counted
+        self.unlearned: dict[int, str] = {}              # the seat's asks that give no label, and why
 
     def take(self, r: dict[str, Any]) -> Position | None:
         k = r["k"]
@@ -207,9 +226,13 @@ class SeatReader:
             ask = self.view.ask(r)
             if ask is None:
                 return None
+            if C.task_of(r) == PRIORITY_TASK:
+                self._stretch += 1
+            if "trunc" in r:
+                self.unlearned[r["s"]] = f"trunc:{r['trunc']['why']}"
             events = self.view.history()
             history, cut = self._window(events, ask.get("t", 0))
-            pos = Position(self.seat, r["s"], self.view.header, ask, history, self._pending(r), cut,
+            pos = Position(self.seat, r["s"], self.view.header, ask, history, self._pending(r, ask), cut,
                            paying=self._paying(ask))
             self._open[r["s"]] = (r, pos, len(events))
             self._asked[r["s"]] = (r.get("act"), r["call"])
@@ -228,6 +251,8 @@ class SeatReader:
             pos.answer = self.view.answer(dec, r)
             pos.mdl = r.get("mdl")
             pos.why = r.get("why")
+            if r.get("reads_hidden"):
+                self.unlearned[r["s"]] = "reads_hidden"
             if "try" in r:
                 tried = r["try"]
                 if "picks" in tried:
@@ -236,7 +261,8 @@ class SeatReader:
                                        if 0 <= p < len(dec["opts"]) else -1
                                        for p in tried["picks"]]}
                 pos.tried = tried
-            if pos.answer is not None and "ans" in pos.answer:
+            # A priority answer outside an action is a pass: the stretch it opens holds what follows it.
+            if pos.answer is not None and "ans" in pos.answer and ("act" in dec or pos.task != PRIORITY_TASK):
                 self._done.append(self._kept(pos, dec))
             return pos
         if k == "mark" and r.get("p") == self.seat:
@@ -256,6 +282,12 @@ class SeatReader:
             elif r["m"] == "drop":
                 self._done = [d for d in self._done if not r["from"] <= d["s"] <= r["s"]]
                 self._unstood(lambda s, act, call: r["from"] <= s <= r["s"], f"drop:{r.get('why')}")
+            elif r["m"] == C.REPLAY_FAILED:
+                for s in self._asked:
+                    if r["from"] <= s <= r["s"]:
+                        self.unlearned[s] = f"{C.REPLAY_FAILED}:{r['why']}"
+        if k == "ev" and r["kind"] == RESOLVED_EVENT and self.seat in r.get("see", (self.seat,)):
+            self._stretch += 1
         self.view.feed(r)
         return None
 
@@ -341,19 +373,38 @@ class SeatReader:
         ask, ans = pos.ask, (pos.answer or {}).get("ans") or {}
         item: dict[str, Any] = {k: ask[k] for k in PENDING_CTX if k in ask}
         if "picks" in ans:
-            item["picks"] = [ask["opts"][p] for p in ans["picks"]]
+            picks = sorted(ans["picks"]) if ask["form"] == "set" else ans["picks"]
+            item["picks"] = [ask["opts"][p] for p in picks]
         elif "num" in ans:
             item["num"] = ans["num"]
-        return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t"), "s": dec["s"]}
+        return {"item": item, "act": dec.get("act"), "call": dec["call"], "t": dec.get("t"), "s": dec["s"],
+                "stretch": self._stretch, "menu": ask.get("opts", [])}
 
-    def _pending(self, dec: dict[str, Any]) -> list[dict[str, Any]]:
+    def _pending(self, dec: dict[str, Any], ask: dict[str, Any]) -> list[dict[str, Any]]:
         """The seat's earlier answers an ask is given: those of its action when
-        it has one, else those of its engine call. An action and a call end
-        with their turn, so an older turn's answers are let go here."""
+        it has one, else those of its engine call and of the resolution the
+        frame stands in. An action, a call and a resolution end with their
+        turn, so an older turn's answers are let go here."""
         self._done = [d for d in self._done if d["t"] == dec.get("t")]
-        if "act" in dec:
-            return [d["item"] for d in self._done if d["act"] == dec["act"]]
-        return [d["item"] for d in self._done if d["act"] is None and d["call"] == dec["call"]]
+        out = []
+        for d in self._done:
+            if d["act"] == dec.get("act") and ("act" in dec or d["call"] == dec["call"]
+                                               or d["stretch"] == self._stretch):
+                if d["call"] != dec["call"] and self._nested(d, ask):
+                    self.counts["nested_single_withheld"] += 1
+                else:
+                    out.append(d["item"])
+        return out
+
+    @staticmethod
+    def _nested(d: dict[str, Any], ask: dict[str, Any]) -> bool:
+        """Whether an earlier answer is a single pick the heuristic made to answer
+        this set ask: a one ask of the same ability over a part of the same menu.
+        Its pick is a part of the set, which is this ask's label."""
+        item = d["item"]
+        return (ask["form"] == "set" and item["form"] == "one"
+                and (item.get("host"), item.get("ak")) == (ask.get("host"), ask.get("ak"))
+                and all(o in ask["opts"] for o in d["menu"] if "lit" not in o["id"]))
 
 
 @dataclass
@@ -384,6 +435,7 @@ def read_seat(frame: Frame, seat: int, max_history: int | None = None) -> SeatGa
     reader.close()
     for pos in positions:
         pos.unstood = reader.unstood.get(pos.s)
+        pos.unlearned = reader.unlearned.get(pos.s)
     seats = len(frame.game["players"])
     return SeatGame(frame.key, seat, positions, outcome.classify_end(frame.end, seats),
                     reader.counts)

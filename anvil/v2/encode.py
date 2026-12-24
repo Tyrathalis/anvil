@@ -8,6 +8,13 @@ sequence of tokens with no fixed width anywhere (contracts 4.1.2):
     an unplaced card each (by owner and name, with its count) |
     an event each (the history's window) | a pending pick each | an option each
 
+An option that is a card's name is not in the sequence: it is a loose token,
+the same bag of leaves with a place after the trunk's (`Encoded.n_loose`). It
+says nothing of the position that its card's table row does not, and a menu
+of names can be longer than any position (6,864 on the precon pool). The
+network scores it as every option is scored, without the trunk's pass over it
+(interface version 7, point 16).
+
 **Every token is a bag of leaves, and a leaf is a field's path with a value.**
 The value is a symbol, a number, a card (a row of the card table), an ability
 (a row of the ability table) or a pointer to another token of the same
@@ -45,8 +52,12 @@ from anvil.v2.store import Position
 
 SYM, NUM, CARD, PTR, ABIL = 0, 1, 2, 3, 4
 KINDS = ("sym", "num", "card", "ptr", "abil")
+CHOSEN_NAMES = "nam"          # the card names among what was chosen for a card
 N_BUCKETS = 1 << 13           # the hashed symbol table's rows; two hashes a symbol
 LIST_INDEX_MAX = 32           # a positional list's places past this share one path
+# What a reference to a card, a seat or a stack entry may hold. A list of references is a set: each names its
+# token by a pointer, and the view has put a list of cards in an order of its own.
+REFERENCE = frozenset(("e", "n", "hid", "pi", "stk", "ns", "at"))
 
 
 class Unread(ValueError):
@@ -80,28 +91,55 @@ def _hash2(s: str) -> tuple[int, int]:
 class Tables:
     """The public vocabularies a position is read against: the card table's
     names and the ability table's keys, each a row of a frozen embedding
-    table. `card_spaces` are the symbol spaces whose symbols are card names."""
+    table. `card_spaces` are the symbol spaces whose symbols are card names.
+    `face_row` gives a card's other faces the card's row, whose text holds
+    them: a card is named by the face that is up (interface version 7), and a
+    table has a row for a front face alone."""
 
     card_row: dict[str, int]
     abil_row: dict[str, int]
     card_stem: str = ""
     abil_stem: str = ""
     card_spaces: tuple[str, ...] = ("card",)
+    face_row: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def load(cls, card_stem: str | Path, abil_stem: str | Path) -> "Tables":
         names = json.loads(Path(f"{card_stem}.json").read_text())["names"]
         keys = json.loads(Path(f"{abil_stem}.json").read_text())["keys"]
-        return cls({n: i for i, n in enumerate(names)}, {k: i for i, k in enumerate(keys)},
-                   str(card_stem), str(abil_stem))
+        rows = {n: i for i, n in enumerate(names)}
+        return cls(rows, {k: i for i, k in enumerate(keys)}, str(card_stem), str(abil_stem),
+                   face_row=other_faces(card_stem, rows))
+
+
+OTHER_FACE = "--- other face ---\nName: "       # how `anvil.encoder.cardtext` puts a card's other face in its text
+
+
+def other_faces(card_stem: str | Path, card_row: dict[str, int]) -> dict[str, int]:
+    """The row of each face that has no row of its own, read from the texts the card table was made of
+    (`<pool>-texts.json` beside it). A table with no such file has none, and a face's name is then a
+    hashed symbol, which the encoder counts."""
+    stem = Path(card_stem)
+    path = stem.with_name(f"{stem.name.rsplit('-', 1)[0]}-texts.json")
+    if not path.exists():
+        return {}
+    out: dict[str, int] = {}
+    for name, text in sorted(json.loads(path.read_text()).items()):
+        for part in text.split(OTHER_FACE)[1:]:
+            face = part.split("\n", 1)[0].strip()
+            if face not in card_row and name in card_row:
+                out.setdefault(face, card_row[name])
+    return out
 
 
 @dataclass
 class Encoded:
     """One position as arrays. A leaf belongs to a token (`leaf_tok`), has a
     path (`leaf_path`, two hashed rows; for a symbol the value is in the hash),
-    a kind, and a number or a table row. `opt_tok` are the option tokens in
-    the view's order; a number ask has none and carries its range."""
+    a kind, and a number or a table row. `n_tok` counts the trunk's tokens and
+    `n_loose` the options outside it, whose places follow the trunk's.
+    `opt_tok` are the option tokens in the view's order; a number ask has none
+    and carries its range."""
 
     n_tok: int
     leaf_tok: np.ndarray
@@ -114,6 +152,7 @@ class Encoded:
     form: str
     lo: int = 0
     hi: int = 0
+    n_loose: int = 0
 
     @property
     def n_leaves(self) -> int:
@@ -123,23 +162,29 @@ class Encoded:
 # --- the closed records' rules --------------------------------------------------
 # kind of each field: sym, num, flag, player, alias, aliases, name, abil, value (read by
 # type), symnum (a map from a symbol to a number), nums (a short list of numbers by place),
-# cdmg (commander damage: a number for each owner and place), need (what is left of a cost:
+# cdmg (commander damage: a number for each owner and place), nodes (an ability's nodes with
+# their targets), manar (a count for each mana and restriction), choice (what was chosen for a
+# card, its names read by the card table), players (a set of seats), objects (references by
+# their place), need (what is left of a cost:
 # a count for each symbol and the generic amount), or a reason in brackets for a field that
 # is no input.
 
 GLOB_RULES = {"turn": "num", "ph": "sym", "ap": "player", "mono": "player", "init": "player",
-              "day": "sym"}
+              "day": "sym", "first": "player", "xt": "flag"}
 PLAYER_RULES = {"life": "num", "hand": "num", "lib": "num", "cmdcast": "nums", "lands": "num",
-                "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "cdmg"}
+                "cnt": "symnum", "mana": "symnum", "lost": "value", "cdmg": "cdmg", "speed": "num", "ring": "num",
+                "manar": "manar", "landmax": "num", "handmax": "num", "xturns": "num"}
 CARD_RULES = {"z": "sym", "c": "player", "o": "player", "tap": "flag", "sick": "flag",
               "tok": "flag", "fd": "flag", "ph": "flag", "hid": "flag", "cnt": "symnum", "dmg": "num",
-              "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "value",
+              "att": "alias", "atk": "value", "blk": "aliases", "n": "name", "cho": "choice",
+              "attp": "player", "prot": "player", "link": "value", "room": "sym", "lvl": "num", "st": "value", "goad": "players",
               "pt": "nums", "e": "[self]", "top": "num",
               # a card's public types, colours and keywords where they are not its name's row's: a face-down
               # card's, or a face-up card's an effect changed (interface version 6, point 4); with `ty` present,
               # an absent `col` or `kw` is none, which the `ty` leaf itself tells the network
               "ty": "value", "col": "value", "kw": "value"}
-STACK_RULES = {"e": "alias", "c": "player", "ak": "abil", "face": "value", "occ": "value", "tgt": "value"}
+STACK_RULES = {"e": "alias", "c": "player", "ak": "abil", "face": "value", "occ": "value", "nodes": "nodes",
+               "x": "num", "paid": "symnum"}
 ASK_RULES = {"t": "num", "ph": "sym", "p": "[the seat itself]", "cb": "sym", "step": "sym",
              "form": "sym", "min": "num", "max": "num", "rep": "flag", "lo": "num", "hi": "num",
              "forced": "flag", "skip": "sym", "ai": "num", "att": "num", "q": "sym",
@@ -147,7 +192,7 @@ ASK_RULES = {"t": "num", "ph": "sym", "p": "[the seat itself]", "cb": "sym", "st
              "call": "[joins the seat's answers of one engine call; the reader's]",
              "par": "[the call an ask's call was made inside; no reader uses it]",
              "act": "[marks the open action's events]", "host": "alias", "ak": "abil", "face": "value",
-             "subj": "value", "opts": "[option tokens]", "obs": "[the observation's tokens]",
+             "subj": "value", "about": "objects", "opts": "[option tokens]", "obs": "[the observation's tokens]",
              "out": "[the excluded answers: closed in the decoder's mask, and on each option a flag]",
              "trunc": "value",
              "cond": "[whole: a flag; budget: a number here and one on each option]"}
@@ -159,7 +204,7 @@ HEADER_RULES = {"fmt": "sym", "seats": "num", "knows_list": "flag", "cmd": "[on 
                 "caps": "symnum", "stops": "[the environment's, contracts 2.10.4]", "asks": "value"}
 OBS_RULES = ("glob", "players", "ents", "stack", "rest")
 PENDING_RULES = {"cb": "sym", "step": "sym", "form": "sym", "host": "alias", "ak": "abil",
-                 "subj": "value", "ai": "num", "att": "num", "ci": "num", "catt": "num", "q": "sym",
+                 "face": "value", "subj": "value", "about": "objects", "ai": "num", "att": "num", "ci": "num", "catt": "num", "q": "sym",
                  "picks": "[a token each]", "num": "num"}
 
 
@@ -177,6 +222,7 @@ class Encoder:
 
     def __post_init__(self) -> None:
         self._h: dict[str, tuple[int, int]] = {}
+        self._past = False              # an event's value is being read: a place on the stack is not the present one
 
     # --- leaves ---------------------------------------------------------------
 
@@ -211,7 +257,11 @@ class Encoder:
         if row is None and " // " in name:
             # the card table names a split card by its first face (anvil.encoder.cardtext)
             row = self.tables.card_row.get(name.split(" // ")[0])
-        if row is None:
+        if row is None and name in self.tables.face_row:
+            # A path of its own: the row's text begins with the card's front, and this is not it.
+            self.counts["name_of_another_face"] += 1
+            self._leaf(tok, CARD, f"{path}.other_face", row=self.tables.face_row[name])
+        elif row is None:
             self.counts["name_outside_table"] += 1
             self._sym(tok, path, name)
         else:
@@ -265,7 +315,10 @@ class Encoder:
             stack = bool(rest.pop("stk", None)) | (rest.get("ns") == "stack")
             if "ns" in rest:
                 self._sym(tok, f"{path}.ns", rest.pop("ns"))
-            if stack and isinstance(rest.get("at"), int):
+            if self._past and "at" in rest:
+                # An event names a stack entry by the place it had then: the pointer goes by its host.
+                self._num(tok, f"{path}.at", rest.pop("at"))
+            elif stack and isinstance(rest.get("at"), int):
                 # A stack entry named by its place: the pointer is to that entry and no other of its host.
                 rest.pop("e", None)
                 self._stack_at(tok, f"{path}.e", rest.pop("at"))
@@ -285,14 +338,19 @@ class Encoder:
                     self._sym(tok, f"{path}.sy:{space}", sy)
             if "lit" in rest:
                 self._sym(tok, f"{path}.lit", rest.pop("lit"))
+            if "nodes" in rest:
+                self._nodes(tok, f"{path}.nodes", rest.pop("nodes"))
             for k, x in rest.items():
                 self._value(tok, f"{path}.{k}", x)
         elif isinstance(v, list):
             # A token is the sum of its leaves, so the fields of two records in
             # one list would be told apart by nothing: a list of records or of
             # tuples keeps each element's place in the path. A list of plain
-            # values is a set and has none.
-            if any(isinstance(x, (list, dict)) for x in v):
+            # values is a set and has none, and so is a list of references.
+            if v and all(isinstance(x, dict) and x and REFERENCE.issuperset(x) for x in v):
+                for x in v:
+                    self._value(tok, f"{path}[]", x)
+            elif any(isinstance(x, (list, dict)) for x in v):
                 for i, x in enumerate(v):
                     if i >= LIST_INDEX_MAX:
                         self.counts["list_place_shared"] += 1
@@ -347,8 +405,48 @@ class Encoder:
                               x["n"])
             elif rule == "need":
                 self._need(tok, path, v)
+            elif rule == "nodes":
+                self._nodes(tok, path, v)
+            elif rule == "manar":
+                for x in v:
+                    if set(x) != {"m", "n", "r"}:
+                        raise Unread(f"{path}: fields {sorted(x)} have no rule")
+                    self._num(tok, f"{path}.{x['m']}:{x['r']}", x["n"])
+            elif rule == "choice":
+                for key, x in v.items():
+                    if key == CHOSEN_NAMES:
+                        for name in x:
+                            self._name(tok, f"{path}.{key}[]", name)
+                    else:
+                        self._value(tok, f"{path}.{key}", x)
+            elif rule == "players":
+                for x in v:
+                    self._player(tok, f"{path}[]", x)
+            elif rule == "objects":
+                self._objects(tok, path, v)
             elif not rule.startswith("["):
                 raise Unread(f"{what}: rule {rule!r} of field {k!r} is not a rule")
+
+    def _objects(self, tok: int, path: str, v: list[Any]) -> None:
+        """References whose places say what each is: a callback's objects, a node's targets."""
+        for i, x in enumerate(v):
+            if i >= LIST_INDEX_MAX:
+                self.counts["list_place_shared"] += 1
+            self._value(tok, f"{path}[{min(i, LIST_INDEX_MAX)}]", x)
+
+    def _nodes(self, tok: int, path: str, v: list[dict[str, Any]]) -> None:
+        """An ability's nodes in resolution order: each one's key, its targets in the order
+        chosen, and each target's share of a divided amount under the target's own path, so
+        that a target is read with its node and a share with its target."""
+        for i, node in enumerate(v):
+            extra = set(node) - C.NODE_FIELDS
+            if extra:
+                raise Unread(f"{path}: fields {sorted(extra)} have no rule")
+            at = f"{path}[{min(i, LIST_INDEX_MAX)}]"
+            self._abil(tok, f"{at}.ak", node["ak"])
+            self._objects(tok, f"{at}.tgt", node.get("tgt", []))
+            for j, share in enumerate(node.get("div", [])):
+                self._num(tok, f"{at}.tgt[{min(j, LIST_INDEX_MAX)}].div", share)
 
     def _need(self, tok: int, path: str, v: list[dict[str, Any]]) -> None:
         """What is left to pay is a multiset: a count for each symbol and the generic amount."""
@@ -380,6 +478,7 @@ class Encoder:
     def _encode(self, pos: Position) -> Encoded:
         self._lt, self._lk, self._lp, self._ln, self._lr = [], [], [], [], []
         self._n = 0
+        self._past = False
         self._seat, self._seats = pos.seat, pos.header["seats"]
         ask = pos.ask
         obs = ask.get("obs")
@@ -444,8 +543,9 @@ class Encoder:
             t = self._token("player")
             self._player(t, "player", i)
             self._record(t, "player", p, PLAYER_RULES)
-            for name in pos.header["cmd"][i]:
-                self._name(t, "player.cmd[]", name)
+            for k, name in enumerate(pos.header["cmd"][i]):
+                # The place `cmdcast` and `cdmg` count a commander by (interface version 7, point 16).
+                self._name(t, f"player.cmd[{min(k, LIST_INDEX_MAX)}]", name)
         for i, c in enumerate(ents):
             t = self._token("card")
             self._record(t, "card", c, CARD_RULES)
@@ -485,7 +585,9 @@ class Encoder:
                 self._sym(t, "event.open_action", 1)
             if "call" in e:
                 self._sym(t, "event.of_call", 1)
+            self._past = True
             self._value(t, f"event.f:{e['kind']}", e.get("f") or {})
+            self._past = False
         for i, item in enumerate(pos.pending):
             picks = item.get("picks")
             ctx = {k: v for k, v in item.items() if k != "picks"}
@@ -499,10 +601,16 @@ class Encoder:
                     continue
                 self._num(t, "pending.place", j)
                 self._option(t, "pending.pick", opt)
-        opt_tok = []
         opts = ask.get("opts", [])
+        opt_tok = [0] * len(opts)
         nums = [o["id"]["num"] for o in opts if "num" in o["id"]]
-        for i, opt in enumerate(opts):
+        # The options that are names come last, each a loose token past the trunk's, and the trunk is told how
+        # many there are.
+        names = [i for i, o in enumerate(opts) if "sy" in o["id"] and o["id"].get("sp") in self.tables.card_spaces]
+        if names:
+            self._num(a, "ask.names", len(names))
+        for i in sorted(range(len(opts)), key=set(names).__contains__):
+            opt = opts[i]
             t = self._token("option")
             self._option(t, "opt", opt)
             if budget:
@@ -514,17 +622,18 @@ class Encoder:
                 self._num(t, "opt.out.in", held)
             if "num" in opt["id"]:
                 self._range(t, "opt", opt["id"]["num"], min(nums), max(nums))
-            opt_tok.append(t)
-        if self._n > self.limits.tokens:
-            raise OverLimit(f"{self._n} tokens")
+            opt_tok[i] = t
+        n_tok = self._n - len(names)
+        if n_tok > self.limits.tokens:
+            raise OverLimit(f"{n_tok} tokens")
         if len(self._lt) > self.limits.leaves:
             raise OverLimit(f"{len(self._lt)} leaves")
         self.counts["positions"] += 1
         return Encoded(
-            self._n, np.asarray(self._lt, np.int32), np.asarray(self._lk, np.int8),
+            n_tok, np.asarray(self._lt, np.int32), np.asarray(self._lk, np.int8),
             np.asarray(self._lp, np.int32).reshape(-1, 2), np.asarray(self._ln, np.float32),
             np.asarray(self._lr, np.int32), a, np.asarray(opt_tok, np.int32), ask["form"],
-            int(ask.get("lo", 0)), int(ask.get("hi", 0)))
+            int(ask.get("lo", 0)), int(ask.get("hi", 0)), len(names))
 
     def _option(self, tok: int, path: str, opt: dict[str, Any]) -> None:
         extra = set(opt) - set(OPTION_RULES)
@@ -564,7 +673,7 @@ def network_input(e: Encoded) -> tuple:
     encodings are one input when each token holds the same leaves."""
     order = np.lexsort((e.leaf_row, e.leaf_num, e.leaf_path[:, 1], e.leaf_path[:, 0], e.leaf_kind,
                         e.leaf_tok))
-    return (e.n_tok, e.ask_tok, e.form, e.lo, e.hi, e.opt_tok.tobytes(), e.leaf_tok[order].tobytes(),
+    return (e.n_tok, e.n_loose, e.ask_tok, e.form, e.lo, e.hi, e.opt_tok.tobytes(), e.leaf_tok[order].tobytes(),
             e.leaf_kind[order].tobytes(), e.leaf_path[order].tobytes(), e.leaf_num[order].tobytes(),
             e.leaf_row[order].tobytes())
 

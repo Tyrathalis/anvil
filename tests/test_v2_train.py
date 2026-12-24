@@ -65,7 +65,7 @@ def corpus(recipe: train.Recipe, **kw) -> train.Corpus:
 
 def recipe(**kw) -> train.Recipe:
     base = dict(batch=8, steps=3, constant=8.0, value_constant=8.0, lr=1e-2, warmup=4,
-                span=8, grad_rows_every=2, chunk=5)
+                span=8, grad_rows_every=2, chunk=5, max_fallback_share=1.0)
     return train.Recipe(**{**base, **kw})
 
 
@@ -108,12 +108,33 @@ def test_a_steps_sample_is_a_function_of_the_salt_and_the_counters():
 def test_imitation_fits_the_teachers_answers():
     # One step's loss is one batch of eight asks and moves with which asks they are: the fit is read on the
     # median of the first steps and of the last.
-    r = recipe(steps=200)
+    # At the other tests' rate of 1e-2 the fit is unstable late; at this one three seeds in three reach zero.
+    r = recipe(steps=200, lr=3e-3)
     t = train.Trainer(small_net(), r, corpus(r))
     nll = [t.step()["nll_per_pick"] for _ in range(r.steps)]
     assert statistics.median(nll[-40:]) < statistics.median(nll[:10]) * 0.5
     assert t.fit["value"]["served"] and all(rec["decisions"] > 0 for rec in t.fit.values())
     assert set(t.fit) - {"value"} == {e.task for e in t.corpus.examples if t.learns(e) and e.task}
+
+
+def test_a_corpus_takes_no_outcome_from_a_game_over_the_recipes_shares():
+    """`O-193`: the shares are the recipe's. The fixture's seat 0 has faults among its choices."""
+    loose, tight = (corpus(recipe(max_fallback_share=x), n=1, teacher=False) for x in (1.0, 0.0))
+    assert [t.score for t in loose.tracks] == [1.0, 0.0] and tight.tracks[0].score is None
+    assert tight.skipped["outcome_void:fallback"] >= 1 and not loose.skipped["outcome_void:fallback"]
+    assert len(tight.examples) == len(loose.examples)
+    assert 0 not in train.Trainer(small_net(), recipe(source="outcome", max_fallback_share=0.0), tight)._tracks
+    with pytest.raises(ValueError):
+        recipe(max_handover_share=1.5)
+    # an answer that was not drawn at temperature 1 has no ratio the outcome could use
+    hot = frames(1, teacher=False)
+    for x in hot[0].records:
+        if "mdl" in x:
+            x["mdl"]["temp"] = 0.5
+    warm = train.Corpus.from_frames(hot, tables(), recipe(), ref={"run": "fixture"})
+    assert warm.skipped["not_drawn_at_temperature_one"] > 0
+    assert train.Trainer(small_net(), recipe(source="outcome"), warm)._tracks == []
+    assert any(not e.chosen for e in loose.examples) and all(e.weightless for e in loose.examples if not e.chosen)
 
 
 def test_the_outcome_source_steps_on_whole_games_in_order():

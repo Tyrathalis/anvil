@@ -4,7 +4,7 @@ ADR-0144, point 1. The prose is docs/design/v2-contracts.md; these files are its
 executable form, and docs/design/v2-interface.md says what each fixes:
 
 - `wire.proto`: the bridge's wire schema, an envelope around store records.
-- `store.schema.json`: a game frame's records, schema version 6.
+- `store.schema.json`: a game frame's records, schema version 7.
 - `callbacks.yaml`: every engine callback and cost part, with its pick form and task.
 - `events.yaml`: the event kinds, the engine's and the ones the fork adds.
 - `engine_*.txt`: the engine's own lists at the pin (scripts/v2_engine_callbacks.py).
@@ -27,8 +27,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Iterable
 
-INTERFACE_VERSION = 6
-STORE_SCHEMA = 6
+INTERFACE_VERSION = 7
+STORE_SCHEMA = 7
 HERE = Path(__file__).resolve().parent
 
 # The ability key the fork writes for every ability of a face-down card a seat may not know (V2Frame.akField,
@@ -140,6 +140,11 @@ def ask_row(dec: dict[str, Any]) -> dict[str, Any] | None:
         if ask["step"] == step:
             return {"d": row["d"], **ask}
     return {"d": row["d"]} if row["d"] == "unenumerated" else None
+
+
+def reads_hidden(cb: str) -> bool:
+    """Whether the heuristic's answer to a callback reads cards the seat may not know."""
+    return bool(catalogue()["callbacks"].get(cb, {}).get("stock_reads_hidden"))
 
 
 def task_of(dec: dict[str, Any]) -> str | None:
@@ -261,16 +266,57 @@ def _out_sets(dec: dict[str, Any]) -> set[tuple[int, ...]]:
     return {tuple(sorted(o)) for o in dec.get("out", ())}
 
 
-def _completions(m: int, n: int, lo: int, top: int, rep: bool, cap: int) -> int:
-    """The whole answers of a set (or one) ask that hold `m` given picks: the sets of `lo`..`top` of `n`
-    options, or with `rep` the multisets, counted until the count passes `cap`."""
-    total = 0
-    for k in range(max(lo, m), top + 1):
-        r = k - m
-        total += math.comb(n + r - 1, r) if rep else math.comb(n - m, r)
-        if total > cap:
-            break
-    return total
+def _completions(dec: dict[str, Any], picks: list[int], cap: int) -> int:
+    """The whole answers of a set, one or order ask that hold `picks`, by its
+    sizes and its budget and without `out`, counted until the count passes
+    `cap`. An answer is a set of options, or a multiset with `rep`."""
+    n, rep = len(dec["opts"]), dec["form"] == "set" and bool(dec.get("rep"))
+    lo, top = _sizes(dec)
+    m = len(picks)
+    budget = (dec.get("cond") or {}).get("budget")
+    if budget is None:
+        total = 0
+        for k in range(max(lo, m), top + 1):
+            total += math.comb(n + k - m - 1, k - m) if rep else math.comb(n - m, k - m)
+            if total > cap:
+                break
+        return total
+    w = budget["w"]
+    left = budget["total"] - sum(w[i] for i in picks)
+    if left < 0:
+        return 0
+    # ways[(r, u)]: the ways to add r more picks that weigh u, over the options taken into account so far.
+    ways: collections.Counter[tuple[int, int]] = collections.Counter({(0, 0): 1})
+    for i in range(n):
+        if not rep and i in picks:
+            continue
+        most = top - m if rep else 1
+        new: collections.Counter[tuple[int, int]] = collections.Counter()
+        for (r, u), c in ways.items():
+            for times in range(min(most, top - m - r) + 1):
+                if u + times * w[i] > left:
+                    break
+                new[r + times, u + times * w[i]] += c
+        ways = new
+    return min(cap + 1, sum(c for (r, _), c in ways.items() if m + r >= lo))
+
+
+def _sizes(dec: dict[str, Any]) -> tuple[int, int]:
+    """The least and the most picks an answer can have."""
+    n = len(dec["opts"])
+    if dec["form"] == "order":
+        return n, n
+    return dec["min"], dec["max"] if dec["form"] == "set" and dec.get("rep") else min(dec["max"], n)
+
+
+def _legal_out(dec: dict[str, Any]) -> list[tuple[int, ...]]:
+    """The excluded answers that the ask's sizes and budget allow: only these
+    take something from the count of whole answers."""
+    lo, top = _sizes(dec)
+    rep = dec["form"] == "set" and bool(dec.get("rep"))
+    budget = (dec.get("cond") or {}).get("budget")
+    return [o for o in _out_sets(dec) if lo <= len(o) <= top and (rep or len(set(o)) == len(o))
+            and (budget is None or sum(budget["w"][i] for i in o) <= budget["total"])]
 
 
 def _holds(whole: tuple[int, ...], part: list[int]) -> bool:
@@ -286,49 +332,34 @@ def open_picks(dec: dict[str, Any], picks: list[int]) -> tuple[list[int], bool]:
     this (the charter's decision 3), and a decision record's "options open at
     that pick" are these (contracts 4.4.1).
 
-    An answer a failed prefix excludes (`out`, interface version 6, point 1)
-    is no answer: the stop is closed while the picks are an excluded answer,
-    and a pick is closed where every whole answer that holds it is excluded,
-    at any depth (the fork's `V2Ask.open`, by the same count), so the
-    trainer, the server, the fork and the frame check mask alike."""
-    form = dec["form"]
-    if form == "number":
+    **A pick is open exactly where some whole legal answer holds it with the
+    picks before it.** A whole legal answer has a size the ask allows, weighs
+    no more than its budget (`cond.budget`) and is not excluded (`out`). The
+    three are judged together, so no pick leads to a place with no way on: the
+    answers that hold the picks are counted under the sizes and the budget,
+    and the pick is closed where every one of them is excluded. The stop is
+    open where the picks are themselves a whole legal answer. The trainer, the
+    server, the frame check and the fork (`V2Ask.open`) mask alike."""
+    if dec["form"] == "number":
         raise ValueError("a number ask has no picks")
-    n = len(dec["opts"])
-    hi = n if form == "order" else dec["max"]
-    lo = n if form == "order" else dec["min"]
-    out = _out_sets(dec)
-    if len(picks) >= hi:
-        return [], tuple(sorted(picks)) not in out
-    taken = set() if (form == "set" and dec.get("rep")) else set(picks)
-    still = [i for i in range(n) if i not in taken]
-    if out:
-        rep_ = form == "set" and bool(dec.get("rep"))
-        top = hi if rep_ else min(hi, n)
-        size_ok = [o for o in out if lo <= len(o) <= top and (rep_ or len(set(o)) == len(o))]
+    lo, top = _sizes(dec)
+    budget = (dec.get("cond") or {}).get("budget")
+    may_end = (len(picks) >= lo and tuple(sorted(picks)) not in _out_sets(dec)
+               and (budget is None or sum(budget["w"][i] for i in picks) <= budget["total"]))
+    if len(picks) >= top:
+        return [], may_end
+    taken = set() if (dec["form"] == "set" and dec.get("rep")) else set(picks)
+    still = [i for i in range(len(dec["opts"])) if i not in taken]
+    if budget is not None or dec.get("out"):
+        out = _legal_out(dec)
 
         def kept(i: int) -> bool:
             nxt = picks + [i]
-            held = sum(1 for o in size_ok if _holds(o, nxt))
-            return held == 0 or _completions(len(nxt), n, lo, top, rep_, held) > held
+            held = sum(1 for o in out if _holds(o, nxt))
+            return _completions(dec, nxt, held) > held
 
         still = [i for i in still if kept(i)]
-    budget = (dec.get("cond") or {}).get("budget")
-    if budget:
-        w = budget["w"]
-        left = budget["total"] - sum(w[i] for i in picks)
-        need = max(0, lo - len(picks) - 1)       # picks still owed after the next one
-
-        def can_finish(i: int) -> bool:
-            if w[i] > left:
-                return False
-            rest = sorted(w[j] for j in still if dec.get("rep") or j != i)
-            if dec.get("rep"):
-                return need == 0 or (bool(rest) and w[i] + need * rest[0] <= left)
-            return len(rest) >= need and w[i] + sum(rest[:need]) <= left
-
-        still = [i for i in still if can_finish(i)]
-    return still, len(picks) >= lo and tuple(sorted(picks)) not in out
+    return still, may_end
 
 
 def decoder_steps(dec: dict[str, Any], picks: list[int]) -> int:
@@ -370,11 +401,16 @@ def validate(record: dict[str, Any]) -> None:
     jsonschema.Draft202012Validator(store_schema()).validate(record)
 
 
-def unmarked_refs(dec: dict[str, Any]) -> list[int]:
+def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> list[int]:
     """The cards an ask names, outside an option's identity, that its
     observation does not show the asking seat and that carry no `see`. The
     fork writes `see` on every such reference; one without it would reach the
-    seat as a card it knows."""
+    seat as a card it knows. `met` holds each card the frame has
+    shown in a public zone, true where that is the last place it was: a token
+    that died is named as any public thing is. One that has since left for a
+    hidden zone is named as it was, and its reference says so by its `sg`
+    (interface version 7, point 3)."""
+    met = met or {}
     obs = dec.get("obs") or {}
     shown = {c["e"] for c in obs.get("ents", [])
              if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
@@ -387,7 +423,7 @@ def unmarked_refs(dec: dict[str, Any]) -> list[int]:
         elif isinstance(v, dict):
             # A reference to a stack entry names it by its host and its place: the entry is public.
             if (isinstance(v.get("e"), int) and "see" not in v and v.get("ns") != "stack"
-                    and v["e"] not in shown):
+                    and v["e"] not in shown and not (met.get(v["e"]) or v["e"] in met and "sg" in v)):
                 found.append(v["e"])
             for x in v.values():
                 walk(x)
@@ -395,8 +431,9 @@ def unmarked_refs(dec: dict[str, Any]) -> list[int]:
     for o in dec.get("opts", []):
         walk([o.get("occ"), o.get("f")])
     for st in obs.get("stack", []):
-        walk([st.get("occ"), st.get("tgt")])
-    walk(dec.get("subj"))
+        walk([st.get("occ"), st.get("nodes")])
+    walk([c.get("link") for c in obs.get("ents", [])])
+    walk([dec.get("subj"), dec.get("about")])
     return found
 
 
@@ -435,8 +472,8 @@ def misplaced_stack_refs(dec: dict[str, Any]) -> list[tuple[int, Any]]:
     obs = dec.get("obs")
     if not obs:
         return []                # a forced ask carries no observation to place its options in
-    refs = [o["id"] for o in dec.get("opts", [])]
-    refs += [t for st in obs.get("stack") or () for t in st.get("tgt") or ()]
+    refs = [o["id"] for o in dec.get("opts", [])] + list(dec.get("about") or ())
+    refs += [t for st in obs.get("stack") or () for node in st.get("nodes") or () for t in node.get("tgt") or ()]
     out = []
     for ident in refs:
         if ident.get("ns") != "stack":
@@ -478,7 +515,9 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     turn and phase, before one of the seat's actions closes, may carry the
     count. A call made
     inside another names it (`par`), on every ask alike. An action is one
-    seat's and one attempt's. An `undo` or a `rollback` closes an action as a
+    seat's and one attempt's. On a recorded heuristic seat a play that stood was
+    given to the model's road first, and a `replay` or a `replay_failed` names
+    its asks (`_check_replay`); a name choice is marked `reads_hidden`. An `undo` or a `rollback` closes an action as a
     `commit` does, for the action's seat and attempt and with every ask of it
     answered, and every action that took an option other than the pass is
     closed. Every ask has an answer, but for the one a stopped or a crashed
@@ -500,7 +539,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     closed: set[int] = set()
     calls: dict[Any, dict[str, Any]] = {}               # a call's seat, callback, last step and attempt count
     redone: set[int] = set()
+    asked: dict[int, dict[str, Any]] = {}               # every ask by its count
+    replayed: set[int] = set()                          # the asks a replay's mark names
+    stood: set[int] = set()                             # the actions a commit closed
     last_call: int | None = None                        # the call of the last ask
+    met: dict[int, bool] = {}                           # the cards once in a public zone: whether they are yet
     refused: dict[tuple[int, str], dict[str, Any]] = {}  # (seat, callback) -> the refused calls a new call owes
     last_t = 0
     if sum(r.get("k") == "end" for r in records) > 1:
@@ -515,6 +558,11 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if r["t"] < last_t:
                 bad.append(f"turn {r['t']} after turn {last_t}")
             last_t = max(last_t, r["t"])
+        if k == "ev" and r["kind"] == "CardChangeZone":
+            e, was, now = (r["f"].get("card") or {}).get("e"), *(
+                (r["f"].get(x) or {}).get("z") not in HIDDEN_ZONES for x in ("from", "to"))
+            if e is not None and (was or now):
+                met[e] = now
         if k == "dec":
             if not 0 <= r["p"] < len(game["players"]):
                 bad.append(f"ask {r['s']}: seat {r['p']} is not in the game")
@@ -522,12 +570,15 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if r["s"] <= last_s:
                 bad.append(f"ask {r['s']} is out of order")
             last_s = r["s"]
-            waiting[r["s"]] = r
+            waiting[r["s"]] = asked[r["s"]] = r
             bad += [f"ask {r['s']}: {b}" for b in check_ask(r)]
             if not (r.get("forced") or r.get("obs")):
                 bad.append(f"ask {r['s']}: a decision with no observation")
-            if r.get("obs") and unmarked_refs(r):
-                bad.append(f"ask {r['s']}: names cards {unmarked_refs(r)} the seat is not shown, with no `see`")
+            for c in (r.get("obs") or {}).get("ents", []):
+                if c["z"] not in HIDDEN_ZONES or c["e"] in met:
+                    met[c["e"]] = c["z"] not in HIDDEN_ZONES
+            if r.get("obs") and unmarked_refs(r, met):
+                bad.append(f"ask {r['s']}: names cards {unmarked_refs(r, met)} the seat is not shown, with no `see`")
             if r.get("obs") and unshown_options(r):
                 bad.append(f"ask {r['s']}: offers cards {unshown_options(r)} its observation does not show the seat")
             if misplaced_stack_refs(r):
@@ -570,6 +621,8 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if (r["by"] == "forced") == unforced:
                 bad.append(f"answer {r['s']}: answerer {r['by']} on an ask that is "
                            f"{'a decision' if unforced else 'forced'}")
+            if r["by"] == "stock" and reads_hidden(dec["cb"]) and not r.get("reads_hidden"):
+                bad.append(f"answer {r['s']}: the heuristic's answer to {dec['cb']} is not marked reads_hidden")
             if r["by"] == "model" and seat != "model":
                 bad.append(f"answer {r['s']}: the model answered a seat that is not its own")
             if r["by"] == "stock" and seat != "stock":
@@ -614,9 +667,13 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
             if r["act"] in closed:
                 bad.append(f"action {r['act']} is closed twice")
             closed.add(r["act"])
+            if r["m"] == "commit":
+                stood.add(r["act"])
             # A refused call inside an action is not asked again once the action is closed.
             for key in [key for key in refused if key[0] == r.get("p")]:
                 del refused[key]
+        elif k == "mark" and r["m"] in REPLAYS:
+            bad += _check_replay(r, game, asked, waiting, acts, replayed)
         elif k == "mark" and r["m"] == "redo":
             call = calls.get(r.get("call"))
             if call is None:
@@ -656,6 +713,9 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
     if ended in ENDS_ON_AN_ASK and left and left[-1] == max(acts):
         left.pop()
     bad += [f"action {a} is a play and is not closed" for a in left]
+    bad += [f"action {a} is a recorded play that stood, and no replay mark names its asks" for a in sorted(stood)
+            if a in acts and acts[a].get("play") and game["players"][acts[a]["p"]]["ans"] == "stock"
+            and acts[a]["first"] not in replayed]
     if not bad:
         bad += refusals(records)
     return bad
@@ -664,6 +724,34 @@ def check_frame(records: list[dict[str, Any]]) -> list[str]:
 # The marks that close an action, and the causes of an end that may leave one ask open.
 CLOSES = ("commit", "undo", "rollback")
 ENDS_ON_AN_ASK = ("stop", "crash", "loop_cap")
+# The marks that say how the model's road played what a recorded heuristic seat decided (interface version 7).
+REPLAY_FAILED = "replay_failed"
+REPLAYS = ("replay", REPLAY_FAILED)
+
+
+def _check_replay(r: dict[str, Any], game: dict[str, Any], asked: dict[int, dict[str, Any]],
+                  waiting: dict[int, dict[str, Any]], acts: dict[Any, dict[str, Any]],
+                  replayed: set[int]) -> list[str]:
+    """What is wrong with a replay's mark. It names the asks of a recorded
+    seat from its `from` to its `s`: answered, named by no other replay, and
+    whole actions."""
+    what, seat = f"a {r['m']} at ask {r['s']}", r.get("p")
+    first = r.get("from")
+    if not isinstance(first, int) or (asked.get(first) or {}).get("p") != seat or first > r["s"]:
+        return [f"{what} whose first ask {first} is no earlier ask of seat {seat}"]
+    bad = []
+    if game["players"][seat]["ans"] != "stock":
+        bad.append(f"{what} for seat {seat}, which is no recorded seat")
+    named = {s for s, d in asked.items() if first <= s <= r["s"] and d["p"] == seat}
+    if named & set(waiting):
+        bad.append(f"{what} over asks {sorted(named & set(waiting))}, which have no answer")
+    if named & replayed:
+        bad.append(f"{what} over asks {sorted(named & replayed)}, which another replay names")
+    for a in {asked[s]["act"] for s in named if "act" in asked[s]}:
+        if not set(acts[a]["asks"]) <= named:
+            bad.append(f"{what} names a part of action {a}")
+    replayed |= named
+    return bad
 
 
 def _check_call(r: dict[str, Any], calls: dict[Any, dict[str, Any]], redone: set[int],
@@ -735,12 +823,13 @@ def view_obs(obs: dict[str, Any], seat: int) -> dict[str, Any]:
             continue                # point 11: no library card the seat cannot place
         out = {k: v for k, v in ent.items() if k not in ("vis", "ordv")}
         if not sees(ent, seat):
-            for k in ("n", "cho") + (("e",) if ent["z"] in HIDDEN_ZONES else ()):
+            for k in CARD_KNOWN + (("e",) if ent["z"] in HIDDEN_ZONES else ()):
                 out.pop(k, None)
+            _shut_doors(out)
             out["hid"] = 1
         if "top" in ent and seat not in ent.get("ordv", ent.get("vis", [])):
             out.pop("top")
-        ents.append(out)
+        ents.append(_strip(out, seat) if "link" in out else out)
     out_obs = {**obs, "ents": ents}
     if "rest" in obs:
         out_obs["rest"] = [{k: v for k, v in x.items() if k != "s"}
@@ -756,6 +845,14 @@ def _strip(value: Any, seat: int) -> Any:
             return {"hid": 1}
         return {k: _strip(v, seat) for k, v in value.items() if k != "see"}
     return value
+
+
+def _shut_doors(ent: dict[str, Any]) -> None:
+    """Take the marks that name a face from a card the seat does not know."""
+    if "st" in ent:
+        ent["st"] = [m for m in ent["st"] if not m.startswith(DOOR)]
+        if not ent["st"]:
+            del ent["st"]
 
 
 SHOWN_KINDS = ("Shown", "Value")
@@ -801,18 +898,24 @@ def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, 
 
 # A face-down card's power and toughness, types, colours and keywords are public (rule 708.2), and so are a
 # face-up card's where an effect changed them from its printed card's (interface version 6, point 4).
+# What the permanent is linked to is public, and each reference hides by its own `see` (interface version 7).
 CARD_PUBLIC = ("z", "c", "o", "tap", "sick", "tok", "fd", "ph", "cnt", "dmg", "att", "atk", "blk",
-               "pt", "ty", "col", "kw")
-CARD_KNOWN = ("n", "cho")
+               "pt", "ty", "col", "kw", "attp", "prot", "link", "st", "goad")
+# A dungeon's room and a Class's level say which card it is, as its name does.
+CARD_KNOWN = ("n", "cho", "room", "lvl")
+DOOR = "door:"                 # the marks (`st`) that name a face: a seat that does not know the card is not given them
 CARD_FIELDS = frozenset(CARD_PUBLIC + CARD_KNOWN + ("e", "vis", "top", "ordv", "sg"))
-PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg"))
-GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day"))
-STACK_FIELDS = frozenset(("e", "c", "ak", "face", "lbl", "occ", "tgt"))
+PLAYER_FIELDS = frozenset(("life", "hand", "lib", "cmdcast", "lands", "cnt", "mana", "lost", "cdmg",
+                           "speed", "ring", "manar", "landmax", "handmax", "xturns"))
+GLOB_FIELDS = frozenset(("turn", "ph", "ap", "mono", "init", "day", "first", "xt"))
+STACK_FIELDS = frozenset(("e", "c", "ak", "face", "lbl", "occ", "nodes", "x", "paid"))
+NODE_FIELDS = frozenset(("ak", "tgt", "div"))
+MANAR_FIELDS = frozenset(("m", "n", "r"))
 CDMG_FIELDS = frozenset(("o", "k", "n"))
 ASK_KEPT = ("t", "ph", "p", "cb", "step", "form", "min", "max", "rep", "lo", "hi",
             "forced", "skip", "ai", "att", "ci", "catt", "q")
 ASK_COND = ("budget", "whole")
-ASK_FIELDS = frozenset(ASK_KEPT + ("k", "s", "act", "call", "par", "need", "host", "ak", "face", "subj", "opts",
+ASK_FIELDS = frozenset(ASK_KEPT + ("k", "s", "act", "call", "par", "need", "host", "ak", "face", "subj", "about", "opts",
                                    "abil", "out", "trunc",
                                    "obs", "cond"))
 OPTION_FIELDS = frozenset(("id", "occ", "lbl", "f"))
@@ -859,6 +962,17 @@ class SeatView:
       owner and place.
     - An option's `f.n`, the count of alike sources it stands for, is kept: the
       sources are cards the observation shows the seat.
+    - A stack entry's and a cast's `nodes`, `x` and `paid` (interface version
+      7) are public, and a node's targets keep the order they were chosen in.
+      In an event a target on the stack is named by the place it had then.
+    - `first`, `xt`, `speed`, `ring`, `landmax`, `handmax`, `xturns`, `attp`,
+      `prot`, `st` and `goad` are public. `manar`
+      comes in the order of its keys. `link` is public and its references
+      hide one by one, as every reference does. `room`, `lvl` and an unlocked
+      door's mark say which card it is and are given with the name.
+    - `about` keeps the callback's order, and each reference hides as any does.
+    - A `replay` or a `replay_failed` mark and an answer's `reads_hidden` are
+      the trainer's: no seat is given either.
     - The game record's `asks` is in the header: it is a setting of what the
       seat is asked, the same for every seat.
     - A `redo` leaves the asked seat one `Refused` record that names the call,
@@ -878,7 +992,7 @@ class SeatView:
         self._sg: dict[int, int] = {}
         self._draw = random.Random(f"{game.get('g')}:{game.get('seed')}:{seat}")
         kinds = events()
-        self._fields = {k: set(v["fields"]) for part in ("bus", "added")
+        self._fields = {k: set(v["fields"]) | set(v.get("adds", ())) for part in ("bus", "added")
                         for k, v in kinds[part].items()}
         self._text = {k: set(v.get("text", ())) for part in ("bus", "added")
                       for k, v in kinds[part].items()}
@@ -1018,9 +1132,12 @@ class SeatView:
             shown = sees(ent, self.seat) or ent["z"] not in HIDDEN_ZONES
             if shown and (ent["e"], self._sg.get(ent["e"], 0)) not in self._alias:
                 what = {k: ent[k] for k in CARD_PUBLIC + (CARD_KNOWN if sees(ent, self.seat) else ())
-                        if k in ent and k not in ("att", "atk", "blk", "cho")}
+                        if k in ent and k not in ("att", "atk", "blk", "cho", "link")}
+                if not sees(ent, self.seat):
+                    _shut_doors(what)
                 fresh.append((json.dumps(what, sort_keys=True), ent["e"]))
         self._alias_by_sight(fresh)
+        self._meet([[ent.get("link") for ent in kept], obs.get("stack", [])])
         ents = []
         for ent in kept:
             known = sees(ent, self.seat)
@@ -1030,7 +1147,12 @@ class SeatView:
                 if "cho" in out:
                     out["cho"] = self._ref(out["cho"])
             else:
+                _shut_doors(out)
                 out["hid"] = 1
+            if "link" in out:
+                out["link"] = _cards_in_order(self._ref(out["link"]))
+            if "goad" in out:
+                out["goad"] = sorted(out["goad"])
             if known or ent["z"] not in HIDDEN_ZONES:
                 out["e"] = self._a(ent["e"])
             if "top" in ent and self.seat in ent.get("ordv", ent.get("vis", [])):
@@ -1051,10 +1173,16 @@ class SeatView:
                 for x in seen["cdmg"]:
                     _closed(x, CDMG_FIELDS, "commander damage")
                 seen["cdmg"] = sorted(seen["cdmg"], key=lambda x: (x["o"], x["k"]))
+            if "manar" in seen:
+                for x in seen["manar"]:
+                    _closed(x, MANAR_FIELDS, "restricted mana")
+                seen["manar"] = sorted(seen["manar"], key=lambda x: (x["m"], x["r"], x["n"]))
             players.append(seen)
         stack = []
         for st in obs.get("stack", []):
             _closed(st, STACK_FIELDS, "stack entry")
+            for node in st.get("nodes", ()):
+                _closed(node, NODE_FIELDS, "stack entry's node")
             stack.append(self._ref({k: v for k, v in st.items() if k != "lbl"}))
         out_obs: dict[str, Any] = {"glob": dict(obs["glob"]), "players": players,
                                    "ents": ents, "stack": stack}
@@ -1095,7 +1223,7 @@ class SeatView:
             out["need"] = sorted(dec["need"], key=lambda x: json.dumps(x, sort_keys=True))
         if dec.get("obs"):
             out["obs"] = self.obs(dec["obs"])
-        self._meet([dec.get("subj"), dec.get("opts")])
+        self._meet([dec.get("subj"), dec.get("about"), dec.get("opts")])
         if "host" in dec:
             out["host"] = self._a(dec["host"])
         if "ak" in dec:
@@ -1105,6 +1233,8 @@ class SeatView:
             out["face"] = self._ref(dec["face"])
         if "subj" in dec:
             out["subj"] = self._ref(dec["subj"])
+        if "about" in dec:
+            out["about"] = self._ref(dec["about"])
         if "opts" in dec:
             shown = []
             for i, o in enumerate(dec["opts"]):
@@ -1226,9 +1356,10 @@ def _cards_in_order(v: Any) -> Any:
     """A seat's view of an event with every list of cards in the order of the
     seat's aliases, hidden cards last. The engine lists a shown hand in the
     order the cards entered it and a set in the order of a hash; neither is
-    the seat's to see. A card's place in a library is in the observation."""
+    the seat's to see. A card's place in a library is in the observation. A
+    cast's nodes keep their targets in the order chosen, which is public."""
     if isinstance(v, dict):
-        return {k: _cards_in_order(x) for k, x in v.items()}
+        return {k: x if k == "nodes" else _cards_in_order(x) for k, x in v.items()}
     if isinstance(v, list):
         v = [_cards_in_order(x) for x in v]
         if v and all(isinstance(x, dict) and (isinstance(x.get("e"), int) or x == {"hid": 1}) for x in v):

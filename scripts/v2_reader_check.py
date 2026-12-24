@@ -88,7 +88,7 @@ def _changes(x: Any) -> list[Any]:
     if isinstance(x, (int, float)):
         return [x + 1, 0 if x else 7]
     if isinstance(x, str):
-        return [x + "~"]
+        return ["~" + x]             # at the front: a split card is read by its first face
     return ["~"]
 
 
@@ -120,7 +120,7 @@ def audit(enc: encode.Encoder, pos: store.Position, silent: Counter, exempt: Cou
                 seen = True              # the encoder refused the changed value: it read it
                 break
         if not seen:
-            if label in NAMES_ONLY or label.endswith((".e", ".act", ".call", ".e.[]")) or path[-1] == "e":
+            if label in NAMES_ONLY or label.startswith("header.stops.") or label.endswith((".e", ".act", ".call", ".e.[]")) or path[-1] == "e":
                 exempt[label] += 1
             else:
                 silent[label] += 1
@@ -140,7 +140,7 @@ def main() -> int:
     n = Counter()
     refused, unread, over, bad_answer = Counter(), Counter(), Counter(), Counter()
     by_task, by_form, by_who, outcomes = Counter(), Counter(), Counter(), Counter()
-    tokens, leaves, history, pending = [], [], [], []
+    tokens, loose, leaves, history, pending = [], [], [], [], []
     silent, exempt, tried = Counter(), Counter(), Counter()
     sample: list[store.Position] = []
     t0 = time.time()
@@ -183,6 +183,7 @@ def main() -> int:
                     n["decisions"] += 1
                     by_task[task] += 1
                     tokens.append(e.n_tok)
+                    loose.append(e.n_loose)
                     leaves.append(e.n_leaves)
                     history.append(len(pos.history))
                     pending.append(len(pos.pending))
@@ -208,7 +209,7 @@ def main() -> int:
         "refused": dict(refused), "unread": dict(unread), "over_limit": dict(over),
         "bad_answers": dict(bad_answer), "answerers": dict(by_who), "forms": dict(by_form),
         "decisions_by_task": dict(by_task.most_common()),
-        "tokens": dist(tokens), "leaves": dist(leaves), "history": dist(history),
+        "tokens": dist(tokens), "names_beside_the_trunk": dist(loose), "leaves": dist(leaves), "history": dist(history),
         "pending": dist(pending), "encoder": dict(enc.counts), "paths": len(enc.paths),
         "audit": {"positions": min(len(sample), args.audit), "scalars": sum(tried.values()),
                   "silent": dict(silent), "exempt": dict(exempt.most_common())},
