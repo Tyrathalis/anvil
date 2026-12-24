@@ -1038,3 +1038,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The change can touch play with the flags off,** where two such abilities compete. The forkcheck and the served games of `iter-405` in the chain's prove stage decide whether it does.
   - The read by task gives a verdict on one-sided tasks (`O-145`), as ruled 12-23.
   - **Surprised:** "one jar plays one seed the same way at every launch" was proven with the same games before each game in its process. An order by a process-wide id passes that proof and fails after a restart.
+
+- **12-24 03:29, `b1-v7-proofs-v7c` was stopped after its prove stage, and the chain is launched again** as `b1-v7-proofs-v7d` (fork `v2-v7` at `0d511d6e5c`, unpushed; `O-209`).
+  - **The engine's change of order moved play with the flags off.** The forkcheck was identical on 500 of 500 seeds, and 199 of 200 served games of `iter-405` were the same. In game 30 two copies of Icetill Explorer both let a land be played from the graveyard, and the two options changed places. The result of the game did not change. ADR-0025 asks for identical play, so the change is taken out.
+  - **The order is now set in v2's own listing** (`V2Opt.inOrderGranted`), which nothing runs with the flags off. A fork test on two Icetill Explorers fails without it.
+  - **The engine's own order is left for the next dataset boundary** (`O-219`): the heuristic can still pick either of two such options after a restart. The commit is `835d0bb268` on `v7-fix-perm`.
+  - **Surprised:** the forkcheck alone would have passed this change. Only the served games showed it.
