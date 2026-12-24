@@ -1052,3 +1052,5 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 
 - **12-24 07:36, three read-only surveys of the codebase are done, and a cleanup plan waits on the user** ([quality-pass.md](quality-pass.md); `O-220`). v2's library and the fork's v2 code are sound. 184 of the scripts, 23,080 lines, are spent, and the proof tools hold most of the duplication. Nothing was changed.
   - **Surprised:** an audit's trial does not put the loop counter back, where the judge's trial beside it does. The two were written as copies of one procedure.
+
+- **12-24, the user agreed the quality pass's first step** ([quality-pass.md](quality-pass.md); `O-220`, `O-039`): once version 7 is pinned, and after a tag, the 184 spent scripts, their tests, the unused modules, the proof tools of versions 4 to 6 and the old watcher with its timer are deleted.
