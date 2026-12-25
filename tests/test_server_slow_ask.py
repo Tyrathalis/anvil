@@ -31,10 +31,8 @@ def _slow_build(calls: list, delay: float = 0.2):
 
 
 def test_card_table_builds_once_under_concurrent_first_calls(monkeypatch):
-    import veto_knowability
-
     calls: list = []
-    monkeypatch.setattr(veto_knowability, "build_card_table", _slow_build(calls))
+    monkeypatch.setattr(sched_targets, "build_card_table", _slow_build(calls))
     monkeypatch.setattr(sched_targets, "_TABLE", None)
     got: list = []
     start = threading.Barrier(8)
@@ -68,10 +66,8 @@ class _Submit:
 
 
 def test_warmup_builds_the_card_table_only_for_a_schedule_checkpoint(monkeypatch, capsys):
-    import veto_knowability
-
     calls: list = []
-    monkeypatch.setattr(veto_knowability, "build_card_table", _slow_build(calls, delay=0.0))
+    monkeypatch.setattr(sched_targets, "build_card_table", _slow_build(calls, delay=0.0))
     monkeypatch.setattr(sched_targets, "_TABLE", None)
 
     plain = SimpleNamespace(feat=_Feat(), batcher=_Submit(), sched_serve=None)
@@ -86,12 +82,10 @@ def test_warmup_builds_the_card_table_only_for_a_schedule_checkpoint(monkeypatch
 
 
 def test_warmup_survives_a_card_table_error(monkeypatch, capsys):
-    import veto_knowability
-
     def boom():
         raise OSError("no Forge checkout")
 
-    monkeypatch.setattr(veto_knowability, "build_card_table", boom)
+    monkeypatch.setattr(sched_targets, "build_card_table", boom)
     monkeypatch.setattr(sched_targets, "_TABLE", None)
     be = SimpleNamespace(feat=_Feat(), batcher=_Submit(), sched_serve=object())
     ModelBackend.warmup(be)  # best-effort: logged, never fatal

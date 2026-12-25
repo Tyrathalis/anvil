@@ -8,14 +8,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from veto_knowability import (  # noqa: E402
+from veto_knowability import _static_applies, classify_window  # noqa: E402
+
+from anvil.pool.mana import (  # noqa: E402
     CardInfo,
     Cost,
     ProdUnit,
     _parse_script,
-    _static_applies,
     can_pay,
-    classify_window,
     cost_from_sa,
     parse_mana_cost,
 )

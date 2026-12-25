@@ -25,14 +25,35 @@ readout (m10-build-spec §5 family 5).
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import torch
 
-_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if str(_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS))
+
+def _observe_frames(obs_paths: list[str]) -> dict[int, tuple[dict, dict]]:
+    """job id (= obs game idx) -> (frame header, the window's wire dec)."""
+    from anvil.bridge.featurize import store_wire_hist
+    from anvil.store.trajectories import decode_frame
+
+    out: dict[int, tuple[dict, dict]] = {}
+    for path in obs_paths:
+        idx_path = str(path)[:-4] + ".idx.jsonl" if str(path).endswith(".zst") else str(path) + ".idx.jsonl"
+        data = Path(path).read_bytes()
+        for line in open(idx_path):
+            e = json.loads(line)
+            try:
+                header, decs, _end, _marks = decode_frame(data[e["off"]: e["off"] + e["clen"]])
+            except Exception as ex:  # noqa: BLE001
+                print(f"  DECODE FAIL g={e['g']} in {path}: {type(ex).__name__}: {ex}")
+                continue
+            pays = [d for d in decs if d.get("m") == "payManaCost" and d.get("opts")]
+            if len(pays) != 1:
+                print(f"  FRAME ANOMALY g={e['g']}: {len(pays)} bridged pay decs (expected 1)")
+                continue
+            w = dict(pays[0])
+            w["hist"] = store_wire_hist([], w["_pos"])
+            out[e["g"]] = (header, w)
+    return out
 
 
 def build_pay_batch(
@@ -47,8 +68,6 @@ def build_pay_batch(
     per-row class mask. Joins on (batch, orig_job); retired drills (absent
     from the v2 evalset) drop out of the join. Returns None when nothing
     joins (callers must treat that as pay-labels-off and say so)."""
-    from payment_drill_score import _observe_frames
-
     from anvil.training.dataset import collate
 
     ev = Path(evalset_dir)

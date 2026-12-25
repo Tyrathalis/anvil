@@ -22,17 +22,12 @@ surface simply carry no conditioning; targets still build.
 
 from __future__ import annotations
 
-import sys
 import threading
-from pathlib import Path
 
 import torch
 
-_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if str(_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS))
-
-from anvil.training.dataset import (  # noqa: E402
+from anvil.pool.mana import build_card_table, can_pay, cmc, resolve_cost, source_views
+from anvil.training.dataset import (
     SCHED_CAP,
     SCHED_PAY_NONE,
     SCHED_PAY_UNRESOLVED,
@@ -71,7 +66,6 @@ def card_table():
     if _TABLE is None:
         with _TABLE_LOCK:
             if _TABLE is None:
-                from veto_knowability import build_card_table
 
                 _TABLE = build_card_table()
     return _TABLE
@@ -86,7 +80,6 @@ def _cmd_extra(obs: dict, seat: int) -> int:
 
 def e_axes(obs: dict, seat: int) -> list[float]:
     """The 7 EOT resource axes (v2_target_probe._e_axes verbatim), clamped."""
-    from veto_knowability import source_views
 
     views = source_views(obs, seat, card_table())
     ax = [float(len(views.now)), float(views.chained)]
@@ -97,8 +90,6 @@ def e_axes(obs: dict, seat: int) -> list[float]:
 def afford_count_dec(dec: dict, seat: int) -> tuple[float, float]:
     """Census-convention (affordable-hand count, untapped count) at a stored
     decision window — v2_target_probe._afford_count with opts from the dec."""
-    from schedule_census import resolve_cost
-    from veto_knowability import can_pay, source_views
 
     obs = dec["obs"]
     table = card_table()
@@ -127,7 +118,6 @@ def afford_count_dec(dec: dict, seat: int) -> tuple[float, float]:
 def pay_summary_class(opt: dict, obs: dict) -> int:
     """Slot payment SUMMARY (m10-build-spec §1): amount bucket 0-4+ ×
     colorless-only/colored (10 classes) + none (free/land) + unresolvable."""
-    from schedule_census import cmc, resolve_cost
 
     ents = {e["e"]: e for e in obs.get("ents", [])}
     bucket, cost, extra, _ = resolve_cost(opt, ents, card_table())
@@ -144,7 +134,6 @@ def pay_summary_class(opt: dict, obs: dict) -> int:
 
 def source_views_of(obs: dict, seat: int):
     """One source_views computation per window, shared across slots."""
-    from veto_knowability import source_views
 
     return source_views(obs, seat, card_table())
 
@@ -152,8 +141,6 @@ def source_views_of(obs: dict, seat: int):
 def slot_afford(opt: dict, obs: dict, seat: int, views=None) -> float:
     """Per-slot afford bit at a window (census conventions; serve computes,
     serializes into the mu sched field; the loader reads verbatim)."""
-    from schedule_census import resolve_cost
-    from veto_knowability import can_pay
 
     if views is None:
         views = source_views_of(obs, seat)

@@ -2,16 +2,10 @@
 rate gate, the sweep-identical eligibility + arm enumeration on a peek
 record, the label -> option-index mapping, and the server's answer shape."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-from veto_knowability import CardInfo, ProdUnit, parse_mana_cost  # noqa: E402
-
-from anvil.bridge.certify import CERTIFY_TAG, Certifier, accept, window_cands  # noqa: E402
-from anvil.bridge.pb import anvil_bridge_pb2 as pb  # noqa: E402
-from anvil.bridge.server import DecisionServicer  # noqa: E402
+from anvil.bridge.certify import CERTIFY_TAG, Certifier, accept, window_cands
+from anvil.bridge.pb import anvil_bridge_pb2 as pb
+from anvil.bridge.server import DecisionServicer
+from anvil.pool.mana import CardInfo, ProdUnit, parse_mana_cost
 
 ANY = frozenset("WUBRGC")
 

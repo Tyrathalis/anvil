@@ -45,73 +45,17 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
-import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from veto_knowability import (  # noqa: E402
-    ALT_KEYWORD,
-    Cost,
+from anvil.pool.mana import (
+    MANA_ABILITY_SA,
     build_card_table,
     can_pay,
-    cost_from_sa,
+    cmc,
+    resolve_cost,
     source_views,
 )
-
-MANA_ABILITY_SA = re.compile(r"Add \{")
-
-
-def cmc(cost: Cost, extra: int = 0) -> int:
-    """Optimistic converted cost in source-units (X=0, phyrexian free,
-    twobrid at its 1-pip color mode)."""
-    return cost.generic + len(cost.pips) + len(cost.twobrid_colors) + extra
-
-
-def resolve_cost(opt: dict, ents: dict, table: dict) -> tuple[str, Cost | None, int, str]:
-    """-> (bucket, cost, extra_generic, name). bucket in
-    {land, mana_ability, ability, spell, uncertain}."""
-    sa = str(opt.get("sa") or "")
-    kind = opt.get("kind")
-    ent = ents.get(opt.get("e"))
-    name = (ent or {}).get("n", "")
-    if kind == "land":
-        return "land", None, 0, name
-    if kind == "ability":
-        if MANA_ABILITY_SA.search(sa.split(".", 1)[0]):
-            return "mana_ability", None, 0, name
-        cost, free = cost_from_sa(sa)
-        if ent is not None and "T" in free and ent.get("z") == "battlefield" \
-                and (ent.get("tap") or ent.get("sick")):
-            # {T} ability on a tapped/sick host — unaffordable on its face
-            return "ability", Cost(generic=10 ** 6), 0, name
-        return "ability", cost or Cost(), 0, name
-    # spell cast
-    if ent is None:
-        return "uncertain", None, 0, name
-    card = table.get(name)
-    if card is None:
-        return "uncertain", None, 0, name
-    if card.altcost:
-        return "uncertain", None, 0, name
-    extra = 0
-    if ent.get("z") == "command":
-        extra = 0  # filled by caller from obs (needs seat context)
-    plain = sa.startswith(f"{name} - ") or sa == name
-    if plain:
-        cost = card.cost
-    elif ALT_KEYWORD.match(sa):
-        cost, _ = cost_from_sa(sa)
-        if cost is None:
-            return "uncertain", None, extra, name
-    elif card.multiface:
-        return "uncertain", None, extra, name
-    else:
-        cost = card.cost
-    if cost.uncertain:
-        return "uncertain", None, extra, name
-    return "spell", cost, extra, name
 
 
 def sched_space(n: int) -> int:

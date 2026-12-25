@@ -146,6 +146,7 @@ LEGACY_READERS = frozenset(
         "anvil/ante/ledger.py",
         "anvil/bridge/featurize.py",
         "anvil/bridge/harness/orchestrator.py",
+        "anvil/bridge/sched_pins.py",
         "anvil/evals/battery.py",
         "anvil/evals/game_score.py",
         "anvil/policy/model.py",
@@ -172,7 +173,6 @@ LEGACY_READERS = frozenset(
         "scripts/payment_certify.py",
         "scripts/precon_strength_report.py",
         "scripts/sched_paired_read.py",
-        "scripts/sched_pins.py",
         "scripts/tape_replay.py",
     }
 )

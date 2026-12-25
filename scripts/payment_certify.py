@@ -39,6 +39,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from payment_drill_score import JAVA_JOB_FIELDS, lane_command  # (same scripts/ dir)
+
 # per-shape (k rolls, margin threshold on the shape score)
 SHAPE_K = {"forced_chain": 1, "blocker_pressure": 8, "color_hold": 8,
            "wide_choice": 8, "phyrexian": 8}
@@ -314,30 +316,9 @@ def _prov(job: dict) -> dict:
 
 # the Java-side jobs contract (CensusRun -certify's flat parser accepts
 # EXACTLY these; provenance stays in the master jobs file, joined at read)
-JAVA_JOB_FIELDS = ("job", "seed", "deck1", "deck2", "p", "t", "sa", "ord", "arms", "k", "horizon")
 # AnvilRun -replay reads the same contract plus these when present (the
 # coordinate's seat, profiles and phase — ADR-0117)
 REPLAY_JOB_FIELDS = JAVA_JOB_FIELDS + ("seat", "profile1", "profile2", "ph", "mode")
-
-
-def lane_command(runner: str, jar: str, jobs_file: str, out_file: str, forge_flags: str = "",
-                 obs_file: str | None = None) -> str:
-    """The one lane's java line. Every
-    seat heuristic (-bridgeseats 2, the harness's heuristic-control idiom),
-    no model server (the outcome leaf makes no head call), the rows in the
-    labels file (ev:"certify"); pass -paytelemetry in forge_flags when the
-    coordinates were mined under it (the prefix must replay under the same
-    flags)."""
-    java = f"nice -n 19 java -Xms1g -Xmx3g -XX:ActiveProcessorCount=2 -Danvil.nogui=on -jar '{jar}' "
-    if runner != "anvil":
-        raise SystemExit("the census runner (CensusRun -certify) was deleted at M13 Build 1; use the anvil runner")
-    cmd = java + (f"anvil -f Commander -b local-random -bridgeseats 2 -replay '{jobs_file}' "
-                  f"-labels '{out_file}' -results '{out_file}.results.jsonl'")
-    if obs_file:
-        cmd += f" -obs '{obs_file}'"
-    if forge_flags:
-        cmd += " " + forge_flags
-    return cmd + "\n"
 
 
 def lanes(args) -> None:

@@ -42,8 +42,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from payment_certify import JAVA_JOB_FIELDS  # noqa: E402 (same scripts/ dir)
+from anvil.training.paylabels import _observe_frames  # noqa: E402
 
+JAVA_JOB_FIELDS = ("job", "seed", "deck1", "deck2", "p", "t", "sa", "ord", "arms", "k", "horizon")
 OBSERVE_JOB_FIELDS = JAVA_JOB_FIELDS + ("mode",)
 
 
@@ -90,6 +91,26 @@ def plan(args) -> None:
         print(f"  {s:<18} {k:<12} {n}")
 
 
+def lane_command(runner: str, jar: str, jobs_file: str, out_file: str, forge_flags: str = "",
+                 obs_file: str | None = None) -> str:
+    """The one lane's java line. Every
+    seat heuristic (-bridgeseats 2, the harness's heuristic-control idiom),
+    no model server (the outcome leaf makes no head call), the rows in the
+    labels file (ev:"certify"); pass -paytelemetry in forge_flags when the
+    coordinates were mined under it (the prefix must replay under the same
+    flags)."""
+    java = f"nice -n 19 java -Xms1g -Xmx3g -XX:ActiveProcessorCount=2 -Danvil.nogui=on -jar '{jar}' "
+    if runner != "anvil":
+        raise SystemExit("the census runner (CensusRun -certify) was deleted at M13 Build 1; use the anvil runner")
+    cmd = java + (f"anvil -f Commander -b local-random -bridgeseats 2 -replay '{jobs_file}' "
+                  f"-labels '{out_file}' -results '{out_file}.results.jsonl'")
+    if obs_file:
+        cmd += f" -obs '{obs_file}'"
+    if forge_flags:
+        cmd += " " + forge_flags
+    return cmd + "\n"
+
+
 def lanes(args) -> None:
     jobs = [json.loads(x) for x in open(args.jobs)]
     outdir = Path(args.jobs).resolve().parent
@@ -102,7 +123,6 @@ def lanes(args) -> None:
             for j in chunk:
                 f.write(json.dumps({k: j[k] for k in OBSERVE_JOB_FIELDS}) + "\n")
         sh = outdir / f"{prefix}-lane-{i}.sh"
-        from payment_certify import lane_command
         sh.write_text(
             "#!/bin/sh\nset -e\n"
             f"cd '{gui}'\n"
@@ -128,32 +148,6 @@ def _row_frames(row_paths: list[str]) -> dict[int, tuple[dict, dict]]:
                 print(f"  FRAME ANOMALY job={r['job']}: frame without header")
                 continue
             out[r["job"]] = (r["header"], r["frame"])
-    return out
-
-
-def _observe_frames(obs_paths: list[str]) -> dict[int, tuple[dict, dict]]:
-    """job id (= obs game idx) -> (frame header, the window's wire dec)."""
-    from anvil.bridge.featurize import store_wire_hist
-    from anvil.store.trajectories import decode_frame
-
-    out: dict[int, tuple[dict, dict]] = {}
-    for path in obs_paths:
-        idx_path = str(path)[:-4] + ".idx.jsonl" if str(path).endswith(".zst") else str(path) + ".idx.jsonl"
-        data = Path(path).read_bytes()
-        for line in open(idx_path):
-            e = json.loads(line)
-            try:
-                header, decs, _end, _marks = decode_frame(data[e["off"]: e["off"] + e["clen"]])
-            except Exception as ex:  # noqa: BLE001
-                print(f"  DECODE FAIL g={e['g']} in {path}: {type(ex).__name__}: {ex}")
-                continue
-            pays = [d for d in decs if d.get("m") == "payManaCost" and d.get("opts")]
-            if len(pays) != 1:
-                print(f"  FRAME ANOMALY g={e['g']}: {len(pays)} bridged pay decs (expected 1)")
-                continue
-            w = dict(pays[0])
-            w["hist"] = store_wire_hist([], w["_pos"])
-            out[e["g"]] = (header, w)
     return out
 
 

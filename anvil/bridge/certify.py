@@ -20,13 +20,11 @@ in later (draft §D.3 "smart sampling is strictly easier inline").
 from __future__ import annotations
 
 import hashlib
-import sys
 from collections import Counter
-from pathlib import Path
 
-_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-if str(_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS))
+from anvil.bridge import sched_pins as pins
+from anvil.bridge.sched_arms import build_arms
+from anvil.pool.mana import can_pay, cmc, resolve_cost, source_views
 
 CERTIFY_TAG = "anvil.certify"
 MIN_AFFORDABLE = 2  # eligible_turns' rule: a turn with < 2 affordable casts has nothing to schedule
@@ -48,8 +46,6 @@ def window_cands(peek: dict, seat: int, table) -> list[dict]:
     (obs + structured opts): (label, cmc, afford, mana_producer,
     instant_speed) per distinct spell/ability option; `idx` = the option's
     position in the worker's option list (the wire index)."""
-    from schedule_census import cmc, resolve_cost
-    from veto_knowability import can_pay, source_views
 
     obs = peek["obs"]
     ents = {e["e"]: e for e in obs.get("ents", [])}
@@ -88,8 +84,6 @@ def window_cands(peek: dict, seat: int, table) -> list[dict]:
 
 class Certifier:
     def __init__(self, rate: float, arm_cap: int | None = None, salt: int = 0, table=None):
-        import sched_pins as pins
-
         self.rate = float(rate)
         self.arm_cap = int(arm_cap or pins.ARM_CAP)
         self.salt = salt
@@ -110,7 +104,6 @@ class Certifier:
         peek['opts']; arms are built in the label basis (build_arms) and
         mapped back to indices first-fit — the executor's own label-match
         convention (ScheduleDirective executes by label)."""
-        from schedule_sweep import build_arms
 
         turn = int(peek.get("t", 0))
         seat = int(peek.get("p", -1))

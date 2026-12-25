@@ -61,10 +61,9 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sched_pins as pins  # noqa: E402
-from schedule_sweep import eligible_turns  # noqa: E402
-from veto_knowability import build_card_table  # noqa: E402
+from anvil.bridge import sched_pins as pins
+from anvil.bridge.sched_arms import eligible_turns
+from anvil.pool.mana import build_card_table
 
 REPO = Path(__file__).resolve().parent.parent
 CENSUS_STORE = REPO / "data/trajectories/m10-ceiling-census-20260825-212414"

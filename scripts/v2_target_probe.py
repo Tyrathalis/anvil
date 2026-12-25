@@ -48,8 +48,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_probe import _arith, _auc, _fit_predict, _split  # noqa: E402
-from schedule_census import cmc, resolve_cost  # noqa: E402
-from veto_knowability import build_card_table, can_pay, source_views  # noqa: E402
+
+from anvil.pool.mana import build_card_table, can_pay, cmc, resolve_cost, source_views  # noqa: E402
 
 COLORS = "WUBRG"
 # Gates — ADR-0074 numerics verbatim (adjudication pin 4).
