@@ -1,6 +1,6 @@
 # The first rung: the heuristic's games, the fits and the bars
 
-**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). The pilot of step 1 is read (12-25, [record](m14-running-record.md)): its bars hold, and the 46,080 and 4,608 games are about 21 hours at sixteen workers. The label games have not run. The section "Decided by the user, 12-23" holds the four choices.
+**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). The pilot of step 1 is read (12-25, [record](m14-running-record.md)): its bars hold, and the 46,080 and 4,608 games are about 21 hours at sixteen workers. The label games are running since 12-25 (`v2-labels`, `scripts/v2_label_games.sh`), the held-out set first. The section "Decided by the user, 12-23" holds the four choices.
 
 v2 starts from an empty network that learns to copy the heuristic on every ask. This page is that step on the pool `cf2ca6ba`. The precon pool runs the same recipe later, with its own games.
 
