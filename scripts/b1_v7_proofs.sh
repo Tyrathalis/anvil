@@ -16,6 +16,9 @@
 #                                       (b1_surface_pairs.txt; the dungeons are what they reach), and
 #                                       the self-test, whose every weakened writer and reader must be caught
 #   replay   scripts/b1_replay_read.py  240 heuristic games with recording off and on, compared at every priority ask
+#   undo-check  the recorded games of `replay` again, with every mark and every undo held to an independent memento
+#                                       (-Danvil.undo.check=1) and under ParallelGC, which the label games use: no
+#                                       difference is printed, and the frames are `replay`'s in every record
 #   precon   scripts/v2_frame_check.py  80 recorded and 80 random-seat games of 160 precon decks outside the holdout,
 #                                       the recorded compared with recording off as in `replay` (a face-down cast the
 #                                       undo missed showed only there)
@@ -35,7 +38,7 @@
 # the GPU and stay in one stream. It exits 3 when a stage missed its bar. Launch:
 #   uv run python -m anvil.runs launch --name b1-v7-proofs-<tag> --dir data/runs/m14-b1/v7-proofs-<tag> \
 #     --watch 'data/runs/cp-<tag>-*' --watch 'data/runs/wp-<tag>-*' --watch 'data/runs/ck-<tag>-*' \
-#     --watch 'data/runs/sa-<tag>-*' --watch 'data/runs/fd-<tag>-*' --watch 'data/runs/rp-<tag>-*' --watch 'data/runs/px-<tag>-*' --watch 'data/runs/sx-<tag>-*' --watch 'data/runs/sp-<tag>arm-*' --watch 'data/forkcheck/run-b1-<tag>' \
+#     --watch 'data/runs/sa-<tag>-*' --watch 'data/runs/fd-<tag>-*' --watch 'data/runs/rp-<tag>-*' --watch 'data/runs/uc-<tag>-*' --watch 'data/runs/px-<tag>-*' --watch 'data/runs/sx-<tag>-*' --watch 'data/runs/sp-<tag>arm-*' --watch 'data/forkcheck/run-b1-<tag>' \
 #     --launched-by '<name> [<ref>]' --stall-min 60 -- bash scripts/b1_v7_proofs.sh <tag>
 set -u
 TAG=${1:?usage: b1_v7_proofs.sh <tag>}
@@ -44,7 +47,7 @@ B1=$REPO/data/runs/m14-b1; OUT=$B1/v7-proofs-$TAG; mkdir -p "$OUT"
 export WT; WT=$(cd "${WT:-$REPO/../forge-b1c}" && pwd)
 export WORKERS=${WORKERS:-8} CHECK_JOBS=${CHECK_JOBS:-4}
 STREAM_A=${STREAM_A-prove wire bar served-audit ctl-aim facedown}
-STREAM_B=${STREAM_B-replay audit ctl check precon}
+STREAM_B=${STREAM_B-replay undo-check audit ctl check precon}
 TESTS=${TESTS:-1}; AUDIT_GAMES=${AUDIT_GAMES:-48}; AIM_AT=${AIM_AT:-getCostDecisionMaker}; AIM_LEAST=${AIM_LEAST:-50}
 PAIRS=$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt
 JAR=$B1/forge-b1-$TAG.jar
@@ -70,6 +73,14 @@ replay() {
   uv run python scripts/v2_frame_check.py "$(latest "rp-$TAG-on")" --jobs "$CHECK_JOBS" > "$OUT/replay-check.txt" 2>&1 || rc=1
   tail -n 3 "$OUT/replay-check.txt"
   return $rc
+}
+undo_check() {
+  local run
+  play "uc-$TAG" 240 "-Danvil.undo.check=1 -XX:+UseParallelGC" --pairs-file "$PAIRS" --pool-version cf2ca6ba --bridge-seats 2 \
+    --forge-args "-v2frame beside-results" || return 1
+  run=$(latest "uc-$TAG")
+  if grep -rhE "\[anvil-undo\]|\[v2-replay\]" "$run"/workers | sort | uniq -c | head -n 20 | grep .; then echo "an undo or a mark differs"; return 1; fi
+  uv run python scripts/b1_wire_report.py frames "$(latest "rp-$TAG-on")" "$run" --wall-time-only --require
 }
 bar_says() { # a bar check's output without what holds in the self-test: the games, each line's verdict and what fails
   grep -E "^(the engine|[0-9]+ games|answers|facts|surfaces|words|writer|self-test: [0-9])|^    |NOT CAUGHT|FAILS" "$1" || tail -n 12 "$1"
@@ -138,6 +149,7 @@ stage() { # one stage by its name
     wire) STOCK_ALLOWED=none bash scripts/b1_wire_proof.sh "$TAG" ;;      # no callback is named none: none is allowed
     bar) bar ;;
     replay) replay ;;
+    undo-check) undo_check ;;
     precon) precon ;;
     served-audit) served_audit ;;
     ctl) bash scripts/b1_ctl_proof.sh "$TAG" ;;
