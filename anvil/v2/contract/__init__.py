@@ -410,24 +410,29 @@ def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> li
     that died, or that left for a hand or a library, is named as any public
     thing is. One that has since left for a
     hidden zone is named as it was, and its reference says so by its `sg`
-    (interface version 7, point 3)."""
+    (interface version 7, point 3). A cause's reference to such a card's
+    ability holds no `sg` of its own: it is taken where the same cause names
+    the card as it was."""
     met = met or {}
     obs = dec.get("obs") or {}
     shown = {c["e"] for c in obs.get("ents", [])
              if sees(c, dec["p"]) or c["z"] not in HIDDEN_ZONES}
     found: list[int] = []
 
-    def walk(v: Any) -> None:
+    def walk(v: Any, as_was: frozenset[int] = frozenset()) -> None:
         if isinstance(v, list):
             for x in v:
-                walk(x)
+                walk(x, as_was)
         elif isinstance(v, dict):
+            if isinstance(v.get("cause"), list):
+                as_was = frozenset(c["r"]["e"] for c in v["cause"] if {"e", "sg"} <= set(c.get("r") or ()))
             # A reference to a stack entry names it by its host and its place: the entry is public.
             if (isinstance(v.get("e"), int) and "see" not in v and v.get("ns") != "stack"
-                    and v["e"] not in shown and not (met.get(v["e"]) or v["e"] in met and "sg" in v)):
+                    and v["e"] not in shown and not (
+                        met.get(v["e"]) or v["e"] in met and ("sg" in v or "ak" in v and v["e"] in as_was))):
                 found.append(v["e"])
             for x in v.values():
-                walk(x)
+                walk(x, as_was)
 
     for o in dec.get("opts", []):
         walk([o.get("occ"), o.get("f")])

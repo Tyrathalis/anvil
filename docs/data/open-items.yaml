@@ -1001,7 +1001,7 @@ items:
     source: "Proof chains `b1-v7-proofs-v7b` and `v7c`, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"
     destination: conditional
     state: open
-    note: "v2's own listing sorts them since `0d511d6e5c`. The heuristic can still pick either after a restart. Commit `835d0bb268` (`v7-fix-perm`) keeps the maps in the order they were filled; it changed 1 of 200 served games of `iter-405` with the flags off (no result changed), so it is taken only at a dataset boundary, with O-213. It was seen in the chain `v7d` too: in game 73 of the restart arm the heuristic took the other of two equal permissions (Tangle Wire by two effects of Emry), and that one label is the only record of 42,632 that differs. The chain `v7e` read 224 of 224 games the same; nothing in it touches the engine's order, so the case did not recur and is not mended."
+    note: "v2's own listing sorts them since `0d511d6e5c`. The heuristic can still pick either after a restart. Commit `835d0bb268` (`v7-fix-perm`) keeps the maps in the order they were filled; it changed 1 of 200 served games of `iter-405` with the flags off (no result changed), so it is taken only at a dataset boundary, with O-213. It was seen in the chain `v7d` too: in game 73 of the restart arm the heuristic took the other of two equal permissions (Tangle Wire by two effects of Emry), and that one label is the only record of 42,632 that differs. The chain `v7e` read 224 of 224 games the same; nothing in it touches the engine's order, so the case did not recur and is not mended. In `v7s` (12-25) it was 3 games of 228 and six picks, each between two equal permissions to play one card."
   - id: O-220
     item: The codebase quality pass. Three surveys of 12-24 found 184 spent scripts to delete, and duplicated and overgrown code in v2's proof tools and the fork's controller.
     source: "The user's question of 12-24; [quality-pass.md](docs/design/quality-pass.md)"
@@ -1020,3 +1020,9 @@ items:
     destination: m14-build2
     state: open
     note: "19 `change` and 16 `target` asks of served seats in 560 games of the wire, surface and precon arms; a recorded play that reaches it fails its replay (`unanswered:chooseNewTargetsFor`). It is under the 20 asks at which line 20 of the bar names a surface, so the check is silent on it. The first rung teaches nothing here, and the served network answers it untrained. Named with the pin of version 7, not held for."
+  - id: O-223
+    item: A cause's reference to a spell or ability holds no `sg`, so where its card has since left for a hidden zone the frame does not say that it is named as it was.
+    source: "Proof chain `b1-v7-proofs-v7s`, 12-25 ([record](docs/design/m14-running-record.md), 12-25)"
+    destination: conditional
+    state: open
+    note: "To go with the fork's next change of the frame (`V2Opt.causeRefs`), as a change of the interface's words and not a dataset boundary. It shows no seat a hidden card: the contract takes it only where the same cause names the card with its `sg`. Seen in 2 asks of 1 game in 880."

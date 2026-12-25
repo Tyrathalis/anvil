@@ -192,6 +192,24 @@ def test_a_card_that_was_public_is_named_after_it_left_for_a_library():
     assert K.unmarked_refs(dec, {6: True}) == []    # but a token that died was last seen by all
 
 
+def test_a_cause_names_the_spell_of_a_card_that_left_for_a_library():
+    """A cast trigger outlives its spell, which went to its library and was shuffled in: the cause names the card as it
+    was, and beside it the spell by its key alone."""
+    card, spell = {"e": 72, "n": "Sowing Mycospawn", "sg": [2, 0]}, {"e": 72, "ak": "ec8dac292a16e0dd"}
+    cause = [{"k": "Card", "r": card}, {"k": "LifeAmount", "r": {"num": 0}}, {"k": "SpellAbility", "r": spell}]
+    dec = {"p": 1, "obs": {"ents": [], "stack": [{"e": 72, "c": 0, "occ": {"cause": cause}}]}}
+    assert K.unmarked_refs(dec, {72: False}) == []
+    assert K.unmarked_refs(dec) == [72, 72]         # no frame showed the card in a public zone
+    spell["e"] = 73
+    assert K.unmarked_refs(dec, {72: False, 73: False}) == [73]     # another card's spell is not named as it was
+    spell["e"] = 72
+    card.pop("sg")
+    assert K.unmarked_refs(dec, {72: False}) == [72, 72]
+    card["sg"] = [2, 0]
+    dec["about"] = [spell]
+    assert K.unmarked_refs(dec, {72: False}) == [72]                # and outside that cause the spell is not excused
+
+
 def test_a_token_returned_to_a_hand_is_named_as_one_that_died():
     """A spell on the stack still names the token it targets, which every seat saw leave for a hand and end."""
     f = copy.deepcopy(FRAME)
