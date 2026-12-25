@@ -147,13 +147,6 @@ def test_act_replies_in_anvilnets_shape_greedy_and_sampled():
         assert bool(torch.isfinite(sn[k]).all()) and bool((sn[k] <= 1e-6).all()), k
 
 
-def test_attack_yes_odds_hold_far_from_even():
-    # the log-odds of attacking, from the number logits, where float32 loses 1 - p(0)
-    lgf = torch.tensor([[30.0, 0.0, -1e9], [0.0, 30.0, 29.0]])
-    yes = torch.logsumexp(lgf[:, 1:], dim=-1) - lgf[:, 0]
-    assert abs(float(yes[0]) + 30.0) < 1e-4 and float(yes[1]) > 30.0
-
-
 def test_free_combat_reads_out_without_training():
     batch = _batch()
     teacher, student = _net(AnvilNet), _net(ScorerNet, seed=3)

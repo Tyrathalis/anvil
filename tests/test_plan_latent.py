@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._stored import CKPT, STEM, needs_local
+from tests._stored import STEM, needs_local
 
 pytestmark = needs_local
 
@@ -176,22 +176,6 @@ def test_serve_carry_semantics():
     for g in range(6):
         ModelBackend._plan_store(stub, (g, 0), 1, torch.zeros(8))
     assert len(stub.plan_carry) == 4
-
-
-def test_carry_gating_on_ckpt_params():
-    """carry_plan mirrors has_pay: on iff the ckpt saves plan params.
-    d6-plan-init must gate ON and also carry NO pay params (ADR-0073
-    infrastructure routing — the D6 runs never advertise the pay tag)."""
-    import torch
-
-    grafted = Path("data/training/d6-plan-init/last.pt")
-    if not grafted.exists():
-        pytest.skip("d6-plan-init not present")
-    keys = torch.load(grafted, map_location="cpu", weights_only=False)["model"].keys()
-    assert any(k.startswith(("plan_", "assemble.plan_proj")) for k in keys)
-    assert not any(k.startswith("pay_") for k in keys)
-    src = torch.load(CKPT, map_location="cpu", weights_only=False)["model"].keys()
-    assert not any(k.startswith(("plan_", "assemble.plan_proj")) for k in src)
 
 
 def test_collate_plan_keys_optional(net_and_batch):

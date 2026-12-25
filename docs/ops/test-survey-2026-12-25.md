@@ -8,29 +8,37 @@ The tests are close to free of dead weight. Almost every file covers code that i
 
 | | Before (`76de24d3`) | After |
 |---|---|---|
-| Tests | 1,594 | 1,574 |
-| Passed, skipped, failed | 1,586, 8, 0 | 1,566, 8, 0 |
-| Lines of `tests/*.py` | 31,715 | 30,014 |
+| Tests | 1,594 | 1,571 |
+| Passed, skipped, failed | 1,586, 8, 0 | 1,563, 8, 0 |
+| Lines of `tests/*.py` | 31,715 | 29,917 |
 | Line coverage of `anvil/` | 67.92% (18,976 of 27,940) | 67.93% (19,234 of 28,316) |
 | The suite in four shards beside the label games | 234 s | 219 s |
 
 - **No cover was lost to the changes.** The totals differ because library code moved in from `scripts/`. Two branches of the share guards are covered for the first time. The one other difference is in `v2/transport.py`, which this step does not touch: which of its waiting branches run (lines 185 to 187) differed between the two runs.
 - **The suite is not faster.** The shards were dealt by measured time the second time, which is the whole gain. The 1,507 tests in both runs took 681 s and then 787 s of test time under the box's load, and the deleted tests took 1.4 s.
+- The whole suite ran at 1,574 tests, before the last four deletions below. Only the files they touch ran again after them.
 - The eight skips are the same tests in both runs. They want a GPU, a fork checkout beside the repository, an idle box, or `iter-405`'s checkpoint.
 
 ## How a test was deleted
 
 A test went only where its code was gone, or where another named test failed on the same fault. For the second case the fault was planted in the source, both tests were seen to fail, and the fault was reverted. The commit names each fault and the surviving test. Where the survivor lacked one assertion, that assertion moved first.
 
+One of the 17, `test_the_two_rounds_runs_share_no_name`, first failed in its set-up and not on its own check. Three more faults were planted for it: a pilot prefix of `l2pilot`, and a second round whose strength reads are named `lat2r` or `lard`. Each fails the deleted test on its own assertion. The first also fails `test_the_default_arm_is_the_pilot_and_its_round_is_the_constants`, and the other two fail `test_the_second_round_reads_its_own_seeds`.
+
+## Tests that called no code of the project
+
+No fault in the project could fail these, so with the user's word (12-25) they are deleted: `test_audit_loss_weighting.py`, `test_carry_gating_on_ckpt_params` in `test_plan_latent.py`, `test_attack_yes_odds_hold_far_from_even` in `test_scorer_net.py`, and the half of `test_pay_param_group_splits_by_name` in `test_pay_class.py` that built an optimizer of its own. The half that reads the network's payment parameters stays.
+
+The weighting of the allocation loss in `rl.py` has no test. It is left so, since v2 replaces that trainer.
+
 ## Unclear, for the user
 
 Neither rule fits these, so nothing was done.
 
-1. **Four tests call no code of the project,** so no fault in it can fail them: `test_audit_loss_weighting.py` (47 lines), the second half of the parameter-group test in `test_pay_class.py`, `test_carry_gating_on_ckpt_params` in `test_plan_latent.py`, and `test_attack_yes_odds_hold_far_from_even` in `test_scorer_net.py`. The recommendation is to delete them. The first hides a gap: the learner's weighting of the allocation loss (in `rl.py`) has no test.
-2. **Code that nothing calls:** `union_stats` in `anvil/encoder/target_mask.py`, `anvil/training/pay_fit.py` with `pay_distill.py`, and `scripts/critic_read.py`. Each has a test that would go with it.
-3. **Assertions that cannot fail:** `test_sched_surface.py`, the last assertion on `slots`, and two comparisons of a sorted list's first item with its minimum in `test_pay_class.py`. One in `test_batcher_mixed.py` is weaker than its comment.
-4. **Untested refusals:** an unparseable line of a deck list, in both copies of `parse_mtgo`, and Pauper's limit of four on the sideboard.
-5. **`anvil/pool/mana.py` finds the card scripts at `../forge` only** and ignores `$FORGE_DIR`, unlike `anvil.pool`. In a worktree under `.claude/` its table is empty and it says nothing. This is how the code behaved before its move.
+1. **Code that nothing calls:** `union_stats` in `anvil/encoder/target_mask.py`, `anvil/training/pay_fit.py` with `pay_distill.py`, and `scripts/critic_read.py`. Each has a test that would go with it.
+2. **Assertions that cannot fail:** `test_sched_surface.py`, the last assertion on `slots`, and two comparisons of a sorted list's first item with its minimum in `test_pay_class.py`. One in `test_batcher_mixed.py` is weaker than its comment.
+3. **Untested refusals:** an unparseable line of a deck list, in both copies of `parse_mtgo`, and Pauper's limit of four on the sideboard.
+4. **`anvil/pool/mana.py` finds the card scripts at `../forge` only** and ignores `$FORGE_DIR`, unlike `anvil.pool`. In a worktree under `.claude/` its table is empty and it says nothing. This is how the code behaved before its move.
 
 ## By file
 
@@ -47,7 +55,7 @@ Neither rule fits these, so nothing was done.
 | test_audit_abilities | 26 | 26 | trainer takes the ability table the servers serve | `selfplay.abilities_arg`, `rl.trainer_abilities`; the loop | keep |
 | test_audit_alloc_detach | 120 | 43 | alloc head's stop-gradient | `AnvilNet.alloc_stopgrad`; served net | keep; shared network |
 | test_audit_land_now | 207 | 96 | voided games leave denominators; entropy parts; path norms | h2h_read, arms_report, `_game_stats`, rl.py; all live | keep; shared network; its head-to-head test moved to test_server_seat_route |
-| test_audit_loss_weighting | 47 | 47 | nothing in the repo (imports torch only) | none | **unclear**: imports only torch, so no fault in `anvil/` can fail it |
+| test_audit_loss_weighting | 47 | – | nothing in the repo (imports torch only) | none | deleted: no fault in the project could fail it |
 | test_audit_model_corrections | 143 | 66 | self column masked; temperature applied once | `AnvilNet`; served | keep; shared network |
 | test_audit_opt_state | 126 | 49 | optimiser moments restore under new lrs | rl.py, selfplay | keep; shared network |
 | test_audit_surf_distill | 226 | 132 | online surface distillation end to end | `surface_distill`, via rl.py (`+surf` in quickstart) | keep the end-to-end test; the other deleted in part, merged in part |
@@ -94,10 +102,10 @@ Neither rule fits these, so nothing was done.
 | test_nan_guard | 26 | 26 | no NaN on an unlabelled batch | model, train.py | keep |
 | test_outcome | 192 | 175 | one end kind and score a game (ADR-0141); no new reader of end fields | `anvil/outcome.py`: v2 store/reads/rules, v2 scripts | deleted 1 |
 | test_pairs | 40 | 40 | the pair schedule is pure and even | `harness/pairs.py`: orchestrator, h2h_read, final_read | keep |
-| test_pay_class | 303 | 274 | payment task's options, bias, gate | featurize, model, rl.py; its gate loss is in pay_distill, which nothing calls | keep; shared fixtures; **unclear**: lines 149-170, a hand-built optimizer grouping |
+| test_pay_class | 303 | 247 | payment task's options, bias, gate | featurize, model, rl.py; its gate loss is in pay_distill, which nothing calls | keep; shared fixtures; deleted half of 1, a hand-built optimizer grouping |
 | test_payment_certify | 308 | – | certification script | no: `scripts/payment_certify.py` had no caller | deleted with the script |
 | test_payment_drill_score | 98 | 98 | observe-job plan, lanes, accuracy table | run by selfplay | keep |
-| test_plan_latent | 245 | 212 | plan carry's identity contract | `AnvilNet`, server, rl.py | keep; shared fixtures; **unclear**: `test_carry_gating_on_ckpt_params` |
+| test_plan_latent | 245 | 196 | plan carry's identity contract | `AnvilNet`, server, rl.py | keep; shared fixtures; deleted 1 |
 | test_player_target_indexing | 81 | 66 | seat to position convention | transform, server | deleted 2 |
 | test_pool | 201 | 197 | DC parsing and shape, name resolution, the CURRENT pin, installed decks | `anvil/pool`, `pool/dc`, `forge_db` (`python -m anvil.pool`, default format) | deleted 1 |
 | test_pool_pauper | 90 | 85 | Pauper parsing, 60/15/4 shape, banlist | `pool/pauper` (`--format pauper`, the quickstart's own-format slot) | deleted 1 |
@@ -112,7 +120,7 @@ Neither rule fits these, so nothing was done.
 | test_sched_serve | 583 | 583 | schedule carry triggers and binding | `sched_serve`, from server | keep |
 | test_sched_surface | 269 | 236 | schedule tokens' identity contract, decode, loader | `AnvilNet`, rl.py | keep; shared fixtures; one assertion cannot fail |
 | test_scorer_drift | 502 | 503 | Drift counts, clustered errors, the mu check, coverage. | anvil/training/scorer_drift.py, used by lookahead_distill and scorer_distill. | keep |
-| test_scorer_net | 283 | 242 | ScorerNet's shapes, its loss, callback coverage. | anvil/policy/scorer.py (train.py, bridge/server.py), scorer_loss.py. | keep; shared network; **unclear**: `test_attack_yes_odds_hold_far_from_even` |
+| test_scorer_net | 283 | 235 | ScorerNet's shapes, its loss, callback coverage. | anvil/policy/scorer.py (train.py, bridge/server.py), scorer_loss.py. | keep; shared network; deleted 1 |
 | test_search_join | 242 | 242 | search rows joined to windows | search_join, rl.py | keep |
 | test_seeds | 31 | 31 | Java/Python seed lockstep | `harness/seeds.py`: orchestrator, paired_arms, sampling | keep |
 | test_selfplay_resume | 133 | 133 | resume at the game | selfplay | keep |

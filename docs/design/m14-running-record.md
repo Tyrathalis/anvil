@@ -1131,3 +1131,6 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The tests.** 1,594 became 1,574, and 31,715 lines became 30,014. Seventeen repeats were deleted, each after a planted fault failed the test that stays. The coverage of `anvil/` lost nothing to the change, and pyright's count fell from 241 to 235.
   - **Left for the user:** four tests that call no code of the project, three pieces of code that nothing calls, and a few assertions that cannot fail. The survey lists them.
   - **Surprised:** the tests held few repeats, and the deleted ones took 1.4 s of 681, so the suite is no faster. `mana.py` reads the card scripts from `../forge` alone: in a worktree its table is empty without a word, so the served proof must run from the main checkout.
+
+- **12-25 13:30, the four tests that call no code of the project are deleted, on the user's word** (`O-220`; same branch; [survey](../ops/test-survey-2026-12-25.md)). One of them is half a test, so 1,574 became 1,571. The weighting of the allocation loss in `rl.py` has no test and is left so, since v2 replaces that trainer.
+  - The deletion of `test_the_two_rounds_runs_share_no_name` stands. Its first planted fault had failed in its set-up. Three new faults reach its own assertion, and a surviving test fails on each.

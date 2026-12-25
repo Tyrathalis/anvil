@@ -52,7 +52,7 @@ It is done in a worktree and merged when the games are finished. The user added 
 1. **Library code left `scripts/` for the package.** `anvil/pool/mana.py` holds the mana arithmetic, `anvil/bridge/sched_arms.py` and `sched_pins.py` hold the arms and the pinned rolls, and the package no longer puts `scripts/` on its path. The statements moved word for word. The command-line halves of four scripts and their tests are deleted. `iter-405` is served through this code. On stored windows of two stores the old and new trees give the same 62,901 lines; the served proof on the GPU is not run.
 2. **The copied test networks are one,** `tests/_tiny.py`, and the stored windows and checkpoints of seven more files are `tests/_stored.py`.
 3. **The open items are printed in full once,** in `open-items.md`. The project map prints their counts and what waits on the user.
-4. **The tests are surveyed** ([test-survey-2026-12-25.md](../ops/test-survey-2026-12-25.md)): 17 repeats are deleted, each after a planted fault failed its survivor too, about 20 are merged, and the helpers written out twice are shared. The survey lists what is unclear and waits on the user.
+4. **The tests are surveyed** ([test-survey-2026-12-25.md](../ops/test-survey-2026-12-25.md)): 17 repeats are deleted, each after a planted fault failed its survivor too, about 20 are merged, four that called no code of the project are deleted on the user's word, and the helpers written out twice are shared. The survey lists what is unclear and waits on the user.
 
 ## Suspected bugs
 

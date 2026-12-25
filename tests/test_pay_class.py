@@ -13,8 +13,6 @@ checkout."""
 
 import json
 
-import pytest
-
 from tests._stored import CKPT, STEM, needs_local, windows, wire
 
 pytestmark = needs_local
@@ -137,8 +135,6 @@ def test_pay_param_group_splits_by_name(net_and_feat):
     per iteration, so at trunk lr the head displaces <=0.03 across a whole
     probe run — a false clean negative on the branch that retires the
     formulation. Split is by name so the grouping stays auditable."""
-    import torch
-
     net, _ = net_and_feat
     pay = [n for n, _ in net.named_parameters() if n.startswith("pay_")]
     # pay_mark_emb joined at M10 R5 (the slot-conditions marked candidate,
@@ -146,29 +142,6 @@ def test_pay_param_group_splits_by_name(net_and_feat):
     assert set(pay) == {"pay_bias", "pay_kind_emb.weight", "pay_mark_emb",
                         "pay_query.weight", "pay_query.bias", "pay_key.weight", "pay_key.bias",
                         "pay_gate.weight", "pay_gate.bias"}  # + the evening-4 role copies + the 09-11 deviation gate
-
-    groups = [
-        {"params": [p for n, p in net.named_parameters() if not n.startswith("pay_")], "lr": 1e-5},
-        {"params": [p for n, p in net.named_parameters() if n.startswith("pay_")], "lr": 1e-3},
-    ]
-    opt = torch.optim.AdamW(groups, lr=1e-5, weight_decay=0.0)
-    # every parameter lands in exactly one group
-    assert sum(len(g["params"]) for g in opt.param_groups) == len(list(net.parameters()))
-    assert opt.param_groups[0]["lr"] == 1e-5 and opt.param_groups[1]["lr"] == 1e-3
-
-    # one coherent step moves the payment params ~100x further than the trunk
-    for p in net.parameters():
-        p.grad = torch.ones_like(p)
-    before = {n: p.detach().clone() for n, p in net.named_parameters()}
-    opt.step()
-    moved = {
-        n: float((p.detach() - before[n]).abs().max())
-        for n, p in net.named_parameters()
-        if p.grad is not None
-    }
-    assert moved["pay_bias"] == pytest.approx(1e-3, rel=0.05)
-    trunk = max(v for n, v in moved.items() if not n.startswith("pay_"))
-    assert trunk == pytest.approx(1e-5, rel=0.05)
 
 
 def test_pay_role_copies_init_and_set_key(net_and_feat):
@@ -183,8 +156,8 @@ def test_pay_role_copies_init_and_set_key(net_and_feat):
     from anvil.training.dataset import collate
 
     net, feat = net_and_feat
-    # the module fixture is shared and an earlier test steps the pay_ group:
-    # reload the checkpoint so the role-init claim is read on a fresh load
+    # the module fixture is shared: reload the checkpoint so the role-init
+    # claim is read on a fresh load
     net.load_compat(torch.load(CKPT, map_location="cpu", weights_only=False)["model"])
     assert torch.equal(net.pay_query.weight, net.ptr_query.weight)
     assert torch.equal(net.pay_key.bias, net.ptr_key.bias)
@@ -238,8 +211,8 @@ def test_pay_deviation_gate_init_and_loss(net_and_feat):
     from anvil.training.train import build_net
 
     net, feat = net_and_feat
-    # the init on a FRESH net (the module fixture's net is stepped by an
-    # earlier test): zero weights, the base-rate bias
+    # the init on a FRESH net (the module fixture's net is shared): zero
+    # weights, the base-rate bias
     cfg = torch.load(CKPT, map_location="cpu", weights_only=False)["config"]
     fresh = build_net(STEM, cfg["pool_manifest"],
                       len(default_methods()), n_sa=cfg.get("sa_vocab_size", 0))
