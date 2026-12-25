@@ -168,7 +168,8 @@ def test_map_renders_every_panel_from_its_source(repo: Path) -> None:
     assert page.startswith("<!DOCTYPE html>\n<!-- GENERATED")
     assert "as of 2026-12-10" in page and "<b>Research is closed.</b>" in page  # Now, from CLAUDE.md
     assert '<div class="k">Card pool</div>' in page  # the state rows
-    assert "O-002 · waiting-user" in page and "O-001 · open" in page  # the registry
+    assert "O-002 · waiting-user" in page and "1 wait on the user, 1 are open and 0 are deferred" in page  # the registry
+    assert "O-001" not in page and "O-003" not in page  # printed in full in open-items.md alone
     assert "0.6126 ± 0.0069" in page and "not read" in page  # the ledger: one read on file, one not
     assert "<b>M1</b>" in page and "BC agent at 46.8%" in page  # the milestones, from README.md
     assert "The engine adjudicates every claim." in page  # the invariants
