@@ -1,24 +1,20 @@
-"""Shared test helpers."""
+"""Fixtures shared by the test modules."""
 
 import pytest
 
+from tests import _stored
 
-def era_store(path):
-    """Open a trajectory store, skipping the calling test when the store
-    predates the current obs schema. Fixture stores are era-scoped assets
-    (never read across a dataset boundary): a skip here means the pinned
-    fixture store must be regenerated on the current jar and the STORE
-    path repointed — the skip reason is the reminder, not the resolution.
-    """
-    from anvil.store.trajectories import open_store
 
-    store = open_store(str(path))
-    idx = store.game_indices()
-    if idx:
-        try:
-            store.game(idx[0])
-        except ValueError as e:
-            if "schema version" in str(e):
-                pytest.skip(f"era-scoped fixture store {path}: {e}")
-            raise
-    return store
+# Module-scoped: some modules write to the network they are given.
+@pytest.fixture(scope="module")
+def net_and_batch():
+    if not _stored.have_local:
+        pytest.skip("local pilot data not present")
+    return _stored.net_and_windows(6)
+
+
+@pytest.fixture(scope="module")
+def net_and_feat():
+    if not _stored.have_local:
+        pytest.skip("local pilot data not present")
+    return _stored.load_net(), _stored.featurizer()

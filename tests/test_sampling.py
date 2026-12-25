@@ -5,64 +5,11 @@ apply_mu_labels -> forward -> composite_logp) — the standing drift tripwire
 the V-trace learner relies on. Runs against the pilot store + D5 checkpoint;
 skips when local data isn't present."""
 
-from pathlib import Path
 
-import pytest
+from tests._stored import STEM, needs_local, windows, wire
+from tests._tiny import example
 
-STORE = Path("data/trajectories/pilotv2-20260821-155339")  # bundle-jar fixture (M9 boundary)
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
-
-pytestmark = pytest.mark.skipif(
-    not (STORE.exists() and EMBED.exists() and CKPT.exists()), reason="local pilot data not present"
-)
-
-
-def _windows(methods_filter, n=25, games=60):
-    from tests.conftest import era_store
-
-    store = era_store(STORE)
-    got = []
-    for g in store.game_indices()[:games]:
-        traj = store.game(g)
-        prior = []
-        for dec in traj.decisions:
-            if dec.get("m") in methods_filter and dec.get("obs") is not None:
-                got.append((dict(dec), traj.header, list(prior)))
-                if len(got) >= n:
-                    return got
-            prior.append(dec)
-    return got
-
-
-def _wire(dec, prior, k=8):
-    from tests.test_serve_parity import _wire_hist
-
-    w = dict(dec)
-    w["hist"] = _wire_hist(prior, dec["_pos"])
-    return w
-
-
-@pytest.fixture(scope="module")
-def net_and_feat():
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import default_methods
-    from anvil.training.train import build_net
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        stem,
-        ckpt["config"]["pool_manifest"],
-        len(methods),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])
-    net.eval()
-    return net, Featurizer(stem, methods)
+pytestmark = needs_local
 
 
 def test_noise_determinism():
@@ -72,10 +19,9 @@ def test_noise_determinism():
     from anvil.policy.sampling import make_noise, noise_seed
     from anvil.training.dataset import default_methods
 
-    stem = str(EMBED).removesuffix(".safetensors")
-    feat = Featurizer(stem, default_methods())
-    dec, header, prior = _windows({"chooseSpellAbilityToPlay"}, n=1)[0]
-    ex, _ = feat.example(_wire(dec, prior), header, "priority")
+    feat = Featurizer(STEM, default_methods())
+    dec, header, prior = windows({"chooseSpellAbilityToPlay"}, n=1)[0]
+    ex, _ = feat.example(wire(dec, prior), header, "priority")
     a = make_noise(ex, "priority", seed=noise_seed(123, 7))
     b = make_noise(ex, "priority", seed=noise_seed(123, 7))
     c = make_noise(ex, "priority", seed=noise_seed(123, 8))
@@ -94,8 +40,8 @@ def test_batch_composition_invariance(net_and_feat):
     from anvil.training.dataset import collate
 
     net, feat = net_and_feat
-    wins = _windows({"chooseSpellAbilityToPlay"}, n=8)
-    exs = [feat.example(_wire(d, pr), h, "priority")[0] for d, h, pr in wins]
+    wins = windows({"chooseSpellAbilityToPlay"}, n=8)
+    exs = [feat.example(wire(d, pr), h, "priority")[0] for d, h, pr in wins]
     # deliberately mix in a window with a different entity count for padding
     sizes = {e["entities"].shape[0] for e in exs}
     assert len(sizes) > 1, "test needs entity-count diversity to exercise padding"
@@ -141,7 +87,7 @@ def _roundtrip(net, feat, dec, header, prior, task, seed, tau=1.0):
     from anvil.training.dataset import collate
     from anvil.training.rl import apply_mu_labels, composite_logp
 
-    ex, aux = feat.example(_wire(dec, prior), header, task)
+    ex, aux = feat.example(wire(dec, prior), header, task)
     nz = make_noise(ex, task, tau, seed=noise_seed(seed, dec["s"]))
     batch = collate([ex])
     out = net.act(batch, noise=pad_noise([nz], batch, "cpu"), temperature=tau)
@@ -149,7 +95,7 @@ def _roundtrip(net, feat, dec, header, prior, task, seed, tau=1.0):
 
     import torch
 
-    ex2, _ = feat.example(_wire(dec, prior), header, task)
+    ex2, _ = feat.example(wire(dec, prior), header, task)
     apply_mu_labels(ex2, rec)
     b2 = collate([ex2])
     with torch.no_grad():
@@ -160,7 +106,7 @@ def _roundtrip(net, feat, dec, header, prior, task, seed, tau=1.0):
 def test_mu_roundtrip_priority(net_and_feat):
     net, feat = net_and_feat
     casts = passes = 0
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=160):
+    for dec, header, prior in windows({"chooseSpellAbilityToPlay"}, n=160):
         rec, lp = _roundtrip(net, feat, dec, header, prior, "priority", 314)
         assert abs(lp["logp"] - rec["logp"]) < 5e-3, (rec, lp)
         assert abs(lp["choice"] - rec["lp"]["choice"]) < 5e-3
@@ -186,7 +132,7 @@ def test_mu_roundtrip_reduced_options(net_and_feat):
     reduced list from the stored opts."""
     net, feat = net_and_feat
     checked = 0
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=60):
+    for dec, header, prior in windows({"chooseSpellAbilityToPlay"}, n=60):
         if len(dec.get("opts") or []) < 2:
             continue
         reduced = dict(dec)
@@ -209,7 +155,7 @@ def test_mu_roundtrip_temperature(net_and_feat):
 
     net, feat = net_and_feat
     checked = mismatched = 0
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=160):
+    for dec, header, prior in windows({"chooseSpellAbilityToPlay"}, n=160):
         rec, lp = _roundtrip(net, feat, dec, header, prior, "priority", 577, tau=0.5)
         assert abs(lp["logp"] - rec["logp"]) < 5e-3, (rec, lp)
         assert abs(lp["choice"] - rec["lp"]["choice"]) < 5e-3
@@ -218,7 +164,7 @@ def test_mu_roundtrip_temperature(net_and_feat):
 
         from anvil.training.dataset import collate
 
-        ex2, _ = feat.example(_wire(dec, prior), header, "priority")
+        ex2, _ = feat.example(wire(dec, prior), header, "priority")
         apply_mu_labels(ex2, rec)
         b2 = collate([ex2])
         with torch.no_grad():
@@ -242,12 +188,12 @@ def test_mu_roundtrip_temperature(net_and_feat):
 def test_mu_roundtrip_combat(net_and_feat):
     net, feat = net_and_feat
     checked_a = checked_b = 0
-    wins = _windows({"declareBlockers"}, n=10, games=120) + _windows(
+    wins = windows({"declareBlockers"}, n=10, games=120) + windows(
         {"declareAttackers", "declareBlockers"}, n=40, games=120
     )  # blocks are ~9:1 outnumbered in the pilotv2 fixture — scan them directly
     for dec, header, prior in wins:
         task = "attack" if dec["m"] == "declareAttackers" else "block"
-        ex_probe, _ = feat.example(_wire(dec, prior), header, task)
+        ex_probe, _ = feat.example(wire(dec, prior), header, task)
         if ex_probe["cmb_rows"].shape[0] == 0:
             continue
         rec, lp = _roundtrip(net, feat, dec, header, prior, task, 2718)
@@ -271,36 +217,9 @@ def test_collate_cand_allow_pads_closed_and_defaults_open():
     from anvil.training.dataset import collate
 
     def ex(c, allow=None):
-        e = {
-            "entities": torch.zeros(2, 4),
-            "ent_emb": torch.zeros(2, dtype=torch.int64),
-            "ent_mask": torch.ones(2, dtype=torch.bool),
-            "cand_rows": torch.zeros(c, dtype=torch.int64),
-            "cand_sa": torch.zeros(c, dtype=torch.int64),
-            "cand_kind": torch.zeros(c, dtype=torch.int64),
-            "cand_paykind": torch.full((c,), -1, dtype=torch.int64),
-            "cand_mask": torch.ones(c, dtype=torch.bool),
-            "globals": torch.zeros(3),
-            "players": torch.zeros(2, 6),
-            "history": torch.zeros(8, 5),
-            "label": torch.tensor(0),
-            "label_row": torch.tensor(-1),
-            "x_val": torch.tensor(0),
-            "has_outcome": torch.tensor(0.0),
-            "won": torch.tensor(0.0),
-            "task": torch.tensor(0),
-            "bool_label": torch.tensor(-1),
-            "num_label": torch.tensor(-1),
-            "num_lo": torch.tensor(0),
-            "num_hi": torch.tensor(1),
-            "ctx_row": torch.tensor(-1),
-            "forced": torch.tensor(0),
-            "tgt_kind": torch.full((5,), -1, dtype=torch.int64),
-            "tgt_idx": torch.full((5,), -1, dtype=torch.int64),
-            **{k: torch.zeros(0, dtype=torch.int64) for k in (
-                "cmb_rows", "cmb_count", "blk_atk_rows", "atk_label", "atk_tgt_idx",
-                "atk_tgt_kind", "blk_label", "cmb_count_label")},
-        }
+        zeros = torch.zeros(c, dtype=torch.int64)
+        e = example("priority", 2, cand_rows=zeros, cand_sa=zeros, cand_kind=zeros,
+                    cand_paykind=torch.full((c,), -1, dtype=torch.int64))
         if allow is not None:
             e["cand_allow"] = torch.tensor(allow)
         return e

@@ -15,41 +15,9 @@ from pathlib import Path
 
 import pytest
 
-STORE = Path("data/trajectories/pilotv2-20260821-155339")
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
+from tests._stored import STEM, needs_local
 
-pytestmark = pytest.mark.skipif(
-    not (STORE.exists() and EMBED.exists() and CKPT.exists()), reason="local pilot data not present"
-)
-
-
-@pytest.fixture(scope="module")
-def net_and_batch():
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import collate, default_methods
-    from anvil.training.train import build_net
-    from tests.test_sampling import _windows, _wire
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        stem,
-        ckpt["config"]["pool_manifest"],
-        len(methods),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])  # sched_* absent from pre-M10 ckpt: must load
-    net.eval()
-    feat = Featurizer(stem, methods)
-    exs = []
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=6):
-        ex, _aux = feat.example(_wire(dec, prior), header, "priority")
-        exs.append(ex)
-    return net, collate(exs), [dict(e) for e in exs]
+pytestmark = needs_local
 
 
 def _sched_keys_for(batch, seed=0):
@@ -179,8 +147,7 @@ def test_loader_sched_targets(net_and_batch):
     from anvil.training.dataset import SCHED_CAP, default_methods
     from anvil.training.rl import SCHED_COUNTERS, RlTrajectories
 
-    stem = str(EMBED).removesuffix(".safetensors")
-    ds = RlTrajectories([str(MU_STORE)], [1.0], stem, default_methods(),
+    ds = RlTrajectories([str(MU_STORE)], [1.0], STEM, default_methods(),
                         seg=64, sched=True)
     item = next(i for i in ds if "skip" not in i)
     segs = item["segs"]

@@ -19,6 +19,7 @@ from anvil.training.dataset import (
     block_fields,
     collate,
 )
+from tests._tiny import example
 
 ROW_OF = {1: 0, 2: 0, 3: 1, 10: 5, 11: 5, 20: 7}
 
@@ -137,46 +138,8 @@ def test_block_target_not_attacker_raises():
         block_fields([d, lw], 0, d, ROW_OF, g=0)
 
 
-def _example(n_ent=8, **cmb):
-    """Minimal example dict for collate; combat fields default empty."""
-    base = {
-        "cmb_rows": [],
-        "cmb_count": [],
-        "atk_label": [],
-        "cmb_count_label": [],
-        "atk_tgt_kind": [],
-        "atk_tgt_idx": [],
-        "blk_label": [],
-        "blk_atk_rows": [],
-    }
-    base.update(cmb)
-    x = {
-        "entities": torch.zeros(n_ent, 17),
-        "ent_emb": torch.full((n_ent,), -1),
-        "globals": torch.zeros(8),
-        "players": torch.zeros(2, 6),
-        "history": torch.full((8, 3), -1),
-        "cand_rows": torch.tensor([-1]),
-        "cand_sa": torch.tensor([-1]),
-        "cand_kind": torch.tensor([-1]),
-        "label": torch.tensor(0),
-        "label_row": torch.tensor(-1),
-        "tgt_kind": torch.full((5,), -1),
-        "tgt_idx": torch.full((5,), -1),
-        "x_val": torch.tensor(-1),
-        "task": torch.tensor(6),
-        "bool_label": torch.tensor(-1),
-        "num_label": torch.tensor(-1),
-        "num_lo": torch.tensor(0),
-        "num_hi": torch.tensor(17),
-        "ctx_row": torch.tensor(-1),
-        "forced": torch.tensor(0),
-        "has_outcome": torch.tensor(1),
-        "won": torch.tensor(0),
-    }
-    for k, v in base.items():
-        x[k] = torch.tensor(v, dtype=torch.int64)
-    return x
+def _example(**cmb):
+    return example("attack", 8, **{k: torch.tensor(v, dtype=torch.int64) for k, v in cmb.items()})
 
 
 def test_collate_combat_padding_and_none_remap():

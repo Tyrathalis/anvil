@@ -55,12 +55,8 @@ from anvil.training.lookahead_distill import (
     top_in_s,
 )
 from anvil.training.lookahead_loss import lookahead_loss
-from tests.test_lookahead_loss import (  # noqa: F401
-    _restore_determinism,
-    every_factor_batch,
-    ex,
-    tiny_net,
-)
+from tests._tiny import example, tiny_net
+from tests.test_lookahead_loss import _restore_determinism, every_factor_batch  # noqa: F401
 
 NAN = float("nan")
 SERVED = ("choose", "mull_keep")  # the factors the evaluator's fixture exercises
@@ -84,8 +80,8 @@ def priority_batch(n: int = 16) -> dict:
     """Priority windows of four candidates: pass, a land and two spells."""
     torch.manual_seed(2)
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    return collate([ex("priority", cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]),
-                       cand_kind=i64([-1, 0, 1, 1])) for _ in range(n)])
+    return collate([example("priority", cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]),
+                            cand_kind=i64([-1, 0, 1, 1])) for _ in range(n)])
 
 
 # ---------------------------------------------------------------- the fit
@@ -313,8 +309,8 @@ def eval_batch() -> dict:
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
     four = dict(cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]), cand_kind=i64([-1, 0, 1, 1]))
     two = dict(cand_rows=i64([-1, 0]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0]))
-    batch = collate([*(ex("priority", **four) for _ in range(6)), ex("priority", **two), ex("priority", **two),
-                     ex("mull_keep", bool_label=i64(1))])
+    batch = collate([*(example("priority", **four) for _ in range(6)), example("priority", **two), example("priority", **two),
+                     example("mull_keep", bool_label=i64(1))])
     s = torch.zeros(9, 4, dtype=torch.bool)
     s[:5, :3] = True
     s[5, 0] = True
@@ -1237,15 +1233,11 @@ def test_small_helpers_take_either_suffix_and_empty_tensors(tmp_path):
 def fixture_net(seed: int = 0):
     """A small AnvilNet of the featurizer's own sizes, for the data module's fixture."""
     from anvil.encoder.transform import ENTITY_FEATURES, GLOBAL_FEATURES, HISTORY_K, PLAYER_FEATURES
-    from anvil.policy.model import AnvilNet
     from anvil.training.dataset import default_methods
-    from tests.test_lookahead_loss import _TinyCardEnc
 
-    torch.manual_seed(seed)
-    return AnvilNet(_TinyCardEnc(),  # pyright: ignore[reportArgumentType]
-                    n_entity_features=len(ENTITY_FEATURES), n_global=len(GLOBAL_FEATURES), n_players=2,
+    return tiny_net(seed, n_entity_features=len(ENTITY_FEATURES), n_global=len(GLOBAL_FEATURES),
                     n_player_features=len(PLAYER_FEATURES), n_methods=len(default_methods()), history_k=HISTORY_K,
-                    d_model=16, n_heads=2, n_layers=1, n_sa=1 << 16, d_abil=8)
+                    n_sa=1 << 16)
 
 
 def test_a_fit_and_an_evaluation_run_on_the_data_modules_batches(embed, store, tmp_path):

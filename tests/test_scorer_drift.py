@@ -22,7 +22,8 @@ from anvil.training.scorer_drift import (
     summarize_drift,
 )
 from anvil.training.scorer_loss import _served_number, _teacher_served_number, distill_loss
-from tests.test_scorer_net import _ex, _net
+from tests._tiny import example
+from tests.test_scorer_net import _net
 
 A, B = (7, "cast a"), (9, "cast b")
 
@@ -283,10 +284,10 @@ def test_index_modes_check_the_pairs_hash_and_name_stores_without_one():
 def _prio(label, n_cand, s, g=0, p=0, turn=1):
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
     rows = [-1] + list(range(n_cand - 1))
-    return _ex("priority", cand_rows=i64(rows), cand_sa=i64([-1] + [1] * (n_cand - 1)),
-               cand_kind=i64([-1] + [1] * (n_cand - 1)), label=i64(label),
-               meta_store=0, meta_g=g, meta_p=p, meta_s=s, meta_t=turn,
-               meta_cand_keys=[None] + [[10 + r, "sa", 1] for r in rows[1:]])
+    return example("priority", cand_rows=i64(rows), cand_sa=i64([-1] + [1] * (n_cand - 1)),
+                   cand_kind=i64([-1] + [1] * (n_cand - 1)), label=i64(label),
+                   meta_store=0, meta_g=g, meta_p=p, meta_s=s, meta_t=turn,
+                   meta_cand_keys=[None] + [[10 + r, "sa", 1] for r in rows[1:]])
 
 
 def _examples():
@@ -295,9 +296,9 @@ def _examples():
            _prio(0, 3, 2, g=1, p=1)]
     other = {"meta_store": 0, "meta_g": 0, "meta_p": 0, "meta_s": 9, "meta_t": 1, "meta_cand_keys": [None]}
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    return exs + [_ex("mull_keep", bool_label=i64(1), **other),
-                  _ex("attack", cmb_rows=i64([0, 1]), cmb_count=i64([1, 2]), atk_label=i64([1, 0]),
-                      cmb_count_label=i64([-1, -1]), atk_tgt_kind=i64([1, -1]), atk_tgt_idx=i64([1, -1]), **other)]
+    return exs + [example("mull_keep", bool_label=i64(1), **other),
+                  example("attack", cmb_rows=i64([0, 1]), cmb_count=i64([1, 2]), atk_label=i64([1, 0]),
+                          cmb_count_label=i64([-1, -1]), atk_tgt_kind=i64([1, -1]), atk_tgt_idx=i64([1, -1]), **other)]
 
 
 def test_the_drift_pass_leaves_the_evaluation_unchanged_and_counts_what_it_counts():

@@ -12,53 +12,25 @@ stored obs (no stored payment windows exist pre-boundary); skips on a bare
 checkout."""
 
 import json
-from pathlib import Path
 
 import pytest
 
-STORE = Path("data/trajectories/pilotv2-20260821-155339")  # bundle-jar fixture (M9 boundary)
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
+from tests._stored import CKPT, STEM, needs_local, windows, wire
 
-pytestmark = pytest.mark.skipif(
-    not (STORE.exists() and EMBED.exists() and CKPT.exists()), reason="local pilot data not present"
-)
-
-
-@pytest.fixture(scope="module")
-def net_and_feat():
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import default_methods
-    from anvil.training.train import build_net
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        stem,
-        ckpt["config"]["pool_manifest"],
-        len(methods),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])
-    net.eval()
-    return net, Featurizer(stem, methods)
+pytestmark = needs_local
 
 
 def _pay_windows(n=6):
     """Real priority windows rewritten into payment windows: same obs/history,
     payManaCost method, {auto} ∪ two goal options — one keyed on a real
     battlefield entity, one entless (a pay-life plan)."""
-    from tests.test_sampling import _windows, _wire
 
     out = []
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=n * 3):
+    for dec, header, prior in windows({"chooseSpellAbilityToPlay"}, n=n * 3):
         ents = [e["e"] for e in dec["obs"].get("ents", []) if "e" in e][:3]
         if len(ents) < 2:
             continue
-        w = _wire(dec, prior)
+        w = wire(dec, prior)
         w["m"] = "payManaCost"
         w["args"] = {"sa": "Test Spell", "cost": "1 U", "fpool": "0,0,0,0,0,0",
                      "goals": 2, "plans": 3, "trunc": False, "forced": False}
@@ -236,10 +208,9 @@ def test_pay_role_copies_init_and_set_key(net_and_feat):
     assert int(torch.argmax(base).item()) == 0
     assert not torch.allclose(base[1:], moved[1:])
     # a PRIORITY window never touches the pay maps
-    from tests.test_sampling import _windows, _wire
 
-    dec, hdr, prior = next(iter(_windows({"chooseSpellAbilityToPlay"}, n=1)))
-    pex, _ = feat.example(_wire(dec, prior), hdr, "priority")
+    dec, hdr, prior = next(iter(windows({"chooseSpellAbilityToPlay"}, n=1)))
+    pex, _ = feat.example(wire(dec, prior), hdr, "priority")
     pb = collate([pex])
     with torch.no_grad():
         l0 = net(pb)["policy_logits"].clone()
@@ -270,7 +241,7 @@ def test_pay_deviation_gate_init_and_loss(net_and_feat):
     # the init on a FRESH net (the module fixture's net is stepped by an
     # earlier test): zero weights, the base-rate bias
     cfg = torch.load(CKPT, map_location="cpu", weights_only=False)["config"]
-    fresh = build_net(str(EMBED).removesuffix(".safetensors"), cfg["pool_manifest"],
+    fresh = build_net(STEM, cfg["pool_manifest"],
                       len(default_methods()), n_sa=cfg.get("sa_vocab_size", 0))
     assert float(fresh.pay_gate.weight.detach().abs().sum()) == 0.0
     assert abs(float(fresh.pay_gate.bias.detach()) + 2.05) < 1e-6
