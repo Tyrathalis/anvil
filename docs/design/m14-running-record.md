@@ -1103,3 +1103,6 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **With the fork's next change** the reference to a spell in a cause is to carry its `sg` (`O-223`).
   - **On the idle box** 16 recorded games took 10.87 s a game with the new jar under ParallelGC, against 16.97 s with the pinned jar.
   - **Surprised:** three games differed after a restart where the last chain had none. The order follows a count of the process, so how often it shows varies from chain to chain.
+
+- **12-25 08:00, the pin is `8285cde1b4`** (the user's approval, 12-25), 21 commits on `270ee3763d`. `master` and `v2-build1` are pushed. `../forge-b1c`, the worktree the proof chains take by default, is moved to it. It is no dataset boundary, on the proofs of 12-25 00:32. Next is the rule of `O-221`, then the pilot.
+  - **Surprised:** nothing.

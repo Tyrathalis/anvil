@@ -1,6 +1,6 @@
 # The codebase quality pass
 
-**Doc status:** living · **step 1 is done 12-24, after the pin of version 7; step 2 is written and its proof chain is read (12-25; two reads missed, neither by the new code), and it waits on a pin; step 3 is not begun.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`).
+**Doc status:** living · **step 1 is done 12-24, after the pin of version 7; step 2 is done 12-25 and pinned (`8285cde1b4`); step 3 is not begun.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`).
 
 The code of v2 is sound, in the library and in the fork. The trouble is accumulation: `scripts/` has never had a file deleted, and 184 of its 321 tracked files are one-off drivers and reads whose results are on the record. The surveys are in `data/runs/quality-survey/` (`shared.md`, `python-v2.md`, `fork.md`), with file and line for each finding and a class for every script. They rest on reading; line counts are estimates. The main claims below were checked a second time against the callers.
 

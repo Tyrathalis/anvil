@@ -6,7 +6,7 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-24
+as_of: 2026-12-25
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
@@ -63,20 +63,18 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`270ee3763d`"
+    value: "`8285cde1b4`"
     note: >-
-      `master` and `v2-build1`, pushed 12-24 18:15, on upstream `d39bff03e9`. Moved 12-24 by 35 commits on
-      `5825f70ebc`: interface version 7, in which a recorded seat is asked what the served seat is, by a
-      replay from the board before each action; a stack entry says what the spell is doing; and tokens, back
-      faces and changed copies show their characteristics ([lineage](docs/design/fork-lineage.md);
-      [v2-interface.md](docs/design/v2-interface.md), Interface version 7). It is not a boundary: flags off
-      nothing of v2's runs, and the jar matched the era's forkcheck baseline on 500 of 500 seeds and the
-      served games of `iter-405` on 200 of 200. The figures in the checkpoint row above stand. The proof
-      chain `b1-v7-proofs-v7e` met its bar on this commit, one line of it (the asks both seats meet) with 320
-      games added that give v2's seat the decks that reach a rare ask; 56,749 options were judged with no
-      unsound closure or cut ([record](docs/design/m14-running-record.md), 12-24 15:25). An independent
-      review found nothing against the pin ([review](docs/ops/opus-v7e-results-review-2026-12-24.md)).
-      The served jar is `data/runs/m14-b1/forge-b1-v7e.jar`, and the
+      `master` and `v2-build1`, pushed 12-25 08:00, on upstream `d39bff03e9`. Moved 12-25 by 21 commits on
+      `270ee3763d`, which carried interface version 7: the undo's mark in flat arrays (`GameMark`), which
+      plays a recorded game in 29% less time on the pool and 22% less on precons, and v2's classes cleaned
+      up ([lineage](docs/design/fork-lineage.md); [quality-pass.md](docs/design/quality-pass.md), step 2).
+      The interface does not change. It is not a boundary: flags off nothing of v2's runs, and the jar
+      matched the era's forkcheck baseline on 500 of 500 seeds and the served games of `iter-405` on 200 of
+      200. The figures in the checkpoint row above stand. The proof chain `b1-v7-proofs-v7s` met eleven of
+      its thirteen stages; the misses are the engine's order of equal permissions after a restart (`O-219`)
+      and a fault of the checker, mended ([record](docs/design/m14-running-record.md), 12-25 00:32).
+      The served jar is `data/runs/m14-b1/forge-b1-v7s.jar`, and the
       jar names its commit: the harness refuses a jar that is not the commit of the checkout its workers
       run in (`--allow-jar-mismatch` overrides, on the record). The three pins of 12-17 are not a
       boundary for games without lookahead and without the Monte Carlo opponent, against `08a27b571b`.

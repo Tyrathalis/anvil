@@ -982,8 +982,8 @@ items:
     item: Speed of recorded and served play, engine improvements included - capturing and restoring the game is about 65% of it, and recorded play takes about 3.6 times as long as unrecorded on the pool and 1.4 times on precons.
     source: "The user, 12-23, on the build of interface version 7 ([record](docs/design/m14-running-record.md), 12-23 20:26)"
     destination: m14-build1
-    state: open
-    note: "Taken after version 7's pin and not during its proofs (the user, 12-23), and before the teacher's labels are played, whose cost it sets. The rates are from a shared box and are measured again first. Caching class lookups and presizing the capture table gave nothing measurable. What is left is a design change: fewer captures, or captures of what changed alone. Engine improvements are in scope; one that changes play is a dataset boundary, and one that does not needs its ADR-0025 proof. `O-215` is the part of this that needs no change of code, and its rule that a speedup keeps the engine's full accuracy holds here too. **Written 12-24 on the fork's `v2-speed`** - 29% less time a game on the pool and 22% on precons with the same play; the proof chain and the pin wait."
+    state: done
+    note: "Taken after version 7's pin and not during its proofs (the user, 12-23), and before the teacher's labels are played, whose cost it sets. The rates are from a shared box and are measured again first. Caching class lookups and presizing the capture table gave nothing measurable. What is left is a design change: fewer captures, or captures of what changed alone. Engine improvements are in scope; one that changes play is a dataset boundary, and one that does not needs its ADR-0025 proof. `O-215` is the part of this that needs no change of code, and its rule that a speedup keeps the engine's full accuracy holds here too. **Written 12-24 on the fork's `v2-speed`** - 29% less time a game on the pool and 22% on precons with the same play. **Pinned 12-25** at `8285cde1b4`, proven no boundary."
   - id: O-217
     item: v2's trainer holds every encoded position in memory, so it cannot read the first rung's corpus, and a reader that streams games from disk through a shuffle buffer is needed.
     source: "The draft of the first rung, 12-23 ([v2-first-rung.md](docs/design/v2-first-rung.md))"
@@ -1007,7 +1007,7 @@ items:
     source: "The user's question of 12-24; [quality-pass.md](docs/design/quality-pass.md)"
     destination: m14-build2
     state: open
-    note: "Nothing before the pin of version 7. Deletions first, then v2's code with the speed work under one proof chain (O-215, O-216, O-218), then shared code while the label games run. The user agreed the first step 12-24, the old watcher and its timer (O-039) included, with a tag before the deletions. **The first step is done 12-24**; the tree before it is at the tag `scripts-before-2026-12-cleanup`."
+    note: "Nothing before the pin of version 7. Deletions first, then v2's code with the speed work under one proof chain (O-215, O-216, O-218), then shared code while the label games run. The user agreed the first step 12-24, the old watcher and its timer (O-039) included, with a tag before the deletions. **The first step is done 12-24 and the second 12-25** (the pin `8285cde1b4`); the third waits for the label games; the tree before it is at the tag `scripts-before-2026-12-cleanup`."
   - id: O-221
     item: A recorded play whose replay fails takes the heuristic's own pick of that play out of the labels, while every ask at which it passed the play over stays one.
     source: "The independent review of version 7's results, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"
