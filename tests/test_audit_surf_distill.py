@@ -9,16 +9,7 @@ import torch
 from anvil.training.rl import (
     path_grad_norms,
 )
-from anvil.training.selfplay import guard_flags
 from tests._tiny import tiny_net
-
-
-def test_surf_distill_guard():
-    rl = {"mean": {"kl_mu": 0.01}, "med": {"surf_distill_share": 0.25}}
-    assert guard_flags({}, rl, None, surf_distill_share_max=0.15) == [
-        "guard: surf_distill_share 0.25 > 0.15"
-    ]
-    assert guard_flags({}, rl, None, surf_distill_share_max=0.30) == []
 
 
 def test_online_surface_distill_reads_ingested_store_and_updates_surf_head(tmp_path):

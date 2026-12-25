@@ -13,40 +13,6 @@ from anvil.training.rl import composite_entropy, composite_entropy_parts, path_g
 from tests._tiny import tiny_batch, tiny_net
 
 
-def test_h2h_read_voids_yield_clock_separately_from_draws_and_crashes():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "h2h_read", Path(__file__).resolve().parents[1] / "scripts" / "h2h_read.py"
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-
-    assert mod.game_score({"i": 0, "status": "yield_clock"}, 0) is None
-    assert mod.game_score({"i": 1, "status": "draw"}, 0) == 0.5
-    assert mod.game_score({"i": 2, "status": "crash_timeout"}, 0) is None
-
-    rep = mod.score(
-        {
-            0: [
-                {"i": 0, "status": "won", "winner": "Anvil(1)-A"},
-                {"i": 1, "status": "yield_clock", "winner": ""},
-                {"i": 2, "status": "crash_err", "winner": ""},
-            ],
-            1: [
-                {"i": 0, "status": "won", "winner": "Anvil(2)-A"},
-                {"i": 1, "status": "yield_clock", "winner": ""},
-            ],
-        }
-    )
-    assert rep["a_wins"] == 2
-    assert rep["draws"] == 0
-    assert rep["crashes"] == 1
-    assert rep["yield_voided"] == 2
-    assert rep["games_scored"] == 2
-    assert rep["a_score"] == 1.0
-
-
 def test_arms_report_voids_yield_clock(tmp_path):
     import importlib.util
 

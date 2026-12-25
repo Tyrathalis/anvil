@@ -252,9 +252,11 @@ def test_a_bad_tilt_target_is_refused():
     not_priority = torch.zeros(b, dtype=torch.bool)
     not_priority[2] = True
     refused(good, not_priority)
-    # an evaluation without the target reads the tilted window against the teacher and adds no term
-    _, stats = lookahead_loss(t_out, s_out, {**batch, "tilt_on": on}, need_tilt_y=False)
-    assert "tilt" not in stats and stats["tilt_teacher"][1] == 1 and stats["choose"][1] == 1
+    # an evaluation without the target reads the tilted window against the teacher and adds no term, whether the
+    # batch has no tilt_y or one nothing filled (zeros, not a distribution)
+    for unfilled in ({}, {"tilt_y": torch.zeros(b, c)}):
+        _, stats = lookahead_loss(t_out, s_out, {**batch, "tilt_on": on, **unfilled}, need_tilt_y=False)
+        assert "tilt" not in stats and stats["tilt_teacher"][1] == 1 and stats["choose"][1] == 1
 
 
 def test_choice_off_windows_carry_no_choice_term_and_keep_every_other_factor():
@@ -279,18 +281,6 @@ def test_choice_off_windows_carry_no_choice_term_and_keep_every_other_factor():
     with pytest.raises(ValueError, match="choice_on"):
         lookahead_loss(t_out, s_out, {**batch, "choice_on": off, "tilt_on": tilt,
                                       "tilt_y": torch.softmax(t_out["policy_logits"].double(), -1)})
-
-
-def test_an_unfilled_tilt_y_is_never_read():
-    teacher, student = pair()
-    batch = every_factor_batch()
-    t_out, s_out = outs(teacher, student, batch)
-    b, c = batch["cand_mask"].shape
-    on = torch.zeros(b, dtype=torch.bool)
-    on[0] = True
-    # a tilt_y nothing filled (zeros, not a distribution) is not read when the caller says so
-    _, stats = lookahead_loss(t_out, s_out, {**batch, "tilt_on": on, "tilt_y": torch.zeros(b, c)}, need_tilt_y=False)
-    assert "tilt" not in stats and stats["tilt_teacher"][1] == 1
 
 
 def _tilted(batch: dict, t_out: dict, rows=(0,)) -> dict:

@@ -532,33 +532,36 @@ def test_a_paired_reads_rule_names_t_or_the_difference(tmp_path, monkeypatch):
         acr.load_arm("x")
 
 
-# the pilot's arm file as it stood before its close, every read unfilled: the close (12-14) filled the real file
+# the two lookahead arms' files as they stood at their launch, every read unfilled: each close filled the real file
 PILOT = REPO / "tests/fixtures/v2-lookahead-pilot.prerun.yaml"
 PILOT_CLOSED = REPO / "docs/data/arms/v2-lookahead-pilot.yaml"
+CLOSED_ARMS = pytest.mark.parametrize(("name", "rules"), [("v2-lookahead-pilot", 30), ("v2-lookahead-round2", 14)])
 
 
-def test_the_pilots_fixture_is_the_closed_arm_file_before_its_fill():
+@CLOSED_ARMS
+def test_a_closed_arms_fixture_is_its_file_before_the_fill(name, rules):
     import yaml
 
-    pre, closed = yaml.safe_load(PILOT.read_text()), yaml.safe_load(PILOT_CLOSED.read_text())
-    assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"]
+    pre = yaml.safe_load((REPO / f"tests/fixtures/{name}.prerun.yaml").read_text())
+    closed = yaml.safe_load((REPO / f"docs/data/arms/{name}.yaml").read_text())
+    assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"] and len(pre["rules"]) == rules
     assert [r["id"] for r in pre["reads"]] == [r["id"] for r in closed["reads"]]
     assert all(r["kind"] == c["kind"] and r.get("seed_bases") == c.get("seed_bases")
                for r, c in zip(pre["reads"], closed["reads"], strict=True))
 
 
-def test_the_pilots_arm_file_reads_nothing_before_its_runs(tmp_path, monkeypatch, capsys):
+@CLOSED_ARMS
+def test_an_arm_file_reads_nothing_before_its_runs(name, rules, tmp_path, monkeypatch, capsys):
     (tmp_path / "docs/data/arms").mkdir(parents=True)
-    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(PILOT.read_text())
+    (tmp_path / f"docs/data/arms/{name}.yaml").write_text((REPO / f"tests/fixtures/{name}.prerun.yaml").read_text())
     monkeypatch.setattr(acr, "REPO", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", "v2-lookahead-pilot", "--dry-run"])
+    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", name, "--dry-run"])
     acr.main()
-    out = capsys.readouterr().out
-    arm = acr.load_arm("v2-lookahead-pilot")
-    rows = [line for line in out.splitlines() if line.startswith("| `") and " on `" in line]
-    assert len(rows) == len(arm["rules"]) >= 30 and all("**NOT READ**" in line for line in rows)
-    # every paired read records its seed bases
-    assert all(r.get("seed_bases") for r in arm["reads"] if r["kind"] == "paired")
+    rows = [line for line in capsys.readouterr().out.splitlines() if line.startswith("| `") and " on `" in line]
+    assert len(rows) == rules and all("**NOT READ**" in line for line in rows)
+    # every paired read records its seed bases and names no run
+    assert all(r.get("seed_bases") and r.get("a") == [] and r.get("b") == []
+               for r in acr.load_arm(name)["reads"] if r["kind"] == "paired")
 
 
 def _outcomes(arm: dict, read: str, delta_pp: float, t: float) -> set[str]:

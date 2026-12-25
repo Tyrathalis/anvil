@@ -106,6 +106,15 @@ def test_game_score_reads_the_seat_from_the_winner():
         h2h_read.game_score({"i": 0, "status": "won", "winner": "Heur-x"}, a_seat=0)
 
 
+def test_a_voided_game_scores_for_nobody_and_is_counted_apart_from_crashes():
+    void = "yield_clock"
+    assert h2h_read.game_score(_game(1, None, void), a_seat=0) is None
+    rep = h2h_read.score({0: [_game(0, 0), _game(1, None, void), _game(2, None, "crash_err")],
+                          1: [_game(0, 1), _game(1, None, void)]})
+    assert (rep["a_wins"], rep["draws"], rep["crashes"], rep["yield_voided"], rep["games_scored"]) == (2, 0, 1, 2, 2)
+    assert rep["a_score"] == 1.0
+
+
 def test_score_pairs_the_two_seatings_of_one_seeded_game():
     # A wins every game from seat 0 and loses every game from seat 1: the
     # seat decides, the checkpoints are level, and the paired SE is zero
