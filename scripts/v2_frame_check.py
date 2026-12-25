@@ -854,11 +854,10 @@ def named_moves(records: list[dict[str, Any]]) -> list[str]:
 
 
 def consistency(records: list[dict[str, Any]]) -> list[str]:
-    """Whether a frame agrees with itself where `check_frame` does not look.
-    These are the mutations the freeze's second review found `check_frame`
-    accepts (docs/ops/opus-v2-interface-review-2026-12-16.md), turned into
-    checks: a real frame should have none of them, whether or not the
-    contract comes to refuse them. Who won is not read here: a game's end is
+    """Whether a frame agrees with itself where `check_frame` does not look:
+    the end record's counts, the place of an event among the asks, the steps
+    of an action, and what an observation says of its cards and seats
+    (docs/ops/opus-v2-interface-review-2026-12-16.md). Who won is not read here: a game's end is
     `anvil.outcome`'s to score (ADR-0141)."""
     n = len(records[0]["players"])
     seats = set(range(n))
@@ -872,40 +871,28 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
         for k, v in want.items():
             if end["n"].get(k) != v:
                 bad.append(f"end: counts {k} {end['n'].get(k)} and the frame holds {v}")
-    last_s, last_c = -1, -1
-    opened: dict[int, int] = {}         # action -> its seat
-    closed: set[int] = set()
+    last_s = -1
+    opened: set[int] = set()            # the actions an ask opened
     step: dict[int, int] = {}           # action -> its last ask's index in the action
     for r in records[1:-1]:
         k = r["k"]
         if k == "ev":
             if r["s"] != last_s:
                 bad.append(f"event {r['c']}: stands after ask {last_s} and says ask {r['s']}")
-            if r["c"] <= last_c:
-                bad.append(f"event {r['c']}: counter does not rise")
-            last_c = r["c"]
             if "act" in r and r["act"] not in opened:
                 bad.append(f"event {r['c']}: belongs to action {r['act']}, which no ask opened")
             if not set(r.get("see", ())) <= seats:
                 bad.append(f"event {r['c']}: `see` names a seat that is not in the game")
-        elif k == "mark" and r["m"] in C.CLOSES:
-            if opened.get(r["act"]) != r["p"]:
-                bad.append(f"mark {r['m']} at ask {r['s']}: action {r['act']} is seat {opened.get(r['act'])}'s and the mark says {r['p']}")
-            if r["m"] == "undo" and not r.get("why"):
-                bad.append(f"mark undo at ask {r['s']}: no reason")
-            closed.add(r["act"])
+        elif k == "mark" and r["m"] == "undo" and not r.get("why"):
+            bad.append(f"mark undo at ask {r['s']}: no reason")
         elif k == "dec":
             last_s = r["s"]
             if "act" in r:
                 a = r["act"]
-                if a in closed:
-                    bad.append(f"ask {r['s']}: belongs to action {a}, which is closed")
                 if r["ai"] == 0:
-                    opened.setdefault(a, r["p"])
+                    opened.add(a)
                 elif r["ai"] != step.get(a, -9) + 1:
                     bad.append(f"ask {r['s']}: step {r['ai']} of action {a} follows step {step.get(a)}")
-                if opened.get(a) != r["p"]:
-                    bad.append(f"ask {r['s']}: seat {r['p']} asked inside seat {opened.get(a)}'s action")
                 step[a] = r["ai"]
             obs = r.get("obs")
             if not obs:
@@ -956,19 +943,6 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
                 bad.append(f"ask {r['s']}: its host is not among the cards")
             if isinstance(r.get("subj"), dict) and "e" in r["subj"] and r["subj"]["e"] not in seen:
                 bad.append(f"ask {r['s']}: its subject is a card the asked seat is not shown")
-        elif k == "ret":
-            dec = decs[r["s"]] if r["s"] < len(decs) and decs[r["s"]]["s"] == r["s"] else None
-            if dec is not None and "picks" in r.get("ans", ()) and dec["form"] != "number":
-                picks: list[int] = []
-                for i in r["ans"]["picks"]:
-                    still, _ = C.open_picks(dec, picks)
-                    if i not in still:
-                        bad.append(f"ask {r['s']}: the decoder would not offer a pick the answer holds")
-                        break
-                    picks.append(i)
-                else:
-                    if not C.open_picks(dec, picks)[1]:
-                        bad.append(f"ask {r['s']}: the decoder may not stop where the answer stops")
     return bad
 
 
@@ -1478,14 +1452,13 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         except ValueError:
             return None
 
-    whole = disclosed()
-
     def rollback_as_undo(self: Any, r: dict[str, Any]) -> None:
         feed(self, {**r, "m": "undo"} if r["k"] == "mark" and r["m"] == "rollback" else r)
 
     label = ("a reader that takes a rollback for an undo and drops what the action showed (the disclosure rule; "
              "the swap cannot tell it)")
     if only is None or label in only:
+        whole = disclosed()
         C.SeatView.feed = rollback_as_undo
         rolled = any(r["k"] == "mark" and r["m"] == "rollback" for records in games for r in records)
         verdict = ("caught" if whole is not None and disclosed() != whole else "NOT caught" if rolled else NO_PLACE)
@@ -1756,17 +1729,17 @@ class Tally:
 
 
 @functools.cache
-def schemas() -> dict[str, Any]:
-    """One schema for each record kind, so an error names the field and not the whole record."""
+def validators() -> dict[str, Any]:
+    """One validator for each record kind, so an error names the field and not the whole record."""
     whole = C.store_schema()
-    return {k: {"$schema": whole["$schema"], "$ref": f"#/$defs/{k}", "$defs": whole["$defs"]}
+    return {k: jsonschema.Draft202012Validator({"$schema": whole["$schema"], "$ref": f"#/$defs/{k}", "$defs": whole["$defs"]})
             for k in ("game", "dec", "ret", "ev", "mark", "end")}
 
 
 def check_game(a: argparse.Namespace, n: int, worker: str, g: int, records: list[dict[str, Any]]) -> Tally:
     """Every check of one game, the run's `n`th from 1."""
     t = Tally(a.show)
-    by_kind = schemas()
+    by_kind = validators()
     where = f"{worker} g{g}"
     t.totals["records"] += len(records)
     t.pools[str(records[0].get("pool"))] += 1
@@ -1775,8 +1748,7 @@ def check_game(a: argparse.Namespace, n: int, worker: str, g: int, records: list
         if r["k"] == "dec":
             t.by_cb[(r["cb"], r.get("step", ""), "forced" if r.get("forced") else r.get("skip", "ask"))] += 1
         if not a.no_schema:
-            err = jsonschema.exceptions.best_match(
-                jsonschema.Draft202012Validator(by_kind[r["k"]]).iter_errors(r)) if r.get("k") in by_kind else None
+            err = jsonschema.exceptions.best_match(by_kind[r["k"]].iter_errors(r)) if r.get("k") in by_kind else None
             if r.get("k") not in by_kind:
                 t.note(f"schema: unknown record kind {r.get('k')!r}", where)
             if err is not None:

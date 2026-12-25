@@ -16,17 +16,10 @@
 # STAGES=forkcheck or STAGES=served runs one proof; the result line is written when both are on disk.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"; TAG=${1:?tag}; PORT=${2:-50293}
-WT=${WT:-$REPO/../forge-b1}; B1=$REPO/data/runs/m14-b1; OUT=$B1/prove-$TAG; mkdir -p "$OUT"
+WT=${WT:-$REPO/../forge-b1c}; B1=$REPO/data/runs/m14-b1; OUT=$B1/prove-$TAG; mkdir -p "$OUT"
 JAR=$B1/forge-b1-$TAG.jar; FC=$REPO/data/forkcheck/run-b1-$TAG; N=${N_GAMES:-500}; SP_BASE=${SP_BASE:-rules}
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
-want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
-[[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
-if [[ "$want" != "$head" ]]; then
-  git -C "$WT" diff --quiet "$want" "$head" -- forge-gui/res || { log "forge-gui/res differs between $want and the worktree's $head"; exit 2; }
-  export ANVIL_ALLOW_JAR_MISMATCH=1
-  log "the worktree is at $head and the jar is $want; forge-gui/res is the same tree at both"
-fi
+. "$REPO/scripts/b1_lib.sh"
+jar_of_worktree; want=$(cat "${JAR%.jar}.commit")
 rc=0
 # STAGES names what this launch does: "forkcheck", "served", or both (the default)
 STAGES=${STAGES:-forkcheck served}

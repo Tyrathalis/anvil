@@ -34,30 +34,16 @@
 set -u
 TAG=${1:?usage: b1_check_read.sh <tag> [games]}; GAMES=${2:-240}
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
-WT=${WT:-$REPO/../forge-b1}; B1=$REPO/data/runs/m14-b1
+WT=${WT:-$REPO/../forge-b1c}; B1=$REPO/data/runs/m14-b1
 OUT=${OUT:-$B1/check-$TAG}; mkdir -p "$OUT"
 JAR=${JAR:-$B1/forge-b1-$TAG.jar}
 PAIRS=${PAIRS:-$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt}
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; AUDIT=${AUDIT:-4}
 ARMS=${ARMS:-audit play play-off rec rec-off rec-nowriter}
 POOL=${POOL:-cf2ca6ba}   # the pool the game records name: a launch from a pairs file passes none of its own
-export DISPLAY=${DISPLAY:-:0}
-export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
+. "$REPO/scripts/b1_lib.sh"
 [[ -f "$PAIRS" ]] || { log "no pairs file at $PAIRS"; exit 2; }
-if [[ -f "${JAR%.jar}.commit" ]]; then
-  want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
-  [[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
-  if [[ "$want" != "$head" ]]; then
-    git -C "$WT" diff --quiet "$want" "$head" -- forge-gui/res || { log "forge-gui/res differs between $want and the worktree's $head"; exit 2; }
-    export ANVIL_ALLOW_JAR_MISMATCH=1
-    log "the worktree is at $head and the jar is $want; forge-gui/res is the same tree at both"
-  fi
-else
-  export ANVIL_ALLOW_JAR_MISMATCH=1
-  log "DRY RUN: the jar $JAR names no commit, so this is no read of a commit"
-fi
+jar_of_worktree dry
 export FORGE_DIR=$WT
 log "chain start tag=$TAG jar=$JAR sha256=$(sha256sum "$JAR" | cut -c1-16) games=$GAMES workers=$WORKERS audit=$AUDIT arms='$ARMS'"
 
@@ -81,7 +67,7 @@ arm() { # name, bridged seats, JVM options, the driver's arguments
   log "arm $name ended rc=$rc"
   return $rc
 }
-latest() { ls -dt "$REPO"/data/runs/ck-"$TAG"-"$1"-2* 2>/dev/null | head -1; }
+latest() { newest_run "ck-$TAG-$1"; }
 
 for a in $ARMS; do
   case $a in

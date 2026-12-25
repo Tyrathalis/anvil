@@ -65,58 +65,21 @@ FIT_CHUNK=${FIT_CHUNK:-16}
 # heuristic may still answer there (the bar's tripwire names every other)
 FIT_SERVES=${FIT_SERVES:-priority,pay,cost,target}   # the tasks the fit record must serve
 NEED_ASKS=${NEED_ASKS:-payManaCost:source,getCostDecisionMaker:,chooseTargetsFor:target}
-STOCK_ALLOWED=${STOCK_ALLOWED:-chooseCardName,chooseCardsPile}
+STOCK_ALLOWED=${STOCK_ALLOWED:-none}      # no callback is named none
 WORKERS=${WORKERS:-12}; SEED_BASE=${SEED_BASE:-20261216}; CLOCK=${CLOCK:-36000}; PORT=${PORT:-50171}
 FAULT_RATE=${FAULT_RATE:-0.03}; VOID_RATE=${VOID_RATE:-0.002}; STOPS=${STOPS:-40 60}
 OTHER_FAULT_RATE=${OTHER_FAULT_RATE:-0.15}; INNER_FAULT_RATE=${INNER_FAULT_RATE:-0.3}
 INNER_VOID_RATE=${INNER_VOID_RATE:-0.03}; OPEN_RATE=${OPEN_RATE:-0.02}
 ARMS=${ARMS:-random replay served-a served-b faults inner restart}
-export DISPLAY=${DISPLAY:-:0}
-export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
+. "$REPO/scripts/b1_lib.sh"
 [[ -f "$PAIRS" ]] || { log "no pairs file at $PAIRS"; exit 2; }
-if [[ -f "${JAR%.jar}.commit" ]]; then
-  want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
-  [[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
-  if [[ "$want" != "$head" ]]; then
-    git -C "$WT" diff --quiet "$want" "$head" -- forge-gui/res || { log "forge-gui/res differs between $want and the worktree's $head"; exit 2; }
-    export ANVIL_ALLOW_JAR_MISMATCH=1
-    log "the worktree is at $head and the jar is $want; forge-gui/res is the same tree at both"
-  fi
-else
-  export ANVIL_ALLOW_JAR_MISMATCH=1
-  log "DRY RUN: the jar $JAR names no commit, so this is no proof of a commit"
-fi
+jar_of_worktree dry
 export FORGE_DIR=$WT
 log "chain start tag=$TAG jar=$JAR sha256=$(sha256sum "$JAR" | cut -c1-16) games=$GAMES workers=$WORKERS port=$PORT arms='$ARMS'"
 
-latest() { ls -dt "$REPO"/data/runs/wp-"$TAG"-"$1"-2* 2>/dev/null | head -1; }
-PIDFILE=$OUT/server.pid
-serve() { # name, the counters' file, then the server's arguments: starts a server and waits until it serves
-  local name=$1 counters=$2 pid; shift 2
-  : > "$OUT/$name.ready"
-  uv run python scripts/v2_serve.py --port "$PORT" --counters "$counters" "$@" 2>&1 \
-    | tee -a "$OUT/$name.server.log" >> "$OUT/$name.ready" &
-  for _ in $(seq 1 120); do
-    if grep -q "^v2 server on" "$OUT/$name.ready"; then
-      pid=$(ss -ltnpH "sport = :$PORT" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
-      echo "$pid" > "$PIDFILE"
-      [[ -n "$pid" ]] && return 0
-    fi
-    sleep 1
-  done
-  log "the server of $name did not serve in two minutes"; tail -n 5 "$OUT/$name.server.log" | tee -a "$OUT/queue.log"
-  return 1
-}
-unserve() { # stops the server the pid file names, and waits until its port is free
-  local pid; pid=$(cat "$PIDFILE" 2>/dev/null)
-  [[ -n "$pid" ]] || return 0
-  kill -TERM "$pid" 2>/dev/null
-  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-  : > "$PIDFILE"
-}
-trap 'unserve' EXIT
+latest() { newest_run "wp-$TAG-$1"; }
+STOPPER=
+trap '[[ -z "$STOPPER" ]] || kill "$STOPPER" 2>/dev/null; unserve' EXIT
 play() { # name, the driver's arguments, more JVM options: plays the games
   local name=$1 args=$2 opts=${3:-} rc had
   if [[ -n "$(latest "$name")" ]]; then
@@ -222,7 +185,6 @@ if has inner; then
 fi
 
 if has restart; then
-  STOPPER=
   if [[ -z "$(latest restart)" ]]; then
     serve restart "$OUT/restart.counters.0.json" "${model[@]}" --dump "$OUT/restart.dump" || exit 3
     ( # the server is stopped under its workers, and started again a little later, at each of STOPS
@@ -238,6 +200,7 @@ if has restart; then
   fi
   play restart "$wire -v2ckpt fit-iter-0001" || { log "RESULT: FAILED, the restart arm did not finish"; exit 3; }
   [[ -z "$STOPPER" ]] || wait "$STOPPER" 2>/dev/null
+  STOPPER=
   unserve
   NSTOPS=$(echo $STOPS | wc -w)
   read_ restart-voids report voids "$(latest restart)" --games "$GAMES" --most $((WORKERS * NSTOPS)) --stops "$NSTOPS" --require

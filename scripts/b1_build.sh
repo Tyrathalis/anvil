@@ -5,7 +5,7 @@
 # It builds from clean: b1_fork_tests.sh compiles the same tree with Java 17, and Maven would put those classes in the jar.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); TAG=${1:?tag}
-WT=${WT:-$REPO/../forge-b1}; OUT=$REPO/data/runs/m14-b1; mkdir -p "$OUT"
+WT=${WT:-$REPO/../forge-b1c}; OUT=$REPO/data/runs/m14-b1; mkdir -p "$OUT"
 [[ -z "$(git -C "$WT" status --porcelain)" ]] || { echo "the worktree $WT is not clean" >&2; exit 2; }
 ( cd "$WT" && ~/.local/opt/maven/bin/mvn -q -o -P windows-linux -pl forge-gui-desktop -am clean package -DskipTests ) \
   > "$OUT/build-$TAG.log" 2>&1 || { echo "build FAILED, see $OUT/build-$TAG.log" >&2; exit 1; }

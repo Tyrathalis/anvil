@@ -17,20 +17,12 @@
 set -u
 TAG=${1:?usage: b1_copy_leak.sh <tag>}
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
-WT=${WT:-$REPO/../forge-b1}; B1=$REPO/data/runs/m14-b1; OUT=$B1/leak-$TAG; mkdir -p "$OUT"
+WT=${WT:-$REPO/../forge-b1c}; B1=$REPO/data/runs/m14-b1; OUT=$B1/leak-$TAG; mkdir -p "$OUT"
 JAR=$B1/forge-b1-$TAG.jar; BASE=$REPO/data/forkcheck/run-20261215-mergefix-baseline
 DIR=$REPO/data/forkcheck/run-b1-leak-$TAG; SEED0=20260703; TOTAL=${TOTAL:-500}; SHARDS=${SHARDS:-5}
-export DISPLAY=${DISPLAY:-:0}
-export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
+. "$REPO/scripts/b1_lib.sh"
 [[ -e "$DIR" ]] && { log "REFUSED: $DIR exists"; exit 2; }
-want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
-[[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
-if [[ "$want" != "$head" ]]; then
-  git -C "$WT" diff --quiet "$want" "$head" -- forge-gui/res || { log "forge-gui/res differs"; exit 2; }
-  export ANVIL_ALLOW_JAR_MISMATCH=1
-fi
+jar_of_worktree; want=$(cat "${JAR%.jar}.commit")
 mkdir -p "$DIR"; per=$((TOTAL / SHARDS)); pids=()
 for ((k = 0; k < SHARDS; k++)); do
   N_GAMES=$per SEED=$((SEED0 + k * per)) JAR="$JAR" FORGE_DIR="$WT" \

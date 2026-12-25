@@ -28,23 +28,14 @@ set -u
 TAG=${1:?usage: b1_undo_chain.sh <tag> [pass ...]}; shift
 EVERY=("$@"); [[ ${#EVERY[@]} -gt 0 ]] || EVERY=(5 1 p1)
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
-WT=${WT:-$REPO/../forge-b1}; B1=$REPO/data/runs/m14-b1
+WT=${WT:-$REPO/../forge-b1c}; B1=$REPO/data/runs/m14-b1
 OUT=${OUT:-$B1/undo-$TAG}; mkdir -p "$OUT"   # OUT, FC, TOTAL and SHARDS are overridden only by a dry run
 JAR=$B1/forge-b1-$TAG.jar
 BASE=$REPO/data/forkcheck/run-20261215-mergefix-baseline
 FC=${FC:-$REPO/data/forkcheck/run-b1-undo-$TAG}
 SEED0=20260703; TOTAL=${TOTAL:-500}; SHARDS=${SHARDS:-10}
-export DISPLAY=${DISPLAY:-:0}
-export XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
-want=$(cat "${JAR%.jar}.commit"); head=$(git -C "$WT" rev-parse HEAD)
-[[ -z "$(git -C "$WT" status --porcelain)" ]] || { log "the worktree $WT is not clean"; exit 2; }
-if [[ "$want" != "$head" ]]; then
-  git -C "$WT" diff --quiet "$want" "$head" -- forge-gui/res || { log "forge-gui/res differs between $want and the worktree's $head"; exit 2; }
-  export ANVIL_ALLOW_JAR_MISMATCH=1
-  log "the worktree is at $head and the jar is $want; forge-gui/res is the same tree at both"
-fi
+. "$REPO/scripts/b1_lib.sh"
+jar_of_worktree; want=$(cat "${JAR%.jar}.commit")
 log "chain start tag=$TAG jar=$JAR ($want) sha256=$(sha256sum "$JAR" | cut -c1-16) every='${EVERY[*]}' shards=$SHARDS"
 
 rows() { if [[ -f "$1/results.jsonl" ]]; then wc -l < "$1/results.jsonl"; else echo 0; fi; }

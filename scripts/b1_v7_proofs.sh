@@ -48,18 +48,16 @@ STREAM_B=${STREAM_B-replay audit ctl check precon}
 TESTS=${TESTS:-1}; AUDIT_GAMES=${AUDIT_GAMES:-48}; AIM_AT=${AIM_AT:-getCostDecisionMaker}; AIM_LEAST=${AIM_LEAST:-50}
 PAIRS=$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt
 JAR=$B1/forge-b1-$TAG.jar
-log() { echo "$(date -Iseconds) $*" | tee -a "$OUT/queue.log"; }
-[[ -f "$JAR" ]] || { log "no jar at $JAR"; exit 2; }
-[[ "$(cat "${JAR%.jar}.commit")" == "$(git -C "$WT" rev-parse HEAD)" && -z "$(git -C "$WT" status --porcelain)" ]] \
-  || { log "the worktree $WT is not the jar's commit, clean"; exit 2; }
+PORT=${AUDIT_PORT:-50177}   # the served audit's, beside the wire proof's
+. "$REPO/scripts/b1_lib.sh"
+jar_of_worktree exact
 rm -f "$OUT"/missed.*
 
-latest() { ls -dt "$REPO"/data/runs/$1-2* 2>/dev/null | head -1; }
-play() { # purpose, games, the JVM's options, then the harness's arguments; a run on disk is used again
-  local what=$1 games=$2 opts=$3 run; shift 3
-  run=$(latest "$what")
-  [[ -n "$run" && -f "$run/summary.json" ]] && return 0
-  FORGE_DIR=$WT DISPLAY=${DISPLAY:-:0} ANVIL_EXTRA_JVM_OPTS="$opts -Danvil.v2.audit.clock=36000" \
+latest() { newest_run "$1"; }
+play() { # purpose, games, the JVM's options, then the harness's arguments; this jar's run on disk is used again
+  local what=$1 games=$2 opts=$3; shift 3
+  on_disk "$what" "$games"; case $? in 0) return 0 ;; 2) return 1 ;; esac
+  FORGE_DIR=$WT ANVIL_EXTRA_JVM_OPTS="$opts -Danvil.v2.audit.clock=36000" \
     uv run python -m anvil.bridge.harness launch --games "$games" --games-per-pair 1 --workers "$WORKERS" \
       --bridge local-random --no-tape --purpose "$what" --seed-base 20261216 --jar "$JAR" "$@"
 }
@@ -106,39 +104,30 @@ bar() {
   bar_says "$OUT/bar.txt"; return $rc
 }
 facedown() {
-  local run; run=$(latest "fd-$TAG")
-  if [[ -z "$run" || ! -f "$run/summary.json" ]]; then
-    FORGE_DIR=$WT DISPLAY=${DISPLAY:-:0} ANVIL_EXTRA_JVM_OPTS="-Danvil.v2.audit.clock=36000" \
-      uv run python -m anvil.bridge.harness launch --pairs-file scripts/b1_facedown_pairs.txt --games 24 \
-        --games-per-pair 24 --workers "$WORKERS" --bridge local-random --bridge-seats 0 --no-tape --purpose "fd-$TAG" \
-        --pool-version 869c95f1 --seed-base 20261216 --jar "$JAR" \
-        --forge-args "-v2frame beside-results -v2seat random" || return 1
-    run=$(latest "fd-$TAG")
-  fi
+  local run
+  play "fd-$TAG" 24 "" --pairs-file scripts/b1_facedown_pairs.txt --games-per-pair 24 --bridge-seats 0 \
+    --pool-version 869c95f1 --forge-args "-v2frame beside-results -v2seat random" || return 1
+  run=$(latest "fd-$TAG")
   uv run python scripts/v2_frame_check.py "$run" --jobs "$CHECK_JOBS" --cards data/embeddings/869c95f1-qwen3 \
     --abilities data/embeddings/abil-precon-m14-qwen3 > "$OUT/facedown-check.txt" 2>&1 || { tail "$OUT/facedown-check.txt"; return 1; }
   grep -E '^games 24;' "$OUT/facedown-check.txt" || { echo "not 24 games"; return 1; }
   grep -E '^ +[0-9.]+  face_key$' "$OUT/facedown-check.txt" || { echo "no key of a face-down card was written"; return 1; }
 }
 served_audit() {
-  local run port=${AUDIT_PORT:-50177} pid rc=0; run=$(latest "sa-$TAG")
-  if [[ -z "$run" || ! -f "$run/summary.json" ]]; then
-    uv run python scripts/v2_serve.py --port "$port" --counters "$OUT/served-audit.counters.json" \
-      --state "$B1/wire-proof-$TAG/fit/iter-0001" --alone --sample --salt 1 > "$OUT/served-audit.server.log" 2>&1 &
-    for _ in $(seq 1 120); do grep -q "^v2 server on" "$OUT/served-audit.server.log" && break; sleep 1; done
-    pid=$(ss -ltnpH "sport = :$port" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
-    [[ -n "$pid" ]] || { tail -n 5 "$OUT/served-audit.server.log"; return 1; }
-    FORGE_DIR=$WT DISPLAY=${DISPLAY:-:0} \
-      ANVIL_EXTRA_JVM_OPTS="-Danvil.v2.check.audit=8 -Danvil.v2.check.audit.max=256 -Danvil.v2.audit.clock=36000" \
-      uv run python -m anvil.bridge.harness launch \
-        --pairs-file "$REPO/data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt" --games "$AUDIT_GAMES" --games-per-pair 1 \
-        --workers "$WORKERS" --bridge local-random --bridge-seats 0 --no-tape --purpose "sa-$TAG" --pool-version cf2ca6ba \
-        --seed-base 20261216 --jar "$JAR" \
-        --forge-args "-v2frame beside-results -v2seat wire:127.0.0.1:$port -v2ckpt fit-iter-0001" || rc=1
-    kill -TERM "$pid"
+  local run rc
+  on_disk "sa-$TAG" "$AUDIT_GAMES"; rc=$?
+  [[ $rc -ne 2 ]] || return 1
+  if [[ $rc -eq 1 ]]; then
+    rc=0
+    serve served-audit "$OUT/served-audit.counters.json" --state "$B1/wire-proof-$TAG/fit/iter-0001" --alone --sample --salt 1 \
+      || return 1
+    play "sa-$TAG" "$AUDIT_GAMES" "-Danvil.v2.check.audit=8 -Danvil.v2.check.audit.max=256" --pairs-file "$PAIRS" \
+      --bridge-seats 0 --pool-version cf2ca6ba \
+      --forge-args "-v2frame beside-results -v2seat wire:127.0.0.1:$PORT -v2ckpt fit-iter-0001" || rc=1
+    unserve
     [[ $rc -eq 0 ]] || return 1
-    run=$(latest "sa-$TAG")
   fi
+  run=$(latest "sa-$TAG")
   grep -h "\[v2-check\]" "$run"/workers/*/out.log > "$OUT/served-audit.faults.txt"
   uv run python scripts/b1_check_read.py sum "$run" --require --games "$AUDIT_GAMES" --judged
 }
