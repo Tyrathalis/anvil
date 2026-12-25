@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import time
@@ -210,7 +211,7 @@ class Corpus:
         before = len(self.examples), len(self.tracks), Counter(self.skipped)
         try:
             self.add(frame, encoder, recipe, learned_only)
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
             # The game is void whole (`contract.Refusal`): no seat of it is learned from, and the rest is read.
             del self.examples[before[0]:], self.tracks[before[1]:]
             self.skipped = before[2]
@@ -260,10 +261,17 @@ def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[s
         return hashlib.sha256(json.dumps(sorted(rows.items())).encode()).hexdigest()
 
     return {"card_stem": str(tables.card_stem or ""), "abil_stem": str(tables.abil_stem or ""),
+            "card_stem_sha256": embeddings_sha256(tables.card_stem), "abil_stem_sha256": embeddings_sha256(tables.abil_stem),
             "cards": digest(tables.card_row), "abilities": digest(tables.abil_row),
             "faces": digest(tables.face_row),
             "n_cards": len(tables.card_row), "n_abilities": len(tables.abil_row),
             "limits": asdict(limits), "span": recipe.span, "max_history": recipe.max_history}
+
+
+def embeddings_sha256(stem: str) -> str | None:
+    """The digest of a table's rows, or None for a table that is no file."""
+    path = Path(f"{stem}.safetensors")
+    return sha256(path) if stem and path.exists() else None
 
 
 def sha256(path: Path) -> str:
@@ -473,9 +481,12 @@ class Trainer:
                 add(total, torch.autograd.grad(loss, params, allow_unused=True))
         for p, g in zip(params, total):
             p.grad = g
-        norm = float(torch.nn.utils.clip_grad_norm_(params, r.grad_clip))
-        if want_rows:
+        if want_rows:            # before the clip, which writes into the tensors the rows are read from
             self.rows.extend(self._grad_rows(params, by_term, c))
+        norm = float(torch.nn.utils.clip_grad_norm_(params, r.grad_clip))
+        if not math.isfinite(norm):
+            # A step on it would make every weight a NaN, and the state would be committed as a sound one.
+            raise StateError(f"step {c['step']} of iteration {c['iteration']}: the gradient's norm is {norm}")
         self.opt.step()
         self._count(idx)
         c["step"] += 1
@@ -612,12 +623,15 @@ class Trainer:
 STATE_FILES = ("model.pt", "opt.pt", "state.json")     # what the next iteration reads
 
 
+NET_FILES = ("model.pt", "state.json")                 # what a reader of the network reads, all a weight average holds
+
+
 def write_manifest(state: Path) -> None:
     files = {p.name: sha256(p) for p in sorted(state.iterdir()) if p.name != MANIFEST}
     (state / MANIFEST).write_text(json.dumps({"files": files, "reads": list(STATE_FILES)}, indent=1))
 
 
-def check_manifest(state: Path) -> dict[str, Any]:
+def check_manifest(state: Path, holds: Sequence[str] = STATE_FILES) -> dict[str, Any]:
     path = state / MANIFEST
     if not path.exists():
         raise StateError(f"{state} has no manifest; it is not a committed iteration")
@@ -627,8 +641,8 @@ def check_manifest(state: Path) -> dict[str, Any]:
     except Exception as e:
         raise StateError(f"{state}: the manifest does not read ({type(e).__name__})") from e
     # The manifest does not say for itself what a state must hold: the files
-    # the next iteration reads are named here, and each must be in it.
-    for name in set(STATE_FILES) | set(reads):
+    # its reader needs are named in the code, and each must be in it.
+    for name in set(holds) | set(reads):
         if name not in files:
             raise StateError(f"{state}: the manifest does not hold {name}")
     for name, want in manifest["files"].items():
@@ -637,12 +651,25 @@ def check_manifest(state: Path) -> dict[str, Any]:
     return manifest
 
 
+def check_texts(rec: dict[str, Any]) -> None:
+    """A checkpoint does not hold its text tables, so another file of the same shape under the same name would make
+    it another network. The files are held to the digests its last store was encoded with."""
+    encoding = (rec["stores"][-1].get("encoding") or {}) if rec.get("stores") else {}
+    for stem in ("card_stem", "abil_stem"):
+        want = encoding.get(f"{stem}_sha256")
+        if want and embeddings_sha256(rec["net"][stem]) != want:
+            raise StateError(f"{rec['net'][stem]}.safetensors is not the table the network was fitted on")
+
+
 def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
     """The network of a committed iteration or of a weight average, on the CPU, and its state record. The
     files are checked against the manifest first."""
     state = Path(state)
-    check_manifest(state)
+    check_manifest(state, NET_FILES)
     rec = json.loads((state / "state.json").read_text())
+    if rec.get("kind") != "average":
+        check_manifest(state)
+    check_texts(rec)
     net = V2Net.from_config(rec["net"])
     net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
     return net, rec

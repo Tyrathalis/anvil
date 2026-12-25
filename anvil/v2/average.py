@@ -39,7 +39,7 @@ import torch
 from anvil.v2 import train
 from anvil.v2.net import NetConfig, V2Net
 
-AVERAGE_FILES = ("model.pt", "state.json")     # what a reader of an average reads
+AVERAGE_FILES = train.NET_FILES
 
 
 class AverageError(ValueError):

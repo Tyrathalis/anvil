@@ -1,12 +1,17 @@
 """Serve v2's seats to the fork's workers over the wire (M14 Build 1, registry `O-096`; `v2-controller.md`).
 
-    uv run python scripts/v2_serve.py --state data/training/<run>/iter-0001 --port 50151 --alone
+    uv run python scripts/v2_serve.py --state data/training/<run>/iter-0001 --approved <fit read>.json --port 50151
 
 A worker reaches the server with `-v2seat wire:<host>:<port>` beside `-v2frame` (the harness passes both through
 `--forge-args`). The server answers every ask of the seats a game's record gives the model, from one committed
 iteration of a v2 training run. `--alone` serves each position in a batch of its own, in which an answer depends
 on nothing else in flight; a proof that needs one game to be the same game twice runs so. `--sample` draws each
 answer, where the default takes the most likely one.
+
+A state is served with one of two flags. `--approved` names its held-out read (`scripts/v2_fit_read.py --out`), and
+the network plays the tasks that read let through; an ask of another is answered `unfit`. `--serve-all` plays every
+task the fit has met, whatever it learned: a proof of the wire or a first look at a broken path needs no more, and
+no figure of the network's strength is read so.
 
 Two more ways to serve are for the wire client's proof (`scripts/v2_serve_proof.py`), and neither needs a network:
 
@@ -51,6 +56,9 @@ def main() -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--state", help="a committed iteration of a v2 training run")
     src.add_argument("--replay", help="a recorded run whose answers are given again")
+    by = ap.add_mutually_exclusive_group()
+    by.add_argument("--approved", help="the state's held-out read, which says what tasks it may play")
+    by.add_argument("--serve-all", action="store_true", help="play every task the fit has met; for proofs")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--device", default=None)
@@ -75,6 +83,8 @@ def main() -> int:
     ap.add_argument("--open-refuse-rate", type=float, default=0.0, help="a game the server does not hold")
     ap.add_argument("--inject-seed", type=int, default=0)
     args = ap.parse_args()
+    if args.state and not (args.approved or args.serve_all):
+        ap.error("--state needs --approved or --serve-all")
 
     if args.replay:
         server: Any = Replay(args.replay)
@@ -82,7 +92,7 @@ def main() -> int:
         import torch
 
         device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-        server = serve.load(args.state, device, greedy=not args.sample, temperature=args.temperature,
+        server = serve.load(args.state, device, args.approved, greedy=not args.sample, temperature=args.temperature,
                       salt=args.salt, alone=args.alone)
     if args.dump:
         server = Dumping(server, args.dump)

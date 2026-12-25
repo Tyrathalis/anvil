@@ -74,6 +74,59 @@ def test_an_imitation_batch_is_the_same_step_however_it_is_cut():
     assert torch.allclose(grads[0], grads[2], atol=1e-10) and torch.allclose(grads[1], grads[2], atol=1e-10)
 
 
+def test_a_step_on_a_gradient_that_is_no_number_is_refused(tmp_path):
+    r = recipe()
+    t = train.Trainer(small_net(), r, corpus(r))
+    t.iterate(tmp_path)
+    with torch.no_grad():
+        next(t.net.parameters()).view(-1)[0] = float("nan")
+    before = {k: v.clone() for k, v in t.net.state_dict().items()}
+    with pytest.raises(train.StateError, match="norm is nan"):
+        t.iterate(tmp_path)
+    assert all(torch.equal(v, before[k]) or v.isnan().any() for k, v in t.net.state_dict().items())
+    assert [p.name for p in tmp_path.iterdir()] == ["iter-0001"]
+
+
+def test_the_step_is_clipped_and_its_rows_are_not():
+    rows, moved = [], []
+    for clip in (1e9, 1e-3):
+        r = recipe(grad_clip=clip, grad_rows_every=1)
+        t = train.Trainer(small_net().double(), r, corpus(r))
+        t.step()
+        rows.append(t.rows)
+        moved.append(sum(float(p.grad.pow(2).sum()) for p in t.net.parameters() if p.grad is not None) ** 0.5)
+    assert rows[0] == rows[1] and moved[0] > 1e-2 and moved[1] == pytest.approx(1e-3, rel=1e-3)
+
+
+def test_a_game_with_no_outcome_teaches_the_value_nothing():
+    grads = []
+    for score in (0.0, None):
+        r = recipe(source="imitation")
+        c = corpus(r)
+        for track in c.tracks:
+            track.score = score
+        t = train.Trainer(small_net().double(), r, c)
+        grads.append(t.step()["value"])
+    assert grads[0] > 0 and grads[1] == 0
+
+
+def test_a_set_is_learned_in_the_views_order_whatever_order_it_was_picked_in():
+    recs = [e for e in corpus(recipe()).examples if e.ask["form"] == "set" and sum(s.label != 0 for s in e.steps) > 1]
+    assert recs and all([s.label for s in e.steps if s.label] == sorted(s.label for s in e.steps if s.label) for e in recs)
+
+
+def test_a_network_is_read_with_the_text_tables_it_was_fitted_on(tmp_path):
+    from safetensors.torch import save_file
+    stem = tmp_path / "cards"
+    save_file({"embeddings": torch.ones(2, 3)}, f"{stem}.safetensors")
+    rec = {"net": {"card_stem": str(stem), "abil_stem": ""},
+           "stores": [{"encoding": {"card_stem_sha256": train.embeddings_sha256(str(stem)), "abil_stem_sha256": None}}]}
+    train.check_texts(rec)
+    save_file({"embeddings": torch.zeros(2, 3)}, f"{stem}.safetensors")
+    with pytest.raises(train.StateError, match="not the table"):
+        train.check_texts(rec)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="half precision is on a GPU")
 def test_half_precision_is_imitations_and_the_trunks_alone():
     seen = []

@@ -255,7 +255,10 @@ def test_the_read_by_task_agrees_with_the_decoder_and_with_the_loss(run):
     held = stream.Stream(run, tables(), r, workers=0, asks=True)
     net = small_net().double().eval()
     examples = [e for g in held.whole() for e in g.examples]
-    surprise, agrees = taskread.answers(net, examples, r.span)
+    surprise, any_, agrees, value = taskread.answers(net, examples, r.span)
+    assert value.tolist() == pytest.approx([v for _, v in losses(net, examples)], rel=1e-9)
+    ordered = [e.ask["form"] == "set" and sum(s.label != 0 for s in e.steps) > 1 for e in examples]
+    assert any(ordered) and all(a < s if o else a == pytest.approx(s) for a, s, o in zip(any_, surprise, ordered))
     assert surprise.tolist() == pytest.approx([x for x, _ in losses(net, examples)], rel=1e-9)
 
     def teacher(e: train.Example) -> dict[str, Any]:
@@ -268,12 +271,27 @@ def test_the_read_by_task_agrees_with_the_decoder_and_with_the_loss(run):
 
     assert agrees.tolist() == decode.whole_answer_agreement(net, [e.enc for e in examples], [e.ask for e in examples],
                                                             [teacher(e) for e in examples], span=r.span)
-    reads = taskread.read(net, held.whole(), r.span, batch=16)
+    reads, head, games = taskread.read(net, held.whole(), r.span, batch=16)
+    assert sum(n for n, *_ in games) == len(examples) and sum(a for _, a, *_ in games) == agrees.sum() and len(games) == 7
+    scored = [(v, g.tracks[e.track].score) for v, (g, e) in
+              zip(value.tolist(), [(g, e) for g in held.whole() for e in g.examples]) if g.tracks[e.track].score is not None]
+    assert head.examples == len(scored) and head.cross_entropy == pytest.approx(
+        np.mean([np.log1p(np.exp(-v if y else v)) for v, y in scored]))
     by = Counter(e.task for e in examples)
     assert {x.task: x.examples for x in reads} == by and [x.examples for x in reads] == sorted(by.values(), reverse=True)
     for x in reads:
         at = [i for i, e in enumerate(examples) if e.task == x.task]
         assert x.surprise == pytest.approx(np.mean([surprise[i] for i in at])) and x.agreement == np.mean([agrees[i] for i in at])
+        assert x.games == 7, "a game's two seats are one draw"
+        prior = taskread.Prior()
+        mine = [(str(e.task), e.ask["form"], taskread.kinds(e.ask, e.steps)) for e in examples if e.task == x.task]
+        for task, form, seen in mine:
+            prior.count((task, form), seen)
+        prior.fit()
+        assert x.prior_surprise == pytest.approx(np.mean([prior.read((t, f), s)[0] for t, f, s in mine])), "its own task's"
+        lead = np.array([agrees[i] for i in at], float) - [prior.read((t, f), s)[1] for t, f, s in mine]
+        game = [k for k, g in enumerate(held.whole()) for e in g.examples if e.task == x.task]
+        assert x.lead_low == pytest.approx(taskread.low(lead, np.array(game)))
         assert x.agreement_low <= x.agreement and 0 <= x.prior_agreement <= 1 and x.prior_surprise >= 0
 
 
@@ -281,16 +299,114 @@ def test_a_fitted_network_passes_the_bar_that_a_new_one_does_not(run):
     r = recipe(steps=250, lr=3e-3, block_games=7, batch=16, constant=16.0, value_constant=16.0)
     t = train.Trainer(small_net(), r, stream.Stream(run, tables(), r, workers=0))
     held = stream.Stream(run, tables(), r, workers=0, asks=True)
-    before = {x.task: x for x in taskread.read(t.net, held.whole(), r.span)}
+    before = {x.task: x for x in taskread.read(t.net, held.whole(), r.span)[0]}
     for _ in range(r.steps):
         t.step()
-    after = {x.task: x for x in taskread.read(t.net, held.whole(), r.span)}
+    after = {x.task: x for x in taskread.read(t.net, held.whole(), r.span)[0]}
     # the fixture's games are one game, so a task the prior cannot guess is learned whole
     hard = [k for k, x in after.items() if x.prior_surprise > 0.1 and x.prior_agreement < 0.9]
     assert hard and all(after[k].learned and not before[k].learned for k in hard)
 
 
-def test_the_bound_takes_a_seats_game_as_one_draw():
+def test_the_priors_set_follows_its_own_picks():
+    """The teacher takes a and b, of kinds the prior likes least and best; the prior takes b, then c."""
+    first = (("a", 1), ("b", 1), ("c", 1))
+    answer = ((first, "a", (("a", 1), ("b", 1))), ((("b", 1), ("c", 1)), "b", (("b", 1),)))
+    assert taskread.set_agreement({"a": 0.1, "b": 0.6, "c": 0.3}, answer) == 0
+    assert taskread.set_agreement({"a": 0.3, "b": 0.6, "c": 0.1}, answer) == 1
+    assert taskread.set_agreement({"a": 0.3, "b": 0.6, "c": 0.3}, answer) == pytest.approx(0.5)
+    prior = taskread.Prior()
+    prior.weights["t", "set"] = {"a": 0.1, "b": 0.6, "c": 0.3}
+    assert np.exp(-prior.surprise_any(("t", "set"), answer)) == pytest.approx(0.7 * 0.6 / 0.9)
+
+
+def test_a_set_that_may_end_early_agrees_only_where_the_prior_stops():
+    step = ((("card", 2), ("stop", 1)), "card", (("card", 1),))
+    end = ((("card", 1), ("stop", 1)), "stop", (("stop", 1),))
+    assert taskread.set_agreement({"card": 0.9, "stop": 0.3}, (step, end)) == 0          # it takes both
+    assert taskread.set_agreement({"card": 0.5, "stop": 0.5}, (step, end)) == 0          # it stops at once
+    assert taskread.set_agreement({"card": 0.6, "stop": 0.7}, (end,)) == 1
+
+
+def read_of(task: str, held: int = 100, surprise: float = 0.2) -> taskread.TaskRead:
+    return taskread.TaskRead(task, held, 50, 0.9, 0.8, surprise, 0.5, 1.0, 0.1)
+
+
+def test_a_set_reached_in_another_order_agrees(run, monkeypatch):
+    held = stream.Stream(run, tables(), recipe(), workers=0, asks=True)
+    sets = [e for e in next(iter(held.whole())).examples if e.ask["form"] == "set" and sum(s.label != 0 for s in e.steps) > 1]
+    net = small_net().double().eval()
+    assert sets and not taskread.answers(net, sets, 8).agrees.all()
+
+    def teachers(net, encs, asks, span):
+        by = {id(e.ask): [s.label - 1 for s in e.steps if s.label][::-1] for e in sets}
+        return [type("R", (), {"ans": {"picks": by[id(a)]}}) for a in asks]
+
+    monkeypatch.setattr(taskread.decode, "act", teachers)
+    assert taskread.answers(net, sets, 8).agrees.all()
+
+
+def test_a_card_named_is_not_certified_by_the_choice_of_a_face():
+    assert taskread.approve([read_of("name")], {"name": 5000}, allowed=["name"])["name"].startswith("no")
+
+
+def test_the_bar_needs_the_data_the_learning_and_the_whole_cast():
+    trained = dict.fromkeys(("block", "attack", "vote", "mode", "target", "pay"), 1000) | {"vote": 999}
+    reads = [read_of("block"), read_of("attack", surprise=0.6), read_of("vote"), read_of("pile"), read_of("binary", held=99)]
+    got = taskread.approve(reads, trained)
+    assert got["block"] == "learned" and all(got[t].startswith("no") for t in ("attack", "vote", "pile", "binary"))
+    got = taskread.approve(reads, trained, allowed=["attack", "vote"])
+    assert got["attack"] == "allowed" and got["vote"].startswith("no"), "a paired read lifts the second condition alone"
+    cast = [read_of("mode"), read_of("target"), read_of("pay", surprise=0.6), read_of("block")]
+    got = taskread.approve(cast, trained)
+    assert [got[t].startswith("no") for t in ("mode", "target", "pay", "block")] == [True, True, True, False]
+
+
+# --- the shuffle ---------------------------------------------------------------------------------
+
+
+def test_the_games_and_a_blocks_examples_are_shuffled(run):
+    s = stream.Stream(run, tables(), recipe(block_games=4), workers=0)
+    whole = [e.s for g in itertools.islice(s.whole(), 1) for e in g.examples]
+    passes = [[g for block in s.blocks(p) for g in block] for p in range(3)]
+    assert len({tuple(p) for p in passes}) == 3 and sorted(range(7)) not in passes[:1]
+    got = [ident(s)[0] for _ in range(60) if s.draw(1)]
+    assert len({key for key, _, _ in got[:20]}) >= 3, "a batch mixes the block's games"
+    mine = [n for key, _, n in got if key == got[0][0]]
+    assert mine != sorted(mine) and len(whole) > 10
+
+
+def test_two_blocks_of_one_size_are_shuffled_apart(run):
+    """Every game of the fixture holds the same asks, so an order of places is an order of asks."""
+    s = stream.Stream(run, tables(), recipe(block_games=1), workers=0)
+    n = len(next(iter(s.whole())).examples)
+    orders = [[(seat, at) for _, seat, at in ident(s)] for _ in range(4) if s.draw(n)]
+    assert len({tuple(o) for o in orders}) == 4 and len({tuple(sorted(o)) for o in orders}) == 1
+
+
+# --- the budget ----------------------------------------------------------------------------------
+
+
+def test_a_run_with_a_game_missing_is_no_budget(tmp_path):
+    games = {f.g: f.records for f in frames(4)}
+    gap = write_run(tmp_path, {g: r for g, r in games.items() if g != 1}, name="gap")
+    with pytest.raises(ValueError, match="game 1 is missing"):
+        stream.Stream(gap, tables(), recipe(), games=3, workers=0)
+    whole = write_run(tmp_path, games, name="whole")
+    with pytest.raises(ValueError, match="hold 4 games and the budget is 5"):
+        stream.Stream(whole, tables(), recipe(), games=5, workers=0)
+
+
+def test_a_run_that_grows_past_its_budget_is_still_the_store(tmp_path):
+    games = {f.g: f.records for f in frames(4)}
+    one = write_run(tmp_path / "one", games, workers=1)
+    a = stream.Stream(one, tables(), recipe(), games=4, workers=0).reference()
+    write_worker(one, "inv-0009", [(4, games[0])])
+    assert stream.Stream(one, tables(), recipe(), games=4, workers=0).reference() == a
+    assert stream.Stream(one, tables(), recipe(), games=3, workers=0).reference() != a
+
+
+def test_the_bound_takes_a_game_as_one_draw():
     x, group = np.repeat([1.0, 0.0, 1.0, 1.0], 25), np.repeat([0, 1, 2, 3], 25)
     assert taskread.low(x, group) == pytest.approx(0.75 - 1.96 * x.reshape(4, 25)[:, 0].std(ddof=1) / 2)
     assert taskread.low(x, np.arange(100)) > taskread.low(x, group)

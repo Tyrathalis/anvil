@@ -319,17 +319,29 @@ class Server:
                 "whys": dict(self.whys)}
 
 
-def load(state: str | Path, device: str | torch.device, **kw: Any) -> Server:
+def approved(fit: dict[str, Any], read: str | Path, manifest_sha256: str) -> dict[str, Any]:
+    """A fit record that serves the tasks a held-out read let through and no other (`taskread.approve`). The trainer
+    marks a task as soon as it has drawn it, which says what the fit has met and not what it has learned."""
+    rec = json.loads(Path(read).read_text())
+    if rec["manifest_sha256"] != manifest_sha256:
+        raise train.StateError(f"{read} is the read of another state")
+    return {t: {**f, "served": not rec["plays"].get(t, "no").startswith("no")} for t, f in fit.items() if t != "value"} \
+        | {t: f for t, f in fit.items() if t == "value"}
+
+
+def load(state: str | Path, device: str | torch.device, read: str | Path | None = None, **kw: Any) -> Server:
     """A server of one committed iteration of a v2 training run. The hello
     names it by its run directory and its own, and by the hash of its
-    manifest, which holds the hash of every file of the state."""
+    manifest, which holds the hash of every file of the state. With `read`,
+    the file of a held-out read, it plays the tasks that read let through."""
     state = Path(state)
     net, rec = train.load_net(state)
     where = state.resolve()
     kw.setdefault("checkpoint", f"{where.parent.name}/{where.name}")
     kw.setdefault("checkpoint_sha256", train.sha256(state / train.MANIFEST))
     tables = Tables.load(rec["net"]["card_stem"], rec["net"]["abil_stem"])
-    return Server(net.to(device), tables, rec["fit"], Limits(span=rec["recipe"]["span"]), **kw)
+    fit = rec["fit"] if read is None else approved(rec["fit"], read, train.sha256(state / train.MANIFEST))
+    return Server(net.to(device), tables, fit, Limits(span=rec["recipe"]["span"]), **kw)
 
 
 def closed_count(game: Any, records: bytes, first: int | None) -> int:

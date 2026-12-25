@@ -133,7 +133,7 @@ if has served-a || has served-b || has faults || has inner || has restart; then
   read_ fit-serves report fit "$FIT/iter-0001" --serves "$FIT_SERVES" --require
   log "the network served is $FIT/iter-0001 sha256=$(sha256sum "$FIT/iter-0001/model.pt" | cut -c1-16)"
 fi
-model=(--state "$FIT/iter-0001" --alone --sample --salt 1)
+model=(--state "$FIT/iter-0001" --serve-all --alone --sample --salt 1)
 
 for arm in served-a served-b; do
   has $arm || continue

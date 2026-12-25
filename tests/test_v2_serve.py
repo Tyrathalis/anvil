@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from anvil.v2 import contract as C
-from anvil.v2 import encode, serve, store
+from anvil.v2 import encode, serve, store, train
 from tests._v2_runs import all_fit, frame, play, records, server, tables
 
 
@@ -313,3 +313,13 @@ def test_a_game_record_the_server_cannot_open_is_refused_as_one_error(record):
         srv.open("g", record)
     assert "g" not in srv.games
     assert srv.answer([serve.Ask("g", 0, b"{}", 1)])[0].fault == "record"
+
+
+def test_a_server_plays_the_tasks_its_read_let_through_and_no_other(tmp_path):
+    fit = {t: {"served": True, "decisions": 5} for t in ("block", "attack", "vote", "value")}
+    read = tmp_path / "read.json"
+    read.write_text(json.dumps({"manifest_sha256": "m", "plays": {"block": "learned", "attack": "no: not learned"}}))
+    got = serve.approved(fit, read, "m")
+    assert {t: f["served"] for t, f in got.items()} == {"block": True, "attack": False, "vote": False, "value": True}
+    with pytest.raises(train.StateError, match="another state"):
+        serve.approved(fit, read, "n")

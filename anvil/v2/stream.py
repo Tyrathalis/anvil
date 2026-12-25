@@ -32,7 +32,9 @@ read is counted by its key in `refused` and passed over.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import itertools
+import json
 import multiprocessing
 import signal
 from collections import Counter, deque
@@ -78,6 +80,31 @@ def read(row: store.Row, encoder: Encoder, recipe: train.Recipe, asks: bool = Fa
     return game
 
 
+def budget(paths: Sequence[Path], games: int | None) -> list[store.Row]:
+    """The first `games` games of the runs, or all of them. Each run's must be numbered from 0 with none missing or
+    twice: a run that is still being made has gaps, and the first N rows on file are then not the first N games."""
+    rows: list[store.Row] = []
+    for p in paths:
+        mine = store.rows(p)[:None if games is None else games - len(rows)]
+        numbers = [r.g for r in mine]
+        if numbers != list(range(len(numbers))):
+            gap = next(i for i, g in enumerate(numbers) if g != i)
+            raise ValueError(f"{p}: game {gap} is missing or there twice; the run is not finished")
+        rows += mine
+    if not rows:
+        raise ValueError(f"no game in {[str(p) for p in paths]}")
+    if games is not None and len(rows) < games:
+        raise ValueError(f"the runs hold {len(rows)} games and the budget is {games}")
+    return rows
+
+
+def digest(rows: Sequence[store.Row], run: Path) -> str:
+    """What names a run's games in a state: the rows read and no others, so a run that grows past its budget is
+    still the store."""
+    mine = [[str(Path(r.path).relative_to(run)), r.g, r.off, r.clen, r.rlen] for r in rows if Path(r.path).is_relative_to(run)]
+    return hashlib.sha256(json.dumps(mine).encode()).hexdigest()
+
+
 class Stream:
     """The games of one or more run directories, in the order of the runs given and of the games' numbers.
     `games` is the budget: the first N. With `workers` 0 the games are read in this process. `asks` keeps each
@@ -89,10 +116,9 @@ class Stream:
             raise ValueError("the outcome source reads whole games in order, from a corpus in memory")
         paths = [Path(r) for r in ([runs] if isinstance(runs, (str, Path)) else runs)]
         self.recipe, self.limits = recipe, limits or Limits(span=recipe.span)
-        self.rows = [row for p in paths for row in store.rows(p)][:games]
-        if not self.rows:
-            raise ValueError(f"no game in {[str(p) for p in paths]}")
-        self.stores = [{**train.store_reference(p, games), "reader": "stream"} for p in paths]
+        self.rows = budget(paths, games)
+        self.stores = [{"run": p.name, "limit": games, "reader": "stream", "games_sha256": digest(self.rows, p)}
+                       for p in paths]
         self.stores[-1].update(games=len(self.rows), encoding=train.encoding_reference(tables, self.limits, recipe))
         self.examples: dict[int, train.Example] = {}    # the last draw's, by their count since this process began
         self.tracks: dict[int, train.Track] = {}        # the seat-games of the last draw

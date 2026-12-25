@@ -130,7 +130,7 @@ served_audit() {
   [[ $rc -ne 2 ]] || return 1
   if [[ $rc -eq 1 ]]; then
     rc=0
-    serve served-audit "$OUT/served-audit.counters.json" --state "$B1/wire-proof-$TAG/fit/iter-0001" --alone --sample --salt 1 \
+    serve served-audit "$OUT/served-audit.counters.json" --state "$B1/wire-proof-$TAG/fit/iter-0001" --serve-all --alone --sample --salt 1 \
       || return 1
     play "sa-$TAG" "$AUDIT_GAMES" "-Danvil.v2.check.audit=8 -Danvil.v2.check.audit.max=256" --pairs-file "$PAIRS" \
       --bridge-seats 0 --pool-version cf2ca6ba \

@@ -147,6 +147,8 @@ def test_a_v2_average_is_the_mean_of_what_the_trainer_moves(tmp_path):
     # a reader builds the network from the record and loads the average whole
     net = V2Net.from_config(rec["net"])
     net.load_state_dict(avg)
+    read, _ = train.load_net(out)
+    assert all(torch.equal(v, net.state_dict()[k]) for k, v in read.state_dict().items())
     assert v2avg.last_states(tmp_path / "run", 2) == states[1:]
 
 
