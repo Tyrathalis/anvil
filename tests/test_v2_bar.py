@@ -1,40 +1,37 @@
-"""The bar's lines 18 to 21 (`scripts/v2_bar_check.py`): each check fails on the fault of version 6 it is for."""
+"""The bar's lines 18 to 21 (`anvil.v2.check.bar`): each check fails on the fault of version 6 it is for."""
 
 from __future__ import annotations
 
 import collections
 import copy
-import importlib.util
 import itertools
 import json
 import sys
-from pathlib import Path
 
 import pytest
 
 from anvil.v2 import contract as C
 from anvil.v2 import encode, store, train
+from anvil.v2.check import (
+    answers,
+    bar,
+    bar_self_test,
+    facts,
+    frames,
+    given,
+    rules,
+    surfaces,
+    words,
+    writer,
+)
+from anvil.v2.check.found import Found
 from tests import _v2_runs
 
-ROOT = Path(__file__).resolve().parent.parent
 FRAME = _v2_runs.records()
 
 
-def _script(name: str):
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-        assert spec is not None and spec.loader is not None
-        sys.modules[name] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sys.modules[name])
-    return sys.modules[name]
-
-
-F = _script("v2_frame_check")
-B = _script("v2_bar_check")
-
-
 def tables() -> encode.Tables:
-    return F.every_row_tables()
+    return given.every_row_tables()
 
 
 def frame() -> list[dict]:
@@ -76,10 +73,10 @@ def as_version_6(monkeypatch) -> None:
 
 def test_the_order_a_scrys_set_was_picked_in_moves_no_input(monkeypatch):
     game = _scry([2, 0, 1])
-    bad, n = B.answer_mutations(game, 0, tables())
+    bad, n = answers.answer_mutations(game, 0, tables())
     assert bad == [] and n["set answers turned"] == 1 and n["answers changed"] >= 1
     as_version_6(monkeypatch)
-    bad, _ = B.answer_mutations(game, 0, tables())
+    bad, _ = answers.answer_mutations(game, 0, tables())
     assert bad == ["ask 1: its input moved with the order an earlier set was picked in"]
 
 
@@ -87,19 +84,19 @@ def test_the_screen_reads_the_scrys_order_as_an_answer_that_was_shown(monkeypatc
     def positions():
         return store.read_seat(store.Frame("", "", 0, [*_scry([2, 0, 1], 30), FRAME[-1]]), 0).positions
 
-    B_, told = B.names_the_pick(B.screen(positions()))
+    B_, told = answers.names_the_pick(answers.screen(positions()))
     assert not any("pending order" in x for x in B_ + told)
     as_version_6(monkeypatch)
-    bad, _ = B.names_the_pick(B.screen(positions()))
+    bad, _ = answers.names_the_pick(answers.screen(positions()))
     assert any(x.startswith("arrangeForScry:order: the last pending order is the answer in 30 of 30 asks") for x in bad)
 
 
 def test_an_answer_given_to_its_own_ask_is_caught(monkeypatch):
     """A reader that looks ahead: the input of an ask holds the answer the frame gives after it."""
     records = frame()
-    assert B.answer_mutations(records, 0, tables(), tries=30)[0] == []
+    assert answers.answer_mutations(records, 0, tables(), tries=30)[0] == []
     ahead: dict[int, str] = {}
-    pend, read = store.SeatReader._pending, B.inputs
+    pend, read = store.SeatReader._pending, answers.inputs
 
     def inputs(rs, seat, tabs):
         ahead.clear()
@@ -108,8 +105,8 @@ def test_an_answer_given_to_its_own_ask_is_caught(monkeypatch):
 
     monkeypatch.setattr(store.SeatReader, "_pending", lambda self, dec, ask: pend(self, dec, ask) + [
         {"cb": ahead.get(dec["s"], "none")}])
-    monkeypatch.setattr(B, "inputs", inputs)
-    assert B.answer_mutations(records, 0, tables(), tries=30)[0]
+    monkeypatch.setattr(answers, "inputs", inputs)
+    assert answers.answer_mutations(records, 0, tables(), tries=30)[0]
 
 
 def _defenders(shown: bool) -> list[store.Position]:
@@ -128,8 +125,8 @@ def _defenders(shown: bool) -> list[store.Position]:
 
 
 def test_the_screen_catches_a_defender_the_board_already_shows():
-    assert B.names_the_pick(B.screen(_defenders(False))) == ([], [])
-    (line,), _ = B.names_the_pick(B.screen(_defenders(True)))
+    assert answers.names_the_pick(answers.screen(_defenders(False))) == ([], [])
+    (line,), _ = answers.names_the_pick(answers.screen(_defenders(True)))
     assert line.startswith("declareAttackers:defender: 'subject.atk' holds 30 options, 1.000 of them picked")
 
 
@@ -150,7 +147,7 @@ def test_the_screen_catches_the_new_fields_showing_an_answer(where):
             stack["nodes"] = [{"ak": "a" * 16, "tgt": [ask["opts"][i % 3]["id"]]}]
         ask["obs"] = {"glob": {}, "players": [], "ents": [], "stack": [stack]}
         out.append(store.Position(0, i, {}, ask, [], [], answer={"by": "stock", "ans": ans}))
-    bad, _ = B.names_the_pick(B.screen(out))
+    bad, _ = answers.names_the_pick(answers.screen(out))
     assert len(bad) == 1 and ("stack top.x" in bad[0] if where == "x" else "stack top.nodes[].tgt[]" in bad[0])
 
 
@@ -177,8 +174,8 @@ def test_a_habit_is_no_leak():
     nothing. Where the pick follows the pending one and is otherwise rare, it is named."""
     opts = [{"id": {"sy": "R", "sp": "mana"}}, *CARD_OPTS]
     pend = [{"cb": "payManaCost(X)", "step": "source", "picks": [opts[0]]}]
-    assert B.names_the_pick(B.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0])))) == ([], [])
-    bad, _ = B.names_the_pick(B.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0 if i % 2 else 1]))))
+    assert answers.names_the_pick(answers.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0])))) == ([], [])
+    bad, _ = answers.names_the_pick(answers.screen(_asks(lambda i: ({"opts": opts}, _cards(), pend if i % 2 else [], [0 if i % 2 else 1]))))
     assert "'pending payManaCost:source.sy' holds 30 options" in bad[1]
 
 
@@ -192,26 +189,26 @@ def test_the_screen_reads_the_asks_own_fields_and_a_cards_numbers(how, says):
         ask, ents = how(i % 3)
         return {"opts": CARD_OPTS, **ask}, ents, [], [i % 3]
 
-    bad, _ = B.names_the_pick(B.screen(_asks(make)))
+    bad, _ = answers.names_the_pick(answers.screen(_asks(make)))
     assert any(says in b for b in bad)
-    assert B.names_the_pick(B.screen(_asks(lambda i: ({"opts": CARD_OPTS}, _cards(), [], [i % 3])))) == ([], [])
+    assert answers.names_the_pick(answers.screen(_asks(lambda i: ({"opts": CARD_OPTS}, _cards(), [], [i % 3])))) == ([], [])
 
 
 def test_the_screen_reads_a_yes_or_a_no():
     yn = [{"id": {"lit": "no"}}, {"id": {"lit": "yes"}}]
     ask = lambda pi: lambda i: ({"form": "yes_no", "opts": yn, "about": [{"pi": pi(i)}]}, _cards(), [], [i * 7 % 3 % 2])
-    bad, _ = B.names_the_pick(B.screen(_asks(ask(lambda i: i * 7 % 3 % 2))))
+    bad, _ = answers.names_the_pick(answers.screen(_asks(ask(lambda i: i * 7 % 3 % 2))))
     assert "'about[].pi' says the answer in 60 of 60 asks" in bad[1]
-    assert B.names_the_pick(B.screen(_asks(ask(lambda i: i // 2 % 2)))) == ([], [])
+    assert answers.names_the_pick(answers.screen(_asks(ask(lambda i: i // 2 % 2)))) == ([], [])
 
 
 # --- line 19 -----------------------------------------------------------------------
 
 
 def test_every_public_fact_of_the_fixture_reaches_the_input():
-    bad, tried, _ = B.public_facts(frame(), tables(), every=1)
+    bad, tried, _ = facts.public_facts(frame(), tables(), every=1)
     assert bad == []
-    assert set(tried) == {*B.card_changes(2, 0), *B.PLAYER_CHANGES, *B.GLOB_CHANGES, *B.STACK_CHANGES}
+    assert set(tried) == {*facts.card_changes(2, 0), *facts.PLAYER_CHANGES, *facts.GLOB_CHANGES, *facts.STACK_CHANGES}
 
 
 @pytest.mark.parametrize("field", ["goad", "attp", "speed", "first", "x", "landmax", "handmax", "xturns", "xt", "prot"])
@@ -220,13 +217,13 @@ def test_a_reader_that_drops_a_public_fact_is_caught(field, monkeypatch):
     record = encode.Encoder._record
     monkeypatch.setattr(encode.Encoder, "_record", lambda self, tok, what, row, rules: record(
         self, tok, what, {k: v for k, v in row.items() if k != field}, rules))
-    bad, _, _ = B.public_facts(frame(), tables(), every=1 if field == "x" else 8)
+    bad, _, _ = facts.public_facts(frame(), tables(), every=1 if field == "x" else 8)
     assert bad and all(f".{field} " in b for b in bad)
 
 
-@pytest.mark.parametrize("name", sorted(B.WEAK_READERS))
+@pytest.mark.parametrize("name", sorted(bar_self_test.WEAK_READERS))
 def test_a_reader_blind_off_the_board_or_below_the_top_is_caught(name):
-    bad, _, _ = B.public_facts(_deep_stack(), tables(), 10 ** 9, B.weak_encoder(B.WEAK_READERS[name]))
+    bad, _, _ = facts.public_facts(_deep_stack(), tables(), 10 ** 9, bar_self_test.weak_encoder(bar_self_test.WEAK_READERS[name]))
     assert bad
 
 
@@ -236,21 +233,21 @@ def _deep_stack() -> list[dict]:
     for r in records:
         if r["k"] == "dec" and (r.get("obs") or {}).get("stack"):
             r["obs"]["stack"].append({"e": 13, "c": 0, "ak": "a" * 16, "nodes": [{"ak": "a" * 16}, {"ak": "b" * 16}]})
-    assert B.public_facts(records, tables(), 10 ** 9)[0] == []
+    assert facts.public_facts(records, tables(), 10 ** 9)[0] == []
     return records
 
 
 def test_the_list_of_public_facts_is_the_engines_and_covers_every_public_field():
     """Every state the engine's view tracks stands in the list once, each field it names is one of the
     interface's, each public field of the interface carries a fact, and each is one the check changes."""
-    table = B.facts_table()
+    table = facts.facts_table()
     beyond = table.pop("beyond")
     names = [f"{part}.{k}" for part, rows in table.items() for k in rows]
     assert sorted(names) == sorted((C.HERE / "engine_view_state.txt").read_text().split())
     values = [v for rows in (*table.values(), beyond) for v in rows.values()]
     assert all(isinstance(v, (str, list)) or set(v) == {"not"} and v["not"] for v in values)
-    carried = {f for v in values for f in B.fields_of(v)}
-    assert carried == B.fact_fields() | {"stack.e"}         # an entry's host is an alias: it names a card
+    carried = {f for v in values for f in facts.fields_of(v)}
+    assert carried == facts.fact_fields() | {"stack.e"}         # an entry's host is an alias: it names a card
     fields = {f"card.{k}" for k in C.CARD_PUBLIC + C.CARD_KNOWN} | {f"player.{k}" for k in C.PLAYER_FIELDS} | {
         f"glob.{k}" for k in C.GLOB_FIELDS} | {f"stack.{k}" for k in C.STACK_FIELDS - {"lbl"}}
     assert carried == fields
@@ -275,8 +272,8 @@ def _apart(*games: list[dict]) -> list[str]:
     """What twelve of each game show apart."""
     t: collections.Counter = collections.Counter()
     for g in games:
-        t.update({k: 12 * v for k, v in B.surface_counts(g).items()})
-    return B.surfaces_apart(t, {"recorded": 12, "served": 12})
+        t.update({k: 12 * v for k, v in surfaces.surface_counts(g).items()})
+    return surfaces.surfaces_apart(t, {"recorded": 12, "served": 12})
 
 
 def test_the_surfaces_of_two_like_seats_are_not_apart():
@@ -300,18 +297,18 @@ def test_a_surface_the_recorded_seat_never_asks_is_named():
     assert _apart(_game("model")) == ["payManaCost:source: 3600 served asks in 12 of 12 seat-games and no recorded one in 12"]
     # one game's asks, however many, are too few games to say so: they are told apart as not settled
     open_: list[str] = []
-    assert B.surfaces_apart(B.surface_counts(_game("model")), {"recorded": 1, "served": 1}, open_=open_) == []
+    assert surfaces.surfaces_apart(surfaces.surface_counts(_game("model")), {"recorded": 1, "served": 1}, open_=open_) == []
     assert open_ == ["payManaCost:source: 300 served asks in 1 of 1 seat-games and no recorded one in 1"]
 
 
 def test_a_surface_answered_by_faults_alone_is_asked_and_not_settled():
     faulted = [{**r, "by": "fault", "why": "unfit"} if r["k"] == "ret" else r for r in _game("model", 1)]
-    t = B.surface_counts(_game("stock"))
-    t.update(B.surface_counts(faulted))
+    t = surfaces.surface_counts(_game("stock"))
+    t.update(surfaces.surface_counts(faulted))
     for at in list(t):
         t[at] *= 12
     open_: list[str] = []
-    assert B.surfaces_apart(t, {"recorded": 12, "served": 12}, open_=open_) == []
+    assert surfaces.surfaces_apart(t, {"recorded": 12, "served": 12}, open_=open_) == []
     assert len(open_) == 1 and open_[0].endswith("but 12 answered by a fault")
 
 
@@ -323,15 +320,15 @@ def test_a_truncation_is_compared_unless_a_refusal_made_it():
 
 def test_the_asks_of_a_failed_replay_and_of_what_did_not_stand_are_no_recorded_asks():
     game = _game("stock", 30)
-    assert B.surface_counts(game)[("recorded", "payManaCost:source")] == 30
+    assert surfaces.surface_counts(game)[("recorded", "payManaCost:source")] == 30
     marks = [{"k": "mark", "m": "replay_failed", "from": 0, "s": 4, "p": 0, "why": "unlike"},
              {"k": "mark", "m": "undo", "act": 9, "s": 9, "p": 0}, {"k": "mark", "m": "redo", "call": 12, "s": 12, "p": 0}]
-    assert B.surface_counts(game + marks)[("recorded", "payManaCost:source")] == 23
+    assert surfaces.surface_counts(game + marks)[("recorded", "payManaCost:source")] == 23
 
 
 # --- line 21 -----------------------------------------------------------------------
 
-FACES = B.Faces({"Fable of the Mirror-Breaker", "Fell the Profane", "Runeclaw Bear", "Tiller Engine", "Forest"},
+FACES = words.Faces({"Fable of the Mirror-Breaker", "Fell the Profane", "Runeclaw Bear", "Tiller Engine", "Forest"},
                 {"Fable of the Mirror-Breaker": "Enchantment Saga", "Fell the Profane": "Instant",
                  "Runeclaw Bear": "Creature Bear", "Tiller Engine": "Artifact Creature Construct",
                  "Forest": "Basic Land Forest"}, {"Reflection of Kiki-Jiki", "Fell Mire"})
@@ -358,13 +355,13 @@ OWN = {"ty": ["Creature", "Spirit"], "col": ["W"], "kw": ["Flying"]}
     ([{"e": 1, "fd": 1, "pt": [2, 2]}], "a face-down card with no characteristics"),
     ([{"e": 1, "n": "Forest", "ty": ["Land"]}], "types with no colours or no keywords")])
 def test_a_permanent_whose_characteristics_are_not_recovered_is_named(ents, says):
-    bad, _ = B.characteristics(_board(*ents), FACES)
+    bad, _ = words.characteristics(_board(*ents), FACES)
     assert [k for k, _ in bad] == [says]
-    assert B.characteristics(_board(*({**e, **OWN} for e in ents)), FACES)[0] == []
+    assert words.characteristics(_board(*({**e, **OWN} for e in ents)), FACES)[0] == []
 
 
 def test_a_front_face_stands_on_its_row():
-    bad, n = B.characteristics(_board({"e": 1, "n": "Runeclaw Bear", "pt": [2, 2]}, {"e": 2, "n": "Forest"},
+    bad, n = words.characteristics(_board({"e": 1, "n": "Runeclaw Bear", "pt": [2, 2]}, {"e": 2, "n": "Forest"},
                                       {"e": 3, "n": "Fable of the Mirror-Breaker"}), FACES)
     assert bad == [] and n["on its name's row"] == 3
 
@@ -373,26 +370,26 @@ def test_a_front_face_stands_on_its_row():
 
 
 def test_the_verdict_says_what_had_nothing_to_read():
-    found = B.read_game(frame(), "fixture", {"answers", "facts", "surfaces", "words"}, tables(), FACES, every=1)
-    out, empty = B.verdicts(found)
+    found = bar.read_game(frame(), "fixture", {"answers", "facts", "surfaces", "words"}, tables(), FACES, every=1)
+    out, empty = bar.verdicts(found)
     assert empty == [] and out["answers"] == [] and out["facts"] == []
-    assert B.verdicts({"surfaces": B.Found(), "words": B.Found()})[1] == ["surfaces", "words"]
+    assert bar.verdicts({"surfaces": Found(), "words": Found()})[1] == ["surfaces", "words"]
 
 
 def test_a_token_that_was_its_abilitys_cost_is_a_host_while_the_ability_is_on_the_stack():
     records = frame()
     dec = next(r for r in records if r["k"] == "dec" and r.get("obs") and "host" in r)
     dec["host"] = 987
-    assert [b for b in F.consistency(records) if "host" in b] == [f"ask {dec['s']}: its host is not among the cards"]
+    assert [b for b in rules.consistency(records) if "host" in b] == [f"ask {dec['s']}: its host is not among the cards"]
     dec["obs"]["stack"].append({"e": 987, "c": 0, "ak": "a" * 16, "nodes": [{"ak": "a" * 16}]})
-    assert [b for b in F.consistency(records) if "host" in b] == []
+    assert [b for b in rules.consistency(records) if "host" in b] == []
 
 
 # --- the writer --------------------------------------------------------------------
 
 SCRIPT = {"Pinger": ("Name:Pinger\nManaCost:1 R\nTypes:Creature Goblin\nPT:1/1\nK:Haste\n", "Pinger"),
           "Jailer": ("Name:Jailer\nManaCost:1 W\nTypes:Creature Human\nPT:1/1\n", "Duration$ UntilHostLeavesPlay")}
-SCRIPTED = B.Faces({"Pinger", "Jailer"}, {}, set(), SCRIPT)
+SCRIPTED = words.Faces({"Pinger", "Jailer"}, {}, set(), SCRIPT)
 
 
 def _cast_game(n: int = 8) -> list[dict]:
@@ -436,24 +433,24 @@ def _cast_game(n: int = 8) -> list[dict]:
 
 
 def _writer(records: list[dict]) -> list[str]:
-    f = B.Found()
-    bad, n = B.writer_facts(records, SCRIPTED)
+    f = Found()
+    bad, n = writer.writer_facts(records, SCRIPTED)
     f.table.update(n)
     for fact, where in bad:
         f.note(fact, where)
-    return B.writer_misses(f)
+    return writer.writer_misses(f)
 
 
 def test_a_true_writer_agrees_with_the_answers_the_events_and_the_scripts():
     assert _writer(_cast_game()) == []
 
 
-@pytest.mark.parametrize("name", [k for k, (line, _) in B.WEAK_WRITERS.items() if line == "writer"])
+@pytest.mark.parametrize("name", [k for k, (line, _) in bar_self_test.WEAK_WRITERS.items() if line == "writer"])
 def test_each_weakened_writer_is_caught(name, monkeypatch):
-    monkeypatch.setattr(B, "WRITER_LEAST", 1)           # one worded card stands on this board
+    monkeypatch.setattr(writer, "WRITER_LEAST", 1)           # one worded card stands on this board
     assert _writer(_cast_game()) == []
     records = _cast_game()
-    B.WEAK_WRITERS[name][1](records)
+    bar_self_test.WEAK_WRITERS[name][1](records)
     assert _writer(records)
 
 
@@ -461,9 +458,9 @@ def test_the_engines_line_names_a_spell_cast_by_leave_of_another_card():
     """Its id is then the other card's, and the name before it is the target's. Another target is still a miss."""
     own = [((146, "a" * 16), {"sa": {"e": 146, "n": "Repurposing Bay"}}), ((9, "b" * 16), {"sa": {"e": 9, "n": "Opt"}})]
     text = "Repurposing Bay by Emry, Lurker of the Loch"
-    assert B._named_in_line(text, 201, {146}, own) == 146
-    assert B._named_in_line(text, 201, {9}, own) == 201 and B._named_in_line("Opt", 201, {9}, own) == 201
-    assert B._named_in_line(text, 201, set(), own) == 201
+    assert writer._named_in_line(text, 201, {146}, own) == 146
+    assert writer._named_in_line(text, 201, {9}, own) == 201 and writer._named_in_line("Opt", 201, {9}, own) == 201
+    assert writer._named_in_line(text, 201, set(), own) == 201
 
 
 def test_what_is_undone_is_no_source():
@@ -493,13 +490,13 @@ def test_the_checks_go_on_past_a_bad_game_and_fail(tmp_path, monkeypatch, capsys
     run = _v2_runs.write_worker(tmp_path / "run", "24", enumerate([_bad_game(), frame()]))
     monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, *a: tables()))
     monkeypatch.setattr(sys, "argv", ["x", str(run), "--only", "answers", "--jobs", "1"])
-    assert B.main() == 1
+    assert bar.main() == 1
     said = capsys.readouterr().out
     assert "2 games, 1 of them NOT READ" in said and "not read: run/24 g0: Refusal" in said and "answers: holds" in said
-    monkeypatch.setattr(F, "check_game", lambda a, n, worker, g, records: (_ for _ in ()).throw(KeyError("x")) if g == 0
-                        else F.Tally(a.show))
+    monkeypatch.setattr(frames, "check_game", lambda a, n, worker, g, records: (_ for _ in ()).throw(KeyError("x")) if g == 0
+                        else frames.Tally(a.show))
     monkeypatch.setattr(sys, "argv", ["x", str(run), "--no-swap"])
-    assert F.main() == 1
+    assert frames.main() == 1
     said = capsys.readouterr().out
     assert "games 2;" in said and "the game was not read: KeyError" in said
 

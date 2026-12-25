@@ -19,6 +19,7 @@ import jsonschema
 import pytest
 
 from anvil.v2 import contract as K
+from anvil.v2.check import frames_self_test, given, rules, swap
 from tests import _v2_runs
 
 FRAME = _v2_runs.records()
@@ -1059,8 +1060,7 @@ def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():
 def test_the_frame_checks_self_test_holds_on_the_fixture():
     """The weakened readers of versions 5 to 7 and the broken marks are caught on the fixture, but those the
     fixture holds no shape for: they are held on real frames."""
-    v2_frame_check = frame_check()
-    lines = v2_frame_check.self_test([frame()]) + v2_frame_check.broken_marks([frame()])
+    lines = frames_self_test.self_test([frame()]) + frames_self_test.broken_marks([frame()])
     assert lines[0] == "the reader as it is: passes" and len(lines) == 54
     # The fixture holds no card whose hidden place most of the older weakenings read: those are held on real
     # frames. Every reader of version 5 and every broken mark is caught on the fixture.
@@ -1073,22 +1073,21 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
     held_on_runs = {"a reader that keys aliases on every seat's count of lost sight",
                     "a reader that gives a hidden card's counts of lost sight",
                     "a frame whose library places are mirrored, bottom for top"}
-    failed = v2_frame_check.self_test_failed(new)
-    assert len(new) == 40 and {v2_frame_check.label_of(ln) for ln in failed} == held_on_runs, failed
+    failed = frames_self_test.self_test_failed(new)
+    assert len(new) == 40 and {frames_self_test.label_of(ln) for ln in failed} == held_on_runs, failed
     # two of the refused are the call rules of the proofs' review of 12-19: a call made inside another call
     # than it was, and a payment's need that grows
     assert sum(ln.split(": ", 1)[1].startswith("caught") for ln in new) == 21
     assert sum(ln.endswith(": refused") for ln in new) == 16
     assert "a reader that gives the length of a hidden card's choices: caught (by the remake that varies lengths)" in new
     assert "a reader that gives another seat's answers as pending (the encoded input): caught" in new
-    assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
-                                            "a frame: NOT refused", f"a frame: {v2_frame_check.NO_PLACE}"])
-    assert not v2_frame_check.self_test_failed([f"a reader that x: caught, {v2_frame_check.FIXTURE_ONLY}"])
+    assert frames_self_test.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
+                                            "a frame: NOT refused", f"a frame: {frames_self_test.NO_PLACE}"])
+    assert not frames_self_test.self_test_failed([f"a reader that x: caught, {frames_self_test.FIXTURE_ONLY}"])
 
 
 def test_the_place_rule_holds_a_place_to_the_draw_and_refuses_a_mirrored_library():
     """A seat that knows the top of a library knows the card drawn from it (interface version 6, point 12)."""
-    v2_frame_check = frame_check()
     game = {"k": "game", "players": [{}, {}]}
 
     def ask(s, t, ph, tops, lib=5):
@@ -1102,19 +1101,19 @@ def test_the_place_rule_holds_a_place_to_the_draw_and_refuses_a_mirrored_library
 
     began = {"k": "ev", "t": 2, "ph": "UNTAP", "kind": "TurnBegan", "f": {"turnOwner": {"pi": 0}}}
     good = [game, ask(1, 1, "MAIN1", [(7, 0), (8, 1)]), began, draw(7, 2), ask(2, 2, "MAIN1", [(8, 0)], lib=4)]
-    assert v2_frame_check.places(good) == []
+    assert rules.places(good) == []
     # the second card did not move up with the draw
-    assert v2_frame_check.places(good[:4] + [ask(2, 2, "MAIN1", [(8, 1)], lib=4)])
+    assert rules.places(good[:4] + [ask(2, 2, "MAIN1", [(8, 1)], lib=4)])
     # the drawn card was not the one on top
-    assert v2_frame_check.places(good[:3] + [draw(8, 2), ask(2, 2, "MAIN1", [(7, 0)], lib=4)])
+    assert rules.places(good[:3] + [draw(8, 2), ask(2, 2, "MAIN1", [(7, 0)], lib=4)])
     # a shuffle leaves nothing proved
     shuffle = {"k": "ev", "t": 2, "ph": "DRAW", "kind": "Shuffle", "f": {"player": {"pi": 0}}}
-    assert v2_frame_check.places(good[:3] + [shuffle, ask(2, 2, "MAIN1", [(8, 3)], lib=4)]) == []
+    assert rules.places(good[:3] + [shuffle, ask(2, 2, "MAIN1", [(8, 3)], lib=4)]) == []
     # two cards at one place, and a place outside the library
-    assert v2_frame_check.places([game, ask(1, 1, "MAIN1", [(7, 0), (8, 0)])])
-    assert v2_frame_check.places([game, ask(1, 1, "MAIN1", [(7, 5)])])
-    flipped = v2_frame_check.mirrored(good)
-    assert flipped is not None and v2_frame_check.places(flipped)
+    assert rules.places([game, ask(1, 1, "MAIN1", [(7, 0), (8, 0)])])
+    assert rules.places([game, ask(1, 1, "MAIN1", [(7, 5)])])
+    flipped = rules.mirrored(good)
+    assert flipped is not None and rules.places(flipped)
 
 
 ENCODED_ON_A_VARIANT = {
@@ -1131,7 +1130,7 @@ def test_the_swap_keeps_another_seats_open_action_and_its_events_together():
     ev = {"k": "ev", "c": 0, "s": 0, "t": 1, "ph": "MAIN1", "kind": "CardTapped", "act": 4,
           "f": {"card": {"e": 1, "n": "Forest"}, "tapped": True}}
     dec = {"k": "dec", "s": 0, "t": 1, "ph": "MAIN1", "p": 1, "act": 4, "call": 0}
-    out = frame_check().remake([game, dec, ev], 0)
+    out = swap.remake([game, dec, ev], 0)
     acts = {r["k"]: r["act"] for r in out if "act" in r}
     assert acts["dec"] == acts["ev"] != 4
 
@@ -1141,12 +1140,11 @@ def test_the_swap_compares_the_encoded_input_on_every_remake_variant(monkeypatch
     the base remake alone. Three readers leak, as a pending answer, one thing the base remake keeps and one
     variant changes. A pending answer is in the encoded input and not in the seat's input, so only the encoded
     comparison on that variant can catch each, and it does. On the base remake alone none is caught."""
-    check = frame_check()
-    lines = check.self_test([frame()], only=set(ENCODED_ON_A_VARIANT))
+    lines = frames_self_test.self_test([frame()], only=set(ENCODED_ON_A_VARIANT))
     assert lines == [f"{label}: caught (by the remake that varies {vary})"
                      for label, vary in ENCODED_ON_A_VARIANT.items()]
-    monkeypatch.setattr(check, "VARIES", (None,))
-    assert check.self_test([frame()], only=set(ENCODED_ON_A_VARIANT)) == [
+    monkeypatch.setattr(swap, "VARIES", (None,))
+    assert frames_self_test.self_test([frame()], only=set(ENCODED_ON_A_VARIANT)) == [
         f"{label}: NOT caught" for label in ENCODED_ON_A_VARIANT]
 
 
@@ -1155,10 +1153,9 @@ def test_the_swap_of_a_seat_names_the_variant_the_encoded_input_moved_with(monke
     with. The reader as it is moves with none."""
     from anvil.v2 import store
 
-    check = frame_check()
-    tables = check.every_row_tables()
+    tables = given.every_row_tables()
     records = frame()
-    assert check.swap_seat(records, 0, check.seat_input(records, 0), tables)[0] == []
+    assert swap.swap_seat(records, 0, given.seat_input(records, 0), tables)[0] == []
     pend = store.SeatReader._pending
 
     def lengths(self, dec, ask):
@@ -1166,7 +1163,7 @@ def test_the_swap_of_a_seat_names_the_variant_the_encoded_input_moved_with(monke
         return pend(self, dec, ask) + [{"cb": "leak", "num": sum(len(c.get("cho", ())) for c in hidden)}]
 
     monkeypatch.setattr(store.SeatReader, "_pending", lengths)
-    problems, _ = check.swap_seat(records, 0, check.seat_input(records, 0), tables)
+    problems, _ = swap.swap_seat(records, 0, given.seat_input(records, 0), tables)
     assert problems == [("swap: the encoded input moved with the hidden lengths", "")]
 
 
@@ -1175,9 +1172,8 @@ def test_the_encoded_input_is_read_against_tables_that_hold_the_names():
     and the encoder's table branch was never compared (the reviews of 12-21). A run is read against the tables
     a trainer and a server read, and the fixture against tables that hold every name. The encoder's own counts
     say which branch a comparison stood on."""
-    check = frame_check()
     counts = collections.Counter()
-    rows = check.encoded_input(frame(), 0, check.every_row_tables(), counts)
+    rows = given.encoded_input(frame(), 0, given.every_row_tables(), counts)
     assert counts["read"] == len(rows) > 0 and counts["refused"] == 0
     assert counts["name_in_table"] > 0 and counts["ability_in_table"] > 0
     assert counts["name_outside_table"] == 0 and counts["ability_outside_table"] == 0
@@ -1185,59 +1181,48 @@ def test_the_encoded_input_is_read_against_tables_that_hold_the_names():
     from anvil.v2 import encode
 
     empty = collections.Counter()
-    assert check.encoded_input(frame(), 0, encode.Tables({}, {}), empty) != rows
+    assert given.encoded_input(frame(), 0, encode.Tables({}, {}), empty) != rows
     assert empty["name_in_table"] == 0 and empty["name_outside_table"] == counts["name_in_table"]
     # the self-test stands on tables with rows when none is given
-    assert check.TABLES is None         # no run's tables are loaded in a test
+    assert given.TABLES is None         # no run's tables are loaded in a test
     seen = []
-    kept = check.encode.Encoder
+    kept = encode.Encoder
 
     class Spy(kept):
         def __init__(self, tables):
             seen.append(tables)
             super().__init__(tables)
 
-    check.encode.Encoder = Spy
+    encode.Encoder = Spy
     try:
-        check.self_test([frame()], only={"a reader that gives another seat's answers as pending (the encoded input)"})
+        frames_self_test.self_test([frame()], only={"a reader that gives another seat's answers as pending (the encoded input)"})
     finally:
-        check.encode.Encoder = kept
+        encode.Encoder = kept
     assert seen and all(t.card_row.get("any name at all") is not None for t in seen)
-
-
-def frame_check():
-    sys.path.insert(0, str(K.HERE.parents[2] / "scripts"))
-    try:
-        import v2_frame_check
-    finally:
-        sys.path.pop(0)
-    return v2_frame_check
 
 
 def test_the_swap_owes_the_other_seat_a_change_only_where_a_card_is_hidden():
     """A game lost at its first ask, before a hand is dealt, shows neither seat anything the other may not see,
     so the swap changes nothing either sees and that is no problem (the restart read, 12-20)."""
-    check = frame_check()
     full = frame()
-    assert check.hides_from(full, 0, 1)         # the fixture shows seat 1 a card seat 0 may not see
-    assert not check.hides_from(full, 1, 0)
+    assert swap.hides_from(full, 0, 1)         # the fixture shows seat 1 a card seat 0 may not see
+    assert not swap.hides_from(full, 1, 0)
     first = next(i for i, r in enumerate(full) if r["k"] == "dec")
     cut = json.loads(json.dumps(full[:first + 1]).replace('"see"', '"seen"'))
-    assert not check.hides_from(cut, 0, 1) and not check.hides_from(cut, 1, 0)
+    assert not swap.hides_from(cut, 0, 1) and not swap.hides_from(cut, 1, 0)
 
 
 def test_a_call_refused_whole_with_no_redo_mark_is_a_problem_of_the_writer():
     """The end record counts the calls the engine refused whole, callback by callback. Each is closed by a
     `redo` that says `refused`: a refused declaration that left no mark would leave its answers in the
     seat's later asks."""
-    check = frame_check()
-    assert check.writer_rules(frame()) == []
+    assert rules.writer_rules(frame()) == []
     unmarked = [r for r in frame() if not (r["k"] == "mark" and r["m"] == "redo" and r["why"] == "refused")]
-    assert check.writer_rules(unmarked) == [
+    assert rules.writer_rules(unmarked) == [
         "the end record: 1 calls refused whole and 0 redo marks that say refused, of declareAttackers(Player,Combat)"]
     uncounted = frame()
     uncounted[-1]["n"].pop("whole_refused:declareAttackers(Player,Combat)")
-    assert any("0 calls refused whole and 1 redo marks" in b for b in check.writer_rules(uncounted))
+    assert any("0 calls refused whole and 1 redo marks" in b for b in rules.writer_rules(uncounted))
     # a redo for a fault or a dead end is no refusal of the engine's and is not counted
     assert mark(frame(), "redo", 1)["why"] == "fault:invalid_reply"
 
@@ -1245,7 +1230,6 @@ def test_a_call_refused_whole_with_no_redo_mark_is_a_problem_of_the_writer():
 def test_a_targeting_nodes_last_refusal_is_marked_as_its_fault_and_counts():
     """The fifth set the engine refuses for one node closes its call with `fault:reask_exhausted` (Shred Memory,
     12-24: a seat that mixed two graveyards five times). For any other callback that reason is no refusal."""
-    check = frame_check()
     for cb, wrong in (("chooseTargetsFor(SpellAbility)", 0), ("declareAttackers(Player,Combat)", 1)):
         rs = json.loads(json.dumps(frame()))
         m = next(r for r in rs if r["k"] == "mark" and r["m"] == "redo" and r["why"] == "refused")
@@ -1255,34 +1239,33 @@ def test_a_targeting_nodes_last_refusal_is_marked_as_its_fault_and_counts():
         m["why"] = "fault:reask_exhausted"
         rs[-1]["n"].pop("whole_refused:declareAttackers(Player,Combat)")
         rs[-1]["n"][f"whole_refused:{cb}"] = 1
-        assert sum("calls refused whole" in b for b in check.writer_rules(rs)) == wrong
+        assert sum("calls refused whole" in b for b in rules.writer_rules(rs)) == wrong
 
 
 def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypatch):
     """The self-test's first games may hold nothing a weakened reader reads wrongly. Each such reader is
     tried on the run's later games, those readers alone, until a game catches it."""
-    check = frame_check()
-    lines = ["the reader as it is: passes", "a reader that a: caught", f"a reader that b: {check.NO_PLACE}",
-             "a reader that c: NOT caught", f"a reader that d: {check.NO_PLACE}"]
+    lines = ["the reader as it is: passes", "a reader that a: caught", f"a reader that b: {frames_self_test.NO_PLACE}",
+             "a reader that c: NOT caught", f"a reader that d: {frames_self_test.NO_PLACE}"]
     asked = []
 
     def self_test(games, only=frozenset()):
         asked.append((games[0], sorted(only)))
         found = {"g1": {"a reader that b": "NOT caught"}, "g2": {"a reader that b": "caught", "a reader that c": "caught"}}
-        return [f"{label}: {found.get(games[0], {}).get(label, check.NO_PLACE)}" for label in sorted(only)]
+        return [f"{label}: {found.get(games[0], {}).get(label, frames_self_test.NO_PLACE)}" for label in sorted(only)]
 
-    monkeypatch.setattr(check, "self_test", self_test)
-    got, read = check.retry(lines, iter(["g1", "g2", "g3"]), check.LATER)
+    monkeypatch.setattr(frames_self_test, "self_test", self_test)
+    got, read = frames_self_test.retry(lines, iter(["g1", "g2", "g3"]), frames_self_test.LATER)
     assert got == ["the reader as it is: passes", "a reader that a: caught", "a reader that b: caught, in a later game",
-                   "a reader that c: caught, in a later game", f"a reader that d: {check.NO_PLACE}"]
+                   "a reader that c: caught, in a later game", f"a reader that d: {frames_self_test.NO_PLACE}"]
     # every later game is read while a reader is open, each for the open readers alone
     assert read == 3 and asked[0] == ("g1", ["a reader that b", "a reader that c", "a reader that d"])
     assert asked[2] == ("g3", ["a reader that d"])
-    assert check.self_test_failed(got) == [f"a reader that d: {check.NO_PLACE}"]
+    assert frames_self_test.self_test_failed(got) == [f"a reader that d: {frames_self_test.NO_PLACE}"]
     # a place the swap passed stays a reader not caught, and nothing is read once every reader is caught
-    got, read = check.retry(lines[:3], iter(["g1"]), check.LATER)
+    got, read = frames_self_test.retry(lines[:3], iter(["g1"]), frames_self_test.LATER)
     assert got[2] == "a reader that b: NOT caught" and read == 1
-    assert check.retry(lines[:2], iter(["g1", "g2"]), check.LATER) == (lines[:2], 0)
+    assert frames_self_test.retry(lines[:2], iter(["g1", "g2"]), frames_self_test.LATER) == (lines[:2], 0)
 
 
 def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swap_passes():
@@ -1290,12 +1273,11 @@ def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swa
     seat. The self-test says so, and says `NOT caught` only of a reader whose input differs. Since version 6
     the fixture's face-down stack entry holds an ability key hidden from seat 0, so the reader that keeps it
     is caught on the fixture alone."""
-    check = frame_check()
-    by = {ln.rsplit(": ", 1)[0]: ln.rsplit(": ", 1)[1] for ln in check.self_test([frame()])}
+    by = {ln.rsplit(": ", 1)[0]: ln.rsplit(": ", 1)[1] for ln in frames_self_test.self_test([frame()])}
     assert by["a reader that keeps the ability key of a hidden reference"] == "caught"
-    assert check.NO_PLACE in by.values()
+    assert frames_self_test.NO_PLACE in by.values()
     assert by["a reader that gives engine ids"] == "caught"
-    only = check.self_test([frame()], only={"a reader that gives engine ids"})
+    only = frames_self_test.self_test([frame()], only={"a reader that gives engine ids"})
     assert only == ["a reader that gives engine ids: caught"]
 
 
@@ -1388,8 +1370,7 @@ def test_a_permanents_public_characteristics_move_the_other_seats_encoded_input(
     """The bar of interface version 6, Changed characteristics and Face-down cards: power and toughness, types,
     colours and keywords (a ward among them) reach the input of the seat that does not control the card, face up
     and face down. What a face-down card is does not."""
-    check = frame_check()
-    tables = check.every_row_tables()
+    tables = given.every_row_tables()
     f = frame()
     f = f[:next(i for i, r in enumerate(f) if r["k"] == "dec" and any(
         e["z"] == "battlefield" and e["c"] != r["p"] for e in r.get("obs", {}).get("ents", []))) + 1]
@@ -1406,7 +1387,7 @@ def test_a_permanents_public_characteristics_move_the_other_seats_encoded_input(
             card["fd"] = 1
         card.update(fields)
         jsonschema.validate(g[-1], K.store_schema())
-        got = check.encoded_input(g, seat, tables)[-1]
+        got = given.encoded_input(g, seat, tables)[-1]
         assert not isinstance(got, str), got
         return got
 
