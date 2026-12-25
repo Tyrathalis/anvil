@@ -1082,7 +1082,7 @@ def test_the_frame_checks_self_test_holds_on_the_fixture():
     assert "a reader that gives the length of a hidden card's choices: caught (by the remake that varies lengths)" in new
     assert "a reader that gives another seat's answers as pending (the encoded input): caught" in new
     assert v2_frame_check.self_test_failed(["a reader that x: NOT caught", "the reader as it is: FAILS",
-                                            "a frame: NOT refused", "a frame: no frame of the self-test has a place"])
+                                            "a frame: NOT refused", f"a frame: {v2_frame_check.NO_PLACE}"])
     assert not v2_frame_check.self_test_failed([f"a reader that x: caught, {v2_frame_check.FIXTURE_ONLY}"])
 
 
@@ -1272,7 +1272,7 @@ def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypat
         return [f"{label}: {found.get(games[0], {}).get(label, check.NO_PLACE)}" for label in sorted(only)]
 
     monkeypatch.setattr(check, "self_test", self_test)
-    got, read = check.widen(lines, iter(["g1", "g2", "g3"]))
+    got, read = check.retry(lines, iter(["g1", "g2", "g3"]), check.LATER)
     assert got == ["the reader as it is: passes", "a reader that a: caught", "a reader that b: caught, in a later game",
                    "a reader that c: caught, in a later game", f"a reader that d: {check.NO_PLACE}"]
     # every later game is read while a reader is open, each for the open readers alone
@@ -1280,9 +1280,9 @@ def test_a_reader_the_first_games_do_not_catch_is_tried_on_later_games(monkeypat
     assert asked[2] == ("g3", ["a reader that d"])
     assert check.self_test_failed(got) == [f"a reader that d: {check.NO_PLACE}"]
     # a place the swap passed stays a reader not caught, and nothing is read once every reader is caught
-    got, read = check.widen(lines[:3], iter(["g1"]))
+    got, read = check.retry(lines[:3], iter(["g1"]), check.LATER)
     assert got[2] == "a reader that b: NOT caught" and read == 1
-    assert check.widen(lines[:2], iter(["g1", "g2"])) == (lines[:2], 0)
+    assert check.retry(lines[:2], iter(["g1", "g2"]), check.LATER) == (lines[:2], 0)
 
 
 def test_a_weakened_reader_with_nothing_to_read_wrongly_is_told_from_one_the_swap_passes():

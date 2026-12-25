@@ -31,7 +31,7 @@ each library place a seat is given to the moves the frame proves, and
 toughness and its ward, changed, must move the seat's encoded input.
 
 `--self-test` runs over the run's first six games. It weakens the reader in
-the ways listed in `self_test` and reports whether the swap, or for one of
+the ways listed in `weak_readers` and reports whether the swap, or for one of
 them the disclosure rule, catches each; a check that passes a weakened reader
 proves nothing. It then breaks the marks of a frame in the ways listed in
 `broken_marks` and reports whether `check_frame`, the writer's rules or the
@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import copy
 import functools
 import io
@@ -63,7 +64,7 @@ import re
 import sys
 import zlib
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, NamedTuple
 
 import jsonschema
 import jsonschema.exceptions
@@ -1072,90 +1073,32 @@ WIDEN_GAMES = 40         # the later games a line of the self-test is tried on w
 NO_PLACE = "no frame of the self-test has a place for it"
 
 
-def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
-              tables: encode.Tables | None = None,
-              kept: dict[str, Any] | None = None) -> list[str]:
-    """Whether the swap catches a weakened reader, over some games (not every
-    game holds what a weakening reads). Each line should say `caught`. One
-    that says `NOT caught` is a reader whose input differs from the true
-    reader's and that the swap passes. One that says no frame has a place for
-    it is a reader whose input on these games is the true reader's: the games
-    hold nothing it reads wrongly. Either fails the command, and so does
-    `FAILS` for the reader as it is. With `only`, the readers of those labels
-    alone are tried. `kept` holds what the true reader and the remakes gave, for
-    the next call on the same games and tables."""
-    out = []
-    kept = {} if kept is None else kept
-    made: dict[tuple[int, int, str | None], list[dict[str, Any]]] = kept.setdefault("made", {})
-    # the run's tables where a run is read, and tables that hold every name where there is none
-    tables = tables or TABLES or every_row_tables()
+class Weak(NamedTuple):
+    """A reader made worse in one way: what takes the place of some of a module's or a class's attributes. `encoded`
+    says that the encoded input tells it and the seat's own input does not."""
 
-    def encoded_input(records: list[dict[str, Any]], seat: int) -> list[Any]:
-        return globals()["encoded_input"](records, seat, tables)
+    label: str
+    owner: Any
+    attrs: dict[str, Any]
+    encoded: bool = False
 
-    def remade(g: int, s: int, vary: str | None) -> list[dict[str, Any]]:
-        # the remake reads no part of the reader under test, so one remake serves every reader
-        if (g, s, vary) not in made:
-            made[(g, s, vary)] = remake(games[g], s, vary)
-        return made[(g, s, vary)]
 
-    def passes() -> bool:
-        try:
-            return all(twins_folded(seat_input(remade(g, s, vary), s)) == twins_folded(seat_input(records, s))
-                       for g, records in enumerate(games) for s in range(len(records[0]["players"]))
-                       for vary in VARIES) and \
-                all(encoded_input(remade(g, s, vary), s) == encoded_input(records, s)
-                    for g, records in enumerate(games) for s in range(len(records[0]["players"]))
-                    for vary in VARIES)
-        except ValueError:      # a weakened reader that the reader's own guards stop is caught
-            return False
+@contextlib.contextmanager
+def in_place(owner: Any, attrs: dict[str, Any]) -> Iterator[None]:
+    """`attrs` in the place of the owner's own, which are put back at the end."""
+    own = {k: vars(owner)[k] for k in attrs}
+    for k, v in attrs.items():
+        setattr(owner, k, v)
+    try:
+        yield
+    finally:
+        for k, v in own.items():
+            setattr(owner, k, v)
 
-    def judge(label: str, encoded: bool = False) -> None:
-        """The verdict on the reader that is in place now: caught when a remake of what the seat may not see,
-        the base or one of its variants, moves the seat's input. With `encoded` the input compared is what
-        the encoder makes of the store's reader, pending answers included, on the base remake and on every
-        variant, as the seat's input is (the reviews of 12-21)."""
-        if only is not None and label not in only:
-            return
-        differs = False
-        read = encoded_input if encoded else (lambda rs, s: twins_folded(seat_input(rs, s)))
-        try:
-            for g, (records, true) in enumerate(zip(games, as_it_is if not encoded else as_encoded(), strict=True)):
-                for s, want in enumerate(true):
-                    weak = read(records, s)
-                    for vary in VARIES:
-                        if read(remade(g, s, vary), s) != weak:
-                            out.append(f"{label}: caught" + (f" (by the remake that varies {vary})" if vary else ""))
-                            return
-                    differs = differs or weak != want
-        except ValueError:      # a weakened reader that the reader's own guards stop is caught
-            out.append(f"{label}: caught")
-            return
-        out.append(f"{label}: {'NOT caught' if differs else NO_PLACE}")
 
-    if "as_it_is" not in kept:
-        kept["as_it_is"] = [[twins_folded(seat_input(records, s)) for s in range(len(records[0]["players"]))]
-                            for records in games]
-    as_it_is = kept["as_it_is"]
-    encoded_true: list[list[Any]] = kept.setdefault("encoded", [])
-
-    def as_encoded() -> list[list[Any]]:
-        if not encoded_true:
-            encoded_true.extend([encoded_input(records, s) for s in range(len(records[0]["players"]))]
-                                for records in games)
-        return encoded_true
-
-    if only is None or "the reader as it is" in only:
-        out.append(f"the reader as it is: {'passes' if passes() else 'FAILS'}")
+def weak_readers() -> list[Weak]:
+    """The weakened readers of the self-test, made of the reader that is in place now."""
     keep = C.sees
-    C.sees = lambda ent, seat: True                                 # every card shown to every seat
-    judge("a reader that shows every card")
-    C.sees = keep
-    alias = C.SeatView._a
-    C.SeatView._a = lambda self, e: e                               # the engine's ids in place of aliases
-    judge("a reader that gives engine ids")
-    C.SeatView._a = alias
-    ref = C.SeatView._ref
 
     def blind(self: Any, v: Any) -> Any:                            # `see` ignored
         if isinstance(v, list):
@@ -1166,9 +1109,6 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
                     for k, x in v.items() if k not in ("see", "sg")}
         return v
 
-    C.SeatView._ref = blind
-    judge("a reader that ignores `see`")
-    C.SeatView._ref = ref
     event = C.SeatView.event
 
     def texty(self: Any, r: dict[str, Any]) -> Any:                 # printed text passed on
@@ -1178,9 +1118,6 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         finally:
             self._text = keep_text
 
-    C.SeatView.event = texty
-    judge("a reader that passes printed text")
-    C.SeatView.event = event
     order = C.SeatView.ask
 
     def engine_order(self: Any, dec: dict[str, Any]) -> Any:        # options in the engine's order
@@ -1189,10 +1126,6 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
             back = sorted(range(len(self._order[dec["s"]])), key=lambda i: self._order[dec["s"]][i])
             out_ask["opts"] = [out_ask["opts"][i] for i in back]
         return out_ask
-
-    C.SeatView.ask = engine_order
-    judge("a reader that keeps the engine's option order")
-    C.SeatView.ask = order
 
     # The weakenings of the review of interface version 3, which read which hidden things are equal.
     obs = C.SeatView.obs
@@ -1241,23 +1174,6 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         return sorted((c["c"], c.get("top", -1), c.get("vis", [])) for c in o["ents"]
                       if c["z"] == "library" and not keep(c, self.seat))
 
-    for label, attr, weak in (
-            ("links hidden references by engine id", "_ref", linked),
-            ("keeps the ability key of a hidden reference", "_ref", keyed),
-            ("tells which hidden hand cards share a name", "obs", with_obs(twins)),
-            ("gives the copies in other seats' unplaced lists", "obs", with_obs(shape)),
-            ("keeps a hidden library card's place and who knows it", "obs", with_obs(places)),
-            ("keeps a hidden card's marker in every kind of event", "_shown_only", lambda self, f: f),
-            ("gives aliases in an event's list order", "_meet", lambda self, v: None)):
-        kept = getattr(C.SeatView, attr)
-        setattr(C.SeatView, attr, weak)
-        judge(f"a reader that {label}")
-        setattr(C.SeatView, attr, kept)
-    in_order = C._cards_in_order
-    C._cards_in_order = lambda v: v
-    judge("a reader that keeps the engine's order of an event's lists")
-    C._cards_in_order = in_order
-
     # The weakenings of interface version 5: one for each field of it that a seat could be given wrongly.
     def raw_par(self: Any, dec: dict[str, Any]) -> Any:             # the frame's id of the call an ask was made inside
         out_ask = order(self, dec)
@@ -1296,24 +1212,7 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     def undo_as_rollback(self: Any, r: dict[str, Any]) -> None:     # an undone action's events kept, as a rollback's
         feed(self, {**r, "m": "rollback"} if r["k"] == "mark" and r["m"] == "undo" else r)
 
-    for label, attr, weak in (
-            ("gives the frame's id of an engine call", "_call", lambda self, call: call),
-            ("gives the frame's id of an action", "_act", lambda self, act: act),
-            ("gives the frame's id of the call an ask was made inside", "ask", raw_par),
-            ("places a stack entry by the order of the engine's ids", "ask", engine_at),
-            ("gives what is left to pay in the engine's order", "ask", engine_need),
-            ("gives commander damage in the frame's order", "obs", engine_cdmg),
-            ("tells a seat of another seat's refused call", "feed", tells_redo),
-            ("takes an undo for a rollback and keeps what another seat's undone action did", "feed",
-             undo_as_rollback)):
-        kept = getattr(C.SeatView, attr)
-        setattr(C.SeatView, attr, weak)
-        judge(f"a reader that {label}")
-        setattr(C.SeatView, attr, kept)
-
     # The weakenings of interface version 6, point 12 (O-192): one for each thing the remake now redraws.
-    lost = C.SeatView._lost
-
     def every_sight(self: Any, v: dict[str, Any]) -> None:          # aliases keyed on every seat's sight count
         if "sg" in v and isinstance(v.get("e"), int):
             self._sg[v["e"]] = tuple(v["sg"])
@@ -1333,42 +1232,11 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     def hidden_of(self: Any, o: dict[str, Any], what: Any) -> Any:
         return [what(c) for c in o["ents"] if not keep(c, self.seat) and what(c) is not None]
 
-    for label, attr, weak in (
-            ("keys aliases on every seat's count of lost sight", "_lost", every_sight),
-            ("gives a hidden card's counts of lost sight", "obs",
-             with_obs(lambda self, o: hidden_of(self, o, lambda c: c.get("sg")))),
-            ("tells a seat of another seat's asks", "ask", their_asks),
-            ("gives an ask's sequence number in the frame", "ask", with_seq),
-            ("gives the lengths of other seats' unplaced lists", "obs",
-             with_obs(lambda self, o: [(x["s"], x["o"], len(x["n"])) for x in o.get("rest", ())
-                                       if x["s"] != self.seat])),
-            ("counts the library cards the seat does not know", "obs",
-             with_obs(lambda self, o: sum(c["z"] == "library" for c in o["ents"] if not keep(c, self.seat)))),
-            ("gives a hidden card's choices", "obs",
-             with_obs(lambda self, o: hidden_of(self, o, lambda c: c.get("cho")))),
-            ("gives the length of a hidden card's choices", "obs",
-             with_obs(lambda self, o: hidden_of(self, o, lambda c: len(c["cho"]) if "cho" in c else None)))):
-        kept = getattr(C.SeatView, attr)
-        setattr(C.SeatView, attr, weak)
-        judge(f"a reader that {label}")
-        setattr(C.SeatView, attr, kept)
-    assert C.SeatView._lost is lost
-
     # The weakenings of interface version 7, points 9 and 6.
     def tells_replay(self: Any, r: dict[str, Any]) -> None:         # another seat's replay told to the seat
         feed(self, r)
         if r["k"] == "mark" and r["m"] in C.REPLAYS and r["p"] != self.seat:
             self._events.append({"t": r["t"], "kind": "Replay", "f": {"why": r["m"]}})
-
-    for label, attr, weak in (
-            ("gives the room, the level and the open doors of a card the seat does not know", "obs",
-             with_obs(lambda self, o: hidden_of(self, o, lambda c: [c.get("room"), c.get("lvl"), [
-                 x for x in c.get("st", ()) if x.startswith(C.DOOR)]] if {"room", "lvl", "st"} & set(c) else None))),
-            ("tells a seat how another seat's recorded play was replayed", "feed", tells_replay)):
-        kept = getattr(C.SeatView, attr)
-        setattr(C.SeatView, attr, weak)
-        judge(f"a reader that {label}")
-        setattr(C.SeatView, attr, kept)
 
     # The store's reader is weakened in place, and the encoded input is what tells it.
     take = store.SeatReader.take
@@ -1388,14 +1256,6 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     def every_pending(self: Any, dec: dict[str, Any], ask: dict[str, Any]) -> Any:
         return pend(self, dec, ask) + [d["item"] for d in self._done if d["call"] is None and d["t"] == dec.get("t")]
 
-    if only is None or "a reader that gives another seat's answers as pending (the encoded input)" in only:
-        as_encoded()        # the true reader's encoded input, read before the reader is weakened
-        store.SeatReader.take, store.SeatReader._pending = their_answers, every_pending
-        try:
-            judge("a reader that gives another seat's answers as pending (the encoded input)", encoded=True)
-        finally:
-            store.SeatReader.take, store.SeatReader._pending = take, pend
-
     # Three readers that only the encoded input on a variant can tell: each gives the seat, as a pending answer,
     # one thing of the cards it may not see that the base remake keeps (a hidden choice's values, its length,
     # and how many engine ids the hidden cards have between them). The seat's input holds no pending answer, and
@@ -1409,20 +1269,131 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
     def crc(v: Any) -> int:
         return zlib.crc32(json.dumps(v, sort_keys=True).encode()) % 997
 
-    for label, what in (
-            ("gives a hidden card's choices as a pending answer (the encoded input)",
-             lambda hidden: crc([c["cho"] for c in hidden if "cho" in c])),
-            ("gives the length of a hidden card's choices as a pending answer (the encoded input)",
-             lambda hidden: sum(len(c.get("cho", ())) for c in hidden)),
-            ("counts the engine ids of the hidden cards as a pending answer (the encoded input)",
-             lambda hidden: len({c["e"] for c in hidden if c["z"] != "library"}))):
-        if only is None or f"a reader that {label}" in only:
-            as_encoded()
-            store.SeatReader._pending = leak(what)
-            try:
-                judge(f"a reader that {label}", encoded=True)
-            finally:
-                store.SeatReader._pending = pend
+    def view(label: str, attr: str, weak: Any) -> Weak:
+        return Weak(label, C.SeatView, {attr: weak})
+
+    table = [
+        Weak("shows every card", C, {"sees": lambda ent, seat: True}),
+        view("gives engine ids", "_a", lambda self, e: e),
+        view("ignores `see`", "_ref", blind),
+        view("passes printed text", "event", texty),
+        view("keeps the engine's option order", "ask", engine_order),
+        view("links hidden references by engine id", "_ref", linked),
+        view("keeps the ability key of a hidden reference", "_ref", keyed),
+        view("tells which hidden hand cards share a name", "obs", with_obs(twins)),
+        view("gives the copies in other seats' unplaced lists", "obs", with_obs(shape)),
+        view("keeps a hidden library card's place and who knows it", "obs", with_obs(places)),
+        view("keeps a hidden card's marker in every kind of event", "_shown_only", lambda self, f: f),
+        view("gives aliases in an event's list order", "_meet", lambda self, v: None),
+        Weak("keeps the engine's order of an event's lists", C, {"_cards_in_order": lambda v: v}),
+        view("gives the frame's id of an engine call", "_call", lambda self, call: call),
+        view("gives the frame's id of an action", "_act", lambda self, act: act),
+        view("gives the frame's id of the call an ask was made inside", "ask", raw_par),
+        view("places a stack entry by the order of the engine's ids", "ask", engine_at),
+        view("gives what is left to pay in the engine's order", "ask", engine_need),
+        view("gives commander damage in the frame's order", "obs", engine_cdmg),
+        view("tells a seat of another seat's refused call", "feed", tells_redo),
+        view("takes an undo for a rollback and keeps what another seat's undone action did", "feed",
+         undo_as_rollback),
+        view("keys aliases on every seat's count of lost sight", "_lost", every_sight),
+        view("gives a hidden card's counts of lost sight", "obs",
+         with_obs(lambda self, o: hidden_of(self, o, lambda c: c.get("sg")))),
+        view("tells a seat of another seat's asks", "ask", their_asks),
+        view("gives an ask's sequence number in the frame", "ask", with_seq),
+        view("gives the lengths of other seats' unplaced lists", "obs",
+         with_obs(lambda self, o: [(x["s"], x["o"], len(x["n"])) for x in o.get("rest", ())
+                                   if x["s"] != self.seat])),
+        view("counts the library cards the seat does not know", "obs",
+         with_obs(lambda self, o: sum(c["z"] == "library" for c in o["ents"] if not keep(c, self.seat)))),
+        view("gives a hidden card's choices", "obs",
+         with_obs(lambda self, o: hidden_of(self, o, lambda c: c.get("cho")))),
+        view("gives the length of a hidden card's choices", "obs",
+         with_obs(lambda self, o: hidden_of(self, o, lambda c: len(c["cho"]) if "cho" in c else None))),
+        view("gives the room, the level and the open doors of a card the seat does not know", "obs",
+         with_obs(lambda self, o: hidden_of(self, o, lambda c: [c.get("room"), c.get("lvl"), [
+             x for x in c.get("st", ()) if x.startswith(C.DOOR)]] if {"room", "lvl", "st"} & set(c) else None))),
+        view("tells a seat how another seat's recorded play was replayed", "feed", tells_replay),
+        Weak("gives another seat's answers as pending (the encoded input)", store.SeatReader,
+             {"take": their_answers, "_pending": every_pending}, encoded=True),
+        Weak("gives a hidden card's choices as a pending answer (the encoded input)", store.SeatReader,
+             {"_pending": leak(lambda hidden: crc([c["cho"] for c in hidden if "cho" in c]))}, encoded=True),
+        Weak("gives the length of a hidden card's choices as a pending answer (the encoded input)", store.SeatReader,
+             {"_pending": leak(lambda hidden: sum(len(c.get("cho", ())) for c in hidden))}, encoded=True),
+        Weak("counts the engine ids of the hidden cards as a pending answer (the encoded input)", store.SeatReader,
+             {"_pending": leak(lambda hidden: len({c["e"] for c in hidden if c["z"] != "library"}))}, encoded=True)]
+    return [weak._replace(label=f"a reader that {weak.label}") for weak in table]
+
+
+AS_IT_IS = "the reader as it is"
+ROLLBACK_AS_UNDO = ("a reader that takes a rollback for an undo and drops what the action showed (the disclosure rule; "
+                    "the swap cannot tell it)")
+
+
+def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
+              tables: encode.Tables | None = None,
+              kept: dict[str, Any] | None = None) -> list[str]:
+    """Whether the swap catches a weakened reader, over some games (not every
+    game holds what a weakening reads). Each line should say `caught`. One
+    that says `NOT caught` is a reader whose input differs from the true
+    reader's and that the swap passes. One that says no frame has a place for
+    it is a reader whose input on these games is the true reader's: the games
+    hold nothing it reads wrongly. Either fails the command, and so does
+    `FAILS` for the reader as it is. With `only`, the readers of those labels
+    alone are tried. `kept` holds what the true reader and the remakes gave, for
+    the next call on the same games and tables."""
+    out = []
+    kept = {} if kept is None else kept
+    made: dict[tuple[int, int, str | None], list[dict[str, Any]]] = kept.setdefault("made", {})
+    # the run's tables where a run is read, and tables that hold every name where there is none
+    tables = tables or TABLES or every_row_tables()
+
+    def read(records: list[dict[str, Any]], seat: int, encoded: bool) -> Any:
+        """The seat's input, or what the encoder makes of the store's reader, pending answers included."""
+        return encoded_input(records, seat, tables) if encoded else twins_folded(seat_input(records, seat))
+
+    def remade(g: int, s: int, vary: str | None) -> list[dict[str, Any]]:
+        # the remake reads no part of the reader under test, so one remake serves every reader
+        if (g, s, vary) not in made:
+            made[(g, s, vary)] = remake(games[g], s, vary)
+        return made[(g, s, vary)]
+
+    def true(encoded: bool) -> list[list[Any]]:
+        """What the reader as it is gives each seat of each game; first asked for before any reader is weakened."""
+        name = "encoded" if encoded else "as_it_is"
+        if name not in kept:
+            kept[name] = [[read(records, s, encoded) for s in range(len(records[0]["players"]))] for records in games]
+        return kept[name]
+
+    def passes() -> bool:
+        try:
+            return all(read(remade(g, s, vary), s, encoded) == read(records, s, encoded) for encoded in (False, True)
+                       for g, records in enumerate(games) for s in range(len(records[0]["players"])) for vary in VARIES)
+        except ValueError:      # a weakened reader that the reader's own guards stop is caught
+            return False
+
+    def judge(wants: list[list[Any]], encoded: bool) -> str:
+        """The verdict on the reader that is in place now: caught when a remake of what the seat may not see,
+        the base or one of its variants, moves the seat's input. `wants` is what the reader as it is gives."""
+        differs = False
+        try:
+            for g, (records, seats) in enumerate(zip(games, wants, strict=True)):
+                for s, want in enumerate(seats):
+                    weak = read(records, s, encoded)
+                    for vary in VARIES:
+                        if read(remade(g, s, vary), s, encoded) != weak:
+                            return "caught" + (f" (by the remake that varies {vary})" if vary else "")
+                    differs = differs or weak != want
+        except ValueError:      # a weakened reader that the reader's own guards stop is caught
+            return "caught"
+        return "NOT caught" if differs else NO_PLACE
+
+    if only is None or AS_IT_IS in only:
+        out.append(f"{AS_IT_IS}: {'passes' if passes() else 'FAILS'}")
+    for weak in weak_readers():
+        if only is None or weak.label in only:
+            wants = true(weak.encoded)
+            with in_place(weak.owner, weak.attrs):
+                out.append(f"{weak.label}: {judge(wants, weak.encoded)}")
 
     # A reader that takes a rollback for an undo gives the seat less and nothing hidden, so no swap can tell
     # it. The disclosure rule does: the seat is then given a card that nothing in its input showed it. The
@@ -1433,18 +1404,17 @@ def self_test(games: list[list[dict[str, Any]]], only: set[str] | None = None,
         except ValueError:
             return None
 
+    feed = C.SeatView.feed
+
     def rollback_as_undo(self: Any, r: dict[str, Any]) -> None:
         feed(self, {**r, "m": "undo"} if r["k"] == "mark" and r["m"] == "rollback" else r)
 
-    label = ("a reader that takes a rollback for an undo and drops what the action showed (the disclosure rule; "
-             "the swap cannot tell it)")
-    if only is None or label in only:
+    if only is None or ROLLBACK_AS_UNDO in only:
         whole = disclosed()
-        C.SeatView.feed = rollback_as_undo
+        with in_place(C.SeatView, {"feed": rollback_as_undo}):
+            caught = whole is not None and disclosed() != whole
         rolled = any(r["k"] == "mark" and r["m"] == "rollback" for records in games for r in records)
-        verdict = ("caught" if whole is not None and disclosed() != whole else "NOT caught" if rolled else NO_PLACE)
-        out.append(f"{label}: {verdict}")
-        C.SeatView.feed = feed
+        out.append(f"{ROLLBACK_AS_UNDO}: {'caught' if caught else 'NOT caught' if rolled else NO_PLACE}")
     return out
 
 
@@ -1458,31 +1428,31 @@ def is_open(ln: str) -> bool:
         not (ln.split(": ", 1)[1].startswith("caught") or ln.endswith(": refused"))
 
 
-def retry(lines: list[str], games: Any, where: str) -> tuple[list[str], int]:
-    """Try the open lines on more games, one game at a time, until each is
-    settled or the games run out. A reader is caught, and a broken frame
-    refused, when any game shows it. The lines come back with the verdicts
-    found, marked with `where`, and the count of games read."""
-    open_ = {label_of(ln) for ln in lines if is_open(ln)}
+def settled(lines: list[str], tried: list[str], where: str) -> list[str]:
+    """The lines with what more games, tried on the open ones, said of them. A reader is caught, and a broken frame
+    refused, when any game shows it: the line then says `where`. A place the check passed stays, unless another game
+    settles it."""
     found: dict[str, str] = {}
+    for ln in tried:
+        lab, verdict = ln.split(": ", 1)
+        if verdict.startswith("caught") or verdict == "refused":
+            found[lab] = f"{lab}: {verdict.split(' (')[0]}, {where}"
+        elif verdict.startswith("NOT"):
+            found.setdefault(lab, ln)
+    return [found.get(label_of(ln), ln) for ln in lines]
+
+
+def retry(lines: list[str], games: Any, where: str) -> tuple[list[str], int]:
+    """Try the open lines on more games, one game at a time, until each is settled or the games run out. The lines
+    come back with the verdicts found, marked with `where`, and the count of games read."""
     read = 0
     for records in games:
+        open_ = {label_of(ln) for ln in lines if is_open(ln)}
         if not open_:
             break
         read += 1
-        for ln in self_test([records], only=set(open_)) + broken_marks([records], only=set(open_)):
-            lab, verdict = label_of(ln), ln.split(": ", 1)[1]
-            if verdict.startswith("caught") or verdict == "refused":
-                found[lab] = f"{lab}: {verdict.split(' (')[0]}, {where}"
-                open_.discard(lab)
-            elif verdict.startswith("NOT"):
-                found.setdefault(lab, ln)     # a place the check passed, unless another game settles it
-    return [found.get(label_of(ln), ln) for ln in lines], read
-
-
-def widen(lines: list[str], later: Any) -> tuple[list[str], int]:
-    """The open lines tried on the run's later games."""
-    return retry(lines, later, "in a later game")
+        lines = settled(lines, self_test([records], only=open_) + broken_marks([records], only=open_), where)
+    return lines, read
 
 
 def broken_marks(games: list[list[dict[str, Any]]], only: set[str] | None = None) -> list[str]:
@@ -1573,45 +1543,34 @@ def broken_marks(games: list[list[dict[str, Any]]], only: set[str] | None = None
                  and "n" in r["f"]["card"] and all((r["f"].get(k) or {}).get("z") in C.HIDDEN_ZONES for k in ("from", "to"))]
         return [walk(r) if r["k"] == "ev" else r for r in records] if moves else None
 
+    each = ("commit", "undo", "rollback", "redo")
+    table = [
+        ("a frame whose events name a hidden card's move to every seat", named_to_all, named_moves),
+        ("a frame whose call is made inside another call of its seat than it was", reparented, writer_rules),
+        ("a frame whose payment needs more at a later step", need_grown, writer_rules),
+        ("a frame whose library places are mirrored, bottom for top", mirrored, places),
+        *((f"a frame with {'an' if m == 'undo' else 'a'} {m} mark taken out", without(m), C.check_frame) for m in each),
+        *((f"a frame whose {m} mark names another seat", another(m, "p"), C.check_frame) for m in each),
+        *((f"a frame whose {m} mark names another action", another(m, "act"), C.check_frame) for m in each[:3]),
+        ("a frame whose redo mark names another call", another("redo", "call"), C.check_frame),
+        ("a frame with an ask of a call after its redo", ask_after_redo, C.check_frame)]
     out = []
-    for label, make, rule in (
-            ("a frame whose events name a hidden card's move to every seat", named_to_all, named_moves),
-            ("a frame whose call is made inside another call of its seat than it was", reparented, writer_rules),
-            ("a frame whose payment needs more at a later step", need_grown, writer_rules),
-            ("a frame whose library places are mirrored, bottom for top", mirrored, places)):
+    for label, make, rule in table:
         if only is not None and label not in only:
             continue
-        verdict = "no frame of the self-test has a place for it"
+        verdict = NO_PLACE
         for records in games:
             if rule(records):
-                continue
+                continue                # a frame that is refused as it stands shows nothing
             broken = make(records)
             if broken is not None:
                 verdict = "refused" if rule(broken) else "NOT refused"
                 break
         out.append(f"{label}: {verdict}")
-    for label, make in (
-            [(f"a frame with {'an' if m == 'undo' else 'a'} {m} mark taken out", without(m)) for m in ("commit", "undo", "rollback", "redo")]
-            + [(f"a frame whose {m} mark names another seat", another(m, "p"))
-               for m in ("commit", "undo", "rollback", "redo")]
-            + [(f"a frame whose {m} mark names another action", another(m, "act"))
-               for m in ("commit", "undo", "rollback")]
-            + [("a frame whose redo mark names another call", another("redo", "call")),
-               ("a frame with an ask of a call after its redo", ask_after_redo)]):
-        if only is not None and label not in only:
-            continue
-        verdict = "no frame of the self-test has a place for it"
-        for records in games:
-            if C.check_frame(records):
-                continue                # a frame that is refused as it stands shows nothing
-            broken = make(records)
-            if broken is not None:
-                verdict = "refused" if C.check_frame(broken) else "NOT refused"
-                break
-        out.append(f"{label}: {verdict}")
     return out
 
 
+LATER = "in a later game"
 FIXTURE_ONLY = "in the fixture only"
 HELD: list[list[dict[str, Any]]] = []       # a worker's games of the self-test, and what `self_test` keeps of them
 KEPT: dict[str, Any] = {}
@@ -1651,21 +1610,15 @@ def whole_self_test(run: Path, limit: int, jobs: int) -> tuple[list[str], int]:
         later = itertools.islice(whole_games(run), held, min(limit or held + WIDEN_GAMES, held + WIDEN_GAMES))
         while (open_ := [label_of(ln) for ln in lines if is_open(ln)]) and (few := list(itertools.islice(later, 8))):
             read += len(few)
-            found: dict[str, str] = {}
-            for ln in pool.map(one_later, [(records, label) for records in few for label in open_], chunksize=1):
-                lab, verdict = label_of(ln), ln.split(": ", 1)[1]
-                if verdict.startswith("caught") or verdict == "refused":
-                    found[lab] = f"{lab}: {verdict.split(' (')[0]}, in a later game"
-                elif verdict.startswith("NOT"):
-                    found.setdefault(lab, ln)
-            lines = [found.get(label_of(ln), ln) for ln in lines]
+            tried = pool.map(one_later, [(records, label) for records in few for label in open_], chunksize=1)
+            lines = settled(lines, tried, LATER)
     return retry(lines, [fixture()], FIXTURE_ONLY)[0], read
 
 
 def self_test_failed(lines: list[str]) -> list[str]:
     """The lines of a self-test that fail it. A line settled in the fixture
     only passes, and is listed apart: no game of the run shows it."""
-    return [ln for ln in lines if "NOT " in ln or "FAILS" in ln or "no frame of the self-test" in ln]
+    return [ln for ln in lines if "NOT " in ln or "FAILS" in ln or NO_PLACE in ln]
 
 
 def fixture() -> list[dict[str, Any]]:
