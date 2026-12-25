@@ -264,9 +264,12 @@ def names(view):
     return {e.get("n") for e in view["ents"]}
 
 
+def board_of(seat, s=4):
+    return K.SeatView(FRAME[0], seat).obs(by_s(FRAME, s)["obs"])
+
+
 def test_a_seat_sees_its_own_cards_and_the_cards_it_knows():
-    obs = by_s(FRAME, 4)["obs"]
-    mine, theirs = K.view_obs(obs, 0), K.view_obs(obs, 1)
+    mine, theirs = board_of(0), board_of(1)
     # Seat 0 knows the card seat 1 revealed and not the other card in that hand.
     assert "Counterspell" in names(mine) and "Swords to Plowshares" not in names(mine)
     # A known card on top of a library is seen by the seat that knows it, with its place.
@@ -283,8 +286,7 @@ def test_a_seat_keeps_the_cards_it_has_identified_and_cannot_place():
     and holds an opponent's card it saw go back into hiding. It holds no other
     seat's list (docs/design/v2-interface.md, what a seat knows)."""
     assert all(p["knows_list"] for p in FRAME[0]["players"])
-    obs = by_s(FRAME, 4)["obs"]
-    mine, theirs = K.view_obs(obs, 0), K.view_obs(obs, 1)
+    mine, theirs = board_of(0), board_of(1)
     own = next(x for x in mine["rest"] if x["o"] == 0)
     assert own["whole"] and "Sol Ring" in own["n"] and "s" not in own
     # No picks and nothing else is one answer, not a decision.
@@ -298,7 +300,7 @@ def test_a_seat_keeps_the_cards_it_has_identified_and_cannot_place():
 
 def test_a_view_does_not_change_when_only_what_is_hidden_changes():
     """Two games that differ only in what is hidden from seat 0 give seat 0
-    equal observations and equal histories (contracts 3.4)."""
+    equal asks, answers and histories (contracts 3.4)."""
     a, b = frame(), frame()
     swap = {"Swords to Plowshares": "Wrath of God", "Plains": "Forest",
             "Hidden Agenda Card": "Another Card"}
@@ -327,30 +329,31 @@ def test_a_view_does_not_change_when_only_what_is_hidden_changes():
         if r["k"] == "ev" and r.get("see") == [1]:
             r["f"] = rename(r["f"])
     assert a != b
-    for ra, rb in zip(a, b):
-        if ra["k"] == "dec" and ra.get("obs"):
-            assert K.view_obs(ra["obs"], 0) == K.view_obs(rb["obs"], 0)
-    assert K.view_events(a, 0) == K.view_events(b, 0)
-    assert K.view_events(a, 1) != K.view_events(b, 1)
+    assert seat_input(a, 0) == seat_input(b, 0)
+    assert seat_input(a, 1) != seat_input(b, 1)
 
 
 def test_an_identity_a_seat_may_not_see_is_removed_from_its_events():
-    shown = [e for e in K.view_events(FRAME, 0) if e["kind"] == "Shown"]
-    assert json.dumps(shown).count("Swords") == 0
-    assert all("see" not in json.dumps(e) for e in K.view_events(FRAME, 1))
-    look = next(e for e in K.view_events(FRAME, 1) if e["f"].get("how") == "look")
-    assert look["f"]["cards"] == [{"e": 60, "n": "Plains"}]
+    mine, theirs = view_of(0)[0].history(), view_of(1)[0].history()
+    shown = [e for e in mine if e["kind"] == "Shown"]
+    assert shown and json.dumps(shown).count("Swords") == 0
+    assert theirs and all("see" not in json.dumps(e) for e in mine + theirs)
+    look = next(e for e in theirs if e["f"].get("how") == "look")
+    assert [c["n"] for c in look["f"]["cards"]] == ["Plains"]
 
 
 def test_an_undone_action_leaves_each_seat_only_what_it_was_shown():
-    actor = [e["kind"] for e in K.view_events(FRAME, 0) if e.get("act") == 1]
-    other = [e["kind"] for e in K.view_events(FRAME, 1) if e.get("act") == 1]
+    def kinds(seat):
+        view = view_of(seat)[0]
+        return [e["kind"] for e in view.history() if e.get("act") == view._act(1)]
+
+    actor, other = kinds(0), kinds(1)
     assert sorted(actor) == ["Refused", "Shown"] and other == ["Shown"]
     # An ask inside the action reads the facts so far.
     cut = FRAME.index(by_s(FRAME, 7)) + 1
-    assert "SpellAbilityCast" in [e["kind"] for e in K.view_events(FRAME[:cut], 0)]
+    assert "SpellAbilityCast" in [e["kind"] for e in view_of(0, cut)[0].history()]
     # A committed action's events stay.
-    assert "LandPlayed" in [e["kind"] for e in K.view_events(FRAME, 1)]
+    assert "LandPlayed" in [e["kind"] for e in view_of(1)[0].history()]
 
 
 # --- the second draft: occurrences and the whole of a seat's input ------------
@@ -1026,10 +1029,6 @@ def test_a_refused_call_is_told_to_the_seat_that_was_asked_and_to_no_other():
     theirs, _ = view_of(1)
     assert not [e for e in theirs.history() if "call" in e]
     assert all("call" not in e or e["kind"] == K.REFUSED for e in mine.history())
-    # the simple view of the events says the same
-    assert [e["call"] for e in K.view_events(FRAME, 0) if e["kind"] == K.REFUSED and "call" in e] == [
-        by_s(FRAME, 16)["call"], by_s(FRAME, 19)["call"]]
-    assert not [e for e in K.view_events(FRAME, 1) if "call" in e]
 
 
 def test_a_rolled_back_action_keeps_what_it_showed_and_an_undone_one_does_not():

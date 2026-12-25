@@ -815,42 +815,6 @@ def sees(ent: dict[str, Any], seat: int) -> bool:
     return not ent.get("fd") or (ent["z"] == "battlefield" and ent["c"] == seat)
 
 
-def view_obs(obs: dict[str, Any], seat: int) -> dict[str, Any]:
-    """An observation as one seat may see it. A card the seat does not know
-    keeps its zone, its controller and its public state and loses its name and
-    its choices; in a hand or a library it loses its id as well, so nothing
-    links it to a card seen before or after. `rest` keeps the seat's own
-    lists: for each owner, the cards the seat has identified and cannot place."""
-    ents = []
-    for ent in obs["ents"]:
-        if ent["z"] == "library" and not sees(ent, seat):
-            continue                # point 11: no library card the seat cannot place
-        out = {k: v for k, v in ent.items() if k not in ("vis", "ordv")}
-        if not sees(ent, seat):
-            for k in CARD_KNOWN + (("e",) if ent["z"] in HIDDEN_ZONES else ()):
-                out.pop(k, None)
-            _shut_doors(out)
-            out["hid"] = 1
-        if "top" in ent and seat not in ent.get("ordv", ent.get("vis", [])):
-            out.pop("top")
-        ents.append(_strip(out, seat) if "link" in out else out)
-    out_obs = {**obs, "ents": ents}
-    if "rest" in obs:
-        out_obs["rest"] = [{k: v for k, v in x.items() if k != "s"}
-                           for x in obs["rest"] if x["s"] == seat]
-    return out_obs
-
-
-def _strip(value: Any, seat: int) -> Any:
-    if isinstance(value, list):
-        return [_strip(v, seat) for v in value]
-    if isinstance(value, dict):
-        if "see" in value and seat not in value["see"]:
-            return {"hid": 1}
-        return {k: _strip(v, seat) for k, v in value.items() if k != "see"}
-    return value
-
-
 def _shut_doors(ent: dict[str, Any]) -> None:
     """Take the marks that name a face from a card the seat does not know."""
     if "st" in ent:
@@ -871,31 +835,6 @@ class Refusal(ValueError):
     one as a fault of the frame. In training the game is void and in serving
     the ask is answered `fault`, each counted by the reason; the view that
     raised it is as it was before the record."""
-
-
-def view_events(records: Iterable[dict[str, Any]], seat: int) -> list[dict[str, Any]]:
-    """The events of a frame, so far, as one seat may know them (contracts
-    3.2.5, 3.2.6). An identity the seat may not see becomes `{"hid": 1}`. Of an
-    action that was undone, the acting seat keeps one `Refused` record and any
-    other seat keeps only what it was shown while the action ran. An action
-    that was rolled back keeps its events: they happened. A call refused
-    whole leaves the asked seat one `Refused` record that names the call."""
-    records = list(records)
-    undone = {r["act"]: r for r in records if r["k"] == "mark" and r["m"] == "undo"}
-    out = []
-    for r in records:
-        if r["k"] == "mark" and r["m"] in ("undo", "rollback") and r["p"] == seat:
-            out.append({"k": "ev", "kind": REFUSED if r["m"] == "undo" else ROLLED_BACK, "s": r["s"], "t": r["t"],
-                        "act": r["act"], "f": {"why": r.get("why")}})
-        if r["k"] == "mark" and r["m"] == "redo" and r["p"] == seat:
-            out.append({"k": "ev", "kind": REFUSED, "s": r["s"], "t": r["t"],
-                        "call": r["call"], "f": {"why": r.get("why")}})
-        if r["k"] != "ev" or ("see" in r and seat not in r["see"]):
-            continue
-        if r.get("act") in undone and r["kind"] not in SHOWN_KINDS:
-            continue
-        out.append({k: _strip(v, seat) for k, v in r.items() if k != "see"})
-    return out
 
 
 # --- the whole of what one seat's policy is given ----------------------------
