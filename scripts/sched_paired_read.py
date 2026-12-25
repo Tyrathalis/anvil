@@ -500,10 +500,6 @@ def run(args) -> None:
         side: _lane_scripts(run_dir, side, lines, args.lanes, jar, Path(args.pairs), port, args.heap)
         for side, port in (("A", args.port_a), ("B", args.port_b))
     }
-    if args.watchd:
-        subprocess.run([sys.executable, str(REPO / "scripts/anvil_watchd.py"), "register",
-                        "--name", f"sched-paired-{args.name}", "--pid", str(os.getpid()),
-                        "--dir", str(run_dir), "--stall-min", "90"], check=False)
     print(f"[paired] run {run_dir}: {len(lines)} windows x K={pins.K_ROLLS} x 2 sides, "
           f"{args.lanes} lanes/side at {args.heap}")
     servers = {}
@@ -532,9 +528,6 @@ def run(args) -> None:
     finally:
         for pr in servers.values():
             _stop(pr)
-        if args.watchd:
-            subprocess.run([sys.executable, str(REPO / "scripts/anvil_watchd.py"), "unregister",
-                            "--name", f"sched-paired-{args.name}"], check=False)
     manifest["wall_s"] = round(walls)
     manifest["lane_failures"] = fails
     json.dump(manifest, open(run_dir / "run-manifest.json", "w"), indent=2)
@@ -575,7 +568,6 @@ def main() -> None:
     rp.add_argument("--port-b", type=int, default=50092)
     rp.add_argument("--bar", type=float, default=pins.PAIRED_BAR)
     rp.add_argument("--limit", type=int, default=0, help="first N population rows only (smoke)")
-    rp.add_argument("--watchd", action="store_true")
     rp.add_argument("--empty-rev", choices=["hold", "noop", "release"], default="hold",
                     help="side A's empty-revision semantics (see server --sched-empty-rev)")
     rp.add_argument("--basis", choices=["legal", "hand"], default="legal",

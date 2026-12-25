@@ -1,6 +1,6 @@
 # The codebase quality pass
 
-**Doc status:** living · **step 1 agreed with the user 12-24, to be done once version 7 is pinned.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`). Nothing here has been changed yet, and nothing is changed before version 7 is pinned.
+**Doc status:** living · **step 1 is done 12-24, after the pin of version 7; steps 2 and 3 are not begun.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`).
 
 The code of v2 is sound, in the library and in the fork. The trouble is accumulation: `scripts/` has never had a file deleted, and 184 of its 321 tracked files are one-off drivers and reads whose results are on the record. The surveys are in `data/runs/quality-survey/` (`shared.md`, `python-v2.md`, `fork.md`), with file and line for each finding and a class for every script. They rest on reading; line counts are estimates. The main claims below were checked a second time against the callers.
 
@@ -11,7 +11,9 @@ The code of v2 is sound, in the library and in the fork. The trouble is accumula
 - Two checks that look alike stay apart where one tests the other (the frame check's own visibility rules, the raw-byte comparison, the encoder's tables beside the contract's lists).
 - No script is edited while a chain or a run reads it.
 
-## Step 1: deletions, right after the pin
+## Step 1: deletions, right after the pin (done 12-24)
+
+The tree before it is at the tag `scripts-before-2026-12-cleanup`: `git show scripts-before-2026-12-cleanup:scripts/<name>` prints a deleted script.
 
 | What | Lines | Note |
 |---|---|---|

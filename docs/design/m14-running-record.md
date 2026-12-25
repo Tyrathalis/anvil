@@ -1077,3 +1077,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **What is next.** The quality pass's first step, agreed 12-24 (`O-220`); then v2's cleanup and the speed work under one proof chain, the 500-game pilot and the label games. The reader's rule for a failed replay (`O-221`) is settled before the first fit.
   - `O-122` was not read against version 7 and stays open.
   - **Surprised:** nothing.
+
+- **12-24 19:00, the quality pass's first step is done** (`O-220`, `O-039`; [quality-pass.md](quality-pass.md)). The tree before it is at the tag `scripts-before-2026-12-cleanup`. Links from older records to a deleted script no longer resolve in the working tree.
+  - **Deleted:** the 184 spent scripts and the four tests of them; six unused modules of version 1, and two more with their tests, which the scripts alone called; the proof tools of interface versions 4 to 6; and the old run watcher with its timer. Each script's name was looked for again in the code that stays, and only comments name one.
+  - **The contract's second view of a seat is gone** (`view_obs`, `view_events`). The privacy tests that held it now hold `SeatView`, which training and serving use. With `SeatView` weakened to show hidden references, 11 tests fail.
+  - `scipy`, `pyyaml` and `jsonschema` are declared. The type check's baseline falls from 273 to 241.
+  - The whole suite and ruff pass.
+  - **Surprised:** nothing.

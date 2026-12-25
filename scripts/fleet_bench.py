@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 
 from anvil.bridge.fleet import bridge_addrs
-from anvil.training.notify import notify, watch_register, watch_unregister
+from anvil.training.notify import notify
 from anvil.training.selfplay import RUNS_DIR, _start_server, _stop_server
 
 PROGRESS = re.compile(r"\[harness\] \d+/\d+ \((\d+) g/h this session\)")
@@ -101,7 +101,6 @@ def main() -> None:
             "| workers | servers | games | wall min | g/h wall | g/h peak | rps/server | mean batch | wait p90 ms | busy % | crashes |\n"
             "|---|---|---|---|---|---|---|---|---|---|---|\n"
         )
-    watch_register(name, RUNS_DIR, stall_min=90)
     try:
         for cell in a.cells.split(","):
             w, s = (int(x) for x in cell.split(":"))
@@ -151,8 +150,6 @@ def main() -> None:
     except BaseException as e:  # noqa: BLE001 — the notify is the point
         notify("anvil fleet bench FAILED", f"{type(e).__name__}: {e} — see {out}", tag="fleet")
         raise
-    finally:
-        watch_unregister(name)
 
 
 if __name__ == "__main__":

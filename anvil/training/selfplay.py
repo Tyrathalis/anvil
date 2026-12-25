@@ -58,8 +58,6 @@ from anvil.bridge.fleet import bridge_addrs, check_ports_free, servers_for, wait
 from anvil.runs import DirLocked, hold_dir_lock
 from anvil.torch.utils import get_torch_device
 from anvil.training.notify import notify as _shared_notify
-from anvil.training.notify import watch_register as _watch_register
-from anvil.training.notify import watch_unregister as _watch_unregister
 
 RUNS_DIR = Path("data/runs")
 TRAJ_DIR = Path("data/trajectories")
@@ -2752,12 +2750,6 @@ def main() -> None:
     (out / "loop_config.json").write_text(json.dumps(vars(args), indent=2))
     if not args.no_inhibit:
         _sleep_inhibitor(args.name)  # dies with the driver (PDEATHSIG)
-    # Self-registration with the standing watcher: the driver reports its
-    # OWN pid (never pattern-derived — the pgrep self-match class).
-    # Deliberate exits unregister; a crash leaves the registration so the
-    # watcher fires GONE within a tick.
-    _watch_register(args.name, out)
-
     # ---- day-zero read (ADR-0094 Fork 4 + the mid-point rule): the init
     # ckpt under the run's serve regime vs itself advisory, BEFORE any
     # training. Below minus the bar = halt for adjudication (a bad
@@ -2771,7 +2763,6 @@ def main() -> None:
             (out / "PAIRED-HALT").write_text(msg + "\n")
             print(f"[selfplay] !!! {msg}")
             _notify(f"anvil {args.name}: DAY-ZERO HALT", msg)
-            _watch_unregister(args.name)
             sys.exit(5)
         _notify(f"anvil {args.name}: day-zero read {rec['verdict']}",
                 f"dwr {rec['mean']} +/- {rec['se']} (n {rec['n']}; context {rec['context_mean']}); "
@@ -2906,7 +2897,6 @@ def main() -> None:
                       f"({', '.join(f'{n} {d}/{g}' for n, d, g in short)}) — exiting {_stamp()}")
                 state["wall_used_s"] = wall_used()
                 state_path.write_text(json.dumps(state, indent=2))
-                _watch_unregister(args.name)
                 return False
             _run(
                 [
@@ -2943,7 +2933,6 @@ def main() -> None:
             print(f"[selfplay] STOP file present — exiting between iterations {_stamp()}")
             state["wall_used_s"] = wall_used()
             state_path.write_text(json.dumps(state, indent=2))
-            _watch_unregister(args.name)
             return
         if wall_reached():
             msg = (f"wall budget reached: {wall_used() / 3600:.2f} h >= {args.wall_hours} h after "
@@ -3138,7 +3127,6 @@ def main() -> None:
                   f"the relaunch resumes iteration {k} {_stamp()}")
             state["wall_used_s"] = wall_used()
             state_path.write_text(json.dumps(state, indent=2))
-            _watch_unregister(args.name)
             return
         t_gen = walls["gen"]
         # this iteration's yielded seconds out of the wall budget; the
@@ -3710,7 +3698,6 @@ def main() -> None:
                 f"halt — needs a human)"
             )
             _notify(f"anvil {args.name}: GUARD HALT iter {k}", "; ".join(guards))
-            _watch_unregister(args.name)  # deliberate exit — no GONE alert
             sys.exit(3)
 
         if state.get("baseline") is None:
@@ -3823,7 +3810,6 @@ def main() -> None:
                     state_path.write_text(json.dumps(state, indent=2))
                     print(f"[selfplay] !!! {msg}")
                     _notify(f"anvil {args.name}: PLAN KILL iter {k}", msg)
-                    _watch_unregister(args.name)
                     sys.exit(4)
         state_path.write_text(json.dumps(state, indent=2))
         _unlink_opt_states(stale_opt, keep=state.get("opt_state"))
@@ -3883,7 +3869,6 @@ def main() -> None:
         f"{state['iteration']} iterations, final ckpt {state['ckpt']}{paired_txt}; "
         f"battery anomalies: {an_txt} (report {out / 'analysis' / 'analysis.md'})",
     )
-    _watch_unregister(args.name)
 
 
 if __name__ == "__main__":

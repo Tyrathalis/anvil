@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-from anvil.training.notify import notify, watch_register, watch_unregister
+from anvil.training.notify import notify
 from anvil.training.selfplay import (
     RUNS_DIR,
     _new_run_dir,
@@ -225,7 +225,6 @@ def live_writers(dirs: list[Path], gid: str) -> list[str]:
 
 def _bail(name: str, code: int, msg: str) -> None:
     print(msg, file=sys.stderr if code != 3 else sys.stdout)
-    watch_unregister(f"{name}-read")
     raise SystemExit(code)
 
 
@@ -365,12 +364,6 @@ def main() -> None:
         # a resumed ingest or certify is not idempotent, and an unnamed jar has no content to bind
         ap.error("--resume resumes one queue of a generation-only read: it needs --skip-ante and --jar, "
                  "and not --cells")
-    # Self-registration with the standing watcher: the read reports its OWN
-    # pid (a pgrep'd pid can be the caller's own wrapper shell, and a waiter
-    # on it waits on itself forever). Crash without unregister
-    # -> the watcher fires GONE.
-    watch_register(f"{a.name}-read", RUNS_DIR, stall_min=45)
-
     if a.pool_version is None:
         from anvil.bridge.harness.pairs import latest_pool_manifest
 
@@ -465,7 +458,6 @@ def main() -> None:
     elif earlier is not None and _stopped(earlier):
         print(f"[final_read] a STOP stands in {', '.join(d.name for d in earlier if (d / 'STOP').exists())}: "
               "remove it (or `anvil.runs relaunch`) to resume")
-        watch_unregister(f"{a.name}-read")
         raise SystemExit(3)
     else:
         log = RUNS_DIR / f"{a.name}-arm-server.log"
@@ -520,7 +512,6 @@ def main() -> None:
               + "); launch the same command again to resume" if short else
               "[final_read] stopped with an unfinished invocation or an unmerged arm; launch the same command "
               "again to settle it")
-        watch_unregister(f"{a.name}-read")
         raise SystemExit(3)
 
     # ---- ingest + certify per run (certify needs a trajectory store) ----
@@ -586,7 +577,6 @@ def main() -> None:
             f"{out}; battery anomalies: {an_txt}",
             tag="final_read",
         )
-    watch_unregister(f"{a.name}-read")
 
 
 if __name__ == "__main__":

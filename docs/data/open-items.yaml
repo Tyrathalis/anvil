@@ -181,8 +181,8 @@ items:
     item: Survey finding R1. The standing watcher's full retirement.
     source: ADR-0139, addendum 12-10
     destination: m14-build2
-    state: open
-    note: "`anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. The user agreed its removal 12-24; it goes with O-220's first step, after the pin of version 7."
+    state: done
+    note: "`anvil-watch.timer` still ticks every ten minutes, and `scripts/final_read.py` and `scripts/fleet_bench.py` still register with it. The user agreed its removal 12-24; it goes with O-220's first step, after the pin of version 7. **Done 12-24**: the timer, the units, the script and its callers are gone."
   - id: O-040
     item: Survey finding R4. Two remote-control units are loaded.
     source: ADR-0139, addendum 12-10
@@ -1007,7 +1007,7 @@ items:
     source: "The user's question of 12-24; [quality-pass.md](docs/design/quality-pass.md)"
     destination: m14-build2
     state: open
-    note: "Nothing before the pin of version 7. Deletions first, then v2's code with the speed work under one proof chain (O-215, O-216, O-218), then shared code while the label games run. The user agreed the first step 12-24, the old watcher and its timer (O-039) included, with a tag before the deletions."
+    note: "Nothing before the pin of version 7. Deletions first, then v2's code with the speed work under one proof chain (O-215, O-216, O-218), then shared code while the label games run. The user agreed the first step 12-24, the old watcher and its timer (O-039) included, with a tag before the deletions. **The first step is done 12-24**; the tree before it is at the tag `scripts-before-2026-12-cleanup`."
   - id: O-221
     item: A recorded play whose replay fails takes the heuristic's own pick of that play out of the labels, while every ask at which it passed the play over stays one.
     source: "The independent review of version 7's results, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"

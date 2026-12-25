@@ -351,8 +351,8 @@ scaling, BCE 0.69→0.58); the matchup-entropy floor (21% of our deck pairs go
 winner-label poisoning above. A surveyed project found a fourth: pretraining
 an encoder on value-only loss teaches it to *discard* the board state
 (opponent-life R² < 0 from their own probe — worth stealing as a diagnostic).
-Our diagnosis tooling: `anvil/training/diagnose_value.py`, binned by
-turns-from-end ([m1-bc-plan.md](design/m1-bc-plan.md), ADR-0013).
+Our diagnosis tool binned the head's error by turns-from-end (`diagnose_value.py`,
+at the tag `scripts-before-2026-12-cleanup`) ([m1-bc-plan.md](design/m1-bc-plan.md), ADR-0013).
 
 **An untrained head costs strength the moment it is served.** A payment head at
 its "safe by design" +2.0 init — argmax = the engine's auto-payment — still

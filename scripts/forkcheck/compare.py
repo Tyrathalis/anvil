@@ -1,7 +1,6 @@
 """forkcheck compare — the ADR-0025 exemption proof read: per-seed mainTraceHash
 equality between a candidate forkcheck run and the baseline (default: the
-upstream-merge baseline on the merged, fixed jar 1d4048fa2f — ADR-0128; the
-standing seed set 20260703+500).
+baseline of the era that began 12-15, ADR-0142: `BASE` below, 500 seeds).
 
 Usage: uv run python scripts/forkcheck/compare.py <candidate_dir> [--baseline <dir>]
 Prints identical / differing counts, the differing seeds, and the fork-fidelity

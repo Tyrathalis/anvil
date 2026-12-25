@@ -1,6 +1,6 @@
 # The measurements before the M13 scoping — designs and results
 
-**Doc status:** living · draft designs for the ladder of own checkpoints, the search-ranking gate and the search's wall cost ([ADR-0126](../decisions/ADR-0126-m12-closeout.md) decision 3); the ladder closed 11-17 (its result is in §1); the precon cost measurement is done (§4); the gate closed 11-18 (§2: the soft-target arm runs); the wall cost closed 11-18 (§3: the search costs 5.2 times the worker time of a game)
+**Doc status:** historical · its scripts are at the tag `scripts-before-2026-12-cleanup` · draft designs for the ladder of own checkpoints, the search-ranking gate and the search's wall cost ([ADR-0126](../decisions/ADR-0126-m12-closeout.md) decision 3); the ladder closed 11-17 (its result is in §1); the precon cost measurement is done (§4); the gate closed 11-18 (§2: the soft-target arm runs); the wall cost closed 11-18 (§3: the search costs 5.2 times the worker time of a game)
 
 Drafted 2026-11-16. The numbers marked *estimate* are arithmetic on measured prices, not measurements. Each design ends with what the user has to pin before launch.
 
@@ -40,11 +40,11 @@ Drafted 2026-11-16. The numbers marked *estimate* are arithmetic on measured pri
 - `iter-405` against `iter-513`. The heuristic read put `iter-513` −0.78 ± 0.73pp under. A head-to-head read at SE 0.6pp is the first that could separate them.
 - Seat effect per pair. The one read on file shows seat 0 winning 0.483 of decisive games.
 
-**Pinned and launched 2026-11-16 (the user).** Seed base 20261116; 5,000 games on the adjacent pairs and 2,000 on the other five. The run is `ladder` ([`scripts/ladder_chain.sh`](../../scripts/ladder_chain.sh)); its reports are `data/runs/lad-<A>-<B>-h2h.json`. The Bradley-Terry fit is written while it runs.
+**Pinned and launched 2026-11-16 (the user).** Seed base 20261116; 5,000 games on the adjacent pairs and 2,000 on the other five. The run is `ladder` (`scripts/ladder_chain.sh`); its reports are `data/runs/lad-<A>-<B>-h2h.json`. The Bradley-Terry fit is written while it runs.
 
 ### Result (closed 2026-11-17)
 
-**One rating per checkpoint describes all ten pairs, and the order matches the order against the heuristic.** The run closed with exit 0 after 12.0 box-hours. The fit is [`scripts/ladder_fit.py`](../../scripts/ladder_fit.py) over the nine reports and the 11-15 pair; its output is `data/runs/ladder/fit.md`.
+**One rating per checkpoint describes all ten pairs, and the order matches the order against the heuristic.** The run closed with exit 0 after 12.0 box-hours. The fit is `scripts/ladder_fit.py` over the nine reports and the 11-15 pair; its output is `data/runs/ladder/fit.md`.
 
 | Checkpoint | Elo over the warm start | ± | Paired over the era reference against the heuristic (5,000 games) |
 |---|---|---|---|
@@ -188,7 +188,7 @@ The four reads, all exploratory:
 
 **A four-player precon game costs about 13 times a two-player one on the stock heuristic, and Flat Monte Carlo at the desktop setting multiplies either by 4 to 12.** This is the cost side of the benchmark's two tracks (ADR-0126, the benchmark addendum). Every seat is the stock AI; no model, no bridge, no GPU.
 
-**Instrument.** [`scripts/precon_cost.py`](../../scripts/precon_cost.py) on the jar in `../forge-upstream` (upstream as of 11-10 plus the decision-log PR), Forge's own `sim` mode, pods drawn at random from the 184 precons under `res/quest/commanderprecons`, seed 20261117. A two-player cell plays the first two decks of each four-player pod. Six JVMs at once on an otherwise idle box. Times exclude each JVM's first game; counts are over all games. Reports: `data/runs/precon-cost/<cell>/report.json`.
+**Instrument.** `scripts/precon_cost.py` on the jar in `../forge-upstream` (upstream as of 11-10 plus the decision-log PR), Forge's own `sim` mode, pods drawn at random from the 184 precons under `res/quest/commanderprecons`, seed 20261117. A two-player cell plays the first two decks of each four-player pod. Six JVMs at once on an otherwise idle box. Times exclude each JVM's first game; counts are over all games. Reports: `data/runs/precon-cost/<cell>/report.json`.
 
 | | 2 players, plain | 4 players, plain | 2 players, Monte Carlo max | 4 players, Monte Carlo max |
 |---|---|---|---|---|

@@ -913,8 +913,8 @@ class AnvilNet(nn.Module):
         """Greedy inference (M1 D8 serve path). Mirrors forward()'s encode and
         pointer plumbing but conditions the target decoder on the MODEL's
         candidate choice and feeds its own picks back (forward teacher-forces
-        both). pass_delta is the post-hoc PASS-boundary calibration knob
-        (calibrate_pass.py). Any change to forward()'s tensor plumbing must
+        both). pass_delta is the post-hoc PASS-boundary calibration knob.
+        Any change to forward()'s tensor plumbing must
         land here too.
 
         noise (M2 D6, sampling.pad_noise output) switches every head from

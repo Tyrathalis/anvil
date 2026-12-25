@@ -10,62 +10,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
-
-
-def watch_register(name: str, watch_dir, stall_min: int = 75) -> None:
-    """Best-effort self-registration with the standing watcher
-    (scripts/anvil_watchd.py + anvil-watch.timer). The process reports its
-    OWN pid — a pattern-derived pid (`pgrep -f`) can match the watcher
-    itself. Clean exits must call watch_unregister; dying without it is the point:
-    the watcher then notifies GONE. Never raises.
-
-    Under a launched run this is a no-op: the `anvil.runs` supervisor
-    is that run's one stall watcher — it holds the pid, ticks on the run dir
-    and every --watch root, and hears `anvil.runs.heartbeat` during a
-    deliberate wait. The standing watcher sees only `watch_dir` and none of
-    the heartbeats, so it would raise a false STALLED on a long deliberate
-    wait beside a quiet supervisor. watch_unregister still runs, so a
-    registration left by an older process is cleared."""
-    if os.environ.get("ANVIL_RUN_NAME"):
-        print(
-            f"[notify] watch_register skipped for {name}: the anvil.runs supervisor of "
-            f"{os.environ['ANVIL_RUN_NAME']} is the stall watcher",
-            flush=True,
-        )
-        return
-    try:
-        script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "anvil_watchd.py")
-        subprocess.run(
-            [
-                sys.executable,
-                script,
-                "register",
-                "--name",
-                name,
-                "--pid",
-                str(os.getpid()),
-                "--dir",
-                str(watch_dir),
-                "--stall-min",
-                str(stall_min),
-            ],
-            timeout=30,
-            check=False,
-        )
-    except Exception as e:  # noqa: BLE001
-        print(f"[notify] watch_register failed: {e}", flush=True)
-
-
-def watch_unregister(name: str) -> None:
-    """Clean-shutdown counterpart of watch_register. Never raises."""
-    try:
-        script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "anvil_watchd.py")
-        subprocess.run(
-            [sys.executable, script, "unregister", "--name", name], timeout=30, check=False
-        )
-    except Exception as e:  # noqa: BLE001
-        print(f"[notify] watch_unregister failed: {e}", flush=True)
 
 
 def notify(title: str, msg: str, tag: str = "anvil") -> None:
@@ -91,7 +35,7 @@ def notify(title: str, msg: str, tag: str = "anvil") -> None:
     except Exception as e:  # noqa: BLE001
         print(f"[{tag}] alert queue write failed: {e}", flush=True)
     if os.environ.get("ANVIL_NOTIFY_SILENT"):
-        return  # test seam — see anvil_watchd._notify
+        return  # test seam: the printed line is the event a test reads, and no desktop alert pops
     cmds = []
     if os.environ.get("ANVIL_NOTIFY_CMD"):
         cmds.append([os.environ["ANVIL_NOTIFY_CMD"], title, msg])
