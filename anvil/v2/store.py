@@ -133,21 +133,30 @@ class Row(NamedTuple):
 UNREADABLE = (ValueError, zstandard.ZstdError)       # what a game that does not read raises
 
 
+def index_files(run: str | Path) -> list[Path]:
+    """The index of each worker of a run directory, in the workers' order."""
+    return sorted(Path(run).glob("workers/*/v2.idx.jsonl"))
+
+
 def rows(run: str | Path, by_worker: bool = False) -> list[Row]:
     """The games of a run directory in the order of their numbers, which is the order the harness was given them
     in; with `by_worker`, in the order of its workers and of each worker's index."""
-    run = Path(run)
-    out = [Row(str(idx.with_name("v2.zst")), run.name, idx.parent.name, r["g"], r["off"], r["clen"], r["rlen"])
-           for idx in sorted(run.glob("workers/*/v2.idx.jsonl")) for r in map(json.loads, idx.read_text().splitlines())]
+    name = Path(run).name
+    out = [Row(str(idx.with_name("v2.zst")), name, idx.parent.name, r["g"], r["off"], r["clen"], r["rlen"])
+           for idx in index_files(run) for r in map(json.loads, idx.read_text().splitlines())]
     return out if by_worker else sorted(out, key=lambda r: r.g)
+
+
+def read_raw(row: Row) -> bytes:
+    """One game's frame as the bytes its worker wrote: its records are neither decoded nor checked."""
+    with open(row.path, "rb") as f:
+        f.seek(row.off)
+        return zstandard.ZstdDecompressor().decompress(f.read(row.clen), max_output_size=row.rlen + 1)
 
 
 def read_row(row: Row) -> Frame:
     """One game's frame. One that does not read raises an error of `UNREADABLE`."""
-    with open(row.path, "rb") as f:
-        f.seek(row.off)
-        raw = zstandard.ZstdDecompressor().decompress(f.read(row.clen), max_output_size=row.rlen + 1)
-    records = parse_records(raw)
+    records = parse_records(read_raw(row))
     if not records:
         raise FrameError("the frame holds no record")
     check_header(records[0])

@@ -21,9 +21,7 @@ import numpy as np
 
 from anvil.v2 import sources as S
 from anvil.v2 import store, train
-from anvil.v2.encode import Encoder, Limits, Tables
-
-CARDS, ABILITIES = "data/embeddings/cf2ca6ba-qwen3", "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+from anvil.v2.encode import ABILITIES, CARDS, Encoder, Limits, Tables
 
 
 def size(x: Any) -> int:

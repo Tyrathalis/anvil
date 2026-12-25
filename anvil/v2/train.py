@@ -51,7 +51,6 @@ if TYPE_CHECKING:
     from anvil.v2.stream import Stream
 
 SOURCES = ("imitation", "outcome")
-TERMS = ("policy", "value")
 MANIFEST = "manifest.json"
 LINEAGE = "lineage.json"
 
@@ -74,7 +73,10 @@ class Recipe:
     # the outcome samples whole seat-games and reads each in order.
     batch: int = 64
     steps: int = 100                 # steps an iteration
-    chunk: int = 64                  # positions a forward pass of a whole game
+    chunk: int = 64                  # positions a forward pass
+    # Imitation runs the trunk in half precision on a GPU: the scorer and the loss are in full precision, and so is
+    # every pass of the outcome source, which compares its probabilities with the served ones.
+    half_trunk: bool = True
     # The constants are the recipe's and never a game's own length (4.4.10).
     constant: float = 64.0           # the policy loss's divisor
     value_constant: float = 64.0     # the value loss's divisor
@@ -246,9 +248,8 @@ def store_reference(run: str | Path, games: int | None = None) -> dict[str, Any]
     """A store by reference: its name, its index files' hashes in order, and
     how many of its games were read."""
     run = Path(run)
-    idx = sorted(run.glob("workers/*/v2.idx.jsonl"))
     return {"run": run.name, "limit": games,
-            "index": {str(p.relative_to(run)): sha256(p) for p in idx}}
+            "index": {str(p.relative_to(run)): sha256(p) for p in store.index_files(run)}}
 
 
 def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[str, Any]:
@@ -299,6 +300,7 @@ class Trainer:
                     raise StateError(f"the corpus was encoded against {mine} and the network reads {theirs}")
         self.net.value_stopgrad = recipe.value_stopgrad
         self.net.alloc_stopgrad = recipe.alloc_stopgrad
+        self.net.half_trunk = recipe.half_trunk and recipe.source == "imitation"
         self.opt = torch.optim.AdamW(self.net.parameters(), lr=recipe.lr, weight_decay=recipe.weight_decay)
         self.counters: dict[str, Any] = {"iteration": 0, "step": 0, "examples": 0, "picks": 0, "wall": 0.0}
         self.fit: dict[str, dict[str, Any]] = {}
@@ -340,6 +342,12 @@ class Trainer:
         target = torch.tensor([0.5 if s is None else s for s in scores], dtype=torch.float64)
         weight = torch.tensor([0.0 if s is None else 1.0 for s in scores], dtype=torch.float64)
         return target.to(self.device), weight.to(self.device)
+
+    def by_length(self, idx: Sequence[int]) -> list[list[int]]:
+        """The examples of a batch in parts of `chunk`, those of like length together. The terms are sums over the
+        recipe's constants, so the parts' gradients add up to the batch's however it is cut."""
+        order = sorted(idx, key=lambda i: self.corpus.examples[i].enc.n_tok)
+        return [order[at:at + self.recipe.chunk] for at in range(0, len(order), self.recipe.chunk)]
 
     def imitation_terms(self, idx: Sequence[int]) -> dict[str, torch.Tensor]:
         r = self.recipe
@@ -426,7 +434,7 @@ class Trainer:
         if r.source == "imitation":
             idx = (sample(r.salt, iteration, step, self._decisions, r.batch) if isinstance(self.corpus, Corpus)
                    else self.corpus.draw(r.batch))
-            return idx, [self.imitation_terms(idx)]
+            return idx, (self.imitation_terms(part) for part in self.by_length(idx))
         idx = sample(r.salt, iteration, step, self._tracks, r.batch)
         return idx, self.outcome_terms(idx)
 
@@ -629,6 +637,17 @@ def check_manifest(state: Path) -> dict[str, Any]:
     return manifest
 
 
+def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
+    """The network of a committed iteration or of a weight average, on the CPU, and its state record. The
+    files are checked against the manifest first."""
+    state = Path(state)
+    check_manifest(state)
+    rec = json.loads((state / "state.json").read_text())
+    net = V2Net.from_config(rec["net"])
+    net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
+    return net, rec
+
+
 def clone(state: str | Path, run: str | Path, salt: int | None = None) -> Path:
     """Clone a run whole at a committed iteration into the run directory `run`.
 
@@ -668,4 +687,4 @@ def latest(run: str | Path) -> Path | None:
 
 
 __all__ = ["Corpus", "Example", "Recipe", "StateError", "Track", "Trainer", "clone", "latest",
-           "check_manifest", "sample", "store_reference"]
+           "check_manifest", "load_net", "sample", "store_reference"]

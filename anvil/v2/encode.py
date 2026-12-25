@@ -87,6 +87,11 @@ def _hash2(s: str) -> tuple[int, int]:
             int.from_bytes(d[4:], "little") % N_BUCKETS)
 
 
+# The tables of the live pool (`data/pool/CURRENT`), by their stems: what a trainer reads unless it is told others.
+CARDS = "data/embeddings/cf2ca6ba-qwen3"
+ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+
+
 @dataclass
 class Tables:
     """The public vocabularies a position is read against: the card table's
@@ -666,21 +671,6 @@ class Encoder:
             self._sym(tok, f"{path}.is_lo", 1)
         if value == hi:
             self._sym(tok, f"{path}.is_hi", 1)
-
-
-def leaf_paths(view_value: Any, prefix: str = "") -> set[str]:
-    """Every leaf of a value the view gives, as a path. The reader's proof
-    compares these with the fields the encoder's rules name."""
-    out: set[str] = set()
-    if isinstance(view_value, dict):
-        for k, v in view_value.items():
-            out |= leaf_paths(v, f"{prefix}.{k}" if prefix else k)
-    elif isinstance(view_value, list):
-        for v in view_value:
-            out |= leaf_paths(v, f"{prefix}[]")
-    else:
-        out.add(prefix)
-    return out
 
 
 def network_input(e: Encoded) -> tuple:

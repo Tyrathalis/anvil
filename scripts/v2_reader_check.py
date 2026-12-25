@@ -40,9 +40,6 @@ from anvil import outcome  # noqa: E402
 from anvil.v2 import contract as C  # noqa: E402
 from anvil.v2 import encode, store  # noqa: E402
 
-CARD_STEM = "data/embeddings/cf2ca6ba-qwen3"
-ABIL_STEM = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
-
 # Scalars whose value is a name and no content. Changing one alone may leave the encoding
 # as it was: the seat's own index (every player is given relative to it), an action's
 # ordinal (only whether an event belongs to the open action is read), an engine call's
@@ -134,7 +131,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=None, help="write the summary as JSON")
     args = ap.parse_args()
 
-    tables = encode.Tables.load(CARD_STEM, ABIL_STEM)
+    tables = encode.Tables.load(encode.CARDS, encode.ABILITIES)
     enc = encode.Encoder(tables, track_paths=True)
     audit_enc = encode.Encoder(tables)
     n = Counter()

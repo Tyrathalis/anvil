@@ -18,10 +18,8 @@ import torch
 
 from anvil.v2 import batch as B
 from anvil.v2 import stream, train
-from anvil.v2.encode import Tables
+from anvil.v2.encode import ABILITIES, CARDS, Tables
 from anvil.v2.net import V2Net
-
-CARDS, ABILITIES = "data/embeddings/cf2ca6ba-qwen3", "data/embeddings/abil-cf2ca6ba-m14-qwen3"
 
 
 def main() -> int:

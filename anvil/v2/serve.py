@@ -46,12 +46,13 @@ import json
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Iterator, Sequence
 
 import torch
 
 from anvil.v2 import contract as C
-from anvil.v2 import decode, store
+from anvil.v2 import decode, store, train
 from anvil.v2.encode import Encoded, Encoder, Limits, OverLimit, Tables, Unread
 from anvil.v2.net import V2Net
 
@@ -316,6 +317,19 @@ class Server:
         return {"answered": dict(self.answered),
                 "faults": [{"cb": cb, "why": why, "n": n} for (cb, why), n in sorted(self.faults.items())],
                 "whys": dict(self.whys)}
+
+
+def load(state: str | Path, device: str | torch.device, **kw: Any) -> Server:
+    """A server of one committed iteration of a v2 training run. The hello
+    names it by its run directory and its own, and by the hash of its
+    manifest, which holds the hash of every file of the state."""
+    state = Path(state)
+    net, rec = train.load_net(state)
+    where = state.resolve()
+    kw.setdefault("checkpoint", f"{where.parent.name}/{where.name}")
+    kw.setdefault("checkpoint_sha256", train.sha256(state / train.MANIFEST))
+    tables = Tables.load(rec["net"]["card_stem"], rec["net"]["abil_stem"])
+    return Server(net.to(device), tables, rec["fit"], Limits(span=rec["recipe"]["span"]), **kw)
 
 
 def closed_count(game: Any, records: bytes, first: int | None) -> int:

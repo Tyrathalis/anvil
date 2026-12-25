@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import itertools
-import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -12,29 +11,27 @@ from typing import Any
 import numpy as np
 import pytest
 import torch
-import zstandard
 
 from anvil.v2 import batch as B
 from anvil.v2 import contract as C
 from anvil.v2 import decode, store, stream, taskread, train
 from anvil.v2 import sources as S
-from tests.test_v2_train import corpus, frames, recipe, record, same_state, small_net, tables
+from tests._v2_runs import (
+    corpus,
+    frames,
+    recipe,
+    same_state,
+    small_net,
+    state_record,
+    tables,
+    write_worker,
+)
 
 
 def write_run(at: Path, games: dict[int, list[dict[str, Any]]], workers: int = 2, name: str = "run") -> Path:
     """A run directory whose games are dealt over worker folders, so a folder's order is not the games'."""
     for w in range(workers):
-        d = at / name / "workers" / f"inv-{w:04d}"
-        d.mkdir(parents=True)
-        raw, rows = b"", []
-        for g, records in games.items():
-            if g % workers == w:
-                text = "".join(json.dumps(r) + "\n" for r in records).encode()
-                z = zstandard.ZstdCompressor().compress(text)
-                rows.append({"g": g, "off": len(raw), "clen": len(z), "rlen": len(text)})
-                raw += z
-        (d / "v2.zst").write_bytes(raw)
-        (d / "v2.idx.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        write_worker(at / name, f"inv-{w:04d}", [(g, records) for g, records in games.items() if g % workers == w])
     return at / name
 
 
@@ -88,13 +85,14 @@ def test_a_pass_meets_every_example_once_with_the_loss_the_reader_in_memory_give
 
 
 def test_the_trainers_terms_are_the_same_on_a_streams_batch_and_on_the_same_examples_in_memory(run):
-    r = recipe(block_games=3)
+    r = recipe(block_games=3, chunk=8)
     memory = train.Corpus.from_run(run, tables(), r)
     at = {(memory.tracks[e.track].key, memory.tracks[e.track].seat, e.s): i for i, e in enumerate(memory.examples)}
     s = stream.Stream(run, tables(), r, workers=0)
     a, b = (train.Trainer(small_net().double(), r, c) for c in (s, memory))
     idx, (one,) = a.terms(0, 0)
-    two = b.imitation_terms([at[k] for k in ident(s)])
+    (cut,) = b.by_length([at[k] for k in ident(s)])
+    two = b.imitation_terms(cut)
     assert len(idx) == 8 and all(float(one[k]) == float(two[k]) for k in one)
 
 
@@ -151,9 +149,9 @@ def test_a_streams_clone_continues_identically_whatever_its_workers(run, tmp_pat
     s = stream.Stream(run, tables(), r, workers=2)
     b_on = train.Trainer.load(same, s, net=small_net(1)).iterate(tmp_path / "same")
     s.close()
-    assert same_state(b_on, went_on) and record(b_on) == record(went_on)
+    assert same_state(b_on, went_on) and state_record(b_on) == state_record(went_on)
     assert (b_on / "steps.jsonl").read_text() == (went_on / "steps.jsonl").read_text()
-    assert record(went_on)["place"] != record(taken)["place"]
+    assert state_record(went_on)["place"] != state_record(taken)["place"]
     new = train.clone(taken, tmp_path / "new", salt=1)
     salted = recipe(block_games=3, steps=5, salt=1)
     d_on = train.Trainer.load(new, stream.Stream(run, tables(), salted, workers=0), net=small_net(1)).iterate(tmp_path / "new")

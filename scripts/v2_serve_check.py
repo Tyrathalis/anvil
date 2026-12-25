@@ -32,9 +32,8 @@ from pathlib import Path
 
 import torch
 
-from anvil.v2 import serve, store
+from anvil.v2 import serve, store, train
 from anvil.v2.encode import Limits, Tables
-from anvil.v2.net import V2Net
 
 
 def run(srv: serve.Server, frames: list[store.Frame], wave: int, reverse: bool) -> dict:
@@ -85,9 +84,7 @@ def main() -> int:
     args = ap.parse_args()
 
     state = Path(args.state)
-    rec = json.loads((state / "state.json").read_text())
-    net = V2Net.from_config(rec["net"])
-    net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
+    net, rec = train.load_net(state)
     net.to(args.device).eval()
     tables = Tables.load(rec["net"]["card_stem"], rec["net"]["abil_stem"])
     frames = [serve.as_model_seats(fr, range(len(fr.game["players"])))

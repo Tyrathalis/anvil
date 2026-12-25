@@ -17,21 +17,7 @@ from anvil import outcome
 from anvil.v2 import batch as B
 from anvil.v2 import contract as C
 from anvil.v2 import encode, store
-
-FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
-
-
-def records() -> list[dict]:
-    return [json.loads(ln) for ln in FIXTURE.read_text().splitlines() if ln.strip()]
-
-
-def frame() -> store.Frame:
-    return store.Frame("fixture", "w", 0, records())
-
-
-def tables() -> encode.Tables:
-    return encode.Tables({"Change the Equation": 0, "Thundering Falls": 1, "Counterspell": 2},
-                         {"6263bd32bff0e2ec": 0, "71137e6fc3d17b5a": 1})
+from tests._v2_runs import frame, records, tables
 
 
 def positions(seat: int = 0) -> list[store.Position]:

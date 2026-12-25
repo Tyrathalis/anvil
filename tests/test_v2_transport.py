@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import queue
 
 import grpc
 import pytest
@@ -12,8 +11,7 @@ from anvil.v2 import contract as C
 from anvil.v2 import pb as stubs
 from anvil.v2 import serve, transport
 from anvil.v2.pb import wire_pb2 as pb
-from anvil.v2.pb import wire_pb2_grpc as pb_grpc
-from tests.test_v2_serve import frame, play, server
+from tests._v2_runs import Worker, frame, play, server
 
 
 def test_the_stubs_are_generated_from_the_contracts_wire():
@@ -21,29 +19,6 @@ def test_the_stubs_are_generated_from_the_contracts_wire():
     assert hashlib.sha256(proto).hexdigest() == stubs.PROTO_SHA256, "regenerate anvil/v2/pb (its docstring says how)"
     assert set(transport.FAULT) == set(serve.FAULTS)
     assert {pb.FaultReason.Name(v).lower() for v in transport.FAULT.values()} == set(serve.FAULTS)
-
-
-class Worker:
-    """A worker's side of one session."""
-
-    def __init__(self, port: int, **hello):
-        self.channel = grpc.insecure_channel(f"127.0.0.1:{port}")
-        self.out: queue.Queue = queue.Queue()
-        self.replies = pb_grpc.SeatBridgeStub(self.channel).Session(iter(self.out.get, None))
-        base = dict(interface_version=C.INTERFACE_VERSION, store_schema=C.STORE_SCHEMA, worker_id="w0",
-                    fork_commit="x", catalogue_sha256=C.catalogue_sha256())
-        self.send(hello=pb.WorkerHello(**{**base, **hello}))
-
-    def send(self, **msg) -> None:
-        self.out.put(pb.WorkerMsg(**msg))
-
-    def ask(self, **msg) -> pb.ServerMsg:
-        self.send(**msg)
-        return next(self.replies)
-
-    def close(self) -> None:
-        self.out.put(None)
-        self.channel.close()
 
 
 @pytest.fixture

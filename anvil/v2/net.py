@@ -145,6 +145,7 @@ class V2Net(nn.Module):
         self.alloc_head = _mlp(2 * d, d, 1)
         self.value_stopgrad = False
         self.alloc_stopgrad = False
+        self.half_trunk = False                   # the trainer's switch: the trunk in half precision on a GPU
 
     # --- construction -------------------------------------------------------------
 
@@ -191,9 +192,6 @@ class V2Net(nn.Module):
         out["scorer"].append(self.stop)
         return out
 
-    def head_of(self, family: str) -> list[nn.Parameter]:
-        return self.families()[family]
-
     # --- the trunk ----------------------------------------------------------------
 
     def tokens(self, b: Any) -> tuple[torch.Tensor, torch.Tensor]:
@@ -235,7 +233,9 @@ class V2Net(nn.Module):
         are not numbers. An option in the trunk is its token's output, and a
         loose one its token through a layer of its own."""
         toks, loose = self.tokens(b)
-        feats = self.out_norm(self.trunk(toks, src_key_padding_mask=b.pad))
+        with torch.autocast("cuda", torch.bfloat16, enabled=self.half_trunk and toks.is_cuda):
+            feats = self.trunk(toks, src_key_padding_mask=b.pad)
+        feats = self.out_norm(feats.to(toks.dtype))
         every = torch.cat([feats.reshape(-1, self.d), self.loose(loose).to(feats.dtype)])
         return feats, torch.cat([self.stop.to(feats.dtype).unsqueeze(0), every[b.opt_at]])
 

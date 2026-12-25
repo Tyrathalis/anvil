@@ -41,11 +41,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-import zstandard
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from anvil.v2 import contract as C  # noqa: E402
+from anvil.v2 import store  # noqa: E402
 
 GAME = re.compile(r"^\[v2-proof\] game (\d+) seed (-?\d+) digest ([0-9a-f]+) status (\S+) (.*)$")
 OTHER = re.compile(r"^\[v2-proof\] (why|at|field) (\d+) (.*)$")
@@ -118,17 +117,12 @@ def stock_counts(run: Path) -> tuple[Counter, int]:
     frames read."""
     out: Counter = Counter()
     frames = 0
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        with open(idx_path.with_name("v2.zst"), "rb") as f:
-            for line in idx_path.read_text().splitlines():
-                row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                end = json.loads(raw.rstrip(b"\n").rsplit(b"\n", 1)[-1])
-                frames += 1
-                for k, v in (end.get("n") or {}).items():
-                    if k.startswith("stock:"):
-                        out[k[len("stock:"):]] += v
+    for row in store.rows(run):
+        end = json.loads(store.read_raw(row).rstrip(b"\n").rsplit(b"\n", 1)[-1])
+        frames += 1
+        for k, v in (end.get("n") or {}).items():
+            if k.startswith("stock:"):
+                out[k[len("stock:"):]] += v
     return out, frames
 
 

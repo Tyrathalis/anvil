@@ -16,11 +16,10 @@ import collections
 import pytest
 import torch
 
-from anvil.v2 import contract as C
 from anvil.v2 import sources as S
 from anvil.v2 import store
+from tests._v2_runs import records
 
-FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
 CONSTANT = 37.0
 
 
@@ -379,9 +378,8 @@ def test_entropy_is_over_the_open_candidates():
 
 
 def _frame() -> store.Frame:
-    import json
 
-    recs = [json.loads(line) for line in FIXTURE.read_text().splitlines() if line.strip()]
+    recs = records()
     return store.Frame("fixture", "w", 0, recs)
 
 

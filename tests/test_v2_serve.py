@@ -15,56 +15,10 @@ import json
 
 import numpy as np
 import pytest
-import torch
 
 from anvil.v2 import contract as C
 from anvil.v2 import encode, serve, store
-from anvil.v2.net import NetConfig, V2Net
-
-FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
-
-
-def tables() -> encode.Tables:
-    return encode.Tables({"Change the Equation": 0, "Thundering Falls": 1, "Counterspell": 2},
-                         {"6263bd32bff0e2ec": 0, "71137e6fc3d17b5a": 1})
-
-
-def small_net(seed: int = 0) -> V2Net:
-    g = torch.Generator().manual_seed(99)
-    card, abil = torch.randn(3, 12, generator=g), torch.randn(2, 12, generator=g)
-    torch.manual_seed(seed)
-    cfg = NetConfig(d_model=32, n_heads=4, n_layers=2, d_id=8, d_ptr=16, n_cards=3, d_card_text=12,
-                    n_abil=2, d_abil=12)
-    return V2Net(cfg, card, abil).double().eval()
-
-
-def records() -> list[dict]:
-    return [json.loads(ln) for ln in FIXTURE.read_text().splitlines() if ln.strip()]
-
-
-def frame(g: int = 0, seed: int | None = None) -> store.Frame:
-    recs = records()
-    if seed is not None:
-        recs[0]["seed"] = seed
-    return store.Frame("fixture", "w", g, recs)
-
-
-def all_fit() -> dict:
-    tasks = {p.task for seat in (0, 1) for p in store.read_seat(frame(), seat).positions}
-    return {t: {"served": True} for t in tasks if t}
-
-
-def server(**kw) -> serve.Server:
-    base = dict(net=small_net(), tables=tables(), fit=all_fit(), limits=encode.Limits(span=8))
-    return serve.Server(**{**base, **kw})
-
-
-def play(srv: serve.Server, fr: store.Frame, game_id: str = "g") -> list[serve.Answer]:
-    game, asks, rest = serve.session_of(fr, game_id)
-    srv.open(game_id, game)
-    out = [srv.answer([a])[0] for a in asks]
-    srv.close(game_id, rest)
-    return out
+from tests._v2_runs import all_fit, frame, play, records, server, tables
 
 
 def decs(fr: store.Frame) -> dict[int, dict]:

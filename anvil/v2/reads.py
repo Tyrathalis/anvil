@@ -109,36 +109,28 @@ def ends(run: str | Path) -> Iterator[GameEnd]:
     """Every game of a run directory with its end, reading the first and the
     last record of each frame and none between. A pool or a format the frame's
     header leaves blank is the run manifest's, where the run has one."""
-    import zstandard
-
     run = Path(run)
     if not has_frames(run):
         raise ValueError(f"{run} holds no v2 frame")
     stated: dict[str, str] = {}
     if (run / "run.json").exists():
         stated = dict(_ident(json.loads((run / "run.json").read_text()), "pool_version"))
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        with open(idx_path.with_name("v2.zst"), "rb") as f:
-            for line in idx_path.read_text().splitlines():
-                row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(
-                    f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                lines = raw.splitlines()
-                game = json.loads(lines[0])
-                store.check_header(game)
-                last = json.loads(lines[-1]) if len(lines) > 1 else {}
-                records = [game] + ([last] if last.get("k") == "end" else [])
-                end = game_end(store.Frame(run.name, idx_path.parent.name, row["g"], records))
-                blank = [k for k, v in end.ident if not v and k != "fork_commit" and stated.get(k)]
-                if blank:
-                    end = dataclasses.replace(end, ident=tuple((k, v or stated.get(k, "")) if k in blank else (k, v)
-                                                               for k, v in end.ident))
-                yield end
+    for row in store.rows(run, by_worker=True):
+        lines = store.read_raw(row).splitlines()
+        game = json.loads(lines[0])
+        store.check_header(game)
+        last = json.loads(lines[-1]) if len(lines) > 1 else {}
+        records = [game] + ([last] if last.get("k") == "end" else [])
+        end = game_end(store.Frame(row.run, row.worker, row.g, records))
+        blank = [k for k, v in end.ident if not v and k != "fork_commit" and stated.get(k)]
+        if blank:
+            end = dataclasses.replace(end, ident=tuple((k, v or stated.get(k, "")) if k in blank else (k, v)
+                                                       for k, v in end.ident))
+        yield end
 
 
 def has_frames(run: str | Path) -> bool:
-    return any(Path(run).glob("workers/*/v2.idx.jsonl"))
+    return bool(store.index_files(run))
 
 
 def row_ends(run: str | Path) -> Iterator[GameEnd]:

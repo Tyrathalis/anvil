@@ -9,7 +9,6 @@ engine's and is not in these tests.
 
 from __future__ import annotations
 
-import copy
 import dataclasses
 import json
 import shutil
@@ -18,66 +17,8 @@ import statistics
 import pytest
 import torch
 
-from anvil.v2 import contract as C
-from anvil.v2 import encode, store, train
-from anvil.v2.net import NetConfig, V2Net
-
-FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
-
-
-def tables() -> encode.Tables:
-    return encode.Tables({"Change the Equation": 0, "Thundering Falls": 1, "Counterspell": 2},
-                         {"6263bd32bff0e2ec": 0, "71137e6fc3d17b5a": 1})
-
-
-def small_net(seed: int = 0) -> V2Net:
-    """A small network. The text tables are not a checkpoint's, so they are
-    the same for every seed; the seed makes the weights."""
-    g = torch.Generator().manual_seed(99)
-    card, abil = torch.randn(3, 12, generator=g), torch.randn(2, 12, generator=g)
-    torch.manual_seed(seed)
-    cfg = NetConfig(d_model=32, n_heads=4, n_layers=2, d_id=8, d_ptr=16, n_cards=3, d_card_text=12,
-                    n_abil=2, d_abil=12)
-    return V2Net(cfg, card, abil)
-
-
-def frames(n: int = 6, teacher: bool = True) -> list[store.Frame]:
-    """The fixture's game n times over. With `teacher`, the model's answers
-    are given as the stock controller's, so an imitation source has picks."""
-    recs = [json.loads(ln) for ln in FIXTURE.read_text().splitlines() if ln.strip()]
-    out = []
-    for g in range(n):
-        mine = copy.deepcopy(recs)
-        if teacher:
-            for r in mine:
-                if r["k"] == "ret" and r["by"] == "model":
-                    r["by"] = "stock"
-                    del r["mdl"]
-        if g % 2:
-            mine[-1]["winner"] = 1
-        out.append(store.Frame("fixture", "w", g, mine))
-    return out
-
-
-def corpus(recipe: train.Recipe, **kw) -> train.Corpus:
-    return train.Corpus.from_frames(frames(**kw), tables(), recipe, ref={"run": "fixture"})
-
-
-def recipe(**kw) -> train.Recipe:
-    base = dict(batch=8, steps=3, constant=8.0, value_constant=8.0, lr=1e-2, warmup=4,
-                span=8, grad_rows_every=2, chunk=5, max_fallback_share=1.0)
-    return train.Recipe(**{**base, **kw})
-
-
-def same_state(a, b) -> bool:
-    return all(train.sha256(a / name) == train.sha256(b / name) for name in ("model.pt", "opt.pt"))
-
-
-def record(state) -> dict:
-    rec = json.loads((state / "state.json").read_text())
-    rec["counters"].pop("wall")
-    return rec
-
+from anvil.v2 import encode, train
+from tests._v2_runs import corpus, frames, recipe, same_state, small_net, state_record, tables
 
 # --- the corpus and the sampling -----------------------------------------------------------
 
@@ -116,6 +57,37 @@ def test_imitation_fits_the_teachers_answers():
     assert statistics.median(nll[-40:]) < statistics.median(nll[:10]) * 0.5
     assert t.fit["value"]["served"] and all(rec["decisions"] > 0 for rec in t.fit.values())
     assert set(t.fit) - {"value"} == {e.task for e in c.examples if t.learns(e) and e.task}
+
+
+def test_an_imitation_batch_is_the_same_step_however_it_is_cut():
+    grads = []
+    for chunk in (1, 3, 50):
+        r = recipe(chunk=chunk)
+        c = corpus(r)
+        t = train.Trainer(small_net().double(), r, c)
+        idx = train.sample(r.salt, 0, 0, t._decisions, r.batch)
+        parts = t.by_length(idx)
+        assert sorted(i for p in parts for i in p) == sorted(idx) and max(map(len, parts)) <= chunk
+        row = t.step()
+        grads.append(torch.cat([p.grad.flatten() for p in t.net.parameters() if p.grad is not None]))
+        assert row["picks"] == sum(len(c.examples[i].steps) for i in idx)
+    assert torch.allclose(grads[0], grads[2], atol=1e-10) and torch.allclose(grads[1], grads[2], atol=1e-10)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="half precision is on a GPU")
+def test_half_precision_is_imitations_and_the_trunks_alone():
+    seen = []
+    for kw in ({}, {"half_trunk": False}, {"source": "outcome", "batch": 2}):
+        r = recipe(**kw)
+        t = train.Trainer(small_net(), r, corpus(r, teacher="source" not in kw), "cuda")
+        t.net.trunk.layers[0].linear1.register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+        t.net.key[0].register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+        t.step()
+        assert all(p.dtype == torch.float32 for p in t.net.parameters())
+        trunk, key = set(seen[::2]), set(seen)
+        want = {torch.bfloat16, torch.float32} if not kw else {torch.float32}
+        assert key == want and (trunk == {torch.bfloat16} if not kw else True)
+        seen.clear()
 
 
 def test_a_corpus_takes_no_outcome_from_a_game_over_the_recipes_shares():
@@ -252,23 +224,23 @@ def _clone_proof(tmp_path, device: str, source: str = "imitation"):
     went_on = a.iterate(tmp_path / "a")                     # the run itself goes on to 3
 
     same = train.clone(taken, tmp_path / "same")
-    assert same_state(same, taken) and record(same) == record(taken)
+    assert same_state(same, taken) and state_record(same) == state_record(taken)
     b = train.Trainer.load(same, c, device, net=small_net(1))
     b_on = b.iterate(tmp_path / "same")
     assert same_state(b_on, went_on), "a clone with the same salt did not continue identically"
-    assert record(b_on) == record(went_on)
+    assert state_record(b_on) == state_record(went_on)
     assert (b_on / "steps.jsonl").read_text() == (went_on / "steps.jsonl").read_text()
     assert json.loads((b_on / train.LINEAGE).read_text())[0]["salt"] is None
 
     new = train.clone(taken, tmp_path / "new", salt=r.salt + 1)
-    assert same_state(new, taken) and record(new)["recipe"]["salt"] == r.salt + 1
+    assert same_state(new, taken) and state_record(new)["recipe"]["salt"] == r.salt + 1
     d = train.Trainer.load(new, c, device, net=small_net(1))
     pool = d._decisions if source == "imitation" else d._tracks
     drawn = [train.sample(tr.recipe.salt, 2, k, pool, tr.recipe.batch) for tr in (b, d) for k in range(r.steps)]
     assert drawn[:r.steps] != drawn[r.steps:], "a new salt drew the same positions"
     d_on = d.iterate(tmp_path / "new")
     assert not same_state(d_on, went_on), "a clone with a new salt fitted the same network"
-    assert record(d_on)["counters"]["step"] == record(went_on)["counters"]["step"]
+    assert state_record(d_on)["counters"]["step"] == state_record(went_on)["counters"]["step"]
     assert json.loads((d_on / train.LINEAGE).read_text())[0]["salt"] == r.salt + 1
 
 
