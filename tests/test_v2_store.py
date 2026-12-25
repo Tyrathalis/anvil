@@ -600,6 +600,48 @@ def test_an_answer_that_gives_no_label_says_why_and_keeps_its_place():
     assert cut and all(by_s[s].unlearned.startswith("trunc:") for s in cut)
 
 
+@pytest.mark.parametrize("why, kept", [
+    ("illegal", False), ("not_played", False), ("unlisted", False),
+    ("unlike:stack", True), ("unanswered:announceRequirements", True)])
+def test_the_pick_of_a_play_whose_replay_failed_is_a_label(why, kept):
+    """O-221: the seat chose the play, whatever its replay could not say of the asks inside it."""
+    game, rs = records()[0], copy.deepcopy(records())
+    mark = next(r for r in rs if r["k"] == "mark" and r["m"] == "replay_failed")
+    mark["why"] = why
+    reader = store.SeatReader(game, mark["p"])
+    for r in rs[1:]:
+        reader.take(r)
+    assert reader.unlearned.get(mark["from"]) == (None if kept else f"replay_failed:{why}")
+    assert reader.counts["replay_failed_pick_kept"] == kept
+
+
+def test_the_asks_inside_a_play_whose_replay_failed_stay_no_labels():
+    """The mark is widened over a whole play of several asks: its first, the priority pick, alone is kept. A
+    declaration's first ask is no pick of a play, and a cut menu stays no label."""
+    rs = copy.deepcopy(records())
+    by_act: dict = {}
+    for r in rs:
+        if r["k"] == "dec" and "act" in r:
+            by_act.setdefault((r["p"], r["act"]), []).append(r)
+    (p, _), asks = next((k, v) for k, v in by_act.items() if len(v) > 1 and store.C.task_of(v[0]) == store.PRIORITY_TASK)
+    mark = {"k": "mark", "m": "replay_failed", "s": asks[-1]["s"], "from": asks[0]["s"], "t": asks[-1]["t"], "p": p,
+            "why": "unlike:stack"}
+
+    def unlearned(first):
+        reader = store.SeatReader(rs[0], p)
+        for r in rs[1:]:
+            reader.take(r)
+            if r["k"] == "ret" and r["s"] == asks[-1]["s"]:
+                reader.take({**mark, "from": first})
+        return reader.unlearned
+    whole = unlearned(asks[0]["s"])
+    assert asks[0]["s"] not in whole and all(whole[a["s"]] == "replay_failed:unlike:stack" for a in asks[1:])
+    assert unlearned(asks[1]["s"])[asks[1]["s"]] == "replay_failed:unlike:stack"
+    asks[0]["trunc"] = {"why": "closed_whole"}
+    assert unlearned(asks[0]["s"])[asks[0]["s"]] == "trunc:closed_whole"
+
+
+
 def test_a_stack_entrys_nodes_are_read_with_their_targets():
     pos = next(p for p in positions(0) if p.s == 44)
     enc, base = _paths(pos)

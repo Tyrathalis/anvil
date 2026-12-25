@@ -27,7 +27,12 @@ frame's records in order and adds only what the contracts leave to the reader:
 - **What gives no label** (interface version 7). The asks a `replay_failed`
   mark names, an answer that `reads_hidden` and an ask whose menu or range is
   cut (`trunc`) keep their place in the game, and their position says why no
-  source learns from its answer (`Position.unlearned`).
+  source learns from its answer (`Position.unlearned`). The priority pick of a
+  play whose replay failed is a label all the same (O-221): the seat chose the
+  play, and what failed is the asks inside it. Without it the reader would keep
+  every ask at which the seat passed such a card over and none at which it
+  used it. The pick stays out where the play broke a rule, was not made, or
+  was not on the menu a served seat is given (`NO_PLAY`).
 - **What stood** (interface version 6, point 16). An ask of an action that was
   undone or rolled back, of a call a `redo` closed, or of an attempt a `drop`
   marks (the seat's asks from its `from` to the mark) did not stand, and its
@@ -186,6 +191,11 @@ def history_kinds() -> frozenset[str]:
     return frozenset(keep | {REFUSED, ROLLED_BACK})
 
 
+# Why a replay failed, where the heuristic's pick of the play is no label either: the rules refuse it, the engine did
+# not make it, or a served seat's menu does not hold it (which then holds at the asks that passed it over too).
+NO_PLAY = ("illegal", "not_played", "unlisted")
+
+
 @dataclass
 class Position:
     """One of a seat's asks as its policy is given it, and what was answered.
@@ -263,6 +273,7 @@ class SeatReader:
         self._closed: set[Any] = set()                   # the seat's actions a mark or a pass has closed
         self._inside: dict[int, int | None] = {}         # each call by the frame's id: the call it was made inside
         self._stretch = 0                                # the resolution the frame stands in, counted
+        self._priority: set[int] = set()                 # the seat's priority asks
         self.unlearned: dict[int, str] = {}              # the seat's asks that give no label, and why
 
     def take(self, r: dict[str, Any]) -> Position | None:
@@ -273,6 +284,7 @@ class SeatReader:
                 return None
             if C.task_of(r) == PRIORITY_TASK:
                 self._stretch += 1
+                self._priority.add(r["s"])
             if "trunc" in r:
                 self.unlearned[r["s"]] = f"trunc:{r['trunc']['why']}"
             events = self.view.history()
@@ -328,8 +340,10 @@ class SeatReader:
                 self._done = [d for d in self._done if not r["from"] <= d["s"] <= r["s"]]
                 self._unstood(lambda s, act, call: r["from"] <= s <= r["s"], f"drop:{r.get('why')}")
             elif r["m"] == C.REPLAY_FAILED:
+                pick = r["from"] if r["why"] not in NO_PLAY and r["from"] in self._priority else None
+                self.counts["replay_failed_pick_kept"] += pick is not None
                 for s in self._asked:
-                    if r["from"] <= s <= r["s"]:
+                    if r["from"] <= s <= r["s"] and s != pick:
                         self.unlearned[s] = f"{C.REPLAY_FAILED}:{r['why']}"
         if k == "ev" and r["kind"] == RESOLVED_EVENT and self.seat in r.get("see", (self.seat,)):
             self._stretch += 1
