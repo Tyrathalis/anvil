@@ -1,14 +1,11 @@
 """M12 Build 4 (ADR-0111): the representation completions — format scalars in
 the globals, the stack entries as additive fields, the ability text beside
-the candidate's string id. Pins under test: (1) the format scalars ride the
-globals after the one-hot with their scales; (2) stack_fields maps the
-recorded stack onto entity rows / seats; (3) the identity contract — with the
-fields absent, present, or filled with arbitrary content the outputs are
+the candidate's string id. Pins under test: (1) stack_fields maps the recorded
+stack onto entity rows / seats; (2) the identity contract — with the fields
+absent, present, or filled with arbitrary content the outputs are
 byte-identical at zero init (the wire is connected once a projection is
-non-zero). The net cases skip on a bare checkout (`tests/_stored.py`)."""
-
-import numpy as np
-import pytest
+non-zero). The net cases skip on a bare checkout (`tests/_stored.py`);
+the format scalars are pinned in test_format_row."""
 
 from tests.test_transform import _dec, _header
 
@@ -21,29 +18,6 @@ def _ents():
     ]
 
 
-def test_format_scalars_ride_the_globals():
-    from anvil.encoder.transform import FORMAT_SCALARS, GLOBAL_FEATURES, GLOBAL_SCALE, assemble
-
-    assert len(GLOBAL_FEATURES) == len(GLOBAL_SCALE)
-    assert GLOBAL_FEATURES[-5:] == ["format_" + k for k in FORMAT_SCALARS]
-    out = assemble(_dec(_ents()), _header())
-    g = out["globals"]
-    assert g.shape[0] == len(GLOBAL_FEATURES)
-    # Commander: 40 life / 100 cards / singleton / command zone / london -> scaled
-    assert np.allclose(g[-5:], [40 / 40, 100 / 100, 1.0, 1.0, 1.0])
-    assert out["stack"] == []
-    assert out["seats"] == [0, 1]
-
-
-def test_unknown_format_is_loud():
-    from anvil.encoder.transform import VocabError, assemble
-
-    h = _header()
-    h["fmt"] = "Nonesuch"
-    with pytest.raises(VocabError):
-        assemble(_dec(_ents()), h)
-
-
 def test_stack_fields_map_entries():
     from anvil.encoder.stack_fields import STACK_K, stack_fields
     from anvil.encoder.transform import assemble
@@ -53,7 +27,8 @@ def test_stack_fields_map_entries():
         {"e": 999, "c": 0, "lbl": "an emblem", "tgt": [{"pi": 1}]},
     ]
     out = assemble(_dec(_ents(), stack=stack), _header())
-    assert out["stack"] == stack
+    assert out["stack"] == stack and out["seats"] == [0, 1]
+    assert assemble(_dec(_ents()), _header())["stack"] == []
 
     class Abil:
         def index(self, k):

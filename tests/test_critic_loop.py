@@ -50,16 +50,6 @@ def test_fv_stream_alignment(feat_and_game):
         assert all(fv is not None for fv in exs_fv)
 
 
-def test_fv_off_is_v0_shape(feat_and_game):
-    from anvil.training.rl import game_trajectories
-
-    store, feat, g, _ = feat_and_game
-    trajs, skip = game_trajectories(store, feat, g)  # default off
-    assert skip is None
-    for seat, exs, reward, rej, exs_fv in trajs:
-        assert exs_fv == []
-
-
 def test_fv_reveals_hidden(feat_and_game):
     """Somewhere in a real game the opponent holds hidden cards — the fv
     window must differ from the masked one (entity identities un-nulled)."""
@@ -84,7 +74,8 @@ def test_masked_stream_unperturbed(feat_and_game):
     trajs_off, skip = game_trajectories(store, feat, g)
     assert skip is None
     assert len(trajs_off) == len(trajs_fv)
-    for (s1, exs1, r1, rej1, _), (s2, exs2, r2, rej2, _) in zip(trajs_off, trajs_fv):
+    for (s1, exs1, r1, rej1, fv1), (s2, exs2, r2, rej2, _) in zip(trajs_off, trajs_fv):
+        assert fv1 == []  # no full-view stream unless it is asked for
         assert (s1, r1, rej1) == (s2, r2, rej2)
         assert len(exs1) == len(exs2)
         for (ex1, rec1), (ex2, rec2) in zip(exs1, exs2):

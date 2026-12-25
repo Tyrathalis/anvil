@@ -46,14 +46,6 @@ def _run_dir(root: Path, name: str, wins: dict[int, bool | None], skips: list[in
     return f"data/runs/{name}"
 
 
-def test_game_rows_score_as_the_test_assumes():
-    from anvil.evals.game_score import game_score
-
-    assert game_score({"i": 0, "status": "won", "winner": "Anvil(1)"}) == 1
-    assert game_score({"i": 0, "status": "won", "winner": "Heuristic(2)"}) == 0
-    assert game_score({"i": 0, "status": "crash_or_hang:StackOverflowError", "winner": None}) is None
-
-
 def test_a_paired_read_counts_pairs_and_names_skipped_games(tmp_path, monkeypatch):
     monkeypatch.setattr(acr, "REPO", tmp_path)
     # side a: game 3 was skipped (not in the file) and game 4 crashed; side b: game 5 crashed

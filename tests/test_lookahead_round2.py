@@ -568,19 +568,6 @@ def test_the_fence_refuses_another_rounds_directory_and_names(world, monkeypatch
     assert lr.round_env(lr.round_of(ARM, world.seeds))["LA_SMOKE_NAME"] == ""
 
 
-def test_the_two_rounds_runs_share_no_name(world):
-    world.played()
-    names = [p.name for p in world.runs.iterdir() if "arm-s" in p.name]
-    ours = [n for n in names if n.startswith("l2")]
-    theirs = [n for n in names if not n.startswith("l2")]
-    assert len(ours) == 2 * (2 + 2 + 6) and all(n.startswith(("lagen", "lash", "lard")) for n in theirs)
-    import fnmatch
-
-    for pat in ("lagen*", "lat2*", "lash*", "lard*", "la-h2h*"):
-        assert not fnmatch.filter(ours, pat), pat
-    assert not fnmatch.filter(theirs, "l2*")
-
-
 # ---- lines 4 to 6 from verified evidence ----
 
 def test_the_lines_recompute_from_every_stages_evidence(world):

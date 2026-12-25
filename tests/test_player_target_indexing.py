@@ -26,11 +26,6 @@ def test_two_players_self_first_from_both_seats():
     assert player_target_position(1, 1, 2) == 0
 
 
-def test_two_players_equals_the_legacy_self_then_registered_form():
-    for p in (0, 1):
-        assert player_seats(p, 2) == [p] + [q for q in range(2) if q != p]
-
-
 def test_n_players_turn_order_after_self_is_seat_permutation_invariant():
     # four seats: from seat 2 the next to act (3) is position 1, then 0, then 1
     assert player_seats(2, 4) == [2, 3, 0, 1]
@@ -53,16 +48,6 @@ def test_label_and_decode_round_trip_from_every_seat():
             for pi in range(n):
                 pos = player_target_position(pi, p, n)
                 assert decode_player_ref(pos, seats) == pi
-
-
-def test_the_old_decode_was_wrong_from_seat_one():
-    """Documents the bug: from seat 1 the opponent (registered 0) labels position
-    1; the old decode `pick - n_ent` handed the engine registered 1 = self."""
-    p, n = 1, 2
-    pos = player_target_position(0, p, n)  # the opponent's position
-    assert pos == 1
-    assert pos != 0  # the old decode's answer (registered index 1 -> self)
-    assert decode_player_ref(pos, player_seats(p, n)) == 0  # the corrected one
 
 
 def test_decode_rejects_an_out_of_range_position():

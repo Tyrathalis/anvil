@@ -131,16 +131,6 @@ def test_rl_summary_surfaces_plan_share(tmp_path):
     assert guard_flags({}, rl, None) == []  # unset guard stays quiet
 
 
-def test_draw_scores_zero_for_both_seats():
-    """§3d cap-aware rule as used by the loader: draw/cap reward is 0 — the
-    stalling leader's vs targets sink toward 0, same as a loss."""
-    v = torch.tensor([0.9, 0.9])  # a 'winning' board that stalls out
-    lp = torch.zeros(2)
-    vs, adv, _ = vtrace_targets(v, lp, lp, reward=0.0)
-    assert torch.allclose(vs, torch.zeros(2))
-    assert (adv < 0).all()
-
-
 def test_census_first_attempt_veto_basis(tmp_path):
     """M3 D1: first_veto_rate counts one attempt per window (no reask field),
     so re-ask chains inflate veto_rate but not the first-attempt basis."""

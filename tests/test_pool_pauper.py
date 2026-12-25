@@ -23,7 +23,7 @@ def test_parse_mtgo_with_real_sideboard():
 
 
 def test_deck_shape_ok():
-    text = "4 Counterspell\n56 Island" + "\n"
+    text = "4 Counterspell\n56 Island" + "\n"  # a basic is exempt from the four-of limit
     deck = deck_from_export(1, text, {})
     assert deck.main_size == 60
     assert deck.sideboard_size == 0
@@ -52,11 +52,6 @@ def test_four_of_limit():
     text = "5 Counterspell\n55 Island" + "\n"
     with pytest.raises(ShapeError, match="4x"):
         deck_from_export(1, text, {})
-
-
-def test_basics_exempt_from_four_of_limit():
-    text = "4 Counterspell\n56 Island" + "\n"
-    deck_from_export(1, text, {})  # 56 Island passes
 
 
 def test_to_dck_format():

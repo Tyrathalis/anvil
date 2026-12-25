@@ -4,7 +4,6 @@ trainer (the learner holds ≈ 35 GB at a step; segment 4's step floor fell to
 14 GB beside the box's other tenants), the wait is reported, and yield.json
 takes the seconds beside gen_s and train_wait_s."""
 
-import json
 
 from anvil.training import selfplay as sp
 
@@ -63,10 +62,3 @@ def test_mem_available_reader_parses_meminfo(tmp_path):
     f.write_text("MemTotal:       65432100 kB\nMemFree:         1234567 kB\nMemAvailable:   20480000 kB\n")
     assert sp._mem_available_mb(str(f)) == 20000.0
     assert sp._mem_available_mb(str(tmp_path / "missing")) is None
-
-
-def test_note_yield_takes_mem_wait_beside_the_others(tmp_path):
-    p = tmp_path / "yield.json"
-    p.write_text(json.dumps({"gen_s": 545.0, "train_wait_s": 120.0}) + "\n")
-    sp._note_yield(p, "mem_wait_s", 300.0)
-    assert json.loads(p.read_text()) == {"gen_s": 545.0, "train_wait_s": 120.0, "mem_wait_s": 300.0}

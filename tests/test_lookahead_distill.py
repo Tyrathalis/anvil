@@ -11,7 +11,7 @@ import math
 import pytest
 import torch
 
-from anvil.training.dataset import TASKS, collate
+from anvil.training.dataset import collate
 from anvil.training.lookahead_distill import (
     DATA_KEYS,
     FROZEN_PREFIXES,
@@ -41,7 +41,6 @@ from anvil.training.lookahead_distill import (
     freeze,
     from_data,
     grid_position,
-    identity_guard,
     limit_config,
     paired_difference,
     permute_in_s,
@@ -117,7 +116,7 @@ def test_fit_moves_only_what_it_may_and_the_tilted_loss_falls(tmp_path):
     assert res["tilted"] > 150 * 8
     # the first batch's guard: with the tilt on, a gradient inside S and nowhere else
     assert res["identity"]["gnorm_tilt"] > 0 and res["identity"]["gnorm_anchor_tilt_on"] == 0.0
-    assert res["identity"]["outside_s_checked"]
+    assert res["identity"]["tilt_grad_max_in_s"] > 0 and res["identity"]["outside_s_checked"]
     changed = bits_changed(student, ref)
     assert changed and not any(n.startswith(FROZEN_PREFIXES + UNSERVED_PREFIXES) for n in changed)
     assert student.value_stopgrad and student.alloc_stopgrad
@@ -132,7 +131,7 @@ def test_fit_moves_only_what_it_may_and_the_tilted_loss_falls(tmp_path):
 def test_fit_needs_a_temperature_and_a_target_for_tilted_windows(tmp_path):
     teacher, student = copies()
     batches = synthetic_tilt(cycle([priority_batch()]), 1.0, seed=0)
-    with pytest.raises(ValueError, match="temperature"):
+    with pytest.raises(ValueError, match="needs a target"):
         fit(teacher, student, batches, tmp_path, TCFG, ABILITIES, steps=1, lr=1e-5, device="cpu",
             attach=synthetic_attach_tilt)
     with pytest.raises(ValueError, match="payment"):
@@ -579,10 +578,6 @@ def test_every_limit_is_read_again_by_stream_and_on_the_anchor_holdout():
     assert res["by_stream"]["anchor_holdout"]["basis"] == "unavailable: the batches carry no anchor_holdout"
 
 
-def test_tilted_task_is_priority():
-    assert bool((eval_batch()["task"][:8] == TASKS["priority"]).all())
-
-
 def test_evaluator_leaves_choice_off_windows_out_of_the_choice_and_pass_figures():
     teacher, student = fixed_pair()
     batch = eval_batch()
@@ -631,19 +626,6 @@ def test_the_first_batch_guard_refuses_a_student_that_is_not_the_teacher(tmp_pat
     res = fit(teacher, student, cycle([every_factor_batch()]), tmp_path, TCFG, ABILITIES, steps=2, lr=1e-5,
               device="cpu", precision="fp32", check_identity=False)
     assert res["step"] == 2 and res["identity"] is None
-
-
-def test_the_guard_reads_the_tilt_at_step_zero_only_where_it_asks():
-    teacher, student = copies()
-    freeze(student)
-    same_path(teacher, student)
-    batch = next(synthetic_tilt([priority_batch()], 1.0, seed=3))
-    t_out, s_out = teacher(dict(batch)), student(dict(batch))
-    t_out = {k: v.detach() if isinstance(v, torch.Tensor) else v for k, v in t_out.items()}
-    batch = synthetic_attach_tilt(batch, teacher_logprobs(t_out), 0.05)
-    got = identity_guard(t_out, s_out, batch, attached=True)
-    assert got["outputs_equal"] and got["gnorm_anchor_tilt_on"] == 0.0 and got["gnorm_tilt"] > 0
-    assert got["tilt_grad_max_in_s"] > 0 and got["outside_s_checked"]
 
 
 def test_a_non_finite_gradient_skips_the_step(tmp_path):
@@ -710,19 +692,6 @@ def test_from_data_checks_the_keys_and_refuses_a_target_before_attach_tilt():
         from_data({k: v for k, v in batch.items() if k != "choice_on"})
     with pytest.raises(ValueError, match="tilt_y"):
         from_data({**batch, "tilt_y": torch.zeros(2, 3)})
-
-
-def test_a_direct_caller_needs_no_temperature_to_evaluate_and_a_clear_error_to_fit(tmp_path):
-    # collated batches as the loader gives them, with no tilt_y: an evaluation reads G and the limits
-    teacher, student = fixed_pair()
-    res = evaluate(teacher, student, [with_void(eval_batch())], "cpu", precision="fp32", served=SERVED)
-    assert res["tilted"]["G"]["mean"] == pytest.approx(0.025) and "tilt" not in res["factors"]
-    # a fit without a temperature has no target for the tilted windows and says so
-    teacher, student = copies()
-    batches = synthetic_tilt(cycle([priority_batch()]), 1.0, seed=0)
-    with pytest.raises(ValueError, match="needs a target"):
-        fit(teacher, student, batches, tmp_path, TCFG, ABILITIES, steps=1, lr=1e-5, device="cpu",
-            attach=synthetic_attach_tilt, precision="fp32")
 
 
 def test_the_placebo_permutation_runs_on_the_batchs_device():

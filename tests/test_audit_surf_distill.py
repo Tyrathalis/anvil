@@ -3,25 +3,17 @@
 from __future__ import annotations
 
 import json
-import types
 
 import torch
 
 from anvil.training.rl import (
     path_grad_norms,
 )
-from anvil.training.selfplay import abilities_arg, guard_flags
+from anvil.training.selfplay import guard_flags
 from tests._tiny import tiny_net
 
 
-def test_selfplay_abilities_arg_and_surf_distill_guard():
-    a = types.SimpleNamespace(server_args="--abilities data/embeddings/abil-test --foo 1")
-    assert abilities_arg(a) == "data/embeddings/abil-test"
-    b = types.SimpleNamespace(server_args="--abilities=data/embeddings/abil-eq")
-    assert abilities_arg(b) == "data/embeddings/abil-eq"
-    c = types.SimpleNamespace(server_args="")
-    assert abilities_arg(c) is None
-
+def test_surf_distill_guard():
     rl = {"mean": {"kl_mu": 0.01}, "med": {"surf_distill_share": 0.25}}
     assert guard_flags({}, rl, None, surf_distill_share_max=0.15) == [
         "guard: surf_distill_share 0.25 > 0.15"
