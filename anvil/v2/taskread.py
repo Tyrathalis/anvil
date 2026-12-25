@@ -28,13 +28,17 @@ The prior's agreement is the chance that it gives the whole answer when it takes
 step, as the network's greedy decoder does, and any of those that are equally likely. A set agrees in whatever order
 its picks are taken, and the menu of each step is what the prior's own picks have left (`set_agreement`).
 
-**A set has two surprises.** The registered one is at the picks in the view's place order, which is how a set is
-learned. An order is no part of the answer and the network is not shown the places, so `surprise_any` counts any of
-the teacher's picks not yet taken as right at each step, for the network and for the prior. For every other form the
-two are one.
+**A set has two surprises.** `surprise` is at the picks in the view's place order, which is how a set is learned. An
+order is no part of the answer and the network is not shown the places, so `surprise_any` counts any of the teacher's
+picks not yet taken as right at each step, for the network and for the prior, and it is the one the bar reads. For
+every other form the two are one.
 
 **The bound** on the network's agreement and on its lead over the prior's is 1.96 standard errors under the mean,
-with a game as one draw: its two seats share the board, and its asks are alike.
+with a game as one draw: its two seats share the board, and its asks are alike. The bar reads the lead, which holds
+the two to the same answers.
+
+**Two fits are level** (`level`) where the 95% interval of their difference in whole-answer agreement, game against
+game on one store, lies inside `LEVEL` and the bar lets the same tasks through.
 
 **`uncommon`** is the network's agreement where the prior would more likely than not be wrong, with the count of such
 answers. A high agreement on a task that is mostly passes, or mostly one answer, says nothing of these.
@@ -249,15 +253,16 @@ class TaskRead:
     prior_agreement: float
     prior_surprise: float
     lead_low: float             # the lower bound of the network's agreement less the prior's
-    surprise_any: float = float("nan")          # a set's in any order
-    prior_surprise_any: float = float("nan")
+    surprise_any: float        # a set's in any order
+    prior_surprise_any: float
     uncommon: int = 0                           # the answers the prior would more likely than not get wrong
     uncommon_agreement: float = float("nan")    # and the network's agreement on them
 
     @property
     def learned(self) -> bool:
-        """The bar's second condition: at most half the prior's surprise, and an agreement above the prior's."""
-        return self.surprise <= 0.5 * self.prior_surprise and self.agreement_low > self.prior_agreement
+        """The bar's second condition: at most half the prior's surprise, a set's in any order, and an agreement
+        above the prior's on the same answers."""
+        return self.surprise_any <= 0.5 * self.prior_surprise_any and self.lead_low > 0
 
     @property
     def verdict(self) -> str:
@@ -347,6 +352,34 @@ def _batches(games: Iterable[Corpus], size: int) -> Iterator[tuple[list[Example]
         yield rows, of
 
 
+# Two fits are level where the interval of their difference in agreement is inside this on both sides.
+LEVEL = 0.005
+
+
+class Level(NamedTuple):
+    diff: float             # the first's whole-answer agreement less the second's
+    half: float             # half the width of its 95% interval
+    only: tuple[list[str], list[str]]       # the tasks the bar lets through in one read and not in the other
+
+    @property
+    def level(self) -> bool:
+        return abs(self.diff) + self.half < LEVEL and not any(self.only)
+
+
+def level(a: dict[str, Any], b: dict[str, Any]) -> Level:
+    """Two files of `scripts/v2_fit_read.py` compared, which must be reads of the same games."""
+    x, y = np.array(a["games"], float), np.array(b["games"], float)
+    if a["store"] != b["store"] or x.shape != y.shape or (x[:, 0] != y[:, 0]).any():
+        raise ValueError("the two reads are not of the same games")
+    n, d = x[:, 0], x[:, 1] - y[:, 1]
+    if len(n) < 2:
+        raise ValueError("a difference between two fits needs two games")
+    diff = float(d.sum() / n.sum())
+    half = 1.96 * float(np.sqrt(((d - diff * n) ** 2).sum() * len(n) / (len(n) - 1)) / n.sum())
+    p, q = ({t for t, why in r["plays"].items() if not why.startswith("no")} for r in (a, b))
+    return Level(diff, half, (sorted(p - q), sorted(q - p)))
+
+
 class Read(NamedTuple):
     tasks: list[TaskRead]
     value: ValueRead
@@ -406,4 +439,4 @@ def _value(logit: np.ndarray, score: np.ndarray, game: np.ndarray) -> ValueRead:
     return ValueRead(len(x), len(np.unique(game[at])), float(loss.mean()), float(((1 / (1 + np.exp(-x)) - y) ** 2).mean()))
 
 
-__all__ = ["Prior", "TaskRead", "Read", "ValueRead", "answers", "approve", "fit_weights", "kinds", "read", "set_agreement"]
+__all__ = ["Prior", "TaskRead", "Read", "ValueRead", "answers", "approve", "fit_weights", "kinds", "level", "read", "set_agreement"]

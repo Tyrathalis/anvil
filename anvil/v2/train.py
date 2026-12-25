@@ -95,7 +95,7 @@ class Recipe:
     warmup: int = 100                # steps of linear warm-up
     weight_decay: float = 0.0
     grad_clip: float = 1.0
-    value_stopgrad: bool = False
+    value_stopgrad: bool = True
     alloc_stopgrad: bool = True      # the allocation head's fit is Build 5's
     block_games: int = 256           # the games whose examples are shuffled together (`stream.Stream`)
     span: int = 64

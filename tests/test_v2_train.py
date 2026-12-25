@@ -199,7 +199,7 @@ def test_a_recipe_names_a_source_the_trainer_has():
 
 
 def test_gradient_norm_rows_hold_every_family_for_every_term_on_the_whole_batch():
-    r = recipe(grad_rows_every=1)
+    r = recipe(grad_rows_every=1, value_stopgrad=False)
     t = train.Trainer(small_net().double(), r, corpus(r))
     idx = train.sample(r.salt, 0, 0, t._decisions, r.batch)
     t.step()

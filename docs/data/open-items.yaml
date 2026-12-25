@@ -1061,4 +1061,4 @@ items:
     source: "The Opus review of the training side, 12-25 ([review](docs/ops/opus-v2-training-review-2026-12-25.md), finding 1)"
     destination: m14-build3
     state: open
-    note: "Confirmed in the pilot's logs. Recommended for the first fit: `--value-stopgrad true`, and constants of 256 at batch 256. First a pilot fit with the cut alone, about 5 minutes on the GPU, against the pilot's read (the command is in the review, under finding 5). A head cut from the trunk needs a fit of its own, with few positions a game, before the main run takes it as its baseline."
+    note: "The cut is the trainer's default since 12-25. Against the pilot's fit, one setting apart, on 256 held-out games: value cross-entropy 0.692 against 1.885 (a half to everything gives 0.693), policy surprise -0.0075 ± 0.0022 nats an answer, agreement +0.24 ± 0.14pp. Left: the head has learned nothing yet and needs a fit of its own, with few positions a game, before the main run takes it as its baseline. Constants of 256 at batch 256 are not tested; 892 of 900 steps are still clipped, at a median norm of 1.93."

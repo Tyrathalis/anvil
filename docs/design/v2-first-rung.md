@@ -65,7 +65,8 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 ### 3. The fits
 
 - **The smallest budget is fitted first and played,** 1,000 games against the heuristic. It finds a broken path a day early, and decides nothing else.
-- **The three budgets are then fitted at matched steps** with one seed, and read on the held-out games. The largest is the one served. If the two larger budgets read level, the precon pool's rung is generated at 23,040.
+- **The three budgets are then fitted at matched steps** with one seed, and read on the held-out games. The largest is the one served. If the two larger budgets read level, the precon pool's rung is generated at 23,040. **Level** is the user's rule of 12-25: the 95% interval of their difference in whole-answer agreement, game against game on the same held-out games, lies inside ±0.5pp, and the bar lets the same tasks through (`scripts/v2_fit_compare.py`).
+- **The value head is cut from the trunk** (`value_stopgrad`, the default since 12-25; `O-229`). Joined, it learned its training games' winners by heart. Its own fit comes after, before the main run takes it as a baseline.
 - **Training is the larger cost as the trainer stands.** It learns from about 300 to 360 examples a second at batch 64 and does not fit a batch of 256, so one pass over the whole corpus would take about 19 hours (measured 12-23 on a loaded box). The step runs at about 1,160 a second since 12-24 (`O-218`), about 7 hours for the pass if the reading keeps up, and the step count is registered from the pilot's rate, which was about 860 a second from disk: 7.5 hours.
 
 ### 4. The bar for a task
@@ -73,7 +74,7 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 A task is served when all three hold, read on the held-out games.
 
 1. **Enough data:** at least 1,000 training examples and 100 held-out ones.
-2. **It has learned:** its surprise at the teacher's answers is at most half that of the prior, which knows only the kind of ask and how often each kind of answer is given. The 95% bound of its whole-answer agreement is above the prior's.
+2. **It has learned:** its surprise at the teacher's answers is at most half that of the prior, which knows only the kind of ask and how often each kind of answer is given. A set's picks count in any order, for both. The 95% bound of its lead over the prior in whole-answer agreement, taken on the same answers with a game as one draw, is above zero.
 3. **It uses what it is shown:** each input that version 7 added has a nonzero gradient.
 
 **A task the teacher always answers the same way has a bar of its own** (the user, 12-23). Where the prior's whole-answer agreement on the held-out games is 99% or more, as for playing first, there is nothing for the second line to beat. The network's whole-answer agreement must then be 99% or more, and the first line holds as for any task. The report lists such a task as copied, with nothing learned.
@@ -104,3 +105,4 @@ The user accepted the four recommendations of the draft.
 3. **The bar for a task is the one above.** Half of the prior's surprise and the 3pp are judgement with no evidence behind them. They are fixed before a fit is read and are not moved after.
 4. **A rare task may stay with the heuristic for the first rung,** reported by name. The rung's coverage is then not certified for that task, and the outcome run may still start.
 5. **A task the teacher always answers the same way** passes on 99% agreement and is reported as copied, with nothing learned. This was added the same evening, before any fit was read.
+6. **Three rules of the read** (12-25, after the pilot fits and before any fit of the rung was read). A set is scored in any order. The network's lead over the prior is bounded on the same answers. "Level" has the definition in section 3.

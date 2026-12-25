@@ -1142,3 +1142,17 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Waits on the user, before a fit is read:** whether a set is scored in any order, whether the bound is the paired one, and what "level" means between two budgets.
   - **The cleanup of the quality pass's third step is done** on `claude/quality-step3-f92d94`, not merged: it waits for the games' end and a served proof of `iter-405`.
   - **Surprised:** the pilot's falling value loss was read as learning. No held-out figure of it was printed.
+
+- **12-25 15:00, the value head is cut from the trunk, and the user has ruled the three rules of the read** (`O-229`; [v2-first-rung.md](v2-first-rung.md), sections 3 and 4). The label games were paused from 14:28 to 14:37 for it and go on.
+  - **The test.** `v2-pilot-fit-vstop` is the pilot's fit with `value_stopgrad` on and nothing else changed: 500 games, 900 steps, one seed. Both were read on the same 256 held-out games, 136,695 positions with an outcome.
+
+    | | Cut | Joined |
+    |---|---|---|
+    | Value cross-entropy (0.693 is a half to everything) | 0.692 | 1.885 |
+    | Policy surprise, nats an answer | 0.5645 | 0.5719 |
+    | Whole-answer agreement | 80.77% | 80.53% |
+
+    The differences, game against game, are −0.0075 ± 0.0022 nats and +0.24 ± 0.14pp (95%).
+  - **What it does not show.** The cut head predicts no better than a half, so it does no harm and has learned nothing. By task the fits differ both ways: `unless_cost` agreed 77.5% against 59.9%, and `block` 61.6% against 68.5% on 1,783 answers, under the prior's 67.8%. One seed each cannot say whether the drop in `block` is the cut's.
+  - **Done.** The cut is the trainer's default. The constants stay at 64, since 256 is not tested.
+  - **The user's rules** (12-25): a set is scored in any order; the lead over the prior is bounded on the same answers; two budgets are level where the 95% interval of their difference is inside ±0.5pp and the same tasks pass. No fit of the rung had been read. In both pilot fits `confirm` alone passes the bar, under the old rules and the new.

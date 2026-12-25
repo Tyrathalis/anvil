@@ -83,6 +83,7 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 | `scripts/v2_serve_check.py` | How often the batched server's answer differs from the server alone, and that alone is the same twice. |
 | `scripts/v2_train.py` | The training driver on stored frames; `--clone-of` and `--salt` clone a run, and `--workers` sets the processes that read imitation's games. |
 | `scripts/v2_fit_read.py` | A committed iteration read task by task on a held-out store, beside the prior, with the tasks it may play. Its file is what the server plays by. |
+| `scripts/v2_fit_compare.py` | Two such files compared: whether the two fits are level. |
 | `scripts/v2_stream_rate.py` | Examples a second from disk to a batch by number of workers, with `--device` the training rate of the full-size network, and how alike a batch's examples are. |
 | `scripts/v2_serve.py` | Serves a committed iteration to the fork's workers over the wire, the tasks its held-out read let through (`--approved`) or, for proofs, all it has met (`--serve-all`) (`--alone`, `--sample`, `--deadline-ms`); `--counters` is the server's side of the fault counters, game by game. `scripts/v2_serve_proof.py` holds the servers of the wire client's proof, which its options start: one that answers from a recorded run, and a schedule of injected faults and losses ([v2-controller.md](v2-controller.md), The wire). |
 | `scripts/b1_wire_proof.sh`, `scripts/b1_wire_report.py` | The wire client's proof and its reads ([v2-controller.md](v2-controller.md), The proof). |

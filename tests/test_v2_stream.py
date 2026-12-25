@@ -183,7 +183,7 @@ def test_the_outcome_source_is_not_streamed_and_draws_as_it_did(run):
     with pytest.raises(ValueError, match="in memory"):
         stream.Stream(run, tables(), recipe(source="outcome"), workers=0)
     # the reader in memory, pinned: what the outcome source steps on is these games and these figures
-    r = recipe(source="outcome", batch=2, steps=3)
+    r = recipe(source="outcome", batch=2, steps=3, value_stopgrad=False)
     c = corpus(r, teacher=False)
     assert (len(c.examples), len(c.tracks), dict(c.skipped)) == PINNED["corpus"]
     t = train.Trainer(small_net().double(), r, c)
@@ -329,7 +329,7 @@ def test_a_set_that_may_end_early_agrees_only_where_the_prior_stops():
 
 
 def read_of(task: str, held: int = 100, surprise: float = 0.2) -> taskread.TaskRead:
-    return taskread.TaskRead(task, held, 50, 0.9, 0.8, surprise, 0.5, 1.0, 0.1)
+    return taskread.TaskRead(task, held, 50, 0.9, 0.8, 9.0, 0.5, 1.0, 0.1, surprise, 1.0)
 
 
 def test_a_set_reached_in_another_order_agrees(run, monkeypatch):
@@ -417,5 +417,34 @@ def test_the_bound_takes_a_game_as_one_draw():
     (0.995, 0.993, 0.03, "copied"), (0.985, 0.993, 0.001, "not copied"), (0.9, 0.5, 0.2, "learned"),
     (0.9, 0.5, 0.6, "not learned"), (0.999, 0.98, 0.6, "not learned")])
 def test_a_task_the_teacher_always_answers_the_same_way_has_a_bar_of_its_own(agreement, prior, surprise, verdict):
-    r = taskread.TaskRead("a task", 100, 50, agreement, agreement - 0.01, surprise, prior, 1.0, 0.0)
+    r = taskread.TaskRead("a task", 100, 50, agreement, agreement - 0.01, surprise, prior, 1.0, agreement - prior - 0.01,
+                          surprise, 1.0)
     assert r.verdict == verdict
+
+
+def test_the_bar_reads_a_set_in_any_order_and_the_lead_on_the_same_answers():
+    def learned(surprise=0.2, low=0.8, lead=0.1, any_=0.2):
+        return taskread.TaskRead("attack", 100, 50, 0.9, low, surprise, 0.5, 1.0, lead, any_, 1.0).learned
+
+    assert learned() and learned(surprise=0.9) and not learned(any_=0.6)
+    assert learned(low=0.4) and not learned(lead=0.0)
+
+
+def fit_read(agreed: list[int], plays: dict[str, str] | None = None, store: str = "held") -> dict:
+    return {"store": [{"run": store}], "games": [(100, a, 1.0, 1.0) for a in agreed],
+            "plays": plays or {"block": "learned", "vote": "no: not learned"}}
+
+
+def test_two_fits_are_level_inside_the_margin_and_on_the_same_tasks():
+    a = fit_read([80, 90, 70, 60] * 100)
+    got = taskread.level(a, fit_read([80, 90, 70, 60] * 100))
+    assert got.diff == 0 and got.half == 0 and got.level
+    got = taskread.level(a, fit_read([81, 89, 71, 60] * 100))
+    d = np.array([-1, 1, -1, 0] * 100) / 100
+    assert got.level and got.diff == pytest.approx(d.mean()) and got.half == pytest.approx(1.96 * d.std(ddof=1) / 20)
+    assert not taskread.level(a, fit_read([79, 89, 69, 59] * 100)).level, "a point apart"
+    assert not taskread.level(fit_read([80, 90] * 2), fit_read([90, 80] * 2)).level, "too few games to say"
+    other = taskread.level(a, fit_read([80, 90, 70, 60] * 100, {"block": "no: not learned", "vote": "copied"}))
+    assert other.only == (["block"], ["vote"]) and not other.level
+    with pytest.raises(ValueError, match="same games"):
+        taskread.level(a, fit_read([80, 90, 70, 60] * 100, store="another"))
