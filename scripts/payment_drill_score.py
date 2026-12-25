@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from anvil.training.paylabels import _observe_frames  # noqa: E402
+from anvil.training.paylabels import observe_frames  # noqa: E402
 
 JAVA_JOB_FIELDS = ("job", "seed", "deck1", "deck2", "p", "t", "sa", "ord", "arms", "k", "horizon")
 OBSERVE_JOB_FIELDS = JAVA_JOB_FIELDS + ("mode",)
@@ -177,7 +177,7 @@ def score(args) -> None:
         r = json.loads(line)
         if r.get("ev") == "certify" and r.get("arm") == 0:
             cert[r["job"]] = r
-    frames = _observe_frames(args.obs) if args.obs else {}
+    frames = observe_frames(args.obs) if args.obs else {}
     if getattr(args, "rows", None):
         frames.update(_row_frames(args.rows))
     if not frames:

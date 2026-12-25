@@ -30,7 +30,7 @@ from pathlib import Path
 import torch
 
 
-def _observe_frames(obs_paths: list[str]) -> dict[int, tuple[dict, dict]]:
+def observe_frames(obs_paths: list[str]) -> dict[int, tuple[dict, dict]]:
     """job id (= obs game idx) -> (frame header, the window's wire dec)."""
     from anvil.bridge.featurize import store_wire_hist
     from anvil.store.trajectories import decode_frame
@@ -85,7 +85,7 @@ def build_pay_batch(
         r = json.loads(line)
         if r.get("ev") == "certify" and r.get("arm") == 0:
             cert[r["job"]] = r
-    frames = _observe_frames([str(p) for p in obs_paths])
+    frames = observe_frames([str(p) for p in obs_paths])
 
     exs, classes, kinds = [], [], []
     miss = mismatch = 0

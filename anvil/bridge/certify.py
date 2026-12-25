@@ -7,9 +7,8 @@ fork point: "here are the seat's options — which schedule arms?" (tag
 with the window's obs and structured opts). This module answers: the rate
 gate (deterministic in (game seed, turn, seat) so a replayed game asks and
 answers identically), the eligibility rule and the arm enumeration —
-schedule_sweep.eligible_turns / build_arms REUSED verbatim, so an inline arm
-set is what the ceiling sweep and the mint would have enumerated at the same
-window. Arms come back as ordered OPTION-INDEX lists (armId = position + 1;
+`anvil.bridge.sched_arms`, so an inline arm set is what the paired strength read
+enumerates at the same window. Arms come back as ordered OPTION-INDEX lists (armId = position + 1;
 the natural line is implicit, arm 0). Empty = no rollouts at this window.
 
 Sampling is uniform (fresh labels stay comparable with era zero); the

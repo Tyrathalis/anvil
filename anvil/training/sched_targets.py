@@ -6,12 +6,9 @@ target is the turn's realized schedulable actions in order, matched to the
 emission window's candidates by (wire entity id, normalized SA); E is the
 end-of-turn resource summary at the turn's last own obs-bearing window; R is
 the running ledger (untapped/affordable-hand) at the next own obs-bearing
-window after each realized non-land slot. Axis conventions are IMPORTED from
-the pinned instrument scripts (schedule_census.resolve_cost,
-veto_knowability.source_views/can_pay — the census conventions the
-veto-knowability v2 instrument and v2_target_probe share); duplication would
-drift, so scripts/ joins sys.path here the way the scripts themselves join
-anvil.
+window after each realized non-land slot. The
+costs and the sources are read by `anvil.pool.mana`, which `anvil.bridge.certify`
+and `scripts/v2_target_probe.py` share.
 
 The discrete carry (conditioning) is read VERBATIM from the mu record's
 `sched` field — serve serializes slot ids, statuses, afford bits, pay
@@ -52,7 +49,7 @@ _TABLE_LOCK = threading.Lock()
 
 
 def card_table():
-    """The card-knowledge table (veto_knowability.build_card_table: every
+    """The card-knowledge table (anvil.pool.mana.build_card_table: every
     Forge card and token script, parsed), built once per process.
 
     The lock is load-bearing on the model server. The build reads about

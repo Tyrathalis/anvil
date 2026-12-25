@@ -19,7 +19,7 @@ above the obs-arithmetic baseline?
            aggregated across rolls (never per-roll rows).
   probe    the pinned ladders + gates; report JSON.
 
-Conventions shared with schedule_census/schedule_sweep/veto_knowability:
+Conventions shared with anvil.pool.mana and anvil.bridge.sched_arms:
 mana-ability options excluded; costs by resolve_cost (uncertain counted,
 never guessed); affordability under the `now` view; commander tax
 optimistic; X=0/phyrexian-free optimism. Obs sv=2 carries no mana-pool

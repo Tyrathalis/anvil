@@ -3,10 +3,10 @@
 primary probe read, and the day-zero read (binding execution of the
 distilled planner before any training).
 
-Population (pinned in scripts/sched_pins.py PAIRED_*): drawn ONCE from the
+Population (pinned in anvil/bridge/sched_pins.py PAIRED_*): drawn ONCE from the
 ADR-0078 ceiling census (a user decision: reuse over fresh
 generation — apples-to-apples with the +14.1pp stratum number, replay parity
-proven on that census); eligible turn-groups per schedule_sweep.eligible_turns
+proven on that census); eligible turn-groups per sched_arms.eligible_turns
 (the sweep's own rule), scored by the eval critic of record at the fork
 window (the first own-turn MAIN1 dec with obs — the RolloutMonitor's fork
 window); PAIRED_N windows at v < PAIRED_VMAX (primary, the funded stratum)

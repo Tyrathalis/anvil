@@ -497,7 +497,7 @@ def test_wait_opens_instant_speed_spells_only():
 
 
 def test_instant_speed_from_card_table_shape():
-    """The default speed_of reads the veto_knowability card table: Instant
+    """The default speed_of reads anvil.pool.mana's card table: Instant
     type or Flash keyword; unknown names are sorcery-speed (closed)."""
     import types as _t
 
