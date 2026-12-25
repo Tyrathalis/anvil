@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 import torch
 
 from anvil.v2 import batch as B
 from anvil.v2 import contract as C
 from anvil.v2 import decode, encode, store
-from anvil.v2.net import NEG, STOP, NetConfig, V2Net
+from anvil.v2.net import D_NUM, NEG, STOP, NetConfig, V2Net, number_features
 from tests._v2_runs import frame, tables
 
 SPAN = 8
@@ -70,6 +71,16 @@ def logp_of(net: V2Net, pos: store.Position, ans: dict, span: int = SPAN) -> tor
     with torch.no_grad():
         lp = torch.log_softmax(net(b)["scores"], -1)
     return lp.gather(1, b.step_label[:, None]).sum()
+
+
+def test_the_batch_and_the_network_make_the_same_features_of_a_number():
+    """The formula is written once in numpy, for a number that is a candidate, and once in torch, for a number of
+    the observation. The network's is in single precision, so the largest scales differ in their last digits."""
+    v = [0, 1, -1, 2, 7, 20, 40, -40, 99, 400]
+    ours = B._feat(np.asarray(v))
+    theirs = number_features(torch.tensor(v)).numpy()
+    assert ours.shape == theirs.shape == (len(v), D_NUM)
+    assert np.allclose(ours, theirs, atol=2e-4)
 
 
 # --- a forward pass and a loss ---------------------------------------------------------

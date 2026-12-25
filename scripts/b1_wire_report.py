@@ -26,7 +26,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 
 from anvil.v2 import store
 
@@ -96,6 +96,16 @@ def play(lines: list[bytes]) -> list[Any]:
     return out
 
 
+def verdict(a: argparse.Namespace, holds: bool, missed: Sequence[str] = ()) -> int:
+    """A read's last lines, what missed its bar, and its exit code: 3 where the bar is required and does not hold."""
+    for b in missed:
+        print("  MISSED: " + b)
+    if a.require and not holds:
+        print("RESULT: the bar is missed")
+        return 3
+    return 0
+
+
 def cmd_frames(a: argparse.Namespace) -> int:
     ignore = set(a.ignore.split(",")) if a.ignore else set()
     fa, fb = by_game(Path(a.a)), by_game(Path(a.b))
@@ -138,10 +148,7 @@ def cmd_frames(a: argparse.Namespace) -> int:
         for k, n in sorted(kinds.items()):
             print(f"    {k}: {n}")
     ok = not only and (same == both if not a.same_play else other_play == 0)
-    if a.require and not ok:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, ok)
 
 
 def cmd_received(a: argparse.Namespace) -> int:
@@ -206,12 +213,7 @@ def cmd_received(a: argparse.Namespace) -> int:
           f"{part} starts, each the start of its frame; {dead} games it read no further after the fault `record`")
     if lost > a.closes_lost:
         bad.append(f"{lost} games that are not void have no whole copy at the server, and {a.closes_lost} are allowed")
-    for b in bad[:20]:
-        print("  MISSED: " + b)
-    if a.require and bad:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not bad, bad[:20])
 
 
 def void_of(lines: list[bytes]) -> str | None:
@@ -222,10 +224,9 @@ def void_of(lines: list[bytes]) -> str | None:
     return str(end.get("reason")) if end["cause"] == "crash" else None
 
 
-def capped_in_an_ask(lines: list[bytes]) -> bool:
-    """Whether a game was capped for a loop. The cap falls inside the callback it counts (interface version 6,
+def capped_in_an_ask(end: dict[str, Any]) -> bool:
+    """Whether a game was capped for a loop, by its frame's last record. The cap falls inside the callback it counts (interface version 6,
     point 7) and shuts the frame, so the last ask of such a game may stand with no answer, as in the contract."""
-    end = json.loads(lines[-1]) if lines else {}
     return end.get("cause") == "cap" and str(end.get("reason", "")).startswith("loop")
 
 
@@ -282,8 +283,7 @@ def cmd_faults(a: argparse.Namespace) -> int:
         rowless = Counter({(k[8:], "record"): n for k, n in recs[-1]["n"].items() if k.startswith("rowless:")})
         stamped = Counter((dec[r["s"]]["cb"], r["why"]) for r in recs if r["k"] == "ret" and r["by"] == "fault")
         answered = {r["s"] for r in recs if r["k"] == "ret"}
-        if dec and max(dec) not in answered and recs[-1].get("cause") == "cap" \
-                and str(recs[-1].get("reason", "")).startswith("loop"):
+        if dec and max(dec) not in answered and capped_in_an_ask(recs[-1]):
             # the heuristic was answering the last ask for a fault when the loop's cap shut the frame
             rowless[(dec[max(dec)]["cb"], "record")] += 1
         for key, n in fork.items():
@@ -392,12 +392,7 @@ def cmd_faults(a: argparse.Namespace) -> int:
             have = by_why(fork_all).get(need, 0)
         if not have:
             bad.append(f"the arm holds no {need}")
-    for b in bad[:60]:
-        print("  MISSED: " + b)
-    if a.require and bad:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not bad, bad[:60])
 
 
 def cmd_replayed(a: argparse.Namespace) -> int:
@@ -411,10 +406,7 @@ def cmd_replayed(a: argparse.Namespace) -> int:
     ok = (r.get("opened") == a.games and r.get("closed_the_same") == a.games and r.get("answered", 0) > 0
           and set(r) == {"opened", "answered", "closed_the_same"} and not faults and not c["abandoned"]
           and not c["errors"])
-    if a.require and not ok:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, ok)
 
 
 def cmd_voids(a: argparse.Namespace) -> int:
@@ -436,10 +428,7 @@ def cmd_voids(a: argparse.Namespace) -> int:
           f"{len(per)} invocations; closes the workers could not send: {closes}")
     ok = (len(frames) == a.games and set(voids) == {"wire_void"} and 1 <= voids["wire_void"] <= a.most
           and worst <= a.stops)
-    if a.require and not ok:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, ok)
 
 
 def cmd_open(a: argparse.Namespace) -> int:
@@ -464,7 +453,7 @@ def cmd_open(a: argparse.Namespace) -> int:
                 continue
             if i == len(decs) - 1 and void == "wire_void":
                 kinds["the ask a void game was lost in"] += 1
-            elif i == len(decs) - 1 and capped_in_an_ask(lines):
+            elif i == len(decs) - 1 and capped_in_an_ask(recs[-1]):
                 kinds["the ask a loop was capped in"] += 1
             else:
                 kinds["another"] += 1
@@ -481,12 +470,7 @@ def cmd_open(a: argparse.Namespace) -> int:
             bad.append("the frame checker's output names neither its problems nor their absence")
         else:
             print("the frame checker: no problem found")
-    for b in bad[:40]:
-        print("  MISSED: " + b)
-    if a.require and bad:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not bad, bad[:40])
 
 
 def cmd_closures(a: argparse.Namespace) -> int:
@@ -535,10 +519,7 @@ def cmd_closures(a: argparse.Namespace) -> int:
     if not kinds["refused, closed whole"] or not kinds["asks with an excluded answer"]:
         bad.append("nothing to read")
         print("  MISSED: no option closed whole, or no ask carried an excluded answer: the read shows nothing")
-    if a.require and bad:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not bad)
 
 
 # the end records' counters the asks read prints beside the heuristic's (`stock:`), by their prefixes
@@ -638,12 +619,7 @@ def cmd_asks(a: argparse.Namespace) -> int:
     for k, v in sorted(counters.items()):
         if k.startswith(COUNTED):
             print(f"  {v:>8}  {k}  ({v / max(games, 1):.2f} a game)")
-    for b in bad[:40]:
-        print("  MISSED: " + b)
-    if a.require and (bad or not games):
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not bad and games > 0, bad[:40])
 
 
 def cmd_fit(a: argparse.Namespace) -> int:
@@ -656,10 +632,7 @@ def cmd_fit(a: argparse.Namespace) -> int:
     missing = [t for t in a.serves.split(",") if t and not fit.get(t, {}).get("served")]
     print(f"fit: {sum(bool(r.get('served')) for r in fit.values())} tasks served"
           + (f"; not served: {missing}" if missing else ""))
-    if a.require and missing:
-        print("RESULT: the bar is missed")
-        return 3
-    return 0
+    return verdict(a, not missing)
 
 
 def main_of(argv: list[str] | None = None) -> int:
