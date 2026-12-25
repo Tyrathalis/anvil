@@ -66,7 +66,7 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 
 - **The smallest budget is fitted first and played,** 1,000 games against the heuristic. It finds a broken path a day early, and decides nothing else.
 - **The three budgets are then fitted at matched steps** with one seed, and read on the held-out games. The largest is the one served. If the two larger budgets read level, the precon pool's rung is generated at 23,040.
-- **Training is the larger cost as the trainer stands.** It learns from about 300 to 360 examples a second at batch 64 and does not fit a batch of 256, so one pass over the whole corpus would take about 19 hours (measured 12-23 on a loaded box). The trainer is made faster with the rest of the speed work (`O-218`), and the step count is registered from the pilot's rate.
+- **Training is the larger cost as the trainer stands.** It learns from about 300 to 360 examples a second at batch 64 and does not fit a batch of 256, so one pass over the whole corpus would take about 19 hours (measured 12-23 on a loaded box). The step runs at about 1,160 a second since 12-24 (`O-218`), about 7 hours for the pass if the reading keeps up, and the step count is registered from the pilot's rate.
 
 ### 4. The bar for a task
 
