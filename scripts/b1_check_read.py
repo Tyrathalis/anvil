@@ -48,7 +48,7 @@ import sys
 from pathlib import Path
 from typing import Any, Iterator
 
-import zstandard
+from anvil.v2 import store
 
 PREFIXES = ("check_", "audit", "stock_pick", "shut_pick", "number_", "undo", "tgt_open", "listing_", "mark_failed",
             "options_merged", "relisted", "action_threw", "judge", "cut_", "payable_", "planted")
@@ -64,14 +64,8 @@ WIDE_KINDS = ("pay_elig", "pay_twin", "pay_reflect")
 
 def frames(run: Path) -> Iterator[tuple[int, list[dict[str, Any]]]]:
     """Each game's records, one game at a time."""
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        store = idx_path.with_name("v2.zst")
-        with store.open("rb") as f:
-            for line in idx_path.read_text().splitlines():
-                row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                yield row["g"], [json.loads(x) for x in raw.decode().splitlines()]
+    for row in store.rows(run, by_worker=True):
+        yield row.g, [json.loads(x) for x in store.read_raw(row).splitlines()]
 
 
 def results(run: Path) -> dict[int, str]:

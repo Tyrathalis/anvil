@@ -246,9 +246,8 @@ def store_reference(run: str | Path, games: int | None = None) -> dict[str, Any]
     """A store by reference: its name, its index files' hashes in order, and
     how many of its games were read."""
     run = Path(run)
-    idx = sorted(run.glob("workers/*/v2.idx.jsonl"))
     return {"run": run.name, "limit": games,
-            "index": {str(p.relative_to(run)): sha256(p) for p in idx}}
+            "index": {str(p.relative_to(run)): sha256(p) for p in store.index_files(run)}}
 
 
 def encoding_reference(tables: Tables, limits: Limits, recipe: Recipe) -> dict[str, Any]:

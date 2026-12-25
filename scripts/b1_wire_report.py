@@ -28,27 +28,18 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterator
 
-import zstandard
+from anvil.v2 import store
 
 
 def raw_frames(run: Path) -> Iterator[tuple[int, list[bytes]]]:
     """Each game of a run as its frame's lines, undecoded."""
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        with open(idx_path.with_name("v2.zst"), "rb") as f:
-            for line in idx_path.read_text().splitlines():
-                row = json.loads(line)
-                f.seek(row["off"])
-                raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-                yield row["g"], raw.splitlines(keepends=True)
+    for row in store.rows(run, by_worker=True):
+        yield row.g, store.read_raw(row).splitlines(keepends=True)
 
 
 def worker_of(run: Path) -> dict[int, str]:
     """The worker invocation that wrote each game's frame."""
-    out: dict[int, str] = {}
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        for line in idx_path.read_text().splitlines():
-            out[json.loads(line)["g"]] = idx_path.parent.name
-    return out
+    return {row.g: row.worker for row in store.rows(run, by_worker=True)}
 
 
 def by_game(run: Path) -> dict[int, list[bytes]]:

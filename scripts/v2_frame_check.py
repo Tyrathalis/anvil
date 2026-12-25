@@ -68,7 +68,6 @@ from typing import Any, Iterator
 import jsonschema
 import jsonschema.exceptions
 import torch
-import zstandard
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -78,24 +77,9 @@ from anvil.v2 import encode, store  # noqa: E402
 SEES = C.sees       # the remake's own reading of who sees a card, held apart from the reader under test
 
 
-def rows(run: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
-    """The index row of every game of a run, with its index file."""
-    for idx_path in sorted(run.glob("workers/*/v2.idx.jsonl")):
-        for line in idx_path.read_text().splitlines():
-            yield idx_path, json.loads(line)
-
-
-def frame_at(idx_path: Path, row: dict[str, Any]) -> list[dict[str, Any]]:
-    with open(idx_path.with_name("v2.zst"), "rb") as f:
-        f.seek(row["off"])
-        raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-    return [json.loads(ln) for ln in io.BytesIO(raw)]
-
-
-def frames(run: Path) -> Iterator[tuple[str, int, list[dict[str, Any]]]]:
-    """Every game of a run: the worker, the game index and its records."""
-    for idx_path, row in rows(run):
-        yield idx_path.parent.name, row["g"], frame_at(idx_path, row)
+def frame_at(row: store.Row) -> list[dict[str, Any]]:
+    """A game's records with none of the store's checks: a frame the store refuses is still read and judged."""
+    return [json.loads(ln) for ln in io.BytesIO(store.read_raw(row))]
 
 
 def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
@@ -1846,23 +1830,23 @@ def _begin(a: argparse.Namespace) -> None:
         TABLES = encode.Tables.load(a.cards, a.abilities)
 
 
-def _read(job: tuple[argparse.Namespace, int, Path, dict[str, Any]]) -> Tally:
-    a, n, idx_path, row = job
+def _read(job: tuple[argparse.Namespace, int, store.Row]) -> Tally:
+    a, n, row = job
     try:
-        return check_game(a, n, idx_path.parent.name, row["g"], frame_at(idx_path, row))
+        return check_game(a, n, row.worker, row.g, frame_at(row))
     except Exception as e:  # noqa: BLE001 - one bad game is a fault of that game, and the run is read on
         t = Tally(a.show)
         t.note(f"the game was not read: {type(e).__name__}: {re.sub(r'[0-9]+', '#', str(e))[:120]}",
-               f"{idx_path.parent.name} g{row['g']}: {str(e)[:200]}")
+               f"{row.worker} g{row.g}: {str(e)[:200]}")
         return t
 
 
 def whole_games(run: Path) -> Iterator[list[dict[str, Any]]]:
     """The games of a run the self-test stands on: a game the reader refuses is reported by the checks and shows
     nothing of a weakened one."""
-    for idx_path, row in rows(run):
+    for row in store.rows(run, by_worker=True):
         try:
-            records = frame_at(idx_path, row)
+            records = frame_at(row)
             for s in range(len(records[0]["players"])):
                 seat_input(records, s)
         except Exception:  # noqa: BLE001 - reported by `_read`
@@ -1872,7 +1856,7 @@ def whole_games(run: Path) -> Iterator[list[dict[str, Any]]]:
 
 def tallies(a: argparse.Namespace) -> Iterator[Tally]:
     """The tally of each game of the run, in the run's order, over `--jobs` processes."""
-    jobs = [(a, n, idx_path, row) for n, (idx_path, row) in enumerate(rows(a.run), 1) if not a.games or n <= a.games]
+    jobs = [(a, n, row) for n, row in enumerate(store.rows(a.run, by_worker=True), 1) if not a.games or n <= a.games]
     if a.jobs <= 1 or len(jobs) <= 1:
         yield from map(_read, jobs)
         return

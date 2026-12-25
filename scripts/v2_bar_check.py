@@ -1431,13 +1431,13 @@ def _begin(a: argparse.Namespace) -> None:
                   faces=Faces.load(a.cards) if a.self_test or lines & {"words", "writer"} else None)
 
 
-def _read(job: tuple[Path, dict[str, Any], bool]) -> tuple[dict[str, Found] | None, dict[str, Found], str | None]:
+def _read(job: tuple[store.Row, bool]) -> tuple[dict[str, Found] | None, dict[str, Found], str | None]:
     """The lines of one game, what the self-test finds in it where the job asks for that, and why the game did not
     read, where it did not."""
-    idx, row, weaken = job
-    where = f"{idx.parent.parent.parent.name}/{idx.parent.name} g{row['g']}"
+    row, weaken = job
+    where = f"{row.run}/{row.worker} g{row.g}"
     try:
-        records = F.frame_at(idx, row)
+        records = F.frame_at(row)
         found = read_game(records, where, _STATE["lines"], _STATE["tables"], _STATE["faces"], _STATE["every"])
         return found, self_test_game(records, where, _STATE["tables"], _STATE["faces"]) if weaken else {}, None
     except Exception as e:  # noqa: BLE001 - one bad game is a fault of that game, and the runs are read on
@@ -1473,8 +1473,8 @@ def main() -> int:
               "public facts reach no field (contract/public_facts.yaml)")
     if not a.runs:
         return 1 if failed else 0 if a.engine_source else 3
-    jobs = [(*j, a.self_test and i < a.self_test_games) for run in a.runs
-            for i, j in enumerate(itertools.islice(F.rows(run), a.games or None))]
+    jobs = [(row, a.self_test and i < a.self_test_games) for run in a.runs
+            for i, row in enumerate(itertools.islice(store.rows(run, by_worker=True), a.games or None))]
     found = {ln: Found() for ln in a.only.split(",")}
     weak: dict[str, Found] = {}
     unread = []

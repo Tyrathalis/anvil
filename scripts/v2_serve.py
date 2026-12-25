@@ -44,10 +44,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import zstandard
-
 from anvil.v2 import contract as C
-from anvil.v2 import serve, transport
+from anvil.v2 import serve, store, transport
 from anvil.v2.pb import wire_pb2 as pb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -75,21 +73,13 @@ class Replay:
 
     def __init__(self, run: str | Path):
         self.checkpoint = f"replay:{Path(run).name}"
-        self.where: dict[int, tuple[Path, dict[str, Any]]] = {}
-        for idx in sorted(Path(run).glob("workers/*/v2.idx.jsonl")):
-            for line in idx.read_text().splitlines():
-                row = json.loads(line)
-                self.where[row["g"]] = (idx.with_name("v2.zst"), row)
+        self.where = {row.g: row for row in store.rows(run)}
         self.games: dict[str, _Replayed] = {}
         self.stats: Counter = Counter()
         self.faults: Counter = Counter()
 
     def _lines(self, g: int) -> list[bytes]:
-        path, row = self.where[g]
-        with open(path, "rb") as f:
-            f.seek(row["off"])
-            raw = zstandard.ZstdDecompressor().decompress(f.read(row["clen"]), max_output_size=row["rlen"] + 1)
-        return raw.splitlines(keepends=True)
+        return store.read_raw(self.where[g]).splitlines(keepends=True)
 
     def open(self, game_id: str, game_record: bytes) -> None:
         g = json.loads(game_record)["g"]
