@@ -5,6 +5,7 @@ unrounded statistic. `scripts/read_arms.py` resolves a launch's own run director
 one. `scripts/read_lib.sh` makes a failed report step fail the script.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -13,6 +14,7 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
@@ -506,8 +508,6 @@ def test_the_seed_manifest_is_checked(tmp_path, monkeypatch):
     monkeypatch.setattr(acr, "REPO", tmp_path)
     (tmp_path / "data/pool").mkdir(parents=True)
     (tmp_path / "data/pool/p.txt").write_text("a.dck\tb.dck\n")
-    import hashlib
-
     good = hashlib.sha256(b"a.dck\tb.dck\n").hexdigest()
     acr.check_seeds("x", {"gen": {"seed_base": 1, "pairs": "data/pool/p.txt", "sha256": good}, "flags": "-search"})
     for bad, match in (({"gen": {"seed_base": "1"}}, "integer"), ({"gen": {"sha256": "abc"}}, "64 hex"),
@@ -540,8 +540,6 @@ CLOSED_ARMS = pytest.mark.parametrize(("name", "rules"), [("v2-lookahead-pilot",
 
 @CLOSED_ARMS
 def test_a_closed_arms_fixture_is_its_file_before_the_fill(name, rules):
-    import yaml
-
     pre = yaml.safe_load((REPO / f"tests/fixtures/{name}.prerun.yaml").read_text())
     closed = yaml.safe_load((REPO / f"docs/data/arms/{name}.yaml").read_text())
     assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"] and len(pre["rules"]) == rules
@@ -663,18 +661,20 @@ def test_the_seed_manifest_checks_a_tables_hashes(tmp_path, monkeypatch):
         acr.check_seeds("x", {"abilities": {"path": "p", "sha256": {}}})
 
 
+def _write_arm(tmp_path: Path, arm: dict) -> None:
+    (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+
+
 def _pilot_close(tmp_path: Path, keep: set[str], fill=None) -> dict:
     """The pilot's arm file under tmp_path with every read but `keep` omitted, and `fill` applied to the reads."""
-    import yaml
-
     arm = yaml.safe_load(PILOT.read_text())
     for r in arm["reads"]:
         if r["id"] not in keep:
             r["omitted"] = "its condition did not hold"
         if fill and r["id"] in fill:
             r.update(fill[r["id"]])
-    (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    _write_arm(tmp_path, arm)
     return arm
 
 
@@ -690,8 +690,6 @@ def _close(monkeypatch, *flags) -> int:
 def _verified(root: Path, runs: list[str], sha: str, name: str, role: str = "plain") -> str:
     """A completion record, as the drivers write it, over `runs`: its manifest, and a passing verify report of
     those runs in `role`."""
-    import hashlib
-
     ver = root / f"data/runs/{name}.verify.json"
     ver.write_text(json.dumps({"ok": True, "problems": [], "arm": role, "runs": {Path(r).name: {} for r in runs}}))
     man = root / f"data/runs/{name}.manifest.json"
@@ -707,10 +705,6 @@ def _verified(root: Path, runs: list[str], sha: str, name: str, role: str = "pla
 def _applicable(monkeypatch, required: dict[str, bool], expect: dict, digests: dict | None = None) -> None:
     """The pilot's evidence, as lookahead_reads.pilot_applicability reads it, replaced for a close test: the recall
     the decision verified is the file on disk as it is when the close reads it, unless `digests` names another."""
-    import hashlib
-
-    import yaml
-
     ids = [r["id"] for r in yaml.safe_load(PILOT.read_text())["reads"]]
 
     def ev(*a, **k):
@@ -736,7 +730,9 @@ def _lift_fill(tmp_path: Path):
     return a, b, va, vb, fill, evidence
 
 
-def _held(capsys) -> list[str]:
+def _strict_held(monkeypatch, capsys) -> list[str]:
+    """The strict close's HELD lines."""
+    _close(monkeypatch, "--strict")
     return [x for x in capsys.readouterr().err.splitlines() if x.startswith("HELD")]
 
 
@@ -774,16 +770,13 @@ def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys
                            "side a's arms serve"),
                           ({}, None)):
         _pilot_close(tmp_path, keep, {**fill, "la-lift": {**fill["la-lift"], **change}})
-        _close(monkeypatch, "--strict")
-        held = _held(capsys)
+        held = _strict_held(monkeypatch, capsys)
         assert held == [] if match is None else any(match in x for x in held), (match, held)
     # a list that is exactly the files a side played under passes the check of its arms (a pooled side over two
     # files of one network: the second round's first-step read)
     listed = {**fill["la-lift"]["expect"], "a_ckpt_sha256": ["a" * 64]}
     assert acr.verified_problems({"id": "la-lift", **fill["la-lift"], "expect": listed}) == []
     # two files on one side pass only as one network: read from disk, one state dict and one serving config
-    import hashlib
-
     import torch
 
     def ckpt(name, w, alloc, arch="x"):
@@ -809,8 +802,7 @@ def test_the_strict_close_pins_each_reads_identity(tmp_path, monkeypatch, capsys
         old = (tmp_path / "data/runs" / f).read_text()
         (tmp_path / "data/runs" / f).write_text(json.dumps({"ok": False}))
         _pilot_close(tmp_path, keep, fill)
-        _close(monkeypatch, "--strict")
-        assert any("changed or is gone" in x for x in _held(capsys)), f
+        assert any("changed or is gone" in x for x in _strict_held(monkeypatch, capsys)), f
         (tmp_path / "data/runs" / f).write_text(old)
 
 
@@ -823,33 +815,27 @@ def test_the_strict_close_refuses_what_the_evidence_does_not_say(tmp_path, monke
     rev = {"a": b, "b": a, "verified": {"a": [vb], "b": [va]},
            "expect": {**fill["la-lift"]["expect"], "a_role": "plain", "b_role": "searched"}}
     _pilot_close(tmp_path, keep, {**fill, "la-lift": rev})
-    _close(monkeypatch, "--strict")
-    held = _held(capsys)
+    held = _strict_held(monkeypatch, capsys)
     assert any("la-lift: side a is not the evidence's a side" in x for x in held)
     assert any("its expect's a_role is 'plain', the evidence's 'searched'" in x for x in held)
     # a recall without an identity, and one of other runs
     (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95}}))
     _pilot_close(tmp_path, keep, {**fill, "la-gen-recall": {"report": "data/runs/recall.json", "expect": {}}})
-    _close(monkeypatch, "--strict")
-    assert any("la-gen-recall: data/runs/recall.json carries no identity" in x for x in _held(capsys))
+    assert any("la-gen-recall: data/runs/recall.json carries no identity" in x for x in _strict_held(monkeypatch, capsys))
     (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95},
                                                                 "identity": {"runs": b, "seed_bases": [20270501]}}))
     _pilot_close(tmp_path, keep, {**fill, "la-gen-recall": {**fill["la-gen-recall"], "expect": {"seed_bases": [20270501], "runs": b}}})
-    _close(monkeypatch, "--strict")
-    assert any("la-gen-recall: its report's identity has runs" in x for x in _held(capsys))
+    assert any("la-gen-recall: its report's identity has runs" in x for x in _strict_held(monkeypatch, capsys))
     # an empty omission, a read omitted that the evidence calls for, and one on file it does not
     _pilot_close(tmp_path, keep, {**fill, "la-lift-pooled": {"omitted": " "}})
     (tmp_path / "data/runs/recall.json").write_text(json.dumps({"stats": {"weighted_recall": 0.95},
                                                                 "identity": {"runs": a, "seed_bases": [20270501]}}))
-    _close(monkeypatch, "--strict")
-    assert any("la-lift-pooled: omitted with no reason" in x for x in _held(capsys))
+    assert any("la-lift-pooled: omitted with no reason" in x for x in _strict_held(monkeypatch, capsys))
     _applicable(monkeypatch, {"la-lift": True, "la-gen-recall": True, "la-t2-recall": True}, evidence)
     _pilot_close(tmp_path, keep, fill)
-    _close(monkeypatch, "--strict")
-    assert any("la-t2-recall: omitted, and the evidence calls for it" in x for x in _held(capsys))
+    assert any("la-t2-recall: omitted, and the evidence calls for it" in x for x in _strict_held(monkeypatch, capsys))
     _applicable(monkeypatch, {"la-lift": True}, evidence)
-    _close(monkeypatch, "--strict")
-    assert any("la-gen-recall: on file, and the evidence does not call for it" in x for x in _held(capsys))
+    assert any("la-gen-recall: on file, and the evidence does not call for it" in x for x in _strict_held(monkeypatch, capsys))
 
 
 def test_a_held_strict_close_publishes_nothing(tmp_path, monkeypatch, capsys):
@@ -899,9 +885,7 @@ def test_the_strict_close_on_the_pilots_own_evidence(tmp_path, monkeypatch, caps
     for r in arm["reads"]:
         if r["id"] not in fill:
             r["omitted"] = ev["required"][r["id"]][1]
-    import yaml
-
-    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    _write_arm(tmp_path, arm)
     _close(monkeypatch, "--strict")
     out, err = capsys.readouterr()
     assert [x for x in err.splitlines() if x.startswith("HELD")] == [], err
@@ -913,8 +897,6 @@ def _evidence_close(w, ev: dict, tmp_path: Path) -> dict:
     """The pilot's arm file filled from its evidence as the closing session fills it: each read the evidence
     calls for with its runs, completion records and whole identity, every other omitted with the evidence's
     reason."""
-    import yaml
-
     pilot = "data/runs/lookahead-pilot"
     rel = lambda p: str(Path(p).resolve().relative_to(tmp_path.resolve()))  # noqa: E731
     recs = {"la-lift": ([f"{pilot}/gen/search.done.json"], [f"{pilot}/gen/plain.done.json"])}
@@ -938,15 +920,8 @@ def _evidence_close(w, ev: dict, tmp_path: Path) -> dict:
             path = (w.reads / "h2h-report.json") if rid == "la-h2h" else (
                 w.gen / "recall.json" if rid == "la-gen-recall" else w.shake / f"{rid.split('-')[1]}.json")
             r.update(report=rel(path), expect=json.loads(path.read_text())["identity"])
-    (tmp_path / "docs/data/arms").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
+    _write_arm(tmp_path, arm)
     return arm
-
-
-def _write_arm(tmp_path: Path, arm: dict) -> None:
-    import yaml
-
-    (tmp_path / "docs/data/arms" / PILOT_CLOSED.name).write_text(yaml.safe_dump(arm, sort_keys=False))
 
 
 def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeypatch, capsys):
@@ -970,24 +945,21 @@ def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeyp
         "la-T025-plain", "la-T025-shakedown", "la-T05-plain", "la-T05-shakedown", "la-gen-recall", "la-h2h",
         "la-lift", "la-precon"]
     arm = _evidence_close(w, ev, tmp_path)
-    _close(monkeypatch, "--strict")
-    assert _held(capsys) == []
+    assert _strict_held(monkeypatch, capsys) == []
     # an alternate head to head report of the same identity, zero games scored at 0.99: not the verified file
     alt = json.loads((w.reads / "h2h-report.json").read_text())
     lr.write_json(tmp_path / "alt-h2h.json", {**alt, "games_scored": 0, "a_score": 0.99, "se": 0.0, "t_vs_half": 9.0})
     bad = copy.deepcopy(arm)
     next(r for r in bad["reads"] if r["id"] == "la-h2h")["report"] = "alt-h2h.json"
     _write_arm(tmp_path, bad)
-    _close(monkeypatch, "--strict")
-    assert any("la-h2h: alt-h2h.json is not the report the decision verified" in x for x in _held(capsys))
+    assert any("la-h2h: alt-h2h.json is not the report the decision verified" in x for x in _strict_held(monkeypatch, capsys))
     # an alternate recall of 0.01 that leaves its statistic unread
     rec = json.loads((w.gen / "recall.json").read_text())
     lr.write_json(tmp_path / "alt-recall.json", {**rec, "stats": {}, "stats_unread": {"weighted_recall": "x"}})
     bad = copy.deepcopy(arm)
     next(r for r in bad["reads"] if r["id"] == "la-gen-recall")["report"] = "alt-recall.json"
     _write_arm(tmp_path, bad)
-    _close(monkeypatch, "--strict")
-    held = _held(capsys)
+    held = _strict_held(monkeypatch, capsys)
     assert any("leaves ['weighted_recall'] unread" in x for x in held)
     assert any("la-gen-recall: alt-recall.json is not the report the decision verified" in x for x in held)
     # every read omitted with a reason
@@ -995,16 +967,14 @@ def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeyp
     for r in bad["reads"]:
         r["omitted"] = "not run"
     _write_arm(tmp_path, bad)
-    _close(monkeypatch, "--strict")
-    assert any("la-lift: omitted, and the evidence calls for it" in x for x in _held(capsys))
+    assert any("la-lift: omitted, and the evidence calls for it" in x for x in _strict_held(monkeypatch, capsys))
     # the lift without its bases and its records: the legacy pairing is not the registered read
     bad = copy.deepcopy(arm)
     lift = next(r for r in bad["reads"] if r["id"] == "la-lift")
     lift.pop("seed_bases")
     lift.pop("verified")
     _write_arm(tmp_path, bad)
-    _close(monkeypatch, "--strict")
-    held = _held(capsys)
+    held = _strict_held(monkeypatch, capsys)
     assert any("la-lift: its seed bases None are not the registered [20270501]" in x for x in held)
     assert any("la-lift: it names no completion records" in x for x in held)
     # a generation run's queue changed after its completion
@@ -1012,8 +982,7 @@ def test_the_strict_close_stands_on_the_decisions_own_evidence(tmp_path, monkeyp
     rd = Path(w.searched[0])
     m = json.loads((rd / "run.json").read_text())
     (rd / "run.json").write_text(json.dumps({**m, "queue": {"group": "another"}}))
-    _close(monkeypatch, "--strict")
-    assert any("the pilot's evidence does not read" in x for x in _held(capsys))
+    assert any("the pilot's evidence does not read" in x for x in _strict_held(monkeypatch, capsys))
 
 
 def test_the_packet_names_each_arms_crashes_and_its_servers_model_errors(tmp_path, monkeypatch):

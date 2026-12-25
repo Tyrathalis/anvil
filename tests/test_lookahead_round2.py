@@ -23,7 +23,7 @@ import arm_close_report as acr  # noqa: E402
 import lookahead_reads as lr  # noqa: E402
 from _pilot_world import sha  # noqa: E402
 from _round2_world import ARM, Round2World, pilot_world, round2_seeds  # noqa: E402
-from test_lookahead_reads import FAKE_PY, GOOD_LOG, WANT, _searched  # noqa: E402
+from test_lookahead_reads import FAKE_PY, GOOD_LOG, WANT, _searched, driver_box  # noqa: E402
 
 STATE_DIGEST = lr.state_digest  # the real one: Round2World gives its text checkpoints stand-in digests
 SERVING_CONFIG = lr.serving_config  # likewise
@@ -1127,17 +1127,7 @@ def _box(tmp_path: Path) -> dict:
     and the round's values as `round-env` prints them; the environment a driver runs in."""
     (tmp_path / "fake.py").write_text(R2_FAKE)
     (tmp_path / "base.py").write_text(FAKE_PY)
-    (tmp_path / "data/runs").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "f.jar").write_text("jar")
-    forge = tmp_path / "forge"
-    for repo in (tmp_path, forge):
-        repo.mkdir(exist_ok=True)
-        if not (repo / ".git").exists():
-            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-            subprocess.run([*git, "init", "-q"], check=True)
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-    head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
-    (tmp_path / "f.commit").write_text(head)
+    forge = driver_box(tmp_path)
     for f in ("T05.pt", "ref.pt", "R2.pt"):
         (tmp_path / f).write_text(f)
     digest = lambda name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()  # noqa: E731
@@ -1145,7 +1135,7 @@ def _box(tmp_path: Path) -> dict:
     rnd = lr.round_of(ARM, {
         "dir": "data/runs/lookahead-round2",
         "names": {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd", "smoke": "l2smoke"},
-        "jar": {"path": "f.jar", "sha256": digest("f.jar"), "fork_commit": head.strip()},
+        "jar": {"path": "f.jar", "sha256": digest("f.jar"), "fork_commit": (tmp_path / "f.commit").read_text().strip()},
         "teacher": {"tag": "T05", "path": "T05.pt", "sha256": digest("T05.pt")},
         "reference": {"tag": "405", "path": "ref.pt", "sha256": digest("ref.pt")},
         "first_step": {"arm": lr.PILOT_ARM, "read": "la-T05-plain", "dose": "T05", "sha256": digest("T05.pt")},

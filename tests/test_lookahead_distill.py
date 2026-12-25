@@ -11,6 +11,7 @@ import math
 import pytest
 import torch
 
+from anvil.training import lookahead_data as ld
 from anvil.training.dataset import collate
 from anvil.training.lookahead_distill import (
     DATA_KEYS,
@@ -54,6 +55,7 @@ from anvil.training.lookahead_distill import (
     top_in_s,
 )
 from anvil.training.lookahead_loss import lookahead_loss
+from tests import test_lookahead_data as _data
 from tests._tiny import example, tiny_net
 from tests.test_lookahead_loss import _restore_determinism, every_factor_batch  # noqa: F401
 
@@ -706,7 +708,6 @@ def test_the_placebo_permutation_runs_on_the_batchs_device():
 
 
 def test_the_seam_fits_the_data_modules_signatures():
-    ld = pytest.importorskip("anvil.training.lookahead_data")
     cfg = {"embed": "e", "surface_tasks": "surf_one"}
     # the factory, as data_batches calls it for each split
     for split in ("train", "dev"):
@@ -724,20 +725,8 @@ def test_the_seam_fits_the_data_modules_signatures():
         data_batches("dev", cfg, None, 8, 0, runs=["run"], stores="s:0", workerz=(0, 0, 0))
 
 
-try:  # the data module's fixture: two games of the 12-05 read, as a run and as a store
-    import tests.test_lookahead_data as _data  # pyright: ignore[reportMissingImports]
-
-    DATA_FIXTURE, embed, store = _data.FIXTURE, _data.embed, _data.store
-except ImportError:
-    DATA_FIXTURE = None
-
-    @pytest.fixture
-    def embed():
-        pytest.skip("anvil.training.lookahead_data and its fixture are not here")
-
-    @pytest.fixture
-    def store():
-        pytest.skip("anvil.training.lookahead_data and its fixture are not here")
+# the data module's fixture: two games of the 12-05 read, as a run and as a store
+DATA_FIXTURE, embed, store = _data.FIXTURE, _data.embed, _data.store
 
 
 def test_the_development_pass_is_finite_and_reads_each_window_once(embed, store):
@@ -1210,7 +1199,6 @@ def fixture_net(seed: int = 0):
 
 
 def test_a_fit_and_an_evaluation_run_on_the_data_modules_batches(embed, store, tmp_path):
-    ld = pytest.importorskip("anvil.training.lookahead_data")
     cfg = {"embed": embed, "surface_tasks": ""}
     kw: dict = dict(runs=[str(DATA_FIXTURE)], stores=f"{store}:0", workers=(0, 0, 0))
     dev = ld.batches("dev", cfg, None, 64, 0, **kw)  # the module's DevPass itself, not through the seam

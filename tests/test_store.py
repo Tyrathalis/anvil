@@ -53,11 +53,8 @@ def _frame_records(g, seed, n_decisions=3, with_end=True):
     return recs
 
 
-def _write_worker(wdir: Path, frames: list[list[dict]], truncate_last=False):
+def _append_frames(obs_path: Path, idx_path: Path, frames: list[list[dict]]):
     """Append frames the way Obs.java does: independent zstd frames + idx lines."""
-    wdir.mkdir(parents=True)
-    obs_path = wdir / "obs.zst"
-    idx_path = wdir / "obs.idx.jsonl"
     cctx = zstandard.ZstdCompressor(level=3)
     offset = 0
     with open(obs_path, "wb") as f, open(idx_path, "w") as idx:
@@ -65,39 +62,21 @@ def _write_worker(wdir: Path, frames: list[list[dict]], truncate_last=False):
             raw = "".join(json.dumps(r) + "\n" for r in recs).encode()
             frame = cctx.compress(raw)
             f.write(frame)
-            g = recs[0]["g"]
-            idx.write(
-                json.dumps(
-                    {
-                        "g": g,
-                        "off": offset,
-                        "clen": len(frame),
-                        "rlen": len(raw),
-                        "seed": recs[0]["seed"],
-                        "recs": len(recs),
-                    }
-                )
-                + "\n"
-            )
+            idx.write(json.dumps({"g": recs[0]["g"], "off": offset, "clen": len(frame), "rlen": len(raw),
+                                  "seed": recs[0]["seed"], "recs": len(recs)}) + "\n")
             offset += len(frame)
-        if truncate_last:
-            # simulate a JVM death mid-frame: orphan bytes past the last idx entry
+
+
+def _write_worker(wdir: Path, frames: list[list[dict]], truncate_last=False):
+    wdir.mkdir(parents=True)
+    _append_frames(wdir / "obs.zst", wdir / "obs.idx.jsonl", frames)
+    if truncate_last:
+        # simulate a JVM death mid-frame: orphan bytes past the last idx entry
+        with open(wdir / "obs.zst", "ab") as f:
             f.write(b"\x28\xb5\x2f\xfd partial")
-    with open(wdir / "games.jsonl", "w") as f:
-        for recs in frames:
-            f.write(
-                json.dumps(
-                    {
-                        "i": recs[0]["g"],
-                        "seed": recs[0]["seed"],
-                        "status": "won",
-                        "winner": "P0",
-                        "turns": 9,
-                        "ms": 1234,
-                    }
-                )
-                + "\n"
-            )
+    (wdir / "games.jsonl").write_text("".join(
+        json.dumps({"i": recs[0]["g"], "seed": recs[0]["seed"], "status": "won", "winner": "P0", "turns": 9, "ms": 1234})
+        + "\n" for recs in frames))
 
 
 def _make_run(tmp_path: Path, frames_by_worker: list[list[list[dict]]]) -> Path:
@@ -180,42 +159,21 @@ def test_reask_consecutive_priority_decs(tmp_path):
         {"e": 2, "sa": "Arcane Signet - cast", "kind": "spell"},
         {"e": 3, "sa": "Plains - land", "kind": "land"},
     ]
+    header, end = _frame_records(0, 11, n_decisions=0)
+
+    def dec(s, opts):
+        return {"k": "dec", "s": s, "t": 3, "ph": "MAIN1", "p": 0, "m": "chooseSpellAbilityToPlay", "d": 10,
+                "obs": _obs(turn=3), "opts": opts}
+
     recs = [
-        {
-            "k": "game",
-            "sv": OBS_SCHEMA_VERSION,
-            "g": 0,
-            "seed": 11,
-            "fmt": "Commander",
-            "players": [{"name": "P0", "deck": "D0"}, {"name": "P1", "deck": "D1"}],
-        },
+        header,
         # vetoed attempt: full options, closed as a pass (ret null)
-        {
-            "k": "dec",
-            "s": 0,
-            "t": 3,
-            "ph": "MAIN1",
-            "p": 0,
-            "m": "chooseSpellAbilityToPlay",
-            "d": 10,
-            "obs": _obs(turn=3),
-            "opts": opts,
-        },
+        dec(0, opts),
         {"k": "ret", "s": 0, "v": None},
         # re-ask: fresh seq, vetoed candidate (e=2) removed, cast realized
-        {
-            "k": "dec",
-            "s": 1,
-            "t": 3,
-            "ph": "MAIN1",
-            "p": 0,
-            "m": "chooseSpellAbilityToPlay",
-            "d": 10,
-            "obs": _obs(turn=3),
-            "opts": [opts[0], opts[2]],
-        },
+        dec(1, [opts[0], opts[2]]),
         {"k": "ret", "s": 1, "v": {"e": 1, "sa": "Sol Ring - cast"}},
-        {"k": "end", "status": "won", "winner": 0, "turns": 9, "ms": 99},
+        end,
     ]
     run_dir = _make_run(tmp_path, [[recs]])
     (run_dir / "mu.jsonl").write_text(
@@ -258,62 +216,16 @@ def test_stale_ret_dropped():
 def test_undecodable_frame_quarantined(tmp_path):
     """A truncated frame (hard-capped game killed mid-write) is quarantined by
     validate and by games(skip_undecodable=True), never silently swallowed."""
-    import json
-
-    import pytest
-    import zstandard
-
     from anvil.store.castplan import validate
-    from anvil.store.trajectories import TrajectoryStore
 
-    cctx = zstandard.ZstdCompressor(level=3)
-    good = b"\n".join(
-        json.dumps(r).encode()
-        for r in [
-            {
-                "k": "game",
-                "sv": OBS_SCHEMA_VERSION,
-                "g": 0,
-                "seed": 1,
-                "fmt": "Commander",
-                "players": [{"name": "A", "deck": "d1"}, {"name": "B", "deck": "d2"}],
-            },
-            {"k": "end", "status": "won", "winner": 0, "turns": 9, "ms": 1},
-        ]
-    )
-    frame_good = cctx.compress(good)
-    frame_bad = frame_good[: len(frame_good) // 2]  # truncated mid-frame
-
-    blob = frame_good + frame_bad
-    (tmp_path / "obs-0000.zst").write_bytes(blob)
+    raw = "".join(json.dumps(r) + "\n" for r in _frame_records(0, 1, n_decisions=0)).encode()
+    good = zstandard.ZstdCompressor(level=3).compress(raw)
+    bad = good[: len(good) // 2]  # truncated mid-frame
+    (tmp_path / "obs-0000.zst").write_bytes(good + bad)
     (tmp_path / "manifest.json").write_text(json.dumps({"run_id": "t", "games": 2}))
-    with open(tmp_path / "index.jsonl", "w") as f:
-        f.write(
-            json.dumps(
-                {
-                    "g": 0,
-                    "file": "obs-0000.zst",
-                    "off": 0,
-                    "clen": len(frame_good),
-                    "rlen": len(good),
-                    "recs": 2,
-                }
-            )
-            + "\n"
-        )
-        f.write(
-            json.dumps(
-                {
-                    "g": 1,
-                    "file": "obs-0000.zst",
-                    "off": len(frame_good),
-                    "clen": len(frame_bad),
-                    "rlen": 999,
-                    "recs": 2,
-                }
-            )
-            + "\n"
-        )
+    (tmp_path / "index.jsonl").write_text("".join(
+        json.dumps({"g": g, "file": "obs-0000.zst", "off": off, "clen": clen, "rlen": rlen, "recs": 2}) + "\n"
+        for g, off, clen, rlen in ((0, 0, len(good), len(raw)), (1, len(good), len(bad), 999))))
 
     store = TrajectoryStore(tmp_path)
     with pytest.raises(Exception):
@@ -448,30 +360,8 @@ def _write_fork_worker(wdir: Path, frames: list[list[dict]], labels: list[dict])
     """obs-forks.zst + sidecar + labels.jsonl, plus DECOY mainline files with
     pseudo-winner outcomes that a forks ingest must never touch."""
     _write_worker(wdir, [_frame_records(0, 11)])  # decoy mainline frame
-    cctx = zstandard.ZstdCompressor(level=3)
-    offset = 0
-    with open(wdir / "obs-forks.zst", "wb") as f, open(wdir / "obs-forks.idx.jsonl", "w") as idx:
-        for recs in frames:
-            raw = "".join(json.dumps(r) + "\n" for r in recs).encode()
-            frame = cctx.compress(raw)
-            f.write(frame)
-            idx.write(
-                json.dumps(
-                    {
-                        "g": recs[0]["g"],
-                        "off": offset,
-                        "clen": len(frame),
-                        "rlen": len(raw),
-                        "seed": recs[0]["seed"],
-                        "recs": len(recs),
-                    }
-                )
-                + "\n"
-            )
-            offset += len(frame)
-    with open(wdir / "labels.jsonl", "w") as f:
-        for row in labels:
-            f.write(json.dumps(row) + "\n")
+    _append_frames(wdir / "obs-forks.zst", wdir / "obs-forks.idx.jsonl", frames)
+    (wdir / "labels.jsonl").write_text("".join(json.dumps(row) + "\n" for row in labels))
 
 
 def _label_row(pg, fp, tt, w, draw=0, crash=0):

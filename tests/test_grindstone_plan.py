@@ -43,6 +43,17 @@ def _curation(tmp_path, rows):
     return p
 
 
+def _mapped_row(store, g, **over):
+    """A curation row with every key a report or an evaluation set reads."""
+    return {"store": store, "g": g, "seed": 1, "crash_from_turn": 9, "v_before": 0.8, "drop": 0.5, "peak_turn": 7,
+            "model_seat": 1, "decks": ["dc-a", "dc-b"], **over}
+
+
+def _drill_lines(manifest):
+    """The first arm's drill file without its comments."""
+    return [ln for ln in open(manifest["arms"][0]["drillfile"]) if not ln.startswith("#")]
+
+
 def _plan(curation, out, **kw):
     defaults = dict(
         curation=curation,
@@ -95,8 +106,7 @@ def test_plan_turn_offset_clamps(tmp_path, src_arm):
     rows = [{"store": src_arm.name, "g": 0, "seed": 1, "crash_from_turn": 2}]
     out = tmp_path / "plan"
     m = _plan(_curation(tmp_path, rows), out, k=8, turn_offset=-5)
-    lines = [ln for ln in open(m["arms"][0]["drillfile"]) if not ln.startswith("#")]
-    assert lines == ["0 1\n"]  # 2-5 clamps to 1, never 0 or negative
+    assert _drill_lines(m) == ["0 1\n"]  # 2-5 clamps to 1, never 0 or negative
 
 
 def test_plan_peak_anchor(tmp_path, src_arm):
@@ -104,8 +114,7 @@ def test_plan_peak_anchor(tmp_path, src_arm):
     out = tmp_path / "plan"
     m = _plan(_curation(tmp_path, rows), out, anchor="peak", turn_offset=-1)
     assert m["anchor"] == "peak" and m["turn_offset"] == -1
-    lines = [ln for ln in open(m["arms"][0]["drillfile"]) if not ln.startswith("#")]
-    assert lines == ["3 7\n"]  # peak 8 - 1, crash turn ignored
+    assert _drill_lines(m) == ["3 7\n"]  # peak 8 - 1, crash turn ignored
 
 
 def test_plan_rejects_non_alnum_tag(tmp_path, src_arm):
@@ -139,39 +148,9 @@ def _label(i, tt, w, draw=0, crash=0):
 def test_report_aggregates_and_supersedes(tmp_path, src_arm):
     store = src_arm.name
     rows = [
-        {
-            "store": store,
-            "g": 5,
-            "seed": 1,
-            "crash_from_turn": 9,
-            "v_before": 0.8,
-            "drop": 0.5,
-            "peak_turn": 7,
-            "model_seat": 1,
-            "decks": ["dc-a", "dc-b"],
-        },
-        {
-            "store": store,
-            "g": 7,
-            "seed": 2,
-            "crash_from_turn": 13,
-            "v_before": 0.7,
-            "drop": 0.4,
-            "peak_turn": 11,
-            "model_seat": 1,
-            "decks": ["dc-a", "dc-c"],
-        },
-        {
-            "store": store,
-            "g": 9,
-            "seed": 3,
-            "crash_from_turn": 4,
-            "v_before": 0.6,
-            "drop": 0.3,
-            "peak_turn": 2,
-            "model_seat": 1,
-            "decks": ["dc-a", "dc-d"],
-        },
+        _mapped_row(store, 5),
+        _mapped_row(store, 7, seed=2, crash_from_turn=13, v_before=0.7, drop=0.4, peak_turn=11, decks=["dc-a", "dc-c"]),
+        _mapped_row(store, 9, seed=3, crash_from_turn=4, v_before=0.6, drop=0.3, peak_turn=2, decks=["dc-a", "dc-d"]),
     ]
     out = tmp_path / "plan"
     _plan(_curation(tmp_path, rows), out)
@@ -206,19 +185,7 @@ def test_report_tag_isolates_sweep_arms(tmp_path, src_arm):
     untagged (and other-tag) runs of the same store would otherwise
     supersede this arm's labels per game."""
     store = src_arm.name
-    rows = [
-        {
-            "store": store,
-            "g": 5,
-            "seed": 1,
-            "crash_from_turn": 9,
-            "v_before": 0.8,
-            "drop": 0.5,
-            "peak_turn": 7,
-            "model_seat": 1,
-            "decks": ["dc-a", "dc-b"],
-        }
-    ]
+    rows = [_mapped_row(store, 5)]
     out = tmp_path / "plan"
     _plan(_curation(tmp_path, rows), out, tag="o2", turn_offset=-2)
 
@@ -334,8 +301,7 @@ def test_plan_consumes_selection(tmp_path, src_arm):
     sel = tmp_path / "sel" / "selection.jsonl"
     assert [json.loads(l)["drill_turn"] for l in sel.open()] == [11]
     m = _plan(sel, tmp_path / "plan", anchor="selected")
-    lines = [ln for ln in open(m["arms"][0]["drillfile"]) if not ln.startswith("#")]
-    assert lines == ["5 11\n"]  # the selected turn, not crash or peak
+    assert _drill_lines(m) == ["5 11\n"]  # the selected turn, not crash or peak
 
 
 def test_evalset_stratifies_and_holds_out(tmp_path, src_arm):
@@ -343,36 +309,9 @@ def test_evalset_stratifies_and_holds_out(tmp_path, src_arm):
     # 6 mapped drills: 2 winnable (7/8), 2 lost (0/8), 2 coin (4/8).
     rows, drills = [], []
     for g, wins in [(1, 7), (2, 7), (3, 0), (4, 0), (5, 4), (6, 4)]:
-        rows.append(
-            {
-                "store": store,
-                "g": g,
-                "seed": g,
-                "crash_from_turn": 10,
-                "v_before": 0.7,
-                "drop": 0.4,
-                "peak_turn": 8,
-                "model_seat": 1,
-                "decks": ["dc-a", "dc-b"],
-            }
-        )
-        drills.append(
-            {
-                "store": store,
-                "g": g,
-                "tt": 10,
-                "fired_t": 10,
-                "k": 8,
-                "model_wins": wins,
-                "n": 8,
-                "engine_crashes": 0,
-                "v_before": 0.7,
-                "drop": 0.4,
-                "crash_from_turn": 10,
-                "peak_turn": 8,
-                "deck": "dc-b",
-            }
-        )
+        state = {"crash_from_turn": 10, "v_before": 0.7, "drop": 0.4, "peak_turn": 8}
+        rows.append(_mapped_row(store, g, seed=g, **state))
+        drills.append({**_drill_row(store, g, 10, wins), "tt": 10, "k": 8, "engine_crashes": 0, "deck": "dc-b", **state})
     out = tmp_path / "plan"
     m = _plan(_curation(tmp_path, rows), out)
     (out / "drills.jsonl").write_text("".join(json.dumps(d) + "\n" for d in drills))

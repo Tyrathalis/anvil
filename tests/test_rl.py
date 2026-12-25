@@ -413,19 +413,12 @@ def test_share_guard_reads_median_and_spike_trips_own_guard(tmp_path):
     1.50 was spike-dominated (median 0.18; one step at sched_ce 543.5 vs a
     3.2 median — the decode-confidence blowup). The share guard reads the
     step median so it measures the bulk; the spike trips its own tripline."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     rows = [
         {"step": i, "kl_mu": 0.01, "sched_share": 0.18, "sched_ce": 3.2}
         for i in range(9)
     ]
     rows.append({"step": 9, "kl_mu": 0.01, "sched_share": 13.4, "sched_ce": 543.5})
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["mean"]["sched_share"] > 0.3  # the mean alone would halt
     assert rl["med"]["sched_share"] == 0.18
     # median under the bar: the share guard stays quiet
@@ -441,19 +434,12 @@ def test_seedlab_spike_guard_ported(tmp_path):
     blowup tripline ports to the surviving CE term — seedlab trains on a
     fixed certified batch, so a max/median blowup there is head divergence.
     The retired sched_ce guard no-ops on post-0086 rows (key absent)."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     rows = [
         {"step": i, "kl_mu": 0.01, "seedlab_share": 0.09, "seedlab_raw": 2.5}
         for i in range(9)
     ]
     rows.append({"step": 9, "kl_mu": 0.01, "seedlab_share": 0.09, "seedlab_raw": 410.0})
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["med"]["seedlab_raw"] == 2.5
     assert rl["spike"]["seedlab_raw_max"] == 410.0
     flags = guard_flags({}, rl, None, seedlab_share_max=0.3,
@@ -461,10 +447,7 @@ def test_seedlab_spike_guard_ported(tmp_path):
     assert len(flags) == 1 and "seedlab_raw_max" in flags[0], flags
     # under the mult: quiet
     rows[-1]["seedlab_raw"] = 40.0
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    assert guard_flags({}, _rl_summary(tmp_path), None, seedlab_share_max=0.3,
+    assert guard_flags({}, _summary(tmp_path, rows), None, seedlab_share_max=0.3,
                        seedlab_spike_mult=100.0) == []
 
 
@@ -480,17 +463,10 @@ def test_lab_memorize_guard_fires_on_probe2_numbers(tmp_path):
     ... 2.11 (median 0.84x, healthy) — quiet; probe5's paylab windows
     (median 0.54x, min 0.23x) — quiet under the median, would have fired
     under the min."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     probe2 = [1.683, 1.097, 0.713, 0.449, 0.282, 0.185]  # 4x the row values
     rows = [{"step": 833500 + 20 * i, "kl_mu": 0.01, "seedlab_raw_step": v,
              "paylab_raw_step": 0.9} for i, v in enumerate(probe2)]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["first"]["seedlab_raw_step"] == 1.683
     assert rl["lab_med"]["seedlab_raw_step"] == 0.713  # upper median of 6 (0.26x)
     flags = guard_flags({}, rl, None, lab_memorize_ratio=0.3,
@@ -502,18 +478,12 @@ def test_lab_memorize_guard_fires_on_probe2_numbers(tmp_path):
     paylab5 = [0.94, 0.61, 0.227, 0.55, 0.62, 0.48]
     rows = [{"step": 833500 + 20 * i, "kl_mu": 0.01, "seedlab_raw_step": v,
              "paylab_raw_step": p} for i, (v, p) in enumerate(zip(probe3, paylab5))]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    assert guard_flags({}, _rl_summary(tmp_path), None, lab_memorize_ratio=0.3,
+    assert guard_flags({}, _summary(tmp_path, rows), None, lab_memorize_ratio=0.3,
                        seedlab_calib_raw=2.67695, paylab_calib_raw=0.99872) == []
     # the follow term (ADR-0092) rides the same guard + its own share guard
     rows = [{"step": i, "kl_mu": 0.01, "follow_raw_step": 0.1, "follow_share": 0.4}
             for i in range(3)]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    flags = guard_flags({}, _rl_summary(tmp_path), None, lab_memorize_ratio=0.3,
+    flags = guard_flags({}, _summary(tmp_path, rows), None, lab_memorize_ratio=0.3,
                         follow_calib_raw=2.0, follow_share_max=0.15)
     assert any("follow_raw_step iteration-median" in fl for fl in flags), flags
     assert any("follow_share" in fl for fl in flags), flags
