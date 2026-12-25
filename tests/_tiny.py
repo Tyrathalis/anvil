@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import torch
 
 from anvil.policy.model import AnvilNet
@@ -22,7 +24,7 @@ class TinyCardEnc(torch.nn.Module):
         return self.fuse(self.emb((idx + 1).clamp(min=0, max=self.emb.num_embeddings - 1)))
 
 
-def tiny_net(seed: int = 0, cls=AnvilNet, **sizes):
+def tiny_net(seed: int = 0, cls: Any = AnvilNet, **sizes) -> Any:
     """A net of one layer, in training mode as it is built. `cls` is AnvilNet or a class with its arguments."""
     torch.manual_seed(seed)
     return cls(TinyCardEnc(), **{

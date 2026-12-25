@@ -7,6 +7,7 @@ from __future__ import annotations
 import inspect
 import json
 import math
+from typing import Any
 
 import pytest
 import torch
@@ -308,8 +309,8 @@ WINDOWS = [
 def eval_batch() -> dict:
     torch.manual_seed(4)
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    four = dict(cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]), cand_kind=i64([-1, 0, 1, 1]))
-    two = dict(cand_rows=i64([-1, 0]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0]))
+    four: dict[str, Any] = dict(cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]), cand_kind=i64([-1, 0, 1, 1]))
+    two: dict[str, Any] = dict(cand_rows=i64([-1, 0]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0]))
     batch = collate([*(example("priority", **four) for _ in range(6)), example("priority", **two), example("priority", **two),
                      example("mull_keep", bool_label=i64(1))])
     s = torch.zeros(9, 4, dtype=torch.bool)
