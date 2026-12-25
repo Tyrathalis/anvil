@@ -1072,3 +1072,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **An independent review of the results and of the last commit** (an Opus instance, read-only) found nothing that holds the pin or the label games. Two of its findings were checked again here and are new items. The reader drops the heuristic's use of a card when its replay fails and keeps every time it passed the card over, which must be settled before the first fit (`O-221`). New targets for a copied spell are asked of the served seat alone (`O-222`).
   - It did not read the whole diff of version 7 line by line, and says so.
   - **Surprised:** seat-games were counted as if each were a draw of its own, and five games of one pair are not. The same line's silence on `O-222` is the opposite fault: a surface asked under 20 times is not named at all.
+
+- **12-24 18:15, the pin is `270ee3763d`, pushed at the user's word, and interface version 7 is frozen** (`O-209` and `O-196` done). `master` and `v2-build1` moved forward by 35 commits. The jar is `forge-b1-v7e.jar`, the one the chain proved. The review of the results is filed ([review](../ops/opus-v7e-results-review-2026-12-24.md)).
+  - **What is next.** The quality pass's first step, agreed 12-24 (`O-220`); then v2's cleanup and the speed work under one proof chain, the 500-game pilot and the label games. The reader's rule for a failed replay (`O-221`) is settled before the first fit.
+  - `O-122` was not read against version 7 and stays open.
+  - **Surprised:** nothing.

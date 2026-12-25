@@ -6,7 +6,7 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-19
+as_of: 2026-12-24
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
@@ -19,7 +19,7 @@ rows:
       `iter-173`, promoted 12-07 ([record](docs/design/m13-running-record.md), 12-07). The reads are masked,
       on the era's ability tables, from the run `era4-refs` of 12-16
       ([packet](docs/generated/arms/era4-refs.md)); no bar was set on them. `iter-405` on that commit reads
-      0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on precons, 5,000 games each. An arm on the pin `6144947532` is read
+      0.5922 ± 0.0069 plain and 0.3967 ± 0.0069 on precons, 5,000 games each. An arm on the pin is read
       against these: the pin plays the same games without lookahead and Monte Carlo (the pin's row). Neither
       checkpoint has a Monte Carlo or a with-lookahead figure in this era. Across the
       boundary, on the same seeds, the plain reads did not move (−0.08 ± 0.69pp for this checkpoint, −0.60 ±
@@ -63,22 +63,20 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`5825f70ebc`"
+    value: "`270ee3763d`"
     note: >-
-      `master` and `v2-build1`, pushed 12-22 23:21, on upstream `d39bff03e9`. Moved 12-22 by 37 commits on
-      `688e79349e`: interface version 6, in which a refusal closes the answers that led to it and not the
-      whole option, an X and a payment set are bounded by what can be paid, a card an effect changed and a
-      face-down card show their public characteristics, and the last callbacks of the pools are asks
-      ([lineage](docs/design/fork-lineage.md); [v2-interface.md](docs/design/v2-interface.md), Interface
-      version 6). It is not a boundary: flags off nothing of v2's runs, and the jar matched the era's
-      forkcheck baseline on 500 of 500 seeds and the last pin's served games of `iter-405` on 200 of 200.
-      The figures in the checkpoint row above stand. The proof chain `b1-v6-proofs-v6s` met its bar on
-      `c0cfeea3ae`; the tip adds tests alone, and every class of its jar is the proven jar's. The chain:
-      the undo proof, the replay and two served launches the same in 240 of 240 games each, 56,989 options
-      judged with no unsound closure or cut, and no game void but by its fault schedule or a stop of the
-      server ([record](docs/design/m14-running-record.md), 12-22 22:34). An independent review of the
-      results found nothing against the pin ([review](docs/ops/opus-v6s-results-review-2026-12-22.md)).
-      The served jar is `data/runs/m14-b1/forge-b1-v6t.jar`, and the
+      `master` and `v2-build1`, pushed 12-24 18:15, on upstream `d39bff03e9`. Moved 12-24 by 35 commits on
+      `5825f70ebc`: interface version 7, in which a recorded seat is asked what the served seat is, by a
+      replay from the board before each action; a stack entry says what the spell is doing; and tokens, back
+      faces and changed copies show their characteristics ([lineage](docs/design/fork-lineage.md);
+      [v2-interface.md](docs/design/v2-interface.md), Interface version 7). It is not a boundary: flags off
+      nothing of v2's runs, and the jar matched the era's forkcheck baseline on 500 of 500 seeds and the
+      served games of `iter-405` on 200 of 200. The figures in the checkpoint row above stand. The proof
+      chain `b1-v7-proofs-v7e` met its bar on this commit, one line of it (the asks both seats meet) with 320
+      games added that give v2's seat the decks that reach a rare ask; 56,749 options were judged with no
+      unsound closure or cut ([record](docs/design/m14-running-record.md), 12-24 15:25). An independent
+      review found nothing against the pin ([review](docs/ops/opus-v7e-results-review-2026-12-24.md)).
+      The served jar is `data/runs/m14-b1/forge-b1-v7e.jar`, and the
       jar names its commit: the harness refuses a jar that is not the commit of the checkout its workers
       run in (`--allow-jar-mismatch` overrides, on the record). The three pins of 12-17 are not a
       boundary for games without lookahead and without the Monte Carlo opponent, against `08a27b571b`.
