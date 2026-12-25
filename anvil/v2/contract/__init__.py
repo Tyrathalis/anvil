@@ -401,6 +401,12 @@ def validate(record: dict[str, Any]) -> None:
     jsonschema.Draft202012Validator(store_schema()).validate(record)
 
 
+def defender_left(dec: dict[str, Any]) -> bool:
+    """Whether an ask deals damage where the attacked planeswalker or battle has left the combat: the engine keeps
+    the attacker in it with a stand-in of id -1 (rule 506.4c), which is no card."""
+    return dec.get("cb", "").startswith("assignCombatDamage(") and dec.get("subj") == {"e": -1}
+
+
 def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> list[int]:
     """The cards an ask names, outside an option's identity, that its
     observation does not show the asking seat and that carry no `see`. The
@@ -439,7 +445,7 @@ def unmarked_refs(dec: dict[str, Any], met: dict[int, bool] | None = None) -> li
     for st in obs.get("stack", []):
         walk([st.get("occ"), st.get("nodes")])
     walk([c.get("link") for c in obs.get("ents", [])])
-    walk([dec.get("subj"), dec.get("about")])
+    walk([None if defender_left(dec) else dec.get("subj"), dec.get("about")])
     return found
 
 

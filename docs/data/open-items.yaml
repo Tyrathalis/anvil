@@ -1037,4 +1037,4 @@ items:
     source: "The first frame check of the label games, 12-25 ([record](docs/design/m14-running-record.md), 12-25)"
     destination: conditional
     state: open
-    note: "With the fork's next change of the frame, the subject could be left out or say that the defender is gone. 1 ask in 1,088 games; it shows no hidden card, encodes, and gives a sound label. The checker takes it (`check/rules.py`)."
+    note: "With the fork's next change of the frame, the subject could be left out or say that the defender is gone. 1 ask in 1,088 games; it shows no hidden card, encodes, and gives a sound label. The checker takes it (`contract.defender_left`)."

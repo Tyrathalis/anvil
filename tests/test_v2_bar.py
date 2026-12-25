@@ -553,7 +553,9 @@ def test_damage_to_a_planeswalker_that_has_left_names_the_engines_stand_in():
         records = copy.deepcopy(FRAME)
         dec = next(r for r in records if r["k"] == "dec" and "obs" in r)
         dec["cb"], dec["subj"] = cb, {"e": e}
-        return [b for b in rules.consistency(records) if "its subject" in b]
+        both = [b for b in rules.consistency(records) if "its subject" in b], C.unmarked_refs(dec)
+        assert bool(both[0]) == bool(both[1])
+        return both[0]
 
     assert said("assignCombatDamage(Card)", -1) == []
     assert said("assignCombatDamage(Card)", 9999) and said("chooseTargetsFor(SpellAbility)", -1)
