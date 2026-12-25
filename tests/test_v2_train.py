@@ -80,7 +80,7 @@ def test_half_precision_is_imitations_and_the_trunks_alone():
     for kw in ({}, {"half_trunk": False}, {"source": "outcome", "batch": 2}):
         r = recipe(**kw)
         t = train.Trainer(small_net(), r, corpus(r, teacher="source" not in kw), "cuda")
-        t.net.trunk.layers[0].linear1.register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+        dict(t.net.named_modules())["trunk.layers.0.linear1"].register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
         t.net.key[0].register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
         t.step()
         assert all(p.dtype == torch.float32 for p in t.net.parameters())
