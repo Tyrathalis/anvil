@@ -1451,8 +1451,8 @@ def main() -> int:
     ap.add_argument("--games", type=int, default=0, help="the first games of each run")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--every", type=int, default=40, help="facts: one ask in this many of each seat")
-    ap.add_argument("--cards", default=F.CARDS, help="the card table of the runs' pool")
-    ap.add_argument("--abilities", default=F.ABILITIES)
+    ap.add_argument("--cards", default=encode.CARDS, help="the card table of the runs' pool")
+    ap.add_argument("--abilities", default=encode.ABILITIES)
     ap.add_argument("--engine-source", type=Path, help="a checkout of the fork: hold the engine's list to it")
     ap.add_argument("--self-test", action="store_true",
                     help="weaken the writer and the reader on the first games of each run, and fail the command "

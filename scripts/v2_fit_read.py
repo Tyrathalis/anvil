@@ -20,7 +20,6 @@ import torch
 
 from anvil.v2 import stream, taskread, train
 from anvil.v2.encode import Tables
-from anvil.v2.net import V2Net
 
 
 def main() -> int:
@@ -33,10 +32,7 @@ def main() -> int:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args()
-    train.check_manifest(a.state)
-    rec = json.loads((a.state / "state.json").read_text())
-    net = V2Net.from_config(rec["net"])
-    net.load_state_dict(torch.load(a.state / "model.pt", map_location="cpu", weights_only=True))
+    net, rec = train.load_net(a.state)
     recipe = train.Recipe(**rec["recipe"])
     held = stream.Stream(a.store, Tables.load(net.cfg.card_stem, net.cfg.abil_stem), recipe, games=a.games,
                          workers=a.workers, asks=True)

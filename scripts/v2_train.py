@@ -33,11 +33,8 @@ from pathlib import Path
 import torch
 
 from anvil.v2 import stream, train
-from anvil.v2.encode import Limits, Tables
+from anvil.v2.encode import ABILITIES, CARDS, Limits, Tables
 from anvil.v2.net import V2Net
-
-CARDS = "data/embeddings/cf2ca6ba-qwen3"
-ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
 
 
 def main() -> int:

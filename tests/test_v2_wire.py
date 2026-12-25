@@ -25,7 +25,7 @@ from tests.test_v2_transport import Worker
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import b1_wire_report  # noqa: E402
-import v2_serve  # noqa: E402
+import v2_serve_proof  # noqa: E402
 
 
 def lines(recs: list[dict]) -> list[bytes]:
@@ -105,7 +105,7 @@ def test_a_drain_reaches_every_worker():
 def test_a_replayed_run_gives_its_answers_again_and_counts_an_ask_that_is_not_its_bytes(tmp_path):
     recs = records()
     run = write_frames(tmp_path / "run", [recs])
-    replay = v2_serve.Replay(run)
+    replay = v2_serve_proof.Replay(run)
     game, asks, rest, at = session(recs)
     assert asks, "the fixture holds asks the model answered"
     other = json.loads(game)
@@ -131,7 +131,7 @@ def test_a_replayed_run_gives_its_answers_again_and_counts_an_ask_that_is_not_it
 
 def test_the_dump_is_the_frame_a_worker_sent(tmp_path):
     recs = records()
-    replay = v2_serve.Dumping(v2_serve.Replay(write_frames(tmp_path / "run", [recs])), tmp_path / "dump")
+    replay = v2_serve_proof.Dumping(v2_serve_proof.Replay(write_frames(tmp_path / "run", [recs])), tmp_path / "dump")
     game, asks, rest, at = session(recs)
     replay.open("w#0/g0", game)
     for seq, sent, first in asks:
@@ -145,7 +145,7 @@ def test_the_dump_is_the_frame_a_worker_sent(tmp_path):
     assert held == game + asks[0][1] and b"".join(lines(recs)).startswith(held)
 
 
-class Schedule(v2_serve.Counted):
+class Schedule(v2_serve_proof.Counted):
     """Every answer is replaced, by the kinds the test names in turn."""
 
     kinds: list[str] = []
@@ -153,7 +153,7 @@ class Schedule(v2_serve.Counted):
     def _draw(self, ask, what):
         if what == "which":
             return 0.0
-        table = v2_serve.VOID_KINDS if what == "void" else v2_serve.FAULT_KINDS
+        table = v2_serve_proof.VOID_KINDS if what == "void" else v2_serve_proof.FAULT_KINDS
         return (table.index(self.kinds.pop(0)) + 0.5) / len(table)
 
 
@@ -173,7 +173,7 @@ def injected(kinds: list[str], void: bool) -> tuple[serve.Server, grpc.Server, S
 
 
 def test_an_injected_fault_is_sent_in_the_answers_place_and_counted_by_callback_and_reason():
-    kinds: list[str] = [k for k in v2_serve.FAULT_KINDS if k != "record"]
+    kinds: list[str] = [k for k in v2_serve_proof.FAULT_KINDS if k != "record"]
     srv, rpc, bridge, w, asks = injected(kinds + ["record"], void=False)
     try:
         decs = {r["s"]: r for r in records() if r["k"] == "dec"}
@@ -195,7 +195,7 @@ def test_an_injected_fault_is_sent_in_the_answers_place_and_counted_by_callback_
             else:
                 ans = {"num": got.number} if which == "number" else {"picks": list(got.picks.indices)}
                 assert C.check_answer(dec, ans), f"{kind} made a reply the ask takes"
-        assert len(want) == len(v2_serve.FAULT_KINDS) <= len(asks)
+        assert len(want) == len(v2_serve_proof.FAULT_KINDS) <= len(asks)
         c = bridge.counters()
         assert len(c["games"]) == 1 and c["games"][0]["g"] == "g0" and c["games"][0]["void"] is None
         counted = sorted((f["cb"], f["why"]) for f in c["games"][0]["faults"] for _ in range(f["n"]))
@@ -230,7 +230,7 @@ def test_an_injected_record_fault_reads_the_game_no_further_and_its_close_gets_w
 def test_the_dump_of_a_game_read_no_further_is_what_the_server_held(tmp_path, capsys):
     recs = records()
     run = write_frames(tmp_path / "run", [recs])
-    dumping = v2_serve.Dumping(v2_serve.Replay(run), tmp_path / "dump")
+    dumping = v2_serve_proof.Dumping(v2_serve_proof.Replay(run), tmp_path / "dump")
     game, asks, rest, at = session(recs)
     dumping.open("w#0/g0", game)
     dumping.answer([serve.Ask("w#0/g0", *asks[0])])
@@ -247,7 +247,7 @@ def test_the_dump_of_a_game_read_no_further_is_what_the_server_held(tmp_path, ca
     capsys.readouterr()
 
 
-@pytest.mark.parametrize("kind", v2_serve.VOID_KINDS)
+@pytest.mark.parametrize("kind", v2_serve_proof.VOID_KINDS)
 def test_an_injected_loss_is_one_a_worker_can_only_void_on(kind):
     srv, rpc, bridge, w, asks = injected([kind], void=True)
     try:
@@ -352,7 +352,7 @@ def test_a_loaded_servers_hello_names_its_iteration_and_the_hash_of_its_manifest
     r = T.recipe()
     state = train.Trainer(T.small_net(), r, T.corpus(r)).iterate(tmp_path / "fit-a")
     monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, card, abil: T.tables()))
-    srv = v2_serve.load(state, "cpu")
+    srv = serve.load(state, "cpu")
     want = hashlib.sha256((state / train.MANIFEST).read_bytes()).hexdigest()
     assert (srv.checkpoint, srv.checkpoint_sha256) == ("fit-a/iter-0001", want)
     assert srv.limits.span == r.span and srv.greedy                       # the limits are the recipe's
@@ -369,9 +369,9 @@ def test_a_loaded_servers_hello_names_its_iteration_and_the_hash_of_its_manifest
     with open(state / "model.pt", "ab") as f:
         f.write(b"x")
     with pytest.raises(train.StateError):
-        v2_serve.load(state, "cpu")
+        serve.load(state, "cpu")
     # a server of recorded answers holds no network: it names its run and gives no hash
-    replay = v2_serve.Replay(write_frames(tmp_path / "run", [records()]))
+    replay = v2_serve_proof.Replay(write_frames(tmp_path / "run", [records()]))
     assert replay.checkpoint == "replay:run" and replay.checkpoint_sha256 == ""
 
 

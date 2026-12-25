@@ -106,9 +106,6 @@ def seat_input(records: list[dict[str, Any]], seat: int) -> dict[str, Any]:
     return {"header": view.header, "asks": asks, "answers": answers, "history": view.history(), "twins": twins}
 
 
-# The tables of the live pool, which a trainer and a server read by default (scripts/v2_train.py).
-CARDS = "data/embeddings/cf2ca6ba-qwen3"
-ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
 # The tables the run's encoded input is read against: those a real read of the run uses (`main` loads them).
 TABLES: encode.Tables | None = None
 
@@ -1874,10 +1871,10 @@ def main() -> int:
                     help="weaken the reader and break the marks on the first games and the fixture, and fail "
                          "the command when a check passes one of them")
     ap.add_argument("--show", type=int, default=3, help="examples printed for each problem")
-    ap.add_argument("--cards", default=CARDS,
+    ap.add_argument("--cards", default=encode.CARDS,
                     help="the card table the encoded input is read against: the one a trainer or a server of "
                          "this run's pool reads (the stem of its .json)")
-    ap.add_argument("--abilities", default=ABILITIES, help="the ability table, the same way")
+    ap.add_argument("--abilities", default=encode.ABILITIES, help="the ability table, the same way")
     ap.add_argument("--jobs", type=int, default=1,
                     help="processes that read the games; what is found and printed is the same for any number")
     a = ap.parse_args()

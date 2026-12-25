@@ -87,6 +87,11 @@ def _hash2(s: str) -> tuple[int, int]:
             int.from_bytes(d[4:], "little") % N_BUCKETS)
 
 
+# The tables of the live pool (`data/pool/CURRENT`), by their stems: what a trainer reads unless it is told others.
+CARDS = "data/embeddings/cf2ca6ba-qwen3"
+ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+
+
 @dataclass
 class Tables:
     """The public vocabularies a position is read against: the card table's

@@ -1175,8 +1175,6 @@ def test_the_encoded_input_is_read_against_tables_that_hold_the_names():
     a trainer and a server read, and the fixture against tables that hold every name. The encoder's own counts
     say which branch a comparison stood on."""
     check = frame_check()
-    assert (check.CARDS, check.ABILITIES) == ("data/embeddings/cf2ca6ba-qwen3",
-                                              "data/embeddings/abil-cf2ca6ba-m14-qwen3")
     counts = collections.Counter()
     rows = check.encoded_input(frame(), 0, check.every_row_tables(), counts)
     assert counts["read"] == len(rows) > 0 and counts["refused"] == 0

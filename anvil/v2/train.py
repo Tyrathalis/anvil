@@ -628,6 +628,17 @@ def check_manifest(state: Path) -> dict[str, Any]:
     return manifest
 
 
+def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
+    """The network of a committed iteration or of a weight average, on the CPU, and its state record. The
+    files are checked against the manifest first."""
+    state = Path(state)
+    check_manifest(state)
+    rec = json.loads((state / "state.json").read_text())
+    net = V2Net.from_config(rec["net"])
+    net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
+    return net, rec
+
+
 def clone(state: str | Path, run: str | Path, salt: int | None = None) -> Path:
     """Clone a run whole at a committed iteration into the run directory `run`.
 
@@ -667,4 +678,4 @@ def latest(run: str | Path) -> Path | None:
 
 
 __all__ = ["Corpus", "Example", "Recipe", "StateError", "Track", "Trainer", "clone", "latest",
-           "check_manifest", "sample", "store_reference"]
+           "check_manifest", "load_net", "sample", "store_reference"]
