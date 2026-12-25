@@ -290,3 +290,16 @@ def test_generation_tail_reports_none_for_a_queue_that_stopped_short():
     t = generation_tail([(5.0, 10), (9.0, 20)], 100, 12.0)
     assert "tail_s" not in t and "tail not measured" in tail_note(t)
     assert tail_note(None) == "no tail record"
+
+
+def test_a_run_with_no_model_server_yields_the_gpu_only_when_it_is_asked_to(tmp_path, monkeypatch):
+    import sys
+
+    from anvil.bridge.harness import __main__ as cli
+
+    seen = []
+    monkeypatch.setattr(orc, "launch", seen.append)
+    for flags in ([], ["--yield-gpu"], ["--no-yield-gpu"]):
+        monkeypatch.setattr(sys, "argv", ["harness", "launch", "--pool", "--games", "1", *flags])
+        cli.main()
+    assert [a.yield_gpu for a in seen] == [True, "always", False]

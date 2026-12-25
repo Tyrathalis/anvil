@@ -71,6 +71,14 @@ def main() -> None:
         help="do not pause new chunk launches while a foreign GPU job holds the card "
         "(default: yield on grpc runs; env ANVIL_NO_GPU_YIELD=1 disables globally)",
     )
+    la.add_argument(
+        "--yield-gpu",
+        dest="yield_gpu",
+        action="store_const",
+        const="always",
+        help="yield on a run with no model server too, so that a long CPU run makes room for a game",
+    )
+    la.set_defaults(yield_gpu=True)
     la.add_argument("--tags", default="")
     la.add_argument("--purpose", default="run")
     la.add_argument("--seed-base", type=int, default=None)

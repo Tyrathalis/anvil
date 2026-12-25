@@ -463,7 +463,8 @@ per-minute `[server] stats` occupancy line while they are being asked, one `stat
 they go idle, and nothing until work resumes; the harness prints its `n/N` progress line only when
 the count moves. Both logs sit under the launcher's stall check, so a line there means something
 happened. A `YIELD` file in a run dir stops new chunks from
-launching without asking workers to exit (a foreign GPU job does the same automatically), and the
+launching without asking workers to exit (a foreign GPU job does the same automatically on a run with a
+model server, and on any other when it is launched with `--yield-gpu`), and the
 load — workers × servers — is part of any search run's recipe: a paired read pins it on both arms.
 
 **The target mask ([ADR-0122](../decisions/ADR-0122-union-target-mask.md)).** Every

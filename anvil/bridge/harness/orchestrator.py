@@ -906,7 +906,7 @@ def create(a, queue: "dict | None" = None) -> Path:
         "bridge": a.bridge,
         "yield_gpu": bool(
             getattr(a, "yield_gpu", True)
-            and "grpc:" in str(a.bridge)
+            and (getattr(a, "yield_gpu", True) == "always" or "grpc:" in str(a.bridge))
             and not os.environ.get("ANVIL_NO_GPU_YIELD")
         ),
         "tags": a.tags,
