@@ -2766,3 +2766,85 @@ support after porting that many more features. The three columns are three order
   strengthen that request.
 - *Not checked.* None of the code was read, and no link to it is in the paste. The Java speed figures are for 20-life
   Constructed games on their machine and do not compare with ours.
+
+### 12-23 → 12-24 `#ai-plotting`: paul.edouard at 83% of cards with a graph-search bot, Spellbench's board today, gaussian, candy's first performance requests to Forge (read 12-24 from the user's paste, the linked pages and GitHub; nothing posted from here)
+
+- **Hardware, the end of the talk above (12-23 19:43, 19:49).** Fuzz thinks 24 GB of unified memory would have been
+  comfortable. candy cannot reliably get 8 GB free on their 16 GB machine.
+- **paul.edouard (12-24 00:18), the port.** They found their check of correctness was weak and changed it, which took
+  the count from 73% to 70%. It is now 83% (28,578 of 34,482 cards), with three agents running in parallel, and the
+  evidence that the two engines behave the same is much stronger. They expect very solid support by the end of next
+  week and think 100% is likely out of reach. They stay close to Forge's main branch, because the port might be offered
+  to it one day, but such a request would be "absurdly big". A step takes a few microseconds, and copying and
+  restoring a game is very cheap.
+- **paul.edouard (00:25, 00:36), the bots.** The ladder runs all the time on an old laptop, on 30 staple Pauper decks,
+  between Forge's AI (Monte Carlo off) and a graph search on the Rust engine. A game voided by a rules mismatch goes back
+  to be investigated. The graph search beats Forge's AI in 67% of games on average. They would not take that at face
+  value: Claude designed much of it, the decks are fixed so it may be overfitted, and it is slow with some decks. Next
+  they will stabilise it, then move to a shallower search with a learned evaluation, and widen the decks and formats.
+- **khaliostr (04:23)** pointed candy to [Spellbench](https://jackmaiorino.github.io/spellbench/index.html) for the state
+  of bots. In their experience Forge runs headless at a decent speed that is still too slow. It is also the most
+  correct engine, and any port or new engine will take a good while to conform to it and the rules. For candy's use they
+  suggest [gaussian](https://github.com/mtg-by-numbers/gaussian), which is not complete, and credit dama for it.
+- **candy (07:52)** thinks Forge can be improved by small, readable requests over a thorough test suite. They suspect
+  that screen code runs in headless games and that the data structures use too much memory. They would first draw the
+  architecture as diagrams. They sent a small request for the "training" keyword check, 21 microseconds to 1.
+- **In candy's thread. TRT (13:26)** wonders about an annotation for hot AI methods, since an order chosen for speed
+  cannot be seen in the code afterwards. **khaliostr (15:49)** would profile representative headless games before mapping
+  anything, with JFR and async-profiler for CPU and allocation. Manabrew has worked on separating the engine from the
+  screen and on serializing less state, and sees room without a rewrite. A shared, reproducible benchmark suite would
+  be valuable to everyone.
+- **dama (17:37):** day 25 of a "1 month zero to hero buildout", with credit to vish for the grammar engine.
+
+**The linked sources, read 12-24.**
+
+- *gaussian* is dama's new engine in Rust: nearly all of its commits are by `adams-shaun`, the author of gorge. It was
+  created 11-29, is under Apache 2.0, and says it plays four-seat Commander in active buildout. Cards are not scripted by
+  hand. They come from [oracle-grammar](https://github.com/vishvananda/oracle-grammar), which parses Oracle text and
+  refuses a card it finds ambiguous. A rule counts as followed only when a passing scenario fails on an engine made
+  wrong on purpose. By its own bench page, trying a move and undoing it costs 118 times fewer instructions than in
+  gorge, on gorge figures of 11-30 that the page marks stale.
+- *Spellbench* has grown since 09-28. Its current board is Pauper on mtg-kernel, eight decks, 13 bots and 4,224 games,
+  last run 12-23. Elo above the random bot, by the site:
+
+  | Bot | Elo | Bot | Elo |
+  |---|---|---|---|
+  | Basilisk 5 with search | +710 | Archon 3 | +362 |
+  | Basilisk 5 | +658 | MageZero P1 | +299 |
+  | Basilisk 3 | +619 | gorge ar8 | +288 |
+  | Basilisk 2 | +547 | Archon 2 | +243 |
+  | Basilisk 1 | +442 | heuristic | +163 |
+
+  Basilisk and Archon are by mipo, trained by self-play. The heuristic is Spellbench's own and not Forge's. The site
+  calls the scale the board's own. The engine and the checkpoints are private, so the ratings can be recomputed and the
+  games cannot be replayed. No board plays on Forge in what was read; the page was cut off near its end.
+- *candy's requests.* Both were open on 12-24.
+  [#13480](https://github.com/Card-Forge/forge/pull/13480) checks whether an attack trigger concerns this attacker before
+  it scans the battlefield. [#13484](https://github.com/Card-Forge/forge/pull/13484) skips a flying-like restriction for
+  an attacker that is not its owner. MostCromulent's review timed the AI's assignment of blockers in the second at 68.5
+  to 44.8 ms with 48 creatures and four players. Neither claims a faster whole game, and candy's five matched
+  Commander games on #13484 showed none. On #13484 tool4ever would prefer a general fix to a copied shortcut, and points to
+  khaliostr's open #11933.
+- *Two requests by hdfdsg20-byte touch our queue.* Both are to `GameCopier` and were open on 12-24.
+  [#13483](https://github.com/Card-Forge/forge/pull/13483) keeps the turn a card entered its zone and some exile links.
+  [#13487](https://github.com/Card-Forge/forge/pull/13487) ends "until end of turn" pumps in a copy and returns cards
+  exiled until a permanent leaves.
+
+**Our reading.**
+
+- *The request to read first is #13483, since it overlaps our Tier 0.12.* Our fork has carried the entry turn and
+  the exile links since `09133a7ad4`, and ours restores the links in general where theirs covers simple cases. What stays
+  ours alone is the effect cards' lost replacement effects and triggers ([worklist](upstream-worklist.md)).
+- *#13487 may bear on `O-100`,* the copies that play differently from their mainline. One untested candidate there is a
+  duration whose end is not copied, and this is that kind of gap. Our copier has no code for it by a search of the
+  file; no test was run. It touches lookahead and Monte Carlo games only.
+- *Our fork has the check that #13480 moves,* `ComputerUtilCombat.combatTriggerWillTrigger`, in the slow order, and
+  the file #13484 changes is upstream's unchanged. Both are the kind of speedup the user wants, since they are meant to
+  change no decision. The gain needs wide boards with such cards, so the profile in `O-215` says whether they matter to us.
+- *khaliostr's order is ours:* profile first, then decide. A shared benchmark needs what we already have, fixed seeds with
+  a trace hash a game.
+- *paul.edouard's 67% and the ladder of 12-21 disagree on their face.* There the Rust turn planner read 34 ± 14 below
+  Forge's AI; 67% is about 123 Elo above it. The bot, the decks or both differ, and the post does not say which.
+- *Their drop from 73% to 70% after a better check* is a caution for any engine's coverage claim, and it supports
+  staying on Forge.
+- *Not checked.* None of the code of gaussian, Spellbench or the port was read, and none of the four requests was run here.

@@ -456,6 +456,7 @@ new line count and base; it still names #9038 as related, not closed.
 - **The evidence.** On our 500-game copy-against-original check the divergent games fell from 60 to 33 and no original game changed.
 - **Where it is.** The fork carries it as `09133a7ad4` with `CopierStateTest` (three cases). No upstream branch is cut yet; cut it on a fresh `upstream/master` when the slot frees, and re-check that upstream has not closed the TODOs meanwhile.
 - **11-29: ask before cutting.** LordOfThePigs's fork carries a `GameCopier` rewrite that covers all three gaps (`npiguet/forge`, branch `effect-record-hooks`; [comparison](discord-ai-plotting-survey.md)). It has no upstream PR. Ask him whether he means to upstream it; ours lands first as a small subset or is dropped in its favour.
+- **12-24: another author has sent part of it.** [#13483](https://github.com/Card-Forge/forge/pull/13483) (hdfdsg20-byte, open 12-24) keeps the entry turn and simple graveyard exile links in a copy, and [#13487](https://github.com/Card-Forge/forge/pull/13487) restores the return of cards exiled until a permanent leaves. Check both before cutting. If they merge, what is left of this tier is the effect cards' replacement effects and triggers, and the exile links they leave out.
 - **It sits beside the Copier → Snapshot consolidation** below: `CardCopyService` already copies `turnInZone` and the exile links on the snapshot path.
 
 ### 11-20 — Tier 0.13 queued: a `GameCopier` copy pays into, and asks, the original game
