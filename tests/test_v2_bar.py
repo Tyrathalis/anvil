@@ -545,3 +545,15 @@ def test_an_exile_with_a_cause_of_its_own_is_no_link_of_the_next_cast():
     assert played(act=60) == []
     before[0]["f"]["newValue"] = 0
     assert any(x.startswith("links") for x in played(act=60))
+
+
+def test_damage_to_a_planeswalker_that_has_left_names_the_engines_stand_in():
+    """The engine puts a card of id -1 where the attacked planeswalker was, and it is no card a seat is not shown."""
+    def said(cb: str, e: int) -> list[str]:
+        records = copy.deepcopy(FRAME)
+        dec = next(r for r in records if r["k"] == "dec" and "obs" in r)
+        dec["cb"], dec["subj"] = cb, {"e": e}
+        return [b for b in rules.consistency(records) if "its subject" in b]
+
+    assert said("assignCombatDamage(Card)", -1) == []
+    assert said("assignCombatDamage(Card)", 9999) and said("chooseTargetsFor(SpellAbility)", -1)

@@ -413,7 +413,9 @@ def consistency(records: list[dict[str, Any]]) -> list[str]:
             on_stack = {st.get("e") for st in obs.get("stack", ())}
             if isinstance(r.get("host"), int) and r["host"] not in ids | on_stack:
                 bad.append(f"ask {r['s']}: its host is not among the cards")
-            if isinstance(r.get("subj"), dict) and "e" in r["subj"] and r["subj"]["e"] not in seen:
+            # -1 is the engine's stand-in for an attacked planeswalker or battle that has left the combat (rule 506.4c)
+            left = r["cb"].startswith("assignCombatDamage(") and r.get("subj") == {"e": -1}
+            if isinstance(r.get("subj"), dict) and "e" in r["subj"] and r["subj"]["e"] not in seen and not left:
                 bad.append(f"ask {r['s']}: its subject is a card the asked seat is not shown")
     return bad
 

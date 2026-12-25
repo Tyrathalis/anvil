@@ -1032,3 +1032,9 @@ items:
     destination: conditional
     state: open
     note: "1 game in 596 on the pool; game 34 of seed base 20270101 replays it each time (`[v2-replay] DIVERGED no_stack`, 11 triggers waiting and then 10), on the jars `v7e` and `v7s`. `-Danvil.undo.check=1` finds no difference, so what is left lies outside both marks. A voided game gives no wrong label. To be found with the next change of the fork, or before if the label games void more than 1 in 100."
+  - id: O-225
+    item: Combat damage dealt where a planeswalker or battle has left the combat names a card of id -1 as the ask's subject.
+    source: "The first frame check of the label games, 12-25 ([record](docs/design/m14-running-record.md), 12-25)"
+    destination: conditional
+    state: open
+    note: "With the fork's next change of the frame, the subject could be left out or say that the defender is gone. 1 ask in 1,088 games; it shows no hidden card, encodes, and gives a sound label. The checker takes it (`check/rules.py`)."
