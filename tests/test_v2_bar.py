@@ -11,13 +11,13 @@ import sys
 from pathlib import Path
 
 import pytest
-import zstandard
 
 from anvil.v2 import contract as C
 from anvil.v2 import encode, store, train
+from tests import _v2_runs
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAME = [json.loads(ln) for ln in (C.HERE / "fixtures" / "frame.jsonl").read_text().splitlines()]
+FRAME = _v2_runs.records()
 
 
 def _script(name: str):
@@ -480,20 +480,6 @@ def test_what_is_undone_is_no_source():
 # --- a game that does not read -------------------------------------------------------
 
 
-def _run_dir(tmp_path: Path, games: list[list[dict]], worker: str = "24") -> Path:
-    d = tmp_path / "run" / "workers" / worker
-    d.mkdir(parents=True)
-    raw, rows = b"", []
-    for g, records in enumerate(games):
-        text = "".join(json.dumps(r) + "\n" for r in records).encode()
-        z = zstandard.ZstdCompressor().compress(text)
-        rows.append({"g": g, "off": len(raw), "clen": len(z), "rlen": len(text)})
-        raw += z
-    (d / "v2.zst").write_bytes(raw)
-    (d / "v2.idx.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    return tmp_path / "run"
-
-
 def _bad_game() -> list[dict]:
     """An option names a card the seat was never shown (the review of 12-23, finding 1)."""
     records = frame()
@@ -504,7 +490,7 @@ def _bad_game() -> list[dict]:
 
 def test_the_checks_go_on_past_a_bad_game_and_fail(tmp_path, monkeypatch, capsys):
     """And they read a run whose worker folders are named by a number."""
-    run = _run_dir(tmp_path, [_bad_game(), frame()])
+    run = _v2_runs.write_worker(tmp_path / "run", "24", enumerate([_bad_game(), frame()]))
     monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, *a: tables()))
     monkeypatch.setattr(sys, "argv", ["x", str(run), "--only", "answers", "--jobs", "1"])
     assert B.main() == 1
@@ -519,7 +505,7 @@ def test_the_checks_go_on_past_a_bad_game_and_fail(tmp_path, monkeypatch, capsys
 
 
 def test_a_corpus_leaves_a_bad_game_out_whole_and_says_so(tmp_path):
-    run = _run_dir(tmp_path, [_bad_game(), frame()])
+    run = _v2_runs.write_worker(tmp_path / "run", "24", enumerate([_bad_game(), frame()]))
     with pytest.raises(C.Refusal):
         list(store.read_game(next(store.frames(run))))
     recipe = train.Recipe()

@@ -16,9 +16,9 @@ from anvil.v2 import batch as B
 from anvil.v2 import contract as C
 from anvil.v2 import decode, encode, store
 from anvil.v2.net import NEG, STOP, NetConfig, V2Net
+from tests._v2_runs import frame, tables
 
 SPAN = 8
-FIXTURE = C.HERE / "fixtures" / "frame.jsonl"
 
 
 def small_net(seed: int = 0, **kw) -> V2Net:
@@ -28,16 +28,9 @@ def small_net(seed: int = 0, **kw) -> V2Net:
     return V2Net(cfg, torch.randn(3, 12), torch.randn(2, 12)).double().eval()
 
 
-def tables() -> encode.Tables:
-    return encode.Tables({"Change the Equation": 0, "Thundering Falls": 1, "Counterspell": 2},
-                         {"6263bd32bff0e2ec": 0, "71137e6fc3d17b5a": 1})
-
-
 def fixture_positions() -> list[store.Position]:
-    recs = [json.loads(ln) for ln in FIXTURE.read_text().splitlines() if ln.strip()]
-    frame = store.Frame("fixture", "w", 0, recs)
     # an ask that came to a fault with no answer the ask could hold has nothing to fit
-    return [p for seat in (0, 1) for p in store.read_seat(frame, seat).positions
+    return [p for seat in (0, 1) for p in store.read_seat(frame(), seat).positions
             if "obs" in p.ask and p.answer is not None and "ans" in p.answer]
 
 

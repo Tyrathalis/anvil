@@ -18,9 +18,8 @@ import yaml
 from anvil.v2 import contract as C
 from anvil.v2 import serve, transport
 from anvil.v2.pb import wire_pb2 as pb
-from tests._v2_runs import write_frames
-from tests.test_v2_serve import frame, records, server
-from tests.test_v2_transport import Worker
+from tests import _v2_runs as R
+from tests._v2_runs import Worker, frame, records, server, write_frames
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -347,11 +346,10 @@ def test_a_loaded_servers_hello_names_its_iteration_and_the_hash_of_its_manifest
     """A worker writes the checkpoint a seat was answered by from the hello. The server names a committed
     iteration by its run directory and its own, and by the hash of the manifest that holds every file's."""
     from anvil.v2 import encode, train
-    from tests import test_v2_train as T
 
-    r = T.recipe()
-    state = train.Trainer(T.small_net(), r, T.corpus(r)).iterate(tmp_path / "fit-a")
-    monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, card, abil: T.tables()))
+    r = R.recipe()
+    state = train.Trainer(R.small_net(), r, R.corpus(r)).iterate(tmp_path / "fit-a")
+    monkeypatch.setattr(encode.Tables, "load", classmethod(lambda cls, card, abil: R.tables()))
     srv = serve.load(state, "cpu")
     want = hashlib.sha256((state / train.MANIFEST).read_bytes()).hexdigest()
     assert (srv.checkpoint, srv.checkpoint_sha256) == ("fit-a/iter-0001", want)

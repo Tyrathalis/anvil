@@ -19,8 +19,9 @@ import jsonschema
 import pytest
 
 from anvil.v2 import contract as K
+from tests import _v2_runs
 
-FRAME = [json.loads(ln) for ln in (K.HERE / "fixtures" / "frame.jsonl").read_text().splitlines()]
+FRAME = _v2_runs.records()
 
 
 def frame():

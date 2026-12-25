@@ -13,23 +13,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import zstandard
+
+from tests import _v2_runs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import b1_check_read  # noqa: E402
 
 
 def write_run(run: Path, games: list[tuple[int, list[dict[str, Any]]]]) -> None:
-    worker = run / "workers" / "inv-0001"
-    worker.mkdir(parents=True)
-    rows = []
-    with (worker / "v2.zst").open("wb") as f:
-        for g, recs in games:
-            raw = "\n".join(json.dumps(r) for r in recs).encode()
-            blob = zstandard.ZstdCompressor().compress(raw)
-            rows.append(json.dumps({"g": g, "off": f.tell(), "clen": len(blob), "rlen": len(raw)}))
-            f.write(blob)
-    (worker / "v2.idx.jsonl").write_text("\n".join(rows) + "\n")
+    _v2_runs.write_worker(run, "inv-0001", games)
 
 
 def end(n: dict[str, int] | None = None, cause: str = "win", reason: str | None = None) -> dict[str, Any]:

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from typing import Any
 
-import zstandard
+from tests import _v2_runs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import b1_wire_report  # noqa: E402
@@ -29,12 +28,7 @@ def attempt(n: int, closed: str | None = None, num: int | None = None, end: str 
 
 
 def read(tmp: Path, *parts: list[dict[str, Any]]) -> int:
-    worker = tmp / "workers" / "inv-0001"
-    worker.mkdir(parents=True)
-    raw = "\n".join(json.dumps(r) for p in parts for r in p).encode()
-    blob = zstandard.ZstdCompressor().compress(raw)
-    (worker / "v2.zst").write_bytes(blob)
-    (worker / "v2.idx.jsonl").write_text(json.dumps({"g": 0, "off": 0, "clen": len(blob), "rlen": len(raw)}) + "\n")
+    _v2_runs.write_worker(tmp, "inv-0001", [(0, [r for p in parts for r in p])])
     return b1_wire_report.main_of(["closures", str(tmp), "--require"])
 
 
