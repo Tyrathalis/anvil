@@ -116,6 +116,17 @@ class Tables:
         return cls(rows, {k: i for i, k in enumerate(keys)}, str(card_stem), str(abil_stem),
                    face_row=other_faces(card_stem, rows))
 
+    def name_row(self, name: str) -> tuple[int, bool] | None:
+        """The row a name is read from, and whether it is the row of a card this name is another face of."""
+        row = self.card_row.get(name)
+        if row is None and " // " in name:
+            # the card table names a split card by its first face (anvil.encoder.cardtext)
+            row = self.card_row.get(name.split(" // ")[0])
+        if row is not None:
+            return row, False
+        row = self.face_row.get(name)
+        return None if row is None else (row, True)
+
 
 OTHER_FACE = "--- other face ---\nName: "       # how `anvil.encoder.cardtext` puts a card's other face in its text
 
@@ -260,20 +271,17 @@ class Encoder:
         self._sym(tok, path, f"p{(pi - self._seat) % self._seats}")
 
     def _name(self, tok: int, path: str, name: str) -> None:
-        row = self.tables.card_row.get(name)
-        if row is None and " // " in name:
-            # the card table names a split card by its first face (anvil.encoder.cardtext)
-            row = self.tables.card_row.get(name.split(" // ")[0])
-        if row is None and name in self.tables.face_row:
-            # A path of its own: the row's text begins with the card's front, and this is not it.
-            self.counts["name_of_another_face"] += 1
-            self._leaf(tok, CARD, f"{path}.other_face", row=self.tables.face_row[name])
-        elif row is None:
+        found = self.tables.name_row(name)
+        if found is None:
             self.counts["name_outside_table"] += 1
             self._sym(tok, path, name)
+        elif found[1]:
+            # A path of its own: the row's text begins with the card's front, and this is not it.
+            self.counts["name_of_another_face"] += 1
+            self._leaf(tok, CARD, f"{path}.other_face", row=found[0])
         else:
             self.counts["name_in_table"] += 1
-            self._leaf(tok, CARD, path, row=row)
+            self._leaf(tok, CARD, path, row=found[0])
 
     def _abil(self, tok: int, path: str, key: str) -> None:
         if key == C.FACE_DOWN_KEY:

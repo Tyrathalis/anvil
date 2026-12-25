@@ -53,7 +53,7 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 1. Interface version 7 is the pin.
 2. The speed work is done (`O-215`, `O-216`), since it sets this step's cost and the main run's.
 3. The streaming reader is built and gives the same batches as the reader in memory on a small store (`O-217`).
-4. **A pilot of 500 games** runs the whole path: generate, check, fit, serve. It must pass the frame check and the bar check with its self-test. The share of plays that replay is at least 97% (it is 98.7% over 128 games). The share of leaves outside the text tables is read, and its bar is set there (`O-142`).
+4. **A pilot of 500 games** runs the whole path: generate, check, fit, serve. It must pass the frame check and the bar check with its self-test. The share of plays that replay is at least 97% (it is 98.7% over 128 games). The share of leaves outside the text tables is read (`O-142`). The user ruled 12-25 that it must be none: both tables are extended from the label games before the first fit, and `scripts/extend_v2_tables.py check` over every game must find nothing outside.
 
 ### 2. The games
 
