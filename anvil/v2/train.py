@@ -51,7 +51,6 @@ if TYPE_CHECKING:
     from anvil.v2.stream import Stream
 
 SOURCES = ("imitation", "outcome")
-TERMS = ("policy", "value")
 MANIFEST = "manifest.json"
 LINEAGE = "lineage.json"
 

@@ -7,8 +7,8 @@ of the decision's options) and a search row with two rolls of leaf value for som
 S is the set of candidates the row gives a value to (`window_values`). Q is the mean of a
 member's two raw first-stage values (`opts[].v`; a row's `lifted` values are never read). The
 target y equals p outside S. Inside S it is p's mass on S, redistributed in proportion to
-p * exp(Q / T) (`tilt`, `tilt_batch`). With fewer than two members of S that the teacher gives
-probability to, y is p.
+p * exp(Q / T) (`tilt`, and `anvil.v2.sources.tilt_batch` for a batch). With fewer than two
+members of S that the teacher gives probability to, y is p.
 
 Which candidates are in S depends on how the search named its options (`lookahead_join.has_identity`
 chooses; no flag does):
@@ -52,6 +52,7 @@ import torch
 from numpy.typing import ArrayLike
 
 from anvil.training.lookahead_join import LABEL_CUT, Fields, finite2, has_identity, option_label
+from anvil.v2.sources import tilt_batch
 
 RULES = ("cross", "all")
 # why a candidate is in S or outside it (`WindowValues.why`)
@@ -275,29 +276,6 @@ def window_values(
 
 
 # ------------------------------------------------------------------ the tilt
-
-
-def tilt_batch(logp: torch.Tensor, q: torch.Tensor, s: torch.Tensor, temperature: float) -> torch.Tensor:
-    """The target for a batch of windows, float64 [B, C].
-
-    logp: the teacher's log-probabilities [B, C]; -inf on a padded or masked candidate. q: the
-    values [B, C]; read only where `s` is set. s: bool [B, C], the members of S. A member with no
-    teacher probability or no finite value takes no part; a window with fewer than two members
-    left returns exp(logp). The temperature must be positive (infinity gives exp(logp))."""
-    if not float(temperature) > 0.0:
-        raise ValueError(f"the temperature must be positive, not {temperature!r}")
-    lp = logp.double()
-    qd = q.double()
-    eff = s.bool() & torch.isfinite(lp) & torch.isfinite(qd)
-    neg = torch.full_like(lp, float("-inf"))
-    qmax = torch.where(eff, qd, neg).max(dim=-1, keepdim=True).values
-    # the member with the highest value has w = 0, so equal values give w = 0 everywhere and y = p
-    w = torch.where(eff, (qd - qmax) / float(temperature), torch.zeros_like(lp))
-    tilted = torch.logsumexp(torch.where(eff, lp + w, neg), dim=-1, keepdim=True)
-    mass = torch.logsumexp(torch.where(eff, lp, neg), dim=-1, keepdim=True)
-    on = eff.sum(dim=-1, keepdim=True) >= 2
-    logy = torch.where(eff & on, lp + w - (tilted - mass), lp)
-    return torch.exp(logy)
 
 
 def tilt(logp: ArrayLike, q: ArrayLike, s: ArrayLike, temperature: float) -> np.ndarray:

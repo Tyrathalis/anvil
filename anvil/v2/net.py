@@ -191,9 +191,6 @@ class V2Net(nn.Module):
         out["scorer"].append(self.stop)
         return out
 
-    def head_of(self, family: str) -> list[nn.Parameter]:
-        return self.families()[family]
-
     # --- the trunk ----------------------------------------------------------------
 
     def tokens(self, b: Any) -> tuple[torch.Tensor, torch.Tensor]:

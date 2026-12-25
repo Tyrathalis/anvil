@@ -673,21 +673,6 @@ class Encoder:
             self._sym(tok, f"{path}.is_hi", 1)
 
 
-def leaf_paths(view_value: Any, prefix: str = "") -> set[str]:
-    """Every leaf of a value the view gives, as a path. The reader's proof
-    compares these with the fields the encoder's rules name."""
-    out: set[str] = set()
-    if isinstance(view_value, dict):
-        for k, v in view_value.items():
-            out |= leaf_paths(v, f"{prefix}.{k}" if prefix else k)
-    elif isinstance(view_value, list):
-        for v in view_value:
-            out |= leaf_paths(v, f"{prefix}[]")
-    else:
-        out.add(prefix)
-    return out
-
-
 def network_input(e: Encoded) -> tuple:
     """A position as the network is given it. A token is the sum of its
     leaves, so the order of a token's leaves is no part of the input: two

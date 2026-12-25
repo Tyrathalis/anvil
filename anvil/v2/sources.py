@@ -16,7 +16,7 @@ negative. The constant is the recipe's and never a game's own length (4.4.10).
   advantage is V-trace's with an explicit lambda (4.4.11).
 - **The engine** (4.4.5): a target minus the current policy, where the target
   is a fixed reference with its mass on the searched options redistributed
-  among them by their values at a temperature (`lookahead_target.tilt_batch`).
+  among them by their values at a temperature (`tilt_batch`).
   A two-option comparison is its case with two searched options (4.4.6).
 
 Everything here runs in double precision through one shared softmax
@@ -241,6 +241,30 @@ def outcome(scores: torch.Tensor, open_: torch.Tensor, label: torch.Tensor,
     return direction, ratio.detach().double()
 
 
+def tilt_batch(logp: torch.Tensor, q: torch.Tensor, s: torch.Tensor, temperature: float) -> torch.Tensor:
+    """A reference policy with its mass on the candidates of S redistributed among them by their values, float64
+    [B, C] for a batch of picks.
+
+    logp: the reference's log-probabilities [B, C]; -inf on a padded or closed candidate. q: the
+    values [B, C]; read only where `s` is set. s: bool [B, C], the members of S. A member with no
+    reference probability or no finite value takes no part; a pick with fewer than two members
+    left returns exp(logp). The temperature must be positive (infinity gives exp(logp))."""
+    if not float(temperature) > 0.0:
+        raise ValueError(f"the temperature must be positive, not {temperature!r}")
+    lp = logp.double()
+    qd = q.double()
+    eff = s.bool() & torch.isfinite(lp) & torch.isfinite(qd)
+    neg = torch.full_like(lp, float("-inf"))
+    qmax = torch.where(eff, qd, neg).max(dim=-1, keepdim=True).values
+    # the member with the highest value has w = 0, so equal values give w = 0 everywhere and y = p
+    w = torch.where(eff, (qd - qmax) / float(temperature), torch.zeros_like(lp))
+    tilted = torch.logsumexp(torch.where(eff, lp + w, neg), dim=-1, keepdim=True)
+    mass = torch.logsumexp(torch.where(eff, lp, neg), dim=-1, keepdim=True)
+    on = eff.sum(dim=-1, keepdim=True) >= 2
+    logy = torch.where(eff & on, lp + w - (tilted - mass), lp)
+    return torch.exp(logy)
+
+
 def engine_target(reference_scores: torch.Tensor, open_: torch.Tensor, searched: torch.Tensor,
                   values: torch.Tensor, temperature: float) -> torch.Tensor:
     """The engine source's target (4.4.5): the reference policy with its mass
@@ -248,8 +272,6 @@ def engine_target(reference_scores: torch.Tensor, open_: torch.Tensor, searched:
     temperature; on every other candidate, and at a step with fewer than two
     searched candidates, the reference itself. The reference is given as its
     scores, in full precision, and is read through the shared softmax."""
-    from anvil.training.lookahead_target import tilt_batch
-
     lp = log_policy(reference_scores.detach(), open_)
     return tilt_batch(lp, values.double(), searched & open_, temperature)
 
