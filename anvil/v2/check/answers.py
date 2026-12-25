@@ -17,6 +17,12 @@ from anvil.v2.check.found import Counts, Records
 EXPLAINED = {
     ("chooseStartingPlayer", None, "event FlipCoin.flipper"):
         "the heuristic that won the flip always plays first, and the flip is public",
+    ("confirmReplacementEffect", None, "?event SpellResolved.spell"):
+        "the heuristic lets its commander go to a hand and no other zone, and what moves it is public",
+    ("confirmReplacementEffect", None, "?event SpellResolved.spell.ak"):
+        "the heuristic lets its commander go to a hand and no other zone, and what moves it is public",
+    ("chooseSingleStaticAbility", None, "pending chooseSingleStaticAbility:"):
+        "of cost reductions that wait on each other the heuristic takes the first listed, each time it is asked",
 }
 SCREEN_MIN = 20         # options, or asks, that hold a relation before the screen judges it
 SCREEN_BASE = 5         # options of a kind without the relation, from which that kind's own rate is read

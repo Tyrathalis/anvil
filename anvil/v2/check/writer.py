@@ -41,6 +41,7 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
     spent: dict[Any, Counts] = collections.defaultdict(collections.Counter)
     payers: dict[Any, set[Any]] = collections.defaultdict(set)      # an action: whose payments it held
     casts: list[tuple[Any, dict[str, Any]]] = []                    # the casts on the stack: whose, and the event
+    finality: set[Any] = set()          # the cards with that counter, which an effect gives as the card enters
     here: dict[str, dict[Any, Any]] = {"tap": {}, "dmg": {}, "cnt": {}, "att": {}, "link": {}}
     at_open: dict[Any, dict[str, Any]] = {}
     exiled: list[tuple[int, Any]] = []      # cards exiled since the last resolution, cast or priority, each with its action
@@ -71,12 +72,16 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
                 here["tap"][e] = bool(f["tapped"])
                 tapped_at[e] = r["s"]
             elif kind == "CardChangeZone":
+                final = (f.get("from") or {}).get("z") == "battlefield" and e in finality
+                if (f.get("to") or {}).get("z") != "battlefield":
+                    finality.discard(e)
                 for d in here.values():
                     d.pop(e, None)
                 for linked in here["link"].values():
                     linked.discard(e)
-                # a card that goes from exile to exile was on its way elsewhere, and what replaced that move exiled it
-                if (f.get("to") or {}).get("z") == "exile" and (f.get("from") or {}).get("z") != "exile" and e is not None:
+                # a card that goes from exile to exile was on its way elsewhere, and what replaced that move exiled it;
+                # so was a permanent that dies with a finality counter, whatever ability had it die
+                if not final and (f.get("to") or {}).get("z") == "exile" and (f.get("from") or {}).get("z") != "exile" and e is not None:
                     exiled.append((e, act))
             elif kind == "CardDamaged" and f.get("type") == "Normal":
                 here["dmg"][e] = here["dmg"].get(e, 0) + f["amount"]
@@ -84,7 +89,9 @@ def writer_facts(records: Records, faces: "Faces | None") -> tuple[list[tuple[st
                 for c in f["cards"]:
                     here["dmg"].pop(c.get("e"), None)       # regeneration removes the damage
             elif kind in ("CardCounters", "CountersDirect"):
-                here["cnt"].setdefault(e, {})[f["type"]] = f["newValue"] if "newValue" in f else f["new"]
+                now = here["cnt"].setdefault(e, {})[f["type"]] = f["newValue"] if "newValue" in f else f["new"]
+                if f["type"] == "FINALITY":
+                    (finality.add if now else finality.discard)(e)
             elif kind == "CardAttachment":
                 here["att"][f["equipment"]["e"]] = same_thing(f.get("newTarget") or {})
             elif kind == "TurnEnded" or kind == "TurnPhase" and f.get("phase") == "CLEANUP":

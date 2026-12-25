@@ -521,15 +521,27 @@ def test_an_exile_with_a_cause_of_its_own_is_no_link_of_the_next_cast():
     cast = {"k": "ev", "c": 901, "s": 91, "t": 1, "ph": "MAIN2", "kind": "SpellAbilityCast", "act": 60,
             "f": {"sa": {"e": 2, "n": "Jailer", "ak": "c" * 16}, "si": {"e": 2}, "stackIndex": 0, "nodes": [{"ak": "c" * 16}]}}
 
+    before: list[dict] = []
+
     def played(origin: str = "battlefield", **kw) -> list[str]:
         gone = {"k": "ev", "c": 900, "s": 90, "t": 1, "ph": "MAIN2", "kind": "CardChangeZone",
                 "f": {"card": {"e": 4, "n": "Pinger"}, "from": {"z": origin, "pi": 1}, "to": {"z": "exile", "pi": 1}}, **kw}
         late = [{**copy.deepcopy(board), "s": 92 + i} for i in range(5)]
         for r in late:
             r["obs"]["ents"].append({"e": 4, "n": "Pinger", "z": "exile", "c": 1})
-        return _writer(_cast_game() + [gone, cast, *late])
+        return _writer(_cast_game() + before + [gone, cast, *late])
 
     assert played() == []
     assert any(x.startswith("links") for x in played(act=60))
     # Currency Converter puts a card it exiled into a graveyard, and Rest in Peace exiles it anew: it is no longer its card
     assert played(origin="exile", act=60) == []
+    # Emperor of Bones sacrifices what it returned with a finality counter, and the counter's rule exiles that card
+    before.append({"k": "ev", "c": 899, "s": 90, "t": 1, "ph": "MAIN2", "kind": "CardCounters",
+                   "f": {"card": {"e": 4, "n": "Pinger"}, "type": "FINALITY", "oldValue": 0, "newValue": 1}})
+    enters = {"k": "ev", "c": 899, "s": 90, "t": 1, "ph": "MAIN2", "kind": "CardChangeZone",
+              "f": {"card": {"e": 4, "n": "Pinger"}, "from": {"z": "exile", "pi": 1}, "to": {"z": "battlefield", "pi": 1}}}
+    assert played(act=60) == []
+    before.append(enters)           # the counter's event comes before the card's own
+    assert played(act=60) == []
+    before[0]["f"]["newValue"] = 0
+    assert any(x.startswith("links") for x in played(act=60))

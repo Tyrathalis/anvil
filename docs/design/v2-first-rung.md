@@ -1,6 +1,6 @@
 # The first rung: the heuristic's games, the fits and the bars
 
-**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). Nothing here has run. The section "Decided by the user, 12-23" holds the four choices.
+**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). The pilot of step 1 is read (12-25, [record](m14-running-record.md)): its bars hold, and the 46,080 and 4,608 games are about 21 hours at sixteen workers. The label games have not run. The section "Decided by the user, 12-23" holds the four choices.
 
 v2 starts from an empty network that learns to copy the heuristic on every ask. This page is that step on the pool `cf2ca6ba`. The precon pool runs the same recipe later, with its own games.
 
@@ -66,7 +66,7 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 
 - **The smallest budget is fitted first and played,** 1,000 games against the heuristic. It finds a broken path a day early, and decides nothing else.
 - **The three budgets are then fitted at matched steps** with one seed, and read on the held-out games. The largest is the one served. If the two larger budgets read level, the precon pool's rung is generated at 23,040.
-- **Training is the larger cost as the trainer stands.** It learns from about 300 to 360 examples a second at batch 64 and does not fit a batch of 256, so one pass over the whole corpus would take about 19 hours (measured 12-23 on a loaded box). The step runs at about 1,160 a second since 12-24 (`O-218`), about 7 hours for the pass if the reading keeps up, and the step count is registered from the pilot's rate.
+- **Training is the larger cost as the trainer stands.** It learns from about 300 to 360 examples a second at batch 64 and does not fit a batch of 256, so one pass over the whole corpus would take about 19 hours (measured 12-23 on a loaded box). The step runs at about 1,160 a second since 12-24 (`O-218`), about 7 hours for the pass if the reading keeps up, and the step count is registered from the pilot's rate, which was about 860 a second from disk: 7.5 hours.
 
 ### 4. The bar for a task
 
@@ -90,7 +90,7 @@ The whole-game reads are the plan's: 5,000 games against the heuristic, 5,000 on
 
 ## What the labels cannot teach
 
-- **About 1.3% of the heuristic's plays give no label,** because the replay did not match. About half of those are plays the rules do not allow.
+- **About 1.3% of the heuristic's plays give no label,** because the replay did not match (2.0% in the pilot). The choice of the play itself is kept where the play was legal, made and on the menu (`O-221`).
 - **It always chooses to play first,** so the network learns that and nothing about when to draw.
 - **It activates mana abilities outside a payment 13 times in 240 games,** and v2's seat is not offered them (`O-159`).
 - **Its own mistakes are copied.** The main run is what improves on them.

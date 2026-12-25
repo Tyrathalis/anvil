@@ -547,7 +547,7 @@ items:
     source: M14 Build 2, 12-17 (`data/runs/v2-reader-check-20261217c/summary.json`)
     destination: m14-build3
     state: open
-    note: "The names are tokens, emblems and effects, dungeons, and the two-part spelling of a split card; the keys are the prototype's. The fallback is counted at every position and loses the text, not the identity. Before the first rung the ability table is rebuilt on the fork's final keys (`O-105`), and the names are read again by kind to see whether a token's own text is worth a table. **Ruled 12-17** ([record](docs/design/m14-running-record.md), 12-17 16:45) - the fallback is kept; the first rung registers a bar on the share of leaves outside the tables, and the fork's key cleaning (`O-105`) is a prerequisite of the rung. A split card is read by its first face since 12-17, which was 411 of 49,006 outside names in 20 games; the rest are tokens, emblems, effects and dungeons."
+    note: "The names are tokens, emblems and effects, dungeons, and the two-part spelling of a split card; the keys are the prototype's. The fallback is counted at every position and loses the text, not the identity. Before the first rung the ability table is rebuilt on the fork's final keys (`O-105`), and the names are read again by kind to see whether a token's own text is worth a table. **Ruled 12-17** ([record](docs/design/m14-running-record.md), 12-17 16:45) - the fallback is kept; the first rung registers a bar on the share of leaves outside the tables, and the fork's key cleaning (`O-105`) is a prerequisite of the rung. A split card is read by its first face since 12-17, which was 411 of 49,006 outside names in 20 games; the rest are tokens, emblems, effects and dungeons. **Read 12-25 on the pilot's 500 games** - 3.75% of names and 6.8% of keys. To do before the first fit: extend the ability table from the frames, and register the bar."
   - id: O-143
     item: v2's reader, encoder, decoder and server hold payment, cost-part and target asks, and a model's, a handover's and a fault's answers, on the contract's hand-written fixture alone.
     source: M14 Build 2, 12-17; the task's constraint on `O-119`
@@ -1012,8 +1012,8 @@ items:
     item: A recorded play whose replay fails takes the heuristic's own pick of that play out of the labels, while every ask at which it passed the play over stays one.
     source: "The independent review of version 7's results, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"
     destination: m14-build2
-    state: open
-    note: "To be settled before the first fit on the label games, the pilot included; it changes the reader (`anvil/v2/store.py`, the `replay_failed` mark) and no frame. It is 345 of 34,368 plays in 1,120 games, but it falls on single cards: the ability of Chthonian Nightmare has 80 uses dropped, none kept, and 72 asks that passed it over kept, so a network would learn never to use it. The likely rule is to keep the priority pick and drop the asks inside the play, but for plays that break a rule (Lazotep Quarry, `illegal`, O-210), which stay out. In the fork, an X paid in energy has no note on the tape (`unanswered:announceRequirements`); that can go with the next change of the fork."
+    state: done
+    note: "To be settled before the first fit on the label games, the pilot included; it changes the reader (`anvil/v2/store.py`, the `replay_failed` mark) and no frame. It is 345 of 34,368 plays in 1,120 games, but it falls on single cards: the ability of Chthonian Nightmare has 80 uses dropped, none kept, and 72 asks that passed it over kept, so a network would learn never to use it. The likely rule is to keep the priority pick and drop the asks inside the play, but for plays that break a rule (Lazotep Quarry, `illegal`, O-210), which stay out. In the fork, an X paid in energy has no note on the tape (`unanswered:announceRequirements`); that can go with the next change of the fork. **Done 12-25** (the user): the priority pick is kept but for `illegal`, `not_played` and `unlisted` (`store.NO_PLAY`); 80 picks come back on 320 games."
   - id: O-222
     item: New targets for a copied spell (`chooseNewTargetsFor`) are asked of a served seat and never recorded from the heuristic, and the ask does not name the copy or its present targets.
     source: "The independent review of version 7's results, 12-24 ([record](docs/design/m14-running-record.md), 12-24)"
@@ -1026,3 +1026,9 @@ items:
     destination: conditional
     state: open
     note: "To go with the fork's next change of the frame (`V2Opt.causeRefs`), as a change of the interface's words and not a dataset boundary. It shows no seat a hidden card: the contract takes it only where the same cause names the card with its `sg`. Seen in 2 asks of 1 game in 880."
+  - id: O-224
+    item: An undo leaves something behind where Pre-War Formalwear returns Spider-Punk, so the heuristic's play goes another way the second time and the guard voids the game.
+    source: "The scaling runs before the pilot, 12-25 ([record](docs/design/m14-running-record.md), 12-25 09:50)"
+    destination: conditional
+    state: open
+    note: "1 game in 596 on the pool; game 34 of seed base 20270101 replays it each time (`[v2-replay] DIVERGED no_stack`, 11 triggers waiting and then 10), on the jars `v7e` and `v7s`. `-Danvil.undo.check=1` finds no difference, so what is left lies outside both marks. A voided game gives no wrong label. To be found with the next change of the fork, or before if the label games void more than 1 in 100."
