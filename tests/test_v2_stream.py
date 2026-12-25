@@ -85,13 +85,14 @@ def test_a_pass_meets_every_example_once_with_the_loss_the_reader_in_memory_give
 
 
 def test_the_trainers_terms_are_the_same_on_a_streams_batch_and_on_the_same_examples_in_memory(run):
-    r = recipe(block_games=3)
+    r = recipe(block_games=3, chunk=8)
     memory = train.Corpus.from_run(run, tables(), r)
     at = {(memory.tracks[e.track].key, memory.tracks[e.track].seat, e.s): i for i, e in enumerate(memory.examples)}
     s = stream.Stream(run, tables(), r, workers=0)
     a, b = (train.Trainer(small_net().double(), r, c) for c in (s, memory))
     idx, (one,) = a.terms(0, 0)
-    two = b.imitation_terms([at[k] for k in ident(s)])
+    (cut,) = b.by_length([at[k] for k in ident(s)])
+    two = b.imitation_terms(cut)
     assert len(idx) == 8 and all(float(one[k]) == float(two[k]) for k in one)
 
 

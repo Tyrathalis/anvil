@@ -59,6 +59,37 @@ def test_imitation_fits_the_teachers_answers():
     assert set(t.fit) - {"value"} == {e.task for e in c.examples if t.learns(e) and e.task}
 
 
+def test_an_imitation_batch_is_the_same_step_however_it_is_cut():
+    grads = []
+    for chunk in (1, 3, 50):
+        r = recipe(chunk=chunk)
+        c = corpus(r)
+        t = train.Trainer(small_net().double(), r, c)
+        idx = train.sample(r.salt, 0, 0, t._decisions, r.batch)
+        parts = t.by_length(idx)
+        assert sorted(i for p in parts for i in p) == sorted(idx) and max(map(len, parts)) <= chunk
+        row = t.step()
+        grads.append(torch.cat([p.grad.flatten() for p in t.net.parameters() if p.grad is not None]))
+        assert row["picks"] == sum(len(c.examples[i].steps) for i in idx)
+    assert torch.allclose(grads[0], grads[2], atol=1e-10) and torch.allclose(grads[1], grads[2], atol=1e-10)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="half precision is on a GPU")
+def test_half_precision_is_imitations_and_the_trunks_alone():
+    seen = []
+    for kw in ({}, {"half_trunk": False}, {"source": "outcome", "batch": 2}):
+        r = recipe(**kw)
+        t = train.Trainer(small_net(), r, corpus(r, teacher="source" not in kw), "cuda")
+        t.net.trunk.layers[0].linear1.register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+        t.net.key[0].register_forward_hook(lambda _m, _i, out: seen.append(out.dtype))
+        t.step()
+        assert all(p.dtype == torch.float32 for p in t.net.parameters())
+        trunk, key = set(seen[::2]), set(seen)
+        want = {torch.bfloat16, torch.float32} if not kw else {torch.float32}
+        assert key == want and (trunk == {torch.bfloat16} if not kw else True)
+        seen.clear()
+
+
 def test_a_corpus_takes_no_outcome_from_a_game_over_the_recipes_shares():
     """`O-193`: the shares are the recipe's. The fixture's seat 0 has faults among its choices."""
     loose, tight = (corpus(recipe(max_fallback_share=x), n=1, teacher=False) for x in (1.0, 0.0))
