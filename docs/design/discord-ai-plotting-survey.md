@@ -2848,3 +2848,72 @@ support after porting that many more features. The three columns are three order
 - *Their drop from 73% to 70% after a better check* is a caution for any engine's coverage claim, and it supports
   staying on Forge.
 - *Not checked.* None of the code of gaussian, Spellbench or the port was read, and none of the four requests was run here.
+
+### 12-25: enzie's engine is public, and its code was read (from the link the user gave; nothing was built or run, and nothing posted)
+
+**Verdict: this is a serious piece of work that keeps Forge's rules, and it is not a drop-in for us.** It is the branch
+[`azperf-july`](https://github.com/nzselata/forge/tree/azperf-july) of `nzselata/forge`: 13 commits dated 12-18, about
+17,900 lines added over 137 files, on upstream of 07-28 (`fdc720c6ff`). Its design note is `docs/Engine-Performance.md`. The
+commits are marked as written with Claude.
+
+**What it does.** Forge answers most rules questions by walking the board. The series keeps the answers and updates them
+from what changed.
+
+- *Change events.* The setters a rule can read (zone, controller, tapped, counters, types, keywords and so on) name the
+  card and what changed. Everything below reads those events.
+- *Indexes.* Each zone keeps lists of its cards with triggers, replacement effects and static abilities.
+- *Statics and state-based actions.* A continuous effect is tested again only for the cards that changed. Where a form is
+  not covered, Forge's own code answers.
+- *Triggers.* The list of active triggers is kept and not rebuilt.
+- *Last-known information.* It is a position in a log of moves, where Forge copies every card at each resolution.
+- *Copies.* A card is copied by structure and not from its script, and a copied game leaves its libraries unbuilt.
+- *Smaller parts.* View updates are skipped with no screen, the property chain has a fast path, several games can run in
+  one process, and one crash is fixed.
+
+**What its author claims and does not.** The note is candid. Play is byte-identical to the base on 66 of 66 games of 12
+M10 to M15 Limited decks, compared by full log. Multiplayer was never run, and other card pools are untested. Most kept
+answers have an audit switch that runs Forge's own walk beside them and prints any difference. No test class is added, and
+the note gives no speed figure.
+
+**The three reads of `O-164`.**
+
+- *Seeding: nothing to reconcile.* Its one commit makes `MyRandom` one generator a thread, which upstream has had since our
+  [#11285](https://github.com/Card-Forge/forge/pull/11285) merged on 11-11. Theirs falls away on a rebase.
+- *The external controller is not in the branch.* The note also leaves out their legal-move and mana code and several
+  AI memos, to be offered separately.
+- *Speed: read, not measured.* What it would take for us:
+  - *A merge by hand.* Against our pin 21 files conflict, 20 places in `Card.java` alone, and 22 against upstream of today,
+    which is 2,321 commits past its base. The six central commits (indexes to copies) go together: the note says 6 to 9
+    build only with 10.
+  - *A table to generate again.* The fast path skips the chain by a list of its words, and a branch missing from the
+    list "is silently skipped". The chain has changed upstream since. The generator is not in the branch.
+  - *Our undo.* It saves the state it reaches from the game, so most of the kept state would be carried, at the cost of more
+    to save at each mark. At least two things lie outside it: the trigger id counter kept by thread, and the hidden-zone
+    gate's table. The gate trusts any card id up to the highest it has scored. An undo hands ids out again, so a card
+    made in a hand or library after an undo could pass as scored when it was not. This is by reading and is narrow; the
+    audit `zonegateaudit` is the check.
+  - *Order.* Its lists are in the order cards became carriers and not in zone order. The note in the code says results
+    can differ from Forge's where the order shows. It is legal play, and it can fail our forkcheck, which would make the
+    change a dataset boundary.
+  - *Views.* The headless switch must stay off or be checked, since our observation reads card and player views.
+
+**Our reading.**
+
+- *It fits the user's rule better than any other speedup in the channel.* The rules stay Forge's, and the audits are the
+  kind of check we would write. The rule's proof is still ours to make on Commander decks.
+- *The gain for recorded games is capped.* In our profile of 12-24 the undo's marks take about 15% of a recorded game,
+  the undos 20% and the listing of options 14%. The engine and the start of the JVM are the rest, about half. An engine
+  that cost nothing would thus make a recorded game at most about twice as fast, apart from what it saves inside the
+  listing and the undos. Games with no recording could gain more.
+- *Two of its parts are already priced here.* The property chain is 4.1% of our samples, and #11933, aimed at the same place,
+  gave no gain we could measure.
+- *A cheap test comes before any port:* the branch against its own base, unmodified, in Forge's `sim` on two-player precon
+  Commander games with the same seeds. It says whether play stays identical on our kind of cards, which nobody has shown,
+  and how much faster those games are. It needs no merge. It waits for the label games to finish, since they load the box
+  and a timing beside them means little.
+- *If a port follows, it belongs with an upstream merge,* which is a boundary already.
+- *The crash fix stands alone.* `TriggerChangesZone` sorts the list of cards that entered this turn, and an empty one
+  cannot be sorted, so the game's thread dies. The code is the same in our pin and on upstream of today. A search of the text
+  logs of the era's proof, reference and label runs found no such trace, and it was not reproduced here.
+- *Not checked.* The correctness of the statics' code (2,606 lines, read in part), the effect on memory, and whether
+  enzie means to send this as pull requests.
