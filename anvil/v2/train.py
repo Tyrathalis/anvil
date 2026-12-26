@@ -37,7 +37,7 @@ import time
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
 
 import numpy as np
 import torch
@@ -539,14 +539,36 @@ class Trainer:
 
     # --- an iteration and its state --------------------------------------------------------
 
-    def iterate(self, run: str | Path) -> Path:
-        """Run one iteration's steps and write its whole state."""
+    def iterate(self, run: str | Path, wait: Callable[["Trainer"], float] | None = None) -> Path:
+        """Run one iteration's steps and write its whole state. `wait` is called before each step and gives the
+        seconds it held the fit up, which are no part of the wall time (`parking.Gate.wait`)."""
         start = time.monotonic()
+        waited = 0.0
         for _ in range(self.recipe.steps):
+            if wait is not None:
+                waited += wait(self)
             self.step()
         self.counters["iteration"] += 1
-        self.counters["wall"] += time.monotonic() - start
+        self.counters["wall"] += time.monotonic() - start - waited
         return self.save(run)
+
+    def park(self) -> None:
+        """Take the network and the optimiser off the GPU between two steps, and give its memory back."""
+        self.opt.zero_grad(set_to_none=True)
+        self._move(torch.device("cpu"))
+        if self.device.type == "cuda":
+            torch.cuda.empty_cache()
+
+    def unpark(self) -> None:
+        self._move(self.device)
+
+    def _move(self, to: torch.device) -> None:
+        """The parameters stay the objects the optimiser holds. Its step counts live on the host and stay there."""
+        self.net.to(to)
+        for state in self.opt.state.values():
+            for k, v in state.items():
+                if torch.is_tensor(v) and k != "step":
+                    state[k] = v.to(to)
 
     def state_record(self) -> dict[str, Any]:
         place = {} if isinstance(self.corpus, Corpus) else {"place": dict(self.corpus.place)}

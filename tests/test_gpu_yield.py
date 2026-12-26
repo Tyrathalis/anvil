@@ -85,3 +85,11 @@ def test_graphics_client_counts_by_memory_only_at_the_training_gate(monkeypatch)
     assert [p.pid for p in gy.foreign_procs(procs, own_sid=77, graphics_by_memory=True)] == [2, 3]
     y = gy.GpuYield(own_sid=77, on_s=0.0, graphics_by_memory=True, sampler=lambda: procs[:1], clock=lambda: 0.0)
     assert y.poll() is False
+
+
+def test_a_program_that_only_draws_counts_from_its_own_floor(monkeypatch):
+    monkeypatch.setattr(gy, "_sid", lambda pid: 5)
+    monkeypatch.setattr(gy, "_is_anvil_server", lambda pid: False)
+    game, desktop = gy.GpuProc(1, "G", 60, 5000, "game"), gy.GpuProc(2, "G", 60, 900, "browser")
+    assert gy.foreign_procs([game, desktop], own_sid=77) == []
+    assert gy.foreign_procs([game, desktop], own_sid=77, graphics_mb=2048) == [game]

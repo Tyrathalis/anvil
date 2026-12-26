@@ -32,7 +32,7 @@ from pathlib import Path
 
 import torch
 
-from anvil.v2 import stream, train
+from anvil.v2 import parking, stream, train
 from anvil.v2.encode import ABILITIES, CARDS, Limits, Tables
 from anvil.v2.net import V2Net
 
@@ -47,6 +47,9 @@ def main() -> int:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--cards", default=CARDS)
     ap.add_argument("--abilities", default=ABILITIES)
+    ap.add_argument("--yield-gpu", action="store_true",
+                    help="leave the GPU while another program holds it (anvil.v2.parking)")
+    ap.add_argument("--stop-file", type=Path, default=None, help="with --yield-gpu: ends a parked fit, exit code 3")
     ap.add_argument("--clone-of", default=None, help="a committed iteration of another run")
     ap.add_argument("--init-seed", type=int, default=0, help="the seed of a new network's weights")
     ap.add_argument("--deterministic", action="store_true",
@@ -93,6 +96,18 @@ def main() -> int:
     else:
         recipe = train.Recipe(**given)
 
+    gate = parking.Gate(args.stop_file) if args.yield_gpu else None
+    try:
+        return fit(args, run, state, recipe, gate)
+    except parking.Stopped as e:
+        print(f"stopped while parked: {e}", flush=True)
+        return 3
+
+
+def fit(args: argparse.Namespace, run: Path, state: Path | None, recipe: train.Recipe,
+        gate: parking.Gate | None) -> int:
+    if gate is not None:
+        gate.wait()
     tables = Tables.load(args.cards, args.abilities)
     start = time.monotonic()
     if recipe.source == "imitation":
@@ -119,7 +134,7 @@ def main() -> int:
             return 1
     for _ in range(args.iterations):
         at = time.monotonic()
-        state = trainer.iterate(run)
+        state = trainer.iterate(run, None if gate is None else gate.wait)
         rows = [json.loads(ln) for ln in (state / "steps.jsonl").read_text().splitlines()]
         tail = rows[-max(1, len(rows) // 5):]
         print(f"{state.name}: {len(rows)} steps in {time.monotonic() - at:.0f} s, "

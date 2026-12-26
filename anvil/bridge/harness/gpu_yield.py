@@ -110,13 +110,14 @@ def _is_anvil_server(pid: int) -> bool:
 
 def foreign_procs(
     procs: list[GpuProc], own_sid: int, fb_mb: float = 1024.0, sm_pct: float = 20.0,
-    graphics_by_memory: bool = False,
+    graphics_by_memory: bool = False, graphics_mb: float | None = None,
 ) -> list[GpuProc]:
     out = []
     for p in procs:
         if "C" not in p.kind:
-            continue
-        if p.fb_mb < fb_mb and (p.sm < sm_pct or (graphics_by_memory and "G" in p.kind)):
+            if graphics_mb is None or p.fb_mb < graphics_mb:
+                continue
+        elif p.fb_mb < fb_mb and (p.sm < sm_pct or (graphics_by_memory and "G" in p.kind)):
             continue
         if _sid(p.pid) == own_sid or _is_anvil_server(p.pid):
             continue
@@ -133,6 +134,7 @@ class GpuYield:
     fb_mb: float = 1024.0
     sm_pct: float = 20.0
     graphics_by_memory: bool = False  # a C+G client under fb_mb never counts, whatever it draws
+    graphics_mb: float | None = None  # a client that only draws (type G) counts from this much memory; None: never
     sampler: "callable" = sample_pmon
     clock: "callable" = time.monotonic
     yielding: bool = False
@@ -150,7 +152,8 @@ class GpuYield:
         procs = self.sampler()
         if procs is None:
             return self.yielding  # no nvidia-smi: never yield
-        self.foreign = foreign_procs(procs, self.own_sid, self.fb_mb, self.sm_pct, self.graphics_by_memory)
+        self.foreign = foreign_procs(procs, self.own_sid, self.fb_mb, self.sm_pct, self.graphics_by_memory,
+                                     self.graphics_mb)
         present = bool(self.foreign)
         if present != self._present or self._since is None:
             self._present = present
