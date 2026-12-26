@@ -397,6 +397,19 @@ def test_a_run_with_a_game_missing_is_no_budget(tmp_path):
         stream.Stream(whole, tables(), recipe(), games=5, workers=0)
 
 
+def test_a_game_the_run_gave_up_on_counts_and_has_no_row(tmp_path):
+    games = {f.g: f.records for f in frames(5)}
+    run = write_run(tmp_path, {g: r for g, r in games.items() if g not in (1, 4)})
+    (run / "skips.json").write_text('{"indices": [1]}')
+    s = stream.Stream(run, tables(), recipe(), games=4, workers=0)
+    assert [r.g for r in s.rows] == [0, 2, 3]
+    with pytest.raises(ValueError, match="hold 4 games and the budget is 5"):
+        stream.Stream(run, tables(), recipe(), games=5, workers=0)
+    (run / "skips.json").write_text('{"indices": [2]}')
+    with pytest.raises(ValueError, match="game 1 is missing or there twice"):
+        stream.Stream(run, tables(), recipe(), games=4, workers=0)
+
+
 def test_a_run_that_grows_past_its_budget_is_still_the_store(tmp_path):
     games = {f.g: f.records for f in frames(4)}
     one = write_run(tmp_path / "one", games, workers=1)

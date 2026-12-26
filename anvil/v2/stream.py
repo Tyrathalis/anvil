@@ -81,20 +81,29 @@ def read(row: store.Row, encoder: Encoder, recipe: train.Recipe, asks: bool = Fa
 
 
 def budget(paths: Sequence[Path], games: int | None) -> list[store.Row]:
-    """The first `games` games of the runs, or all of them. Each run's must be numbered from 0 with none missing or
-    twice: a run that is still being made has gaps, and the first N rows on file are then not the first N games."""
+    """The first `games` games of the runs by number, or all of them. Each run's must be numbered from 0 with none
+    missing or there twice: a run that is still being made has gaps, and the first N rows on file are then not the
+    first N games. A game that killed its worker twice is in the run's `skips.json`: its number counts and it has no
+    row, so a budget holds the same games whether or not one of them could be played."""
     rows: list[store.Row] = []
+    counted = 0
     for p in paths:
-        mine = store.rows(p)[:None if games is None else games - len(rows)]
-        numbers = [r.g for r in mine]
-        if numbers != list(range(len(numbers))):
-            gap = next(i for i, g in enumerate(numbers) if g != i)
-            raise ValueError(f"{p}: game {gap} is missing or there twice; the run is not finished")
-        rows += mine
+        skips = p / "skips.json"
+        lost = set(json.loads(skips.read_text())["indices"]) if skips.exists() else set()
+        mine = store.rows(p)
+        have = Counter(r.g for r in mine)
+        n = max([*have, *lost], default=-1) + 1
+        if games is not None:
+            n = min(n, games - counted)
+        for g in range(n):
+            if have[g] != (g not in lost):
+                raise ValueError(f"{p}: game {g} is missing or there twice; the run is not finished")
+        rows += [r for r in mine if r.g < n]
+        counted += n
     if not rows:
         raise ValueError(f"no game in {[str(p) for p in paths]}")
-    if games is not None and len(rows) < games:
-        raise ValueError(f"the runs hold {len(rows)} games and the budget is {games}")
+    if games is not None and counted < games:
+        raise ValueError(f"the runs hold {counted} games and the budget is {games}")
     return rows
 
 
