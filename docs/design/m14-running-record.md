@@ -1179,3 +1179,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **It makes room for other programs** (`anvil/v2/parking.py`), at the user's question. While another program computes on the GPU, or a game holds 2 GB of it, the network and the optimiser go to the host, and they come back at the same step two minutes after the card is free. Tried live: the card went from about 16 GB in use by the fit to 0.7 GB within 20 seconds. In the deterministic forms a parked fit is bit for bit the undisturbed one.
   - **It runs from a worktree of its own** at `0b1d46f7`, so the main folder may be edited.
   - **GitHub's test run failed on the push of 09:15** for one test that needed the fork beside the repository. The test no longer needs it.
+
+- **12-26 11:30, `v2-rung-11520` ran out of the GPU's memory in its third state, and goes on from its second.** The parts of a batch were cut by count alone, 64 positions of like length, and one part of a long game's positions asked for more than 22 GB. It failed at one place three times, so no other program was the cause.
+  - **Mended:** a part holds at most 16,384 tokens with the padding (`train.PART_TOKENS`), about 8 GB. The terms are sums over the recipe's constants, so the cut changes no step but in the last digits. No setting of the recipe moved, and the first two states stand.
+  - **Lost:** about 45 minutes. The three tries of the driver are for memory another program takes, and spent 28 of them on a fault that repeats.
+  - **Surprised:** the pilot fits took 900 steps and the trial 400, so none met a part that long. The longest of 136,695 held-out positions has 552 tokens, and this part's were longer.

@@ -87,6 +87,25 @@ def test_a_step_on_a_gradient_that_is_no_number_is_refused(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["iter-0001"]
 
 
+def test_a_batch_of_long_positions_is_cut_by_its_tokens(monkeypatch):
+    r = recipe(batch=16, chunk=8)
+    c = corpus(r)
+    idx = list(range(16))
+    size = [c.examples[i].enc.n_tok for i in idx]
+    t = train.Trainer(small_net().double(), r, c)
+    assert [len(p) for p in t.by_length(idx)] == [8, 8]
+    whole = t.step()
+    limit = 3 * max(size)
+    monkeypatch.setattr(train, "PART_TOKENS", limit)
+    parts = t.by_length(idx)
+    assert sorted(i for p in parts for i in p) == idx and len(parts) > 2
+    assert all(len(p) * max(size[i] for i in p) <= limit for p in parts)
+    cut = train.Trainer(small_net().double(), r, c).step()
+    assert cut == pytest.approx(whole, rel=1e-9)
+    monkeypatch.setattr(train, "PART_TOKENS", 1)
+    assert [len(p) for p in t.by_length(idx)] == [1] * 16, "a position over the limit is a part alone"
+
+
 def test_the_step_is_clipped_and_its_rows_are_not():
     rows, moved = [], []
     for clip in (1e9, 1e-3):

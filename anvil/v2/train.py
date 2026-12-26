@@ -64,6 +64,12 @@ class StateError(ValueError):
 # --- the recipe --------------------------------------------------------------------------
 
 
+# The padded tokens of one forward pass under imitation. A pass takes 0.32 GB for a thousand of them and 0.017 GB for a
+# thousand leaves (measured 12-26), so this is about 8 GB; 64 positions of the median length are 9,920. Without it one
+# long game's positions met in a pass that asked for more than the card's 24 GB.
+PART_TOKENS = 16384
+
+
 @dataclass
 class Recipe:
     """A recipe, registered whole (contracts 4.4.9)."""
@@ -352,10 +358,16 @@ class Trainer:
         return target.to(self.device), weight.to(self.device)
 
     def by_length(self, idx: Sequence[int]) -> list[list[int]]:
-        """The examples of a batch in parts of `chunk`, those of like length together. The terms are sums over the
-        recipe's constants, so the parts' gradients add up to the batch's however it is cut."""
-        order = sorted(idx, key=lambda i: self.corpus.examples[i].enc.n_tok)
-        return [order[at:at + self.recipe.chunk] for at in range(0, len(order), self.recipe.chunk)]
+        """The examples of a batch in parts of at most `chunk`, those of like length together, and of at most
+        `PART_TOKENS` with the padding. The terms are sums over the recipe's constants, so the parts' gradients add up
+        to the batch's however it is cut."""
+        tokens = {i: self.corpus.examples[i].enc.n_tok for i in idx}
+        parts: list[list[int]] = [[]]
+        for i in sorted(idx, key=tokens.__getitem__):       # the last of a part is its longest
+            if len(parts[-1]) == self.recipe.chunk or parts[-1] and (len(parts[-1]) + 1) * tokens[i] > PART_TOKENS:
+                parts.append([])
+            parts[-1].append(i)
+        return parts
 
     def imitation_terms(self, idx: Sequence[int]) -> dict[str, torch.Tensor]:
         r = self.recipe
