@@ -68,7 +68,7 @@ def instant_speed(name: str) -> bool:
     Instant, or a card with Flash, may be cast whenever the seat holds
     priority — a WAIT closes sorcery-speed spells only, these stay the
     executor's through combat. Unknown names read as sorcery-speed (closed):
-    the conservative side. Card table = veto_knowability's (types/keywords
+    the conservative side. Card table = anvil.pool.mana's (types/keywords
     from the Forge scripts); effects that grant flash (Orrery-class) are not
     card knowledge of the spell and stay closed."""
     from anvil.training.sched_targets import card_table

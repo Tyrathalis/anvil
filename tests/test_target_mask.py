@@ -16,6 +16,7 @@ from anvil.encoder.target_mask import (
     union_stats,
 )
 from anvil.encoder.transform import player_target_position
+from tests._tiny import example
 
 # obs rows: entity id -> row (ids 10, 11 share a dedup row 0; 12 -> row 1; 13 -> row 2)
 ROW_OF = {10: 0, 11: 0, 12: 1, 13: 2}
@@ -85,39 +86,8 @@ def test_collate_rebases_player_block_and_stop_onto_the_padded_width():
     from anvil.training.dataset import collate
 
     def item(n_ent, with_mask):
-        ex = {
-            "entities": torch.zeros(n_ent, 4),
-            "ent_emb": torch.zeros(n_ent, dtype=torch.int64),
-            "cand_rows": torch.tensor([-1, 0]),
-            "cand_sa": torch.tensor([-1, 0]),
-            "cand_kind": torch.tensor([-1, 0]),
-            "cand_ak": torch.tensor([-1, -1]),
-            "globals": torch.zeros(3),
-            "players": torch.zeros(P, 6),
-            "history": torch.zeros(8, 3, dtype=torch.int64),
-            "label": torch.tensor(1),
-            "label_row": torch.tensor(0),
-            "tgt_kind": torch.full((5,), -1),
-            "tgt_idx": torch.full((5,), -1),
-            "x_val": torch.tensor(-1),
-            "has_outcome": torch.tensor(0),
-            "won": torch.tensor(0),
-            "task": torch.tensor(0),
-            "bool_label": torch.tensor(-1),
-            "num_label": torch.tensor(-1),
-            "num_lo": torch.tensor(0),
-            "num_hi": torch.tensor(1),
-            "ctx_row": torch.tensor(-1),
-            "forced": torch.tensor(0),
-            "cmb_rows": torch.zeros(0, dtype=torch.int64),
-            "cmb_count": torch.zeros(0, dtype=torch.int64),
-            "cmb_count_label": torch.zeros(0, dtype=torch.int64),
-            "blk_atk_rows": torch.zeros(0, dtype=torch.int64),
-            "atk_label": torch.zeros(0, dtype=torch.int64),
-            "atk_tgt_kind": torch.zeros(0, dtype=torch.int64),
-            "atk_tgt_idx": torch.zeros(0, dtype=torch.int64),
-            "blk_label": torch.zeros(0, dtype=torch.int64),
-        }
+        ex = example("priority", n_ent, cand_rows=torch.tensor([-1, 0]), cand_sa=torch.tensor([-1, 0]),
+                     cand_kind=torch.tensor([-1, 0]), cand_ak=torch.tensor([-1, -1]))
         if with_mask:
             a = torch.zeros(2, n_ent + P + 1, dtype=torch.bool)
             a[0] = True

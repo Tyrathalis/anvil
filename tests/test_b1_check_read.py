@@ -50,6 +50,7 @@ def test_a_play_that_stands_past_a_truncation_is_reported_and_no_fault(
 
 @pytest.mark.parametrize("extra", [
     {"judge:open>cut:pay_source": 1, "judge_unsound": 1},      # a cut answer that stood
+    {"judge:open>cut:wide_only": 1, "judge_unsound": 1},       # a play the wide pass alone pays
     {"judge:pay:count>stood": 1, "judge_unsound": 1},          # a closed option the judge paid
     {"judge:closed_exhausted>stood": 1, "judge_unsound": 1},   # a closure after a refusal that a play pays
     {"judge:open>threw": 1},                                   # a judged play that threw
@@ -70,19 +71,14 @@ def test_a_judged_play_that_stopped_is_reported_and_does_not_fail(tmp_path: Path
     assert "       0  delve" in out      # a kind of cut no judged play tried is printed at 0
 
 
-def test_a_game_with_no_end_record_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(SOUND)]), (1, [{"k": "dec", "s": 1}])])
-    assert read(tmp_path) == 3
-
-
-def test_a_game_index_written_twice_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end(SOUND)]), (0, [end(SOUND)])])
-    assert read(tmp_path) == 3
-
-
-@pytest.mark.parametrize("reason", ["crash_or_hang", "no_outcome", "wire_void", "undo_void"])
-def test_a_game_that_ended_in_a_crash_fails(tmp_path: Path, reason: str) -> None:
-    write_run(tmp_path, [(0, [end(SOUND)]), (1, [end(SOUND, "crash", reason)])])
+@pytest.mark.parametrize("games", [
+    pytest.param([(0, [end(SOUND)]), (1, [{"k": "dec", "s": 1}])], id="a game with no end record"),
+    pytest.param([(0, [end(SOUND)]), (0, [end(SOUND)])], id="a game index written twice"),
+    *[pytest.param([(0, [end(SOUND)]), (1, [end(SOUND, "crash", reason)])], id=reason)
+      for reason in ("crash_or_hang", "no_outcome", "wire_void", "undo_void")],
+])
+def test_a_run_with_a_game_that_is_not_whole_fails(tmp_path: Path, games: list[tuple[int, list[dict[str, Any]]]]) -> None:
+    write_run(tmp_path, games)
     assert read(tmp_path) == 3
 
 
@@ -96,11 +92,6 @@ def test_an_audit_arm_whose_judge_never_ran_fails(tmp_path: Path) -> None:
     write_run(tmp_path, [(0, [end({"audit:open>stood": 3, "audit_asks": 4})]), (1, [end()])])
     assert read(tmp_path) == 0
     assert read(tmp_path, judged=True) == 3
-
-
-def test_a_play_the_wide_pass_alone_pays_fails(tmp_path: Path) -> None:
-    write_run(tmp_path, [(0, [end({**SOUND, "judge:open>cut:wide_only": 1, "judge_unsound": 1})])])
-    assert read(tmp_path) == 3
 
 
 def test_the_rows_of_a_written_game_and_an_unwritten_one_name_a_loop_of_probes_alike(tmp_path: Path) -> None:

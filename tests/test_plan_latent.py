@@ -13,41 +13,9 @@ from pathlib import Path
 
 import pytest
 
-STORE = Path("data/trajectories/pilotv2-20260821-155339")
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
+from tests._stored import STEM, needs_local
 
-pytestmark = pytest.mark.skipif(
-    not (STORE.exists() and EMBED.exists() and CKPT.exists()), reason="local pilot data not present"
-)
-
-
-@pytest.fixture(scope="module")
-def net_and_batch():
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import collate, default_methods
-    from anvil.training.train import build_net
-    from tests.test_sampling import _windows, _wire
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        stem,
-        ckpt["config"]["pool_manifest"],
-        len(methods),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])  # plan_* absent from pre-D6 ckpt: must load
-    net.eval()
-    feat = Featurizer(stem, methods)
-    exs = []
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=6):
-        ex, _aux = feat.example(_wire(dec, prior), header, "priority")
-        exs.append(ex)
-    return net, collate(exs), [dict(e) for e in exs]
+pytestmark = needs_local
 
 
 def test_day_zero_bit_identity(net_and_batch):
@@ -111,8 +79,7 @@ def test_loader_plan_marks_and_pass0(net_and_batch):
     from anvil.training.rl import RlTrajectories, plan_pass0
 
     net, _, _ = net_and_batch
-    stem = str(EMBED).removesuffix(".safetensors")
-    ds = RlTrajectories([str(MU_STORE)], [1.0], stem, default_methods(),
+    ds = RlTrajectories([str(MU_STORE)], [1.0], STEM, default_methods(),
                         seg=64, plan=True)
     item = next(i for i in ds if "skip" not in i)
     segs = item["segs"]
@@ -209,22 +176,6 @@ def test_serve_carry_semantics():
     for g in range(6):
         ModelBackend._plan_store(stub, (g, 0), 1, torch.zeros(8))
     assert len(stub.plan_carry) == 4
-
-
-def test_carry_gating_on_ckpt_params():
-    """carry_plan mirrors has_pay: on iff the ckpt saves plan params.
-    d6-plan-init must gate ON and also carry NO pay params (ADR-0073
-    infrastructure routing — the D6 runs never advertise the pay tag)."""
-    import torch
-
-    grafted = Path("data/training/d6-plan-init/last.pt")
-    if not grafted.exists():
-        pytest.skip("d6-plan-init not present")
-    keys = torch.load(grafted, map_location="cpu", weights_only=False)["model"].keys()
-    assert any(k.startswith(("plan_", "assemble.plan_proj")) for k in keys)
-    assert not any(k.startswith("pay_") for k in keys)
-    src = torch.load(CKPT, map_location="cpu", weights_only=False)["model"].keys()
-    assert not any(k.startswith(("plan_", "assemble.plan_proj")) for k in src)
 
 
 def test_collate_plan_keys_optional(net_and_batch):

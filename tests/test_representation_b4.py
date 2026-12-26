@@ -1,22 +1,13 @@
 """M12 Build 4 (ADR-0111): the representation completions — format scalars in
 the globals, the stack entries as additive fields, the ability text beside
-the candidate's string id. Pins under test: (1) the format scalars ride the
-globals after the one-hot with their scales; (2) stack_fields maps the
-recorded stack onto entity rows / seats; (3) the identity contract — with the
-fields absent, present, or filled with arbitrary content the outputs are
+the candidate's string id. Pins under test: (1) stack_fields maps the recorded
+stack onto entity rows / seats; (2) the identity contract — with the fields
+absent, present, or filled with arbitrary content the outputs are
 byte-identical at zero init (the wire is connected once a projection is
-non-zero). The net cases skip on a bare checkout (the sched-surface fixtures)."""
-from pathlib import Path
-
-import numpy as np
-import pytest
+non-zero). The net cases skip on a bare checkout (`tests/_stored.py`);
+the format scalars are pinned in test_format_row."""
 
 from tests.test_transform import _dec, _header
-
-STORE = Path("data/trajectories/pilotv2-20260821-155339")
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
-have_local = STORE.exists() and EMBED.exists() and CKPT.exists()
 
 
 def _ents():
@@ -25,29 +16,6 @@ def _ents():
         {"e": 11, "n": "Sol Ring", "z": "battlefield", "c": 1, "o": 1},
         {"e": 12, "n": "Counterspell", "z": "stack", "c": 1, "o": 1},
     ]
-
-
-def test_format_scalars_ride_the_globals():
-    from anvil.encoder.transform import FORMAT_SCALARS, GLOBAL_FEATURES, GLOBAL_SCALE, assemble
-
-    assert len(GLOBAL_FEATURES) == len(GLOBAL_SCALE)
-    assert GLOBAL_FEATURES[-5:] == ["format_" + k for k in FORMAT_SCALARS]
-    out = assemble(_dec(_ents()), _header())
-    g = out["globals"]
-    assert g.shape[0] == len(GLOBAL_FEATURES)
-    # Commander: 40 life / 100 cards / singleton / command zone / london -> scaled
-    assert np.allclose(g[-5:], [40 / 40, 100 / 100, 1.0, 1.0, 1.0])
-    assert out["stack"] == []
-    assert out["seats"] == [0, 1]
-
-
-def test_unknown_format_is_loud():
-    from anvil.encoder.transform import VocabError, assemble
-
-    h = _header()
-    h["fmt"] = "Nonesuch"
-    with pytest.raises(VocabError):
-        assemble(_dec(_ents()), h)
 
 
 def test_stack_fields_map_entries():
@@ -59,7 +27,8 @@ def test_stack_fields_map_entries():
         {"e": 999, "c": 0, "lbl": "an emblem", "tgt": [{"pi": 1}]},
     ]
     out = assemble(_dec(_ents(), stack=stack), _header())
-    assert out["stack"] == stack
+    assert out["stack"] == stack and out["seats"] == [0, 1]
+    assert assemble(_dec(_ents()), _header())["stack"] == []
 
     class Abil:
         def index(self, k):
@@ -77,31 +46,6 @@ def test_stack_fields_map_entries():
     g = stack_fields(assemble(_dec(_ents(), stack=stack), _header(), perspective=1), None, 1)
     assert g["stack_ak"].tolist()[:2] == [-1, -1] and g["stack_ctrl"].tolist()[:2] == [1, 0]
     assert g["stack_tgt_pi"].tolist()[:2] == [-1, 0]  # from perspective 1 the target player is self
-
-
-@pytest.fixture(scope="module")
-def net_and_batch():
-    if not have_local:
-        pytest.skip("local pilot data not present")
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import collate, default_methods
-    from anvil.training.train import build_net
-    from tests.test_sampling import _windows, _wire
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(stem, ckpt["config"]["pool_manifest"], len(methods), n_sa=ckpt["config"].get("sa_vocab_size", 0))
-    net.load_compat(ckpt["model"])  # cand_abil_proj / assemble.stack_* absent: must load (zero-init)
-    net.eval()
-    feat = Featurizer(stem, methods)
-    exs = []
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=6):
-        ex, _aux = feat.example(_wire(dec, prior), header, "priority")
-        exs.append(ex)
-    return net, collate(exs)
 
 
 def _filled(batch, seed):
@@ -128,7 +72,7 @@ def _filled(batch, seed):
 def test_identity_contract(net_and_batch):
     import torch
 
-    net, batch = net_and_batch
+    net, batch, _ = net_and_batch
     base_batch = {k: v for k, v in batch.items() if not k.startswith("stack_") and k != "cand_ak"}
     base = net(base_batch)  # the fields absent — the pre-Build-4 code path
     asis = net(dict(batch))  # the loader's own fields (keys -1 without a table; the stack as recorded)

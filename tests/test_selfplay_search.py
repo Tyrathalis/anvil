@@ -9,7 +9,6 @@ import torch
 from anvil.training.selfplay import (
     alloc_tau_of,
     ckpt_carries,
-    guard_flags,
     sched_carry_flags,
     search_bar,
     search_forge_args,
@@ -48,14 +47,6 @@ def test_search_forge_args_appends_the_serving_ckpts_tau(tmp_path):
     # no record = the uniform rate; alloc off = the uniform rate
     assert search_forge_args(_args(), str(bare)) == RECIPE.split()
     assert search_forge_args(_args(search_alloc="off"), str(fitted)) == RECIPE.split()
-
-
-def test_guard_flags_search_term_shares_read_the_median():
-    rl = {"mean": {"kl_mu": 0.01, "distill_share": 0.5}, "med": {"distill_share": 0.1, "alloc_share": 0.2}}
-    assert guard_flags({}, rl, None, distill_share_max=0.15, alloc_share_max=0.06) == [
-        "guard: alloc_share 0.2 > 0.06"
-    ]
-    assert guard_flags({}, rl, None) == []
 
 
 def test_sched_carry_flags_follow_the_serving_ckpt(tmp_path):

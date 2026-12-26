@@ -10,54 +10,13 @@ from anvil.policy.model import AnvilNet
 from anvil.policy.sampling import make_noise, pad_noise
 from anvil.policy.scorer import ScorerNet, number_features, teacher_attack_number
 from anvil.policy.surfaces import SURF_MAX
-from anvil.training.dataset import T_MAX, TASKS, X_CLASSES, collate
+from anvil.training.dataset import T_MAX, TASKS, collate
 from anvil.training.scorer_loss import distill_loss
-
-N_ENT, N_FEAT, N_GLOB, HIST = 5, 10, 6, 4
-
-
-class _TinyCardEnc(torch.nn.Module):
-    def __init__(self, n_cards: int = 8, d_card: int = 16):
-        super().__init__()
-        self.emb = torch.nn.Embedding(n_cards + 1, d_card)
-        self.fuse = torch.nn.Sequential(torch.nn.Linear(d_card, d_card))
-
-    def forward(self, idx: torch.Tensor) -> torch.Tensor:
-        return self.fuse(self.emb((idx + 1).clamp(min=0, max=self.emb.num_embeddings - 1)))
+from tests._tiny import example, tiny_net
 
 
 def _net(cls, seed=0):
-    torch.manual_seed(seed)
-    net = cls(
-        _TinyCardEnc(),  # pyright: ignore[reportArgumentType]
-        n_entity_features=N_FEAT, n_global=N_GLOB, n_players=2, n_player_features=6,
-        n_methods=12, history_k=HIST, d_model=16, n_heads=2, n_layers=1, n_sa=4, d_abil=8,
-    )
-    net.eval()
-    return net
-
-
-def _ex(task: str, **over) -> dict:
-    i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    ex = {
-        "entities": torch.randn(N_ENT, N_FEAT),
-        "atk_tgt_ok": torch.tensor([False, False, False, True, False]),
-        "ent_emb": torch.zeros(N_ENT, dtype=torch.int64),
-        "globals": torch.randn(N_GLOB),
-        "players": torch.randn(2, 6),
-        "history": torch.full((HIST, 3), -1, dtype=torch.int64),
-        "cand_rows": i64([-1]), "cand_sa": i64([-1]), "cand_kind": i64([-1]),
-        "label": i64(0), "label_row": i64(-1),
-        "tgt_kind": torch.full((T_MAX + 1,), -1, dtype=torch.int64),
-        "tgt_idx": torch.full((T_MAX + 1,), -1, dtype=torch.int64),
-        "x_val": i64(-1), "task": i64(TASKS[task]),
-        "bool_label": i64(-1), "num_label": i64(-1), "num_lo": i64(0), "num_hi": i64(X_CLASSES - 1),
-        "ctx_row": i64(-1), "forced": i64(0), "has_outcome": i64(1), "won": i64(1),
-        **{k: i64([]) for k in ("cmb_rows", "cmb_count", "atk_label", "cmb_count_label",
-                                "atk_tgt_kind", "atk_tgt_idx", "blk_label", "blk_atk_rows")},
-    }
-    ex.update(over)
-    return ex
+    return tiny_net(seed, cls).eval()
 
 
 def _batch() -> dict:
@@ -70,18 +29,18 @@ def _batch() -> dict:
     surf = torch.full((SURF_MAX + 1,), -1, dtype=torch.int64)
     surf[0], surf[1], surf[2] = 2, 0, 3  # two picks, then stop (= the option count)
     return collate([
-        _ex("priority", cand_rows=i64([-1, 0, 1]), cand_sa=i64([-1, 2, 4]), cand_kind=i64([-1, 1, 2]),
-            label=i64(2), tgt_kind=tk, tgt_idx=ti, x_val=i64(3)),
-        _ex("priority", cand_rows=i64([-1, 2]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0])),
-        _ex("mull_keep", bool_label=i64(1)),
-        _ex("number", num_label=i64(2), num_lo=i64(1), num_hi=i64(4)),
-        _ex("attack", cmb_rows=i64([0, 1, 2]), cmb_count=i64([1, 3, 1]), atk_label=i64([1, 1, 0]),
-            cmb_count_label=i64([-1, 1, -1]), atk_tgt_kind=i64([1, 0, -1]), atk_tgt_idx=i64([1, 3, -1])),
-        _ex("block", cmb_rows=i64([0, 1]), cmb_count=i64([2, 1]), blk_label=i64([0, 2]),
-            cmb_count_label=i64([1, -1]), blk_atk_rows=i64([3, 4])),
-        _ex("surf_set", opt_row=i64([0, 1, -1]), opt_pi=i64([-1, -1, 1]), opt_ak=i64([-1, -1, -1]),
-            opt_kind=i64([0, 0, 1]), surf_labels=surf, opt_min=i64(1), opt_max=i64(3),
-            opt_repeat=i64(0), surf_ctx_ak=i64(-1), surf_method=i64(3)),
+        example("priority", cand_rows=i64([-1, 0, 1]), cand_sa=i64([-1, 2, 4]), cand_kind=i64([-1, 1, 2]),
+                label=i64(2), tgt_kind=tk, tgt_idx=ti, x_val=i64(3)),
+        example("priority", cand_rows=i64([-1, 2]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0])),
+        example("mull_keep", bool_label=i64(1)),
+        example("number", num_label=i64(2), num_lo=i64(1), num_hi=i64(4)),
+        example("attack", cmb_rows=i64([0, 1, 2]), cmb_count=i64([1, 3, 1]), atk_label=i64([1, 1, 0]),
+                cmb_count_label=i64([-1, 1, -1]), atk_tgt_kind=i64([1, 0, -1]), atk_tgt_idx=i64([1, 3, -1])),
+        example("block", cmb_rows=i64([0, 1]), cmb_count=i64([2, 1]), blk_label=i64([0, 2]),
+                cmb_count_label=i64([1, -1]), blk_atk_rows=i64([3, 4])),
+        example("surf_set", opt_row=i64([0, 1, -1]), opt_pi=i64([-1, -1, 1]), opt_ak=i64([-1, -1, -1]),
+                opt_kind=i64([0, 0, 1]), surf_labels=surf, opt_min=i64(1), opt_max=i64(3),
+                opt_repeat=i64(0), surf_ctx_ak=i64(-1), surf_method=i64(3)),
     ])
 
 
@@ -188,13 +147,6 @@ def test_act_replies_in_anvilnets_shape_greedy_and_sampled():
         assert bool(torch.isfinite(sn[k]).all()) and bool((sn[k] <= 1e-6).all()), k
 
 
-def test_attack_yes_odds_hold_far_from_even():
-    # the log-odds of attacking, from the number logits, where float32 loses 1 - p(0)
-    lgf = torch.tensor([[30.0, 0.0, -1e9], [0.0, 30.0, 29.0]])
-    yes = torch.logsumexp(lgf[:, 1:], dim=-1) - lgf[:, 0]
-    assert abs(float(yes[0]) + 30.0) < 1e-4 and float(yes[1]) > 30.0
-
-
 def test_free_combat_reads_out_without_training():
     batch = _batch()
     teacher, student = _net(AnvilNet), _net(ScorerNet, seed=3)
@@ -251,7 +203,7 @@ def test_every_bridged_callback_has_a_window_in_the_scorer_trainer():
     import pytest
 
     from anvil.policy.surfaces import SURF_BUILT, SURF_TASK
-    from anvil.training.dataset import PRIORITY, TASK_OF_METHOD, TASKS
+    from anvil.training.dataset import PRIORITY, TASK_OF_METHOD
     from anvil.training.scorer_distill import PILOT_TASKS, SCORER_METHODS
 
     assert SCORER_METHODS["confirmTrigger"] == "trigger"

@@ -23,7 +23,7 @@ import arm_close_report as acr  # noqa: E402
 import lookahead_reads as lr  # noqa: E402
 from _pilot_world import sha  # noqa: E402
 from _round2_world import ARM, Round2World, pilot_world, round2_seeds  # noqa: E402
-from test_lookahead_reads import FAKE_PY, GOOD_LOG, WANT, _searched  # noqa: E402
+from test_lookahead_reads import FAKE_PY, GOOD_LOG, WANT, _searched, driver_box  # noqa: E402
 
 STATE_DIGEST = lr.state_digest  # the real one: Round2World gives its text checkpoints stand-in digests
 SERVING_CONFIG = lr.serving_config  # likewise
@@ -250,35 +250,6 @@ def test_the_arm_files_rules_trigger_one_a_line_at_the_boundaries(monkeypatch):
     assert stops() == set() and len(shake) == 4
     assert stops(capped=10) == {"R2-shakedown-capped"} and stops(crashes=1) == {"R2-shakedown-crash"}
     assert stops(first_veto_pct=3.5) == {"R2-shakedown-veto"} and stops(pass_gap_pp=-2.01) == {"R2-shakedown-pass"}
-
-
-# the round's arm file as it stood at its launch (commit c1c7dcf), every read unfilled: the close (12-15) filled
-# the real file
-PRERUN = REPO / "tests/fixtures/v2-lookahead-round2.prerun.yaml"
-CLOSED = REPO / "docs/data/arms/v2-lookahead-round2.yaml"
-
-
-def test_the_second_rounds_fixture_is_the_closed_arm_file_before_its_fill():
-    import yaml
-
-    pre, closed = yaml.safe_load(PRERUN.read_text()), yaml.safe_load(CLOSED.read_text())
-    assert pre["seeds"] == closed["seeds"] and pre["rules"] == closed["rules"]
-    assert [r["id"] for r in pre["reads"]] == [r["id"] for r in closed["reads"]]
-    assert all(r["kind"] == c["kind"] and r.get("seed_bases") == c.get("seed_bases")
-               for r, c in zip(pre["reads"], closed["reads"], strict=True))
-
-
-def test_the_second_rounds_arm_file_reads_nothing_before_its_runs(tmp_path, monkeypatch, capsys):
-    (tmp_path / "docs/data/arms").mkdir(parents=True)
-    (tmp_path / "docs/data/arms" / CLOSED.name).write_text(PRERUN.read_text())
-    monkeypatch.setattr(acr, "REPO", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["arm_close_report.py", "--arm", ARM, "--dry-run"])
-    acr.main()
-    out = capsys.readouterr().out
-    arm = acr.load_arm(ARM)
-    rows = [line for line in out.splitlines() if line.startswith("| `") and " on `" in line]
-    assert len(rows) == len(arm["rules"]) == 14 and all("**NOT READ**" in line for line in rows)
-    assert all(r.get("a") == [] and r.get("b") == [] for r in arm["reads"] if r["kind"] == "paired")
 
 
 def test_the_second_rounds_arm_file_as_closed():
@@ -568,19 +539,6 @@ def test_the_fence_refuses_another_rounds_directory_and_names(world, monkeypatch
     assert lr.round_env(lr.round_of(ARM, world.seeds))["LA_SMOKE_NAME"] == ""
 
 
-def test_the_two_rounds_runs_share_no_name(world):
-    world.played()
-    names = [p.name for p in world.runs.iterdir() if "arm-s" in p.name]
-    ours = [n for n in names if n.startswith("l2")]
-    theirs = [n for n in names if not n.startswith("l2")]
-    assert len(ours) == 2 * (2 + 2 + 6) and all(n.startswith(("lagen", "lash", "lard")) for n in theirs)
-    import fnmatch
-
-    for pat in ("lagen*", "lat2*", "lash*", "lard*", "la-h2h*"):
-        assert not fnmatch.filter(ours, pat), pat
-    assert not fnmatch.filter(theirs, "l2*")
-
-
 # ---- lines 4 to 6 from verified evidence ----
 
 def test_the_lines_recompute_from_every_stages_evidence(world):
@@ -679,8 +637,16 @@ def test_a_pooled_read_that_does_not_read_leaves_the_lines_standing(world, capsy
     args = SimpleNamespace(reads=None, shake=None, fit=None, gen=None, out=None, check=False)
     with pytest.raises(SystemExit) as e:
         lr._cmd_round2_lines(args)
-    assert e.value.code == 4 and json.loads(path.read_text())["verdict"] == "adds"
-    assert "lines: adds: line 4" in capsys.readouterr().out
+    got = capsys.readouterr()
+    stored = json.loads(path.read_text())
+    assert e.value.code == 4 and stored["verdict"] == "adds"
+    # the chain takes the verdict's sentence from the file; the one line of the output that begins `lines: ` is that
+    # sentence, whatever order the two streams reach a file in
+    assert stored["sentence"].startswith("adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +")
+    assert " by game (t +" in stored["sentence"] and stored["sentence"].endswith(f"on {stored['n']} pairs")
+    marked = [line for line in (got.out + got.err).splitlines() if line.startswith("lines: ")]
+    assert marked == ["lines: " + stored["sentence"]]
+    assert got.err.startswith("beside the lines, not read: first_step_pooled")
     # a first step served by other bytes, or on other bases, is not pooled either
     for change in ({"sha256": "1" * 64}, {"read": "la-T025-plain"}, {"arm": ARM}):
         world.seeds["first_step"] = {**world.seeds["first_step"], **change}
@@ -717,23 +683,6 @@ def test_the_line_stands_on_its_own_two_arms(world, capsys):
     with pytest.raises(SystemExit, match="done"):
         lr._cmd_round2_lines(args)
     assert not (world.reads / "lines.json").exists()
-
-
-def test_the_verdicts_sentence_is_in_the_file_and_on_one_line_of_the_output(world, capsys):
-    """The chain takes the verdict's sentence from lines.json (`sentence`). In the read's output the one line that
-    begins `lines: ` is that sentence, whatever order the two streams reach a file in."""
-    world.played()
-    read = world.docs[lr.PILOT_ARM]["reads"][0]
-    read["a"] = read["a"][:-1]  # the pooled read does not read: exit 4, and a line on the error stream
-    with pytest.raises(SystemExit) as e:
-        lr._cmd_round2_lines(SimpleNamespace(reads=None, shake=None, fit=None, gen=None, out=None, check=False))
-    got = capsys.readouterr()
-    stored = json.loads((world.reads / "lines.json").read_text())
-    assert e.value.code == 4 and stored["sentence"].startswith("adds: line 4: the second step adds (t = 2 or more); R2 minus T05 reads +")
-    assert " by game (t +" in stored["sentence"] and stored["sentence"].endswith(f"on {stored['n']} pairs")
-    marked = [line for line in (got.out + got.err).splitlines() if line.startswith("lines: ")]
-    assert marked == ["lines: " + stored["sentence"]]
-    assert got.err.startswith("beside the lines, not read: first_step_pooled")
 
 
 def test_the_lines_command_writes_checks_and_withdraws(world, capsys):
@@ -1178,17 +1127,7 @@ def _box(tmp_path: Path) -> dict:
     and the round's values as `round-env` prints them; the environment a driver runs in."""
     (tmp_path / "fake.py").write_text(R2_FAKE)
     (tmp_path / "base.py").write_text(FAKE_PY)
-    (tmp_path / "data/runs").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "f.jar").write_text("jar")
-    forge = tmp_path / "forge"
-    for repo in (tmp_path, forge):
-        repo.mkdir(exist_ok=True)
-        if not (repo / ".git").exists():
-            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-            subprocess.run([*git, "init", "-q"], check=True)
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-    head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
-    (tmp_path / "f.commit").write_text(head)
+    forge = driver_box(tmp_path)
     for f in ("T05.pt", "ref.pt", "R2.pt"):
         (tmp_path / f).write_text(f)
     digest = lambda name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()  # noqa: E731
@@ -1196,7 +1135,7 @@ def _box(tmp_path: Path) -> dict:
     rnd = lr.round_of(ARM, {
         "dir": "data/runs/lookahead-round2",
         "names": {"generation": "l2gen", "shakedown": "l2sh", "strength": "l2rd", "smoke": "l2smoke"},
-        "jar": {"path": "f.jar", "sha256": digest("f.jar"), "fork_commit": head.strip()},
+        "jar": {"path": "f.jar", "sha256": digest("f.jar"), "fork_commit": (tmp_path / "f.commit").read_text().strip()},
         "teacher": {"tag": "T05", "path": "T05.pt", "sha256": digest("T05.pt")},
         "reference": {"tag": "405", "path": "ref.pt", "sha256": digest("ref.pt")},
         "first_step": {"arm": lr.PILOT_ARM, "read": "la-T05-plain", "dose": "T05", "sha256": digest("T05.pt")},

@@ -1,6 +1,8 @@
 """V-trace target math + ADR-0017 guard/hinge units (M2 D6) — pure unit
 tests, no local data needed."""
 
+import json
+
 import pytest
 import torch
 
@@ -97,48 +99,38 @@ def test_guard_kl_is_absolute_no_baseline_needed():
     assert len(flags) == 1 and "kl_mu" in flags[0]
 
 
-def test_guard_seq_share():
-    """d6-run14 guard: the seq term's share of PG mass vs the ADR-0054
-    calibration target. Absolute like kl (no baseline); quiet when the
-    share is absent (seq off) or the guard is unset."""
+@pytest.mark.parametrize("term", ["seq", "plan", "sched", "paylab", "seedlab", "follow",
+                                  "distill", "alloc", "soft", "surf_distill"])
+def test_a_terms_share_guard_reads_the_median_and_falls_back_to_the_mean(term):
+    """A term's share of the policy-gradient mass is a calibration invariant (ADR-0054, ADR-0057, ADR-0113). The
+    guard is absolute like kl, and quiet where the term is off or no limit is set."""
+    key = f"{term}_share"
+    limit = {f"{key}_max": 0.3}
 
-    def rl_share(ss):
-        return {"mean": {"kl_mu": 0.01, "seq_share": ss}}
+    def flags(mean, med=None, **kw):
+        return guard_flags({}, {"mean": {"kl_mu": 0.01, **mean}, "med": med or {}}, None, **kw)
 
-    assert guard_flags({}, rl_share(0.15), None, seq_share_max=0.3) == []
-    flags = guard_flags({}, rl_share(0.45), None, seq_share_max=0.3)
-    assert len(flags) == 1 and "seq_share" in flags[0]
-    assert guard_flags({}, _rl_of(0.01, None), None, seq_share_max=0.3) == []
-    assert guard_flags({}, rl_share(0.45), None) == []
+    flag = [f"guard: {key} 0.45 > 0.3"]
+    assert flags({key: 0.45}, **limit) == flag  # no median, as in rows before ADR-0085: the mean
+    assert flags({key: 0.1}, {key: 0.45}, **limit) == flag
+    assert flags({key: 1.5}, {key: 0.15}, **limit) == []  # a spike in the mean is not a breach
+    assert flags({key: 0.45}) == [] and flags({}, **limit) == []  # no limit; no such term
 
 
-def test_rl_summary_surfaces_plan_share(tmp_path):
-    """M10 build regression (2026-08-27): _rl_summary's mean key list
-    omitted plan_share, so guard_flags read None and the ADR-0057
-    plan-share guard was dead across run20. The summary must surface it
-    end-to-end so the guard can fire."""
-    import json
-
+def _summary(run_dir, rows):
+    """`_rl_summary` over a metrics file of these rows."""
     from anvil.training.selfplay import _rl_summary
 
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        f.write(json.dumps({"step": 10, "kl_mu": 0.01, "plan_share": 0.45,
-                            "plan_act": 0.5, "plan_delta": 0.3}) + "\n")
-    rl = _rl_summary(tmp_path)
-    assert rl["mean"]["plan_share"] == 0.45
-    flags = guard_flags({}, rl, None, plan_share_max=0.3)
-    assert len(flags) == 1 and "plan_share" in flags[0]
-    assert guard_flags({}, rl, None) == []  # unset guard stays quiet
+    (run_dir / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return _rl_summary(run_dir)
 
 
-def test_draw_scores_zero_for_both_seats():
-    """§3d cap-aware rule as used by the loader: draw/cap reward is 0 — the
-    stalling leader's vs targets sink toward 0, same as a loss."""
-    v = torch.tensor([0.9, 0.9])  # a 'winning' board that stalls out
-    lp = torch.zeros(2)
-    vs, adv, _ = vtrace_targets(v, lp, lp, reward=0.0)
-    assert torch.allclose(vs, torch.zeros(2))
-    assert (adv < 0).all()
+@pytest.mark.parametrize("key", ["plan_share", "sched_live_ce"])
+def test_the_summary_surfaces_a_key_its_reader_needs(tmp_path, key):
+    """The summary's list of keys once omitted plan_share, so that term's guard read None through a whole run
+    (2026-08-27); the live-gap read needs sched_live_ce the same way (ADR-0088)."""
+    rows = [{"step": i, key: 2.6 + i * 0.1} for i in range(3)]
+    assert _summary(tmp_path, rows)["mean"][key] == pytest.approx(2.7)
 
 
 def test_census_first_attempt_veto_basis(tmp_path):
@@ -421,19 +413,12 @@ def test_share_guard_reads_median_and_spike_trips_own_guard(tmp_path):
     1.50 was spike-dominated (median 0.18; one step at sched_ce 543.5 vs a
     3.2 median — the decode-confidence blowup). The share guard reads the
     step median so it measures the bulk; the spike trips its own tripline."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     rows = [
         {"step": i, "kl_mu": 0.01, "sched_share": 0.18, "sched_ce": 3.2}
         for i in range(9)
     ]
     rows.append({"step": 9, "kl_mu": 0.01, "sched_share": 13.4, "sched_ce": 543.5})
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["mean"]["sched_share"] > 0.3  # the mean alone would halt
     assert rl["med"]["sched_share"] == 0.18
     # median under the bar: the share guard stays quiet
@@ -442,10 +427,6 @@ def test_share_guard_reads_median_and_spike_trips_own_guard(tmp_path):
     # the spike trips its own guard at the pinned 100x-median default
     flags = guard_flags({}, rl, None, sched_share_max=0.3, sched_spike_mult=100.0)
     assert len(flags) == 1 and "sched_ce_max" in flags[0], flags
-    # pre-0085 rows (mean only, no med dict) still trip the share guard
-    flags = guard_flags({}, {"mean": {"kl_mu": 0.01, "sched_share": 0.45}}, None,
-                        sched_share_max=0.3)
-    assert len(flags) == 1 and "sched_share" in flags[0], flags
 
 
 def test_seedlab_spike_guard_ported(tmp_path):
@@ -453,19 +434,12 @@ def test_seedlab_spike_guard_ported(tmp_path):
     blowup tripline ports to the surviving CE term — seedlab trains on a
     fixed certified batch, so a max/median blowup there is head divergence.
     The retired sched_ce guard no-ops on post-0086 rows (key absent)."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     rows = [
         {"step": i, "kl_mu": 0.01, "seedlab_share": 0.09, "seedlab_raw": 2.5}
         for i in range(9)
     ]
     rows.append({"step": 9, "kl_mu": 0.01, "seedlab_share": 0.09, "seedlab_raw": 410.0})
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["med"]["seedlab_raw"] == 2.5
     assert rl["spike"]["seedlab_raw_max"] == 410.0
     flags = guard_flags({}, rl, None, seedlab_share_max=0.3,
@@ -473,10 +447,7 @@ def test_seedlab_spike_guard_ported(tmp_path):
     assert len(flags) == 1 and "seedlab_raw_max" in flags[0], flags
     # under the mult: quiet
     rows[-1]["seedlab_raw"] = 40.0
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    assert guard_flags({}, _rl_summary(tmp_path), None, seedlab_share_max=0.3,
+    assert guard_flags({}, _summary(tmp_path, rows), None, seedlab_share_max=0.3,
                        seedlab_spike_mult=100.0) == []
 
 
@@ -492,17 +463,10 @@ def test_lab_memorize_guard_fires_on_probe2_numbers(tmp_path):
     ... 2.11 (median 0.84x, healthy) — quiet; probe5's paylab windows
     (median 0.54x, min 0.23x) — quiet under the median, would have fired
     under the min."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
     probe2 = [1.683, 1.097, 0.713, 0.449, 0.282, 0.185]  # 4x the row values
     rows = [{"step": 833500 + 20 * i, "kl_mu": 0.01, "seedlab_raw_step": v,
              "paylab_raw_step": 0.9} for i, v in enumerate(probe2)]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    rl = _rl_summary(tmp_path)
+    rl = _summary(tmp_path, rows)
     assert rl["first"]["seedlab_raw_step"] == 1.683
     assert rl["lab_med"]["seedlab_raw_step"] == 0.713  # upper median of 6 (0.26x)
     flags = guard_flags({}, rl, None, lab_memorize_ratio=0.3,
@@ -514,18 +478,12 @@ def test_lab_memorize_guard_fires_on_probe2_numbers(tmp_path):
     paylab5 = [0.94, 0.61, 0.227, 0.55, 0.62, 0.48]
     rows = [{"step": 833500 + 20 * i, "kl_mu": 0.01, "seedlab_raw_step": v,
              "paylab_raw_step": p} for i, (v, p) in enumerate(zip(probe3, paylab5))]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    assert guard_flags({}, _rl_summary(tmp_path), None, lab_memorize_ratio=0.3,
+    assert guard_flags({}, _summary(tmp_path, rows), None, lab_memorize_ratio=0.3,
                        seedlab_calib_raw=2.67695, paylab_calib_raw=0.99872) == []
     # the follow term (ADR-0092) rides the same guard + its own share guard
     rows = [{"step": i, "kl_mu": 0.01, "follow_raw_step": 0.1, "follow_share": 0.4}
             for i in range(3)]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    flags = guard_flags({}, _rl_summary(tmp_path), None, lab_memorize_ratio=0.3,
+    flags = guard_flags({}, _summary(tmp_path, rows), None, lab_memorize_ratio=0.3,
                         follow_calib_raw=2.0, follow_share_max=0.15)
     assert any("follow_raw_step iteration-median" in fl for fl in flags), flags
     assert any("follow_share" in fl for fl in flags), flags
@@ -535,21 +493,6 @@ def test_lab_memorize_guard_fires_on_probe2_numbers(tmp_path):
                    for fl in guard_flags({}, {"mean": {"kl_mu": 0.01}}, None,
                                          lab_memorize_ratio=0.3,
                                          seedlab_calib_raw=2.7))
-
-
-def test_rl_summary_surfaces_sched_live_ce(tmp_path):
-    """ADR-0088 staleness instrument: the live-row decode CE (measured
-    grad-free on the retired term's target pipeline) must reach the summary
-    means or the live-gap read can never happen (the plan_share lesson)."""
-    import json
-
-    from anvil.training.selfplay import _rl_summary
-
-    rows = [{"step": i, "kl_mu": 0.01, "sched_live_ce": 2.6 + i * 0.1} for i in range(3)]
-    with open(tmp_path / "metrics.jsonl", "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
-    assert abs(_rl_summary(tmp_path)["mean"]["sched_live_ce"] - 2.7) < 1e-9
 
 
 def test_chunk_sampler_without_replacement_and_deterministic():

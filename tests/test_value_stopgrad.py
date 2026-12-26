@@ -7,45 +7,10 @@ pre-rung-2 model exactly). The gradient-norm row's read (trunk_grad_norm) of
 the value term is zero under the switch. Skips on a bare checkout (the same
 local fixtures as test_plan_latent)."""
 
-from pathlib import Path
 
-import pytest
+from tests._stored import needs_local
 
-STORE = Path("data/trajectories/pilotv2-20260821-155339")
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
-
-pytestmark = pytest.mark.skipif(
-    not (STORE.exists() and EMBED.exists() and CKPT.exists()), reason="local pilot data not present"
-)
-
-
-@pytest.fixture(scope="module")
-def net_and_batch():
-    import torch
-
-    from anvil.bridge.featurize import Featurizer
-    from anvil.training.dataset import collate, default_methods
-    from anvil.training.train import build_net
-    from tests.test_sampling import _windows, _wire
-
-    methods = default_methods()
-    stem = str(EMBED).removesuffix(".safetensors")
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        stem,
-        ckpt["config"]["pool_manifest"],
-        len(methods),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])
-    net.eval()
-    feat = Featurizer(stem, methods)
-    exs = []
-    for dec, header, prior in _windows({"chooseSpellAbilityToPlay"}, n=4):
-        ex, _aux = feat.example(_wire(dec, prior), header, "priority")
-        exs.append(ex)
-    return net, collate(exs)
+pytestmark = needs_local
 
 
 def _norm(gs) -> float:
@@ -74,7 +39,7 @@ def _value_and_policy_grads(net, batch, flag: bool):
 
 
 def test_default_off_value_reaches_trunk(net_and_batch):
-    net, batch = net_and_batch
+    net, batch, _ = net_and_batch
     assert net.value_stopgrad is False  # a fresh / loaded net is the pre-rung-2 model
     v_trunk, v_head, pg_trunk, _ = _value_and_policy_grads(net, batch, False)
     assert v_trunk > 0 and v_head > 0 and pg_trunk > 0
@@ -83,7 +48,7 @@ def test_default_off_value_reaches_trunk(net_and_batch):
 def test_stopgrad_cuts_value_to_trunk_only(net_and_batch):
     import torch
 
-    net, batch = net_and_batch
+    net, batch, _ = net_and_batch
     v_trunk, v_head, pg_trunk, out_on = _value_and_policy_grads(net, batch, True)
     assert v_trunk == 0.0, "a value gradient reached the trunk under value_stopgrad"
     assert v_head > 0, "the head itself must still train"
@@ -103,7 +68,7 @@ def test_grad_norm_row_reads_zero_under_stopgrad(net_and_batch):
 
     from anvil.training.value_pretrain import trunk_grad_norm
 
-    net, batch = net_and_batch
+    net, batch, _ = net_and_batch
     trunk = [p for p in net.trunk.parameters() if p.requires_grad]
     net.value_stopgrad = True
     try:
@@ -129,7 +94,7 @@ def test_anchor_path_honors_stopgrad(net_and_batch):
 
     from anvil.training.value_pretrain import value_logits
 
-    net, batch = net_and_batch
+    net, batch, _ = net_and_batch
     trunk = [p for p in net.trunk.parameters() if p.requires_grad]
     head = [p for p in net.value_head.parameters() if p.requires_grad]
     net.value_stopgrad = True

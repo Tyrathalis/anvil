@@ -1,6 +1,6 @@
 # The codebase quality pass
 
-**Doc status:** living · **step 1 is done 12-24, after the pin of version 7; step 2 is done 12-25 and pinned (`8285cde1b4`); step 3 is not begun.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`).
+**Doc status:** living · **step 1 is done 12-24, after the pin of version 7; step 2 is done 12-25 and pinned (`8285cde1b4`); step 3 is written 12-25 on the branch `claude/quality-step3-f92d94` and waits for the label games to close, its served proof and the merge.** It ranks the cleanups that three read-only surveys of 12-24 found and says when each is done (`O-220`).
 
 The code of v2 is sound, in the library and in the fork. The trouble is accumulation: `scripts/` has never had a file deleted, and 184 of its 321 tracked files are one-off drivers and reads whose results are on the record. The surveys are in `data/runs/quality-survey/` (`shared.md`, `python-v2.md`, `fork.md`), with file and line for each finding and a class for every script. They rest on reading; line counts are estimates. The main claims below were checked a second time against the callers.
 
@@ -45,13 +45,14 @@ The 20 scripts classed as unsure stay until version 1 retires. `scipy`, `pyyaml`
 
 **Speed costs seen, none timed:** the fork walks every zone at each event (`V2Know`), reads every ability's player by reflection up to four times an ask (`V2Opt.quiet`) and rebuilds the board at each payment step (`V2Pay`). The frame check builds a schema validator for every record. The store copies the whole history at each ask. They join `O-215`, `O-216` and `O-218`, and each is measured before it is changed.
 
-## Step 3: shared code, while the label games run
+## Step 3: shared code and the tests, while the label games run (written 12-25)
 
-It is done in a worktree and merged when the games are finished.
+It is done in a worktree and merged when the games are finished. The user added the survey of the tests on 12-25.
 
-1. Library code leaves `scripts/` for the package: about 560 lines move and 1,000 to 1,400 go. `iter-405` is probably served through it, so it needs a served proof.
-2. The small-network fixtures copied across the audit tests become one (about 320 lines).
-3. The open items are printed in full once and not twice.
+1. **Library code left `scripts/` for the package.** `anvil/pool/mana.py` holds the mana arithmetic, `anvil/bridge/sched_arms.py` and `sched_pins.py` hold the arms and the pinned rolls, and the package no longer puts `scripts/` on its path. The statements moved word for word. The command-line halves of four scripts and their tests are deleted. `iter-405` is served through this code. On stored windows of two stores the old and new trees give the same 62,901 lines; the served proof on the GPU is not run.
+2. **The copied test networks are one,** `tests/_tiny.py`, and the stored windows and checkpoints of seven more files are `tests/_stored.py`.
+3. **The open items are printed in full once,** in `open-items.md`. The project map prints their counts and what waits on the user.
+4. **The tests are surveyed** ([test-survey-2026-12-25.md](../ops/test-survey-2026-12-25.md)): 17 repeats are deleted, each after a planted fault failed its survivor too, about 20 are merged, four that called no code of the project are deleted on the user's word, and the helpers written out twice are shared. The survey lists what is unclear and waits on the user.
 
 ## Suspected bugs
 

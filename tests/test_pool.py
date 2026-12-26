@@ -34,7 +34,7 @@ def test_parse_mtgo_sections():
 
 
 def test_deck_shape_ok():
-    deck = deck_from_export(1, EXPORT, {})
+    deck = deck_from_export(1, EXPORT, {})  # 96 Forest: a basic is exempt from singleton
     assert deck.commanders == ["Tasigur, the Golden Fang"]
     assert deck.size == 100
 
@@ -67,10 +67,6 @@ def test_partner_pair_ok():
 def test_deck_shape_violations(mutation, match):
     with pytest.raises(ShapeError, match=match):
         deck_from_export(1, mutation, {})
-
-
-def test_basics_exempt_from_singleton():
-    deck_from_export(1, EXPORT, {})  # 96 Forest passes
 
 
 def test_parse_card_names_flavorname_maps_to_primary():

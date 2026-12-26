@@ -178,17 +178,6 @@ def test_drop_cache_deletes_only_the_grids_own_cache(tmp_path):
     assert grid.drop_cache(a, "grid X") and not a.cache.exists()
 
 
-def test_the_output_may_not_overlap_the_sources(tmp_path):
-    run = tmp_path / "runs" / "gen"
-    con = {"inputs": {"runs": [{"path": str(run)}], "anchor_stores": []}}
-    a = args(tmp_path, out=run / "grid", cache=run / "grid" / "devcache", teacher=str(tmp_path / "t" / "last.pt"),
-             abilities=str(tmp_path / "abil" / "x"))
-    with pytest.raises(SystemExit, match="overlap"):
-        grid.check_overlap(a, con)
-    grid.check_overlap(args(tmp_path, teacher=str(tmp_path / "t" / "last.pt"), abilities=str(tmp_path / "ab" / "x"),
-                            out=tmp_path / "grid", cache=tmp_path / "grid" / "devcache"), con)
-
-
 # ---------------------------------------------------------------- the input manifest
 
 

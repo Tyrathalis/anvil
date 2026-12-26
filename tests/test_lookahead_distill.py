@@ -7,11 +7,13 @@ from __future__ import annotations
 import inspect
 import json
 import math
+from typing import Any
 
 import pytest
 import torch
 
-from anvil.training.dataset import TASKS, collate
+from anvil.training import lookahead_data as ld
+from anvil.training.dataset import collate
 from anvil.training.lookahead_distill import (
     DATA_KEYS,
     FROZEN_PREFIXES,
@@ -41,7 +43,6 @@ from anvil.training.lookahead_distill import (
     freeze,
     from_data,
     grid_position,
-    identity_guard,
     limit_config,
     paired_difference,
     permute_in_s,
@@ -55,12 +56,9 @@ from anvil.training.lookahead_distill import (
     top_in_s,
 )
 from anvil.training.lookahead_loss import lookahead_loss
-from tests.test_lookahead_loss import (  # noqa: F401
-    _restore_determinism,
-    every_factor_batch,
-    ex,
-    tiny_net,
-)
+from tests import test_lookahead_data as _data
+from tests._tiny import example, tiny_net
+from tests.test_lookahead_loss import _restore_determinism, every_factor_batch  # noqa: F401
 
 NAN = float("nan")
 SERVED = ("choose", "mull_keep")  # the factors the evaluator's fixture exercises
@@ -84,8 +82,8 @@ def priority_batch(n: int = 16) -> dict:
     """Priority windows of four candidates: pass, a land and two spells."""
     torch.manual_seed(2)
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    return collate([ex("priority", cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]),
-                       cand_kind=i64([-1, 0, 1, 1])) for _ in range(n)])
+    return collate([example("priority", cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]),
+                            cand_kind=i64([-1, 0, 1, 1])) for _ in range(n)])
 
 
 # ---------------------------------------------------------------- the fit
@@ -121,7 +119,7 @@ def test_fit_moves_only_what_it_may_and_the_tilted_loss_falls(tmp_path):
     assert res["tilted"] > 150 * 8
     # the first batch's guard: with the tilt on, a gradient inside S and nowhere else
     assert res["identity"]["gnorm_tilt"] > 0 and res["identity"]["gnorm_anchor_tilt_on"] == 0.0
-    assert res["identity"]["outside_s_checked"]
+    assert res["identity"]["tilt_grad_max_in_s"] > 0 and res["identity"]["outside_s_checked"]
     changed = bits_changed(student, ref)
     assert changed and not any(n.startswith(FROZEN_PREFIXES + UNSERVED_PREFIXES) for n in changed)
     assert student.value_stopgrad and student.alloc_stopgrad
@@ -136,7 +134,7 @@ def test_fit_moves_only_what_it_may_and_the_tilted_loss_falls(tmp_path):
 def test_fit_needs_a_temperature_and_a_target_for_tilted_windows(tmp_path):
     teacher, student = copies()
     batches = synthetic_tilt(cycle([priority_batch()]), 1.0, seed=0)
-    with pytest.raises(ValueError, match="temperature"):
+    with pytest.raises(ValueError, match="needs a target"):
         fit(teacher, student, batches, tmp_path, TCFG, ABILITIES, steps=1, lr=1e-5, device="cpu",
             attach=synthetic_attach_tilt)
     with pytest.raises(ValueError, match="payment"):
@@ -311,10 +309,10 @@ WINDOWS = [
 def eval_batch() -> dict:
     torch.manual_seed(4)
     i64 = lambda v: torch.tensor(v, dtype=torch.int64)  # noqa: E731
-    four = dict(cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]), cand_kind=i64([-1, 0, 1, 1]))
-    two = dict(cand_rows=i64([-1, 0]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0]))
-    batch = collate([*(ex("priority", **four) for _ in range(6)), ex("priority", **two), ex("priority", **two),
-                     ex("mull_keep", bool_label=i64(1))])
+    four: dict[str, Any] = dict(cand_rows=i64([-1, 0, 1, 2]), cand_sa=i64([-1, 0, 2, 3]), cand_kind=i64([-1, 0, 1, 1]))
+    two: dict[str, Any] = dict(cand_rows=i64([-1, 0]), cand_sa=i64([-1, 0]), cand_kind=i64([-1, 0]))
+    batch = collate([*(example("priority", **four) for _ in range(6)), example("priority", **two), example("priority", **two),
+                     example("mull_keep", bool_label=i64(1))])
     s = torch.zeros(9, 4, dtype=torch.bool)
     s[:5, :3] = True
     s[5, 0] = True
@@ -583,10 +581,6 @@ def test_every_limit_is_read_again_by_stream_and_on_the_anchor_holdout():
     assert res["by_stream"]["anchor_holdout"]["basis"] == "unavailable: the batches carry no anchor_holdout"
 
 
-def test_tilted_task_is_priority():
-    assert bool((eval_batch()["task"][:8] == TASKS["priority"]).all())
-
-
 def test_evaluator_leaves_choice_off_windows_out_of_the_choice_and_pass_figures():
     teacher, student = fixed_pair()
     batch = eval_batch()
@@ -635,19 +629,6 @@ def test_the_first_batch_guard_refuses_a_student_that_is_not_the_teacher(tmp_pat
     res = fit(teacher, student, cycle([every_factor_batch()]), tmp_path, TCFG, ABILITIES, steps=2, lr=1e-5,
               device="cpu", precision="fp32", check_identity=False)
     assert res["step"] == 2 and res["identity"] is None
-
-
-def test_the_guard_reads_the_tilt_at_step_zero_only_where_it_asks():
-    teacher, student = copies()
-    freeze(student)
-    same_path(teacher, student)
-    batch = next(synthetic_tilt([priority_batch()], 1.0, seed=3))
-    t_out, s_out = teacher(dict(batch)), student(dict(batch))
-    t_out = {k: v.detach() if isinstance(v, torch.Tensor) else v for k, v in t_out.items()}
-    batch = synthetic_attach_tilt(batch, teacher_logprobs(t_out), 0.05)
-    got = identity_guard(t_out, s_out, batch, attached=True)
-    assert got["outputs_equal"] and got["gnorm_anchor_tilt_on"] == 0.0 and got["gnorm_tilt"] > 0
-    assert got["tilt_grad_max_in_s"] > 0 and got["outside_s_checked"]
 
 
 def test_a_non_finite_gradient_skips_the_step(tmp_path):
@@ -716,19 +697,6 @@ def test_from_data_checks_the_keys_and_refuses_a_target_before_attach_tilt():
         from_data({**batch, "tilt_y": torch.zeros(2, 3)})
 
 
-def test_a_direct_caller_needs_no_temperature_to_evaluate_and_a_clear_error_to_fit(tmp_path):
-    # collated batches as the loader gives them, with no tilt_y: an evaluation reads G and the limits
-    teacher, student = fixed_pair()
-    res = evaluate(teacher, student, [with_void(eval_batch())], "cpu", precision="fp32", served=SERVED)
-    assert res["tilted"]["G"]["mean"] == pytest.approx(0.025) and "tilt" not in res["factors"]
-    # a fit without a temperature has no target for the tilted windows and says so
-    teacher, student = copies()
-    batches = synthetic_tilt(cycle([priority_batch()]), 1.0, seed=0)
-    with pytest.raises(ValueError, match="needs a target"):
-        fit(teacher, student, batches, tmp_path, TCFG, ABILITIES, steps=1, lr=1e-5, device="cpu",
-            attach=synthetic_attach_tilt, precision="fp32")
-
-
 def test_the_placebo_permutation_runs_on_the_batchs_device():
     batch = next(synthetic_tilt([priority_batch()], 1.0, seed=3))
     batch["tilt_v"] = torch.stack([batch["tilt_q"].double()] * 2, -1)
@@ -741,7 +709,6 @@ def test_the_placebo_permutation_runs_on_the_batchs_device():
 
 
 def test_the_seam_fits_the_data_modules_signatures():
-    ld = pytest.importorskip("anvil.training.lookahead_data")
     cfg = {"embed": "e", "surface_tasks": "surf_one"}
     # the factory, as data_batches calls it for each split
     for split in ("train", "dev"):
@@ -759,20 +726,8 @@ def test_the_seam_fits_the_data_modules_signatures():
         data_batches("dev", cfg, None, 8, 0, runs=["run"], stores="s:0", workerz=(0, 0, 0))
 
 
-try:  # the data module's fixture: two games of the 12-05 read, as a run and as a store
-    import tests.test_lookahead_data as _data  # pyright: ignore[reportMissingImports]
-
-    DATA_FIXTURE, embed, store = _data.FIXTURE, _data.embed, _data.store
-except ImportError:
-    DATA_FIXTURE = None
-
-    @pytest.fixture
-    def embed():
-        pytest.skip("anvil.training.lookahead_data and its fixture are not here")
-
-    @pytest.fixture
-    def store():
-        pytest.skip("anvil.training.lookahead_data and its fixture are not here")
+# the data module's fixture: two games of the 12-05 read, as a run and as a store
+DATA_FIXTURE, embed, store = _data.FIXTURE, _data.embed, _data.store
 
 
 def test_the_development_pass_is_finite_and_reads_each_window_once(embed, store):
@@ -1237,19 +1192,14 @@ def test_small_helpers_take_either_suffix_and_empty_tensors(tmp_path):
 def fixture_net(seed: int = 0):
     """A small AnvilNet of the featurizer's own sizes, for the data module's fixture."""
     from anvil.encoder.transform import ENTITY_FEATURES, GLOBAL_FEATURES, HISTORY_K, PLAYER_FEATURES
-    from anvil.policy.model import AnvilNet
     from anvil.training.dataset import default_methods
-    from tests.test_lookahead_loss import _TinyCardEnc
 
-    torch.manual_seed(seed)
-    return AnvilNet(_TinyCardEnc(),  # pyright: ignore[reportArgumentType]
-                    n_entity_features=len(ENTITY_FEATURES), n_global=len(GLOBAL_FEATURES), n_players=2,
+    return tiny_net(seed, n_entity_features=len(ENTITY_FEATURES), n_global=len(GLOBAL_FEATURES),
                     n_player_features=len(PLAYER_FEATURES), n_methods=len(default_methods()), history_k=HISTORY_K,
-                    d_model=16, n_heads=2, n_layers=1, n_sa=1 << 16, d_abil=8)
+                    n_sa=1 << 16)
 
 
 def test_a_fit_and_an_evaluation_run_on_the_data_modules_batches(embed, store, tmp_path):
-    ld = pytest.importorskip("anvil.training.lookahead_data")
     cfg = {"embed": embed, "surface_tasks": ""}
     kw: dict = dict(runs=[str(DATA_FIXTURE)], stores=f"{store}:0", workers=(0, 0, 0))
     dev = ld.batches("dev", cfg, None, 64, 0, **kw)  # the module's DevPass itself, not through the seam

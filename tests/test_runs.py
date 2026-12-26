@@ -16,6 +16,15 @@ import pytest
 from anvil import runs
 
 
+def _dead_pid():
+    """A pid that is certainly dead."""
+    pid = os.fork()
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+    return pid
+
+
 @pytest.fixture()
 def state(tmp_path, monkeypatch):
     monkeypatch.setenv("ANVIL_STATE_DIR", str(tmp_path / "state"))
@@ -206,10 +215,7 @@ def test_failed_selftest_downgrades_to_none_and_alerts(state, monkeypatch):
 
 
 def test_sweep_marks_gone_and_checks_in(state, claude_shim):
-    pid = os.fork()
-    if pid == 0:
-        os._exit(0)
-    os.waitpid(pid, 0)  # a pid that is certainly dead
+    pid = _dead_pid()
     d = state / "gone"
     d.mkdir()
     (d / "run.log").write_text("working...\nKilled\n")
@@ -301,10 +307,7 @@ def test_pause_on_a_finished_run_is_refused(state):
 
 
 def test_sweep_relaunches_a_gone_run_under_the_cap(state):
-    pid = os.fork()
-    if pid == 0:
-        os._exit(0)
-    os.waitpid(pid, 0)
+    pid = _dead_pid()
     d = state / "res"
     d.mkdir()
     (d / "run.log").write_text("working...\n")
@@ -563,10 +566,7 @@ def test_wait_returns_on_paused_and_on_a_swept_gone(state):
     runs._write_json(runs._run_file("wg"), {"name": "wg", "state": "gone", "dir": d, "supervisor_pid": 1})
     assert runs.main(["wait", "--name", "wg", "--timeout", "3", "--poll", "0.2"]) == 2
     # the unswept form (running, the supervisor dead) is the same answer
-    pid = os.fork()
-    if pid == 0:
-        os._exit(0)
-    os.waitpid(pid, 0)
+    pid = _dead_pid()
     runs._write_json(runs._run_file("wr"), {"name": "wr", "state": "running", "dir": d, "supervisor_pid": pid})
     assert runs.main(["wait", "--name", "wr", "--timeout", "3", "--poll", "0.2"]) == 2
     # a live run still waits: the timeout is the only way out
@@ -739,14 +739,6 @@ def test_a_generation_that_goes_quiet_stalls_the_tick(state):
 #
 # Detached runs in these tests are named proof-*: on a box with systemd each one is a transient
 # scope `anvil-proof-*`, the only unit names the survey's proofs are allowed to start.
-
-
-def _dead_pid():
-    pid = os.fork()
-    if pid == 0:
-        os._exit(0)
-    os.waitpid(pid, 0)
-    return pid
 
 
 class _DeadProcess:

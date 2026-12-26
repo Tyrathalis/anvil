@@ -1,23 +1,17 @@
-"""M9 D1 veto-knowability instrument: the pure arithmetic — Forge ManaCost
-parsing, the backtracking payment matcher, cost-modifying static filters, and
-card-script face parsing. The obs-join and population sweeps are validated
-live by the accepted-cast validity bar (>= 0.95, pinned in m9-plan D1)."""
+"""Mana arithmetic (anvil/pool/mana.py): Forge ManaCost parsing, the payment matcher, card-script faces,
+and the sources a seat has from its own observation."""
 
-import sys
-from pathlib import Path
+import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-from veto_knowability import (  # noqa: E402
+from anvil.pool.mana import (
     CardInfo,
     Cost,
     ProdUnit,
     _parse_script,
-    _static_applies,
     can_pay,
-    classify_window,
     cost_from_sa,
     parse_mana_cost,
+    source_views,
 )
 
 W, U, B, R, G, C = (frozenset(x) for x in "WUBRG C".replace(" ", "C")[:6])
@@ -112,28 +106,6 @@ def test_cost_from_sa_channel():
 def test_cost_from_sa_tap_only_is_free():
     cost, free = cost_from_sa("{T}: Another target creature gains protection.")
     assert cost.generic == 0 and not cost.pips and "T" in free
-
-
-# ---------------------------------------------------------------- statics
-
-
-def test_static_thalia_filter():
-    card_noncre = _parse_script("Name:Needle\nManaCost:1\nTypes:Artifact\n")[0]
-    card_cre = _parse_script("Name:Bear\nManaCost:1 G\nTypes:Creature Bear\n")[0]
-    assert _static_applies("Card.nonCreature", "", 1, 0, card_noncre)
-    assert not _static_applies("Card.nonCreature", "", 1, 0, card_cre)
-
-
-def test_static_activator_you_scoped_to_controller():
-    card = _parse_script("Name:X\nManaCost:1\nTypes:Instant\n")[0]
-    assert _static_applies("Card", "You", 0, 0, card)
-    assert not _static_applies("Card", "You", 1, 0, card)
-
-
-def test_static_color_filter():
-    white = _parse_script("Name:W\nManaCost:1 W\nTypes:Instant\n")[0]
-    assert _static_applies("Card.White", "", 1, 0, white)
-    assert not _static_applies("Card.Black", "", 1, 0, white)
 
 
 # ---------------------------------------------------------------- scripts
@@ -232,96 +204,44 @@ def test_parse_multiface_both_faces():
     assert faces[1].prod  # back-face land resolves as a source
 
 
-# ------------------------------------------------------- classify (sick-aware)
+# ---------------------------------------------------------------- sources
 
 
-def _dork(name="Dork", colors=("G",)):
-    return CardInfo(name, parse_mana_cost("G"), "Creature Elf",
-                    [ProdUnit(fs(*colors), 1, False, True, False, "battlefield")])
+def _unit(colors, *, variable=False, needs_tap=True, conditional=False, zone="battlefield"):
+    return ProdUnit(fs(*colors), 1, variable, needs_tap, conditional, zone)
 
 
-def _window(table, ents, pick_sa, pick_e, reason="unpayable", kind="spell"):
-    cen = {"veto": reason, "pick": pick_sa}
-    dec = {"p": 0, "obs": {"glob": {"ph": "MAIN1", "ap": 0}, "ents": ents,
-                           "players": [{"cmdcast": [0]}, {"cmdcast": [0]}]},
-           "opts": [{"sa": pick_sa, "e": 1, "kind": kind}]}
-    return classify_window(cen, dec, table)
+@pytest.mark.parametrize(("unit", "ent", "now", "cond", "full", "var_amount"), [
+    pytest.param(_unit("G"), {}, 1, 1, 1, False, id="ready"),
+    # a summoning-sick host cannot tap this turn, and the observation says so
+    pytest.param(_unit("G"), {"sick": 1}, 0, 0, 1, False, id="sick"),
+    pytest.param(_unit("G"), {"tap": 1}, 0, 0, 0, False, id="tapped"),
+    pytest.param(_unit("G", needs_tap=False), {"tap": 1, "sick": 1}, 1, 1, 1, False, id="no tap in its cost"),
+    # a restricted ability may not pay for this spell
+    pytest.param(_unit("WUBRGC", conditional=True), {}, 0, 1, 1, False, id="conditional"),
+    pytest.param(_unit("R", needs_tap=False, zone="hand"), {"z": "hand"}, 1, 1, 1, False, id="from the hand"),
+    pytest.param(_unit("R", needs_tap=False, zone="hand"), {}, 0, 0, 0, False, id="a hand ability on the battlefield"),
+    pytest.param(_unit("G"), {"c": 1}, 0, 0, 0, False, id="the other seat's"),
+    # a variable amount counts one unit, and is flagged only where it can be made this turn
+    pytest.param(_unit("G", variable=True), {}, 1, 1, 1, True, id="variable"),
+    pytest.param(_unit("G", variable=True), {"tap": 1}, 0, 0, 0, False, id="variable, tapped"),
+    pytest.param(_unit("G", variable=True), {"sick": 1}, 0, 0, 1, False, id="variable, sick"),
+])
+def test_source_views(unit, ent, now, cond, full, var_amount):
+    table = {"Src": CardInfo("Src", Cost(), "Creature", [unit])}
+    views = source_views({"ents": [{"e": 1, "n": "Src", "z": "battlefield", "c": 0, **ent}]}, 0, table)
+    assert [len(views.now), len(views.cond), len(views.full)] == [now, cond, full]
+    assert all(colors == unit.colors for colors in views.full) and views.var_amount is var_amount
+    assert not views.chained and views.unknown_untapped == 0
 
 
-def test_classify_sick_source_is_knowable():
-    # cast needs G; only source is a summoning-sick dork -> knowable via flag
-    table = {"Dork": _dork(), "Bear": CardInfo("Bear", parse_mana_cost("G"),
-                                               "Creature Bear")}
-    ents = [{"e": 1, "n": "Bear", "z": "hand", "c": 0},
-            {"e": 2, "n": "Dork", "z": "battlefield", "c": 0, "sick": 1}]
-    res = _window(table, ents, "Bear - Creature 2 / 2", 1)
-    assert (res["verdict"], res["why"]) == ("knowable", "sickness_short")
-
-
-def test_classify_nonsick_source_is_payable_artifact():
-    # same board, dork NOT sick -> arithmetic says payable -> auto-payer artifact
-    table = {"Dork": _dork(), "Bear": CardInfo("Bear", parse_mana_cost("G"),
-                                               "Creature Bear")}
-    ents = [{"e": 1, "n": "Bear", "z": "hand", "c": 0},
-            {"e": 2, "n": "Dork", "z": "battlefield", "c": 0}]
-    res = _window(table, ents, "Bear - Creature 2 / 2", 1)
-    assert (res["verdict"], res["why"]) == ("not_knowable", "obs_says_payable")
-
-
-def test_classify_conditional_production_is_uncertain():
-    # payable only through RestrictValid production -> uncertain, either way
-    table = {"Halfling": CardInfo(
-        "Halfling", parse_mana_cost("G"), "Creature Halfling",
-        [ProdUnit(ANY, 1, False, True, True, "battlefield")]),
-        "Bear": CardInfo("Bear", parse_mana_cost("G"), "Creature Bear")}
-    ents = [{"e": 1, "n": "Bear", "z": "hand", "c": 0},
-            {"e": 2, "n": "Halfling", "z": "battlefield", "c": 0}]
-    res = _window(table, ents, "Bear - Creature 2 / 2", 1)
-    assert (res["verdict"], res["why"]) == ("uncertain", "conditional_production")
-
-
-def test_classify_sick_tap_ability_is_knowable():
-    # {T} ability picked on a summoning-sick host -> knowable from the flag
-    table = {"Mom": CardInfo("Mom", parse_mana_cost("W"), "Creature Human")}
-    ents = [{"e": 1, "n": "Mom", "z": "battlefield", "c": 0, "sick": 1}]
-    res = _window(table, ents, "Mom - {T}: target creature you control",
-                  1, kind="ability")
-    assert (res["verdict"], res["why"]) == ("knowable", "ability_sick")
-
-
-def test_classify_hand_activated_source_counts():
-    # Simian-from-hand pays {R} -> obs says payable, not knowable-short
-    table = {"Ape": CardInfo("Ape", parse_mana_cost("2 R"), "Creature Ape",
-                             [ProdUnit(fs("R"), 1, False, False, False, "hand")]),
-             "Bolt": CardInfo("Bolt", parse_mana_cost("R"), "Instant")}
-    ents = [{"e": 1, "n": "Bolt", "z": "hand", "c": 0},
-            {"e": 2, "n": "Ape", "z": "hand", "c": 0}]
-    res = _window(table, ents, "Bolt - deal 3 damage", 1)
-    assert (res["verdict"], res["why"]) == ("not_knowable", "obs_says_payable")
-
-
-def test_classify_tapped_or_sick_variable_source_cannot_rescue():
-    # a tapped (or sick) Cradle-class source can't make the cast payable ->
-    # the knowable verdict must NOT downgrade to variable_amount_source
-    cradle = CardInfo("Cradle", parse_mana_cost("no cost"),
-                      "Legendary Land Creature",
-                      [ProdUnit(fs("G"), 1, True, True, False, "battlefield")])
-    table = {"Cradle": cradle,
-             "Bear": CardInfo("Bear", parse_mana_cost("G"), "Creature Bear")}
-    # tapped: excluded from every view -> plain knowable, no downgrade
-    ents = [{"e": 1, "n": "Bear", "z": "hand", "c": 0},
-            {"e": 2, "n": "Cradle", "z": "battlefield", "c": 0, "tap": 1}]
-    res = _window(table, ents, "Bear - Creature 2 / 2", 1)
-    assert (res["verdict"], res["why"]) == ("knowable", "generic_short"), res
-    # sick: unusable this turn regardless of amount -> knowable via the flag
-    ents = [{"e": 1, "n": "Bear", "z": "hand", "c": 0},
-            {"e": 2, "n": "Cradle", "z": "battlefield", "c": 0, "sick": 1}]
-    res = _window(table, ents, "Bear - Creature 2 / 2", 1)
-    assert (res["verdict"], res["why"]) == ("knowable", "sickness_short"), res
-    # untapped, non-sick, cost above the parsed 1-unit floor: the variable
-    # amount genuinely might pay -> uncertain
-    table["Ox"] = CardInfo("Ox", parse_mana_cost("2 G"), "Creature Ox")
-    ents = [{"e": 1, "n": "Ox", "z": "hand", "c": 0},
-            {"e": 2, "n": "Cradle", "z": "battlefield", "c": 0}]
-    res = _window(table, ents, "Ox - Creature 4 / 4", 1)
-    assert (res["verdict"], res["why"]) == ("uncertain", "variable_amount_source")
+def test_a_host_is_one_source_of_every_colour_it_can_make():
+    dual = CardInfo("Dual", Cost(), "Land", [_unit("R"), _unit("W")])
+    signet = CardInfo("Signet", Cost(), "Artifact", chained=True)
+    ents = [{"e": 1, "n": "Dual", "z": "battlefield", "c": 0}, {"e": 2, "n": "Signet", "z": "battlefield", "c": 0},
+            {"e": 3, "n": "Unknown", "z": "battlefield", "c": 0}]
+    views = source_views({"ents": ents}, 0, {"Dual": dual, "Signet": signet})
+    assert views.now == [fs("R", "W")] and views.chained and views.unknown_untapped == 1
+    ents[1]["tap"] = ents[2]["tap"] = 1
+    views = source_views({"ents": ents}, 0, {"Dual": dual, "Signet": signet})
+    assert not views.chained and views.unknown_untapped == 0

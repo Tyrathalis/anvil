@@ -1,6 +1,5 @@
 """The outcome contract (ADR-0141): one end kind for a game, one score for each seat, from one module."""
 
-import json
 import re
 from pathlib import Path
 
@@ -25,7 +24,7 @@ WON_0 = {"status": "won", "winner": "Anvil(1)-dc-863946", "draw_clock": False, "
 WON_1 = {"status": "won", "winner": "Heur(2)-dc-864920", "draw_clock": False, "cap": None}
 DRAWN = {"status": "draw", "winner": None, "draw_clock": False, "cap": None}
 TURN = {"status": "draw", "winner": None, "draw_clock": False, "cap": "turn"}
-WINDOWS = {"status": "draw", "winner": None, "draw_clock": False, "cap": "windows"}
+WINDOWS = {"i": 414, "status": "draw", "winner": None, "turns": 10, "draw_clock": False, "cap": "windows"}
 LOOP = {"status": "draw", "winner": None, "cap": "loop:chooseCardsForConvokeOrImprovise"}
 CLOCK = {"status": "draw", "winner": None, "draw_clock": True, "cap": None}
 CRASH = {"status": "crash_or_hang:StackOverflowError", "winner": None, "cap": None}
@@ -122,20 +121,6 @@ def test_tally_counts_every_game_by_kind_reason_and_cause():
     assert t["voids"] == {"clock": 1, "crash_or_hang": 1, "no_record": 1, "yield_clock": 1}
 
 
-def test_real_rows_round_trip_through_json():
-    line = json.dumps(
-        {
-            "i": 414,
-            "status": "draw",
-            "winner": None,
-            "turns": 10,
-            "draw_clock": False,
-            "cap": "windows",
-        }
-    )
-    assert classify(json.loads(line)).kind == CAP
-
-
 # The files that interpreted a game's outcome fields before `anvil.outcome` existed (ADR-0141, point 8). Each
 # keeps the convention it had, by the ADR's table; the ones that only reproduce M13's figures stay frozen, and
 # the ones v2 keeps move to the module at v2's boundary and leave this list. A file may leave the list. A new
@@ -169,10 +154,8 @@ LEGACY_READERS = frozenset(
         "scripts/lookahead_reads.py",
         "scripts/m13_mc_report.py",
         "scripts/migration_read.py",
-        "scripts/payment_certify.py",
         "scripts/precon_strength_report.py",
         "scripts/sched_paired_read.py",
-        "scripts/sched_pins.py",
         "scripts/tape_replay.py",
     }
 )

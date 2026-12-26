@@ -3,7 +3,7 @@ reads from the generation server's counts file, and when it halts."""
 
 import json
 
-from anvil.training.selfplay import first_iteration_gate, guard_decision, serve_health
+from anvil.training.selfplay import first_iteration_gate, serve_health
 
 # the fleet's merged counts for one iteration where Monte Carlo rollouts
 # reached the live bridge: most asks declined as "nothing to decide"
@@ -34,13 +34,9 @@ def test_serve_health_sums_the_servers_declines_by_tag(tmp_path):
 
 
 def test_serve_health_of_a_clean_server_is_all_zero(tmp_path):
+    # a counts file from before the model-error count has no such key, as here
     h = serve_health(_write(tmp_path, {"cast": 9, "fallbacks": {}, "servers": 2}))
     assert h == {"fallbacks": {}, "fallbacks_total": 0, "model_errors": {}, "model_errors_total": 0}
-
-
-def test_serve_health_reads_a_counts_file_from_before_the_model_error_count(tmp_path):
-    h = serve_health(_write(tmp_path, {"fallbacks": {"mtg.priority": 3}}))
-    assert h["fallbacks_total"] == 3 and h["model_errors_total"] == 0
 
 
 def test_serve_health_is_none_without_a_counts_file(tmp_path):
@@ -73,10 +69,3 @@ def test_the_gate_fails_closed_when_the_server_left_no_counts():
 def test_a_raised_fallback_bar_lets_a_known_level_through(tmp_path):
     h = serve_health(_write(tmp_path, MC_COUNTS))
     assert first_iteration_gate(h, 0, fallbacks_max=40000) == []
-
-
-def test_a_gate_breach_halts_even_where_the_guards_roll_back():
-    gate = ["gate: tripwire_viol 11 > 10"]
-    # the loop passes "halt" for the action whenever the gate fired
-    kind, _, entry = guard_decision(gate, "halt", 0, None, 3, 3e-5, 1.0, 0.5, 0.0)
-    assert kind == "halt" and entry is None

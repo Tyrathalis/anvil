@@ -774,18 +774,15 @@ elif script == "m13_precon_table.py":
 '''
 
 
-def _driver(tmp_path: Path, script: str, env_extra: dict) -> tuple[int, str, str]:
-    """A pilot driver with every game, check and read stubbed (FAKE_PY): (exit code, its queue log, the calls)."""
-    import hashlib
-    import os
+def driver_box(tmp_path: Path) -> Path:
+    """What every driver reads beside its scripts: a run directory, a jar, and the two repositories whose commits
+    it names (its own, and the fork's, which is returned)."""
     import subprocess
 
-    (tmp_path / "fake.py").write_text(FAKE_PY)
     (tmp_path / "data/runs").mkdir(parents=True, exist_ok=True)
-    jar = tmp_path / "f.jar"
-    jar.write_text("jar")
+    (tmp_path / "f.jar").write_text("jar")
     forge = tmp_path / "forge"
-    for repo in (tmp_path, forge):  # the drivers read the anvil commit (cwd) and the fork's (FORGE_DIR)
+    for repo in (tmp_path, forge):
         repo.mkdir(exist_ok=True)
         if not (repo / ".git").exists():
             git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
@@ -793,6 +790,17 @@ def _driver(tmp_path: Path, script: str, env_extra: dict) -> tuple[int, str, str
             subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
     head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
     (tmp_path / "f.commit").write_text(head)
+    return forge
+
+
+def _driver(tmp_path: Path, script: str, env_extra: dict) -> tuple[int, str, str]:
+    """A pilot driver with every game, check and read stubbed (FAKE_PY): (exit code, its queue log, the calls)."""
+    import hashlib
+    import os
+    import subprocess
+
+    (tmp_path / "fake.py").write_text(FAKE_PY)
+    forge, jar = driver_box(tmp_path), tmp_path / "f.jar"
     for f in ("teacher.pt", "T05.pt", "T025.pt"):
         (tmp_path / f).write_text(f)
     out = tmp_path / "out"

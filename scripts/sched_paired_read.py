@@ -3,10 +3,10 @@
 primary probe read, and the day-zero read (binding execution of the
 distilled planner before any training).
 
-Population (pinned in scripts/sched_pins.py PAIRED_*): drawn ONCE from the
+Population (pinned in anvil/bridge/sched_pins.py PAIRED_*): drawn ONCE from the
 ADR-0078 ceiling census (a user decision: reuse over fresh
 generation — apples-to-apples with the +14.1pp stratum number, replay parity
-proven on that census); eligible turn-groups per schedule_sweep.eligible_turns
+proven on that census); eligible turn-groups per sched_arms.eligible_turns
 (the sweep's own rule), scored by the eval critic of record at the fork
 window (the first own-turn MAIN1 dec with obs — the RolloutMonitor's fork
 window); PAIRED_N windows at v < PAIRED_VMAX (primary, the funded stratum)
@@ -61,10 +61,9 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sched_pins as pins  # noqa: E402
-from schedule_sweep import eligible_turns  # noqa: E402
-from veto_knowability import build_card_table  # noqa: E402
+from anvil.bridge import sched_pins as pins
+from anvil.bridge.sched_arms import eligible_turns
+from anvil.pool.mana import build_card_table
 
 REPO = Path(__file__).resolve().parent.parent
 CENSUS_STORE = REPO / "data/trajectories/m10-ceiling-census-20260825-212414"

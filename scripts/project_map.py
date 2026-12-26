@@ -131,25 +131,17 @@ def item_li(it: dict) -> str:
 
 
 def items_panel(reg: dict) -> str:
-    items, live = reg["items"], docs_build.LIVE
+    """The counts and what waits on the user. Every item in full is in the registry and its one view, open-items.md."""
+    items = reg["items"]
     n = {s: sum(it["state"] == s for it in items) for s in docs_build.ITEM_STATES}
     out = ['<h2 id="open">Open items</h2>',
            f'<p class="sub">{n["waiting-user"]} wait on the user, {n["open"]} are open and {n["deferred"]} are deferred. '
-           'The registry is <a href="../data/open-items.yaml">open-items.yaml</a>; the same list as a table is '
-           '<a href="open-items.md">open-items.md</a>.</p>']
+           'Each is printed in full in <a href="open-items.md">open-items.md</a>, by destination; the registry is '
+           '<a href="../data/open-items.yaml">open-items.yaml</a>.</p>']
     w = docs_build.waits(reg)
     if w:
         out.append('<div class="card now"><div class="k">Waits on the user</div><ul class="plain">'
                    + "".join(item_li(it) for it in w) + "</ul></div>")
-    for key, label in reg["destinations"].items():
-        rows = [it for it in items if it["destination"] == key and it["state"] in live and it["state"] != "waiting-user"]
-        if rows:
-            out.append(f"<details><summary>{html.escape(label)} <span class=\"sub\">({len(rows)})</span></summary>"
-                       '<ul class="plain">' + "".join(item_li(it) for it in rows) + "</ul></details>")
-    closed = [it for it in items if it["state"] not in live]
-    if closed:
-        out.append(f'<details><summary>Done or dropped since the last milestone close <span class="sub">({len(closed)})</span></summary>'
-                   '<ul class="plain">' + "".join(item_li(it) for it in closed) + "</ul></details>")
     return "\n".join(out)
 
 

@@ -9,10 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-STORE = Path("data/trajectories/d6-run6-i019-20260721-095939")
-EMBED = Path("data/embeddings/cf2ca6ba-qwen3.safetensors")
-CKPT = Path("data/training/d5-combat/last.pt")
+from tests._stored import CKPT, EMBED, STEM, era_store, load_net
 
+STORE = Path("data/trajectories/d6-run6-i019-20260721-095939")
 pytestmark = pytest.mark.skipif(
     not (STORE.exists() and EMBED.exists() and CKPT.exists()),
     reason="local run-6 store not present",
@@ -34,11 +33,9 @@ def feat_and_game():
     from anvil.bridge.featurize import Featurizer
     from anvil.training.dataset import default_methods
     from anvil.training.rl import game_trajectories
-    from tests.conftest import era_store
 
     store = era_store(STORE)
-    stem = str(EMBED).removesuffix(".safetensors")
-    feat = Featurizer(stem, default_methods())
+    feat = Featurizer(STEM, default_methods())
     for g in store.game_indices():
         trajs, skip = game_trajectories(store, feat, g, full_vis=True)
         if skip is None and trajs and len(trajs[0][1]) >= 10:
@@ -51,16 +48,6 @@ def test_fv_stream_alignment(feat_and_game):
     for seat, exs, reward, rej, exs_fv in trajs:
         assert len(exs_fv) == len(exs), (seat, len(exs_fv), len(exs))
         assert all(fv is not None for fv in exs_fv)
-
-
-def test_fv_off_is_v0_shape(feat_and_game):
-    from anvil.training.rl import game_trajectories
-
-    store, feat, g, _ = feat_and_game
-    trajs, skip = game_trajectories(store, feat, g)  # default off
-    assert skip is None
-    for seat, exs, reward, rej, exs_fv in trajs:
-        assert exs_fv == []
 
 
 def test_fv_reveals_hidden(feat_and_game):
@@ -87,7 +74,8 @@ def test_masked_stream_unperturbed(feat_and_game):
     trajs_off, skip = game_trajectories(store, feat, g)
     assert skip is None
     assert len(trajs_off) == len(trajs_fv)
-    for (s1, exs1, r1, rej1, _), (s2, exs2, r2, rej2, _) in zip(trajs_off, trajs_fv):
+    for (s1, exs1, r1, rej1, fv1), (s2, exs2, r2, rej2, _) in zip(trajs_off, trajs_fv):
+        assert fv1 == []  # no full-view stream unless it is asked for
         assert (s1, r1, rej1) == (s2, r2, rej2)
         assert len(exs1) == len(exs2)
         for (ex1, rec1), (ex2, rec2) in zip(exs1, exs2):
@@ -117,21 +105,11 @@ def test_critic_value_forward_on_fv(feat_and_game):
     finite value logits — the critic consumes fv batches unchanged."""
     import torch
 
-    from anvil.training.dataset import collate, default_methods
-    from anvil.training.train import build_net
+    from anvil.training.dataset import collate
 
     _, _, _, trajs = feat_and_game
     exs_fv = trajs[0][4][:8]
-    ckpt = torch.load(CKPT, map_location="cpu", weights_only=False)
-    net = build_net(
-        str(EMBED).removesuffix(".safetensors"),
-        ckpt["config"]["pool_manifest"],
-        len(default_methods()),
-        n_sa=ckpt["config"].get("sa_vocab_size", 0),
-    )
-    net.load_compat(ckpt["model"])
-    net.eval()
     with torch.no_grad():
-        out = net(collate(exs_fv))
+        out = load_net()(collate(exs_fv))
     v = out["value_logit"]
     assert v.shape[0] == len(exs_fv) and torch.isfinite(v).all()
