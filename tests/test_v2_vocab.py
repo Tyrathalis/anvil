@@ -137,6 +137,7 @@ class _Model:
 
 @pytest.fixture
 def base(tmp_path, monkeypatch):
+    monkeypatch.setattr("anvil.pool.forge_db.fork_commit", lambda: "0" * 40)      # there need be no fork here
     from anvil.encoder.__main__ import MODELS
 
     monkeypatch.setitem(sys.modules, "sentence_transformers", types.SimpleNamespace(SentenceTransformer=_Model))
