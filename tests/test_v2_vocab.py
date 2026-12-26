@@ -98,6 +98,8 @@ def test_a_name_a_script_gives_and_one_nothing_knows(tmp_path):
     texts = _texts(tmp_path, {"k": ("The Monarch", "trigger", "T:Mode$Phase | TriggerDescription$Draw a card. | X$1\nD:")})
     assert "Second Sun" in texts.of("Suns")[1]
     assert texts.of("The Monarch") == ("engine", "Name: The Monarch\nText: Draw a card.")
+    assert texts.of("Amass Effect") == ("engine", "Name: Amass Effect")
+    assert texts.of("") == ("nameless", vocab.NAMELESS), "a token that copies a face-down creature"
     assert texts.of("Nobody's Effect") is None and texts.of("Nothing") is None
 
 

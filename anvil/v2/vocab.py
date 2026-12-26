@@ -19,7 +19,8 @@ none that a seat was, which `tests/test_v2_vocab.py` holds against the encoder.
   `Airbend Tithe Taker`), or that a card's script gives a name of its own
   (`ApproachingSuns`): its own name, and then that card's text;
 - one of the engine's own objects (`The Monarch`): its name and the words of
-  the abilities the frames say it hosts.
+  the abilities the frames say it hosts;
+- empty: a token that copies a face-down creature has no name.
 
 Any other name has no text, and the caller must stop: a new way the engine
 makes names is a rule to add here and not a gap to pass over.
@@ -49,7 +50,8 @@ MADE_FROM = (re.compile(r"^(?:Airbend|Warped|Emblem —) (?P<card>.+)$"),
              re.compile(r"^(?P<card>.+)'s (?:Effect|Boon|Adventure|Prepared Spell|Regeneration)(?: — .+)?$"))
 # The engine's own objects, which no script file names.
 ENGINE = frozenset(("Commander Effect", "The Monarch", "The Initiative", "The Ring", "City's Blessing",
-                    "Keyword Effects", "Static Effect", "Reconfigure Effect", "Start Your Engines!", "Max Speed!"))
+                    "Keyword Effects", "Static Effect", "Reconfigure Effect", "Start Your Engines!", "Max Speed!", "Amass Effect"))
+NAMELESS = "Text: It has no name."
 _PLAYER = re.compile(r"Player\.PlayerUID_\d+(?::[^|,\n]*)?")
 LAST_ASK = b'{"k":"dec"'
 MADE_FROM_TITLE = "\nMade from this card:\n"
@@ -177,6 +179,8 @@ class Texts:
 
     def of(self, name: str) -> tuple[str, str] | None:
         """The kind of name it is and its text, or None."""
+        if not name:
+            return "nameless", NAMELESS
         own = self._object(name)
         if own is not None:
             return ("token" if self._script(name) is None else "card"), own
