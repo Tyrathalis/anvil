@@ -1174,3 +1174,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The cleanup** is merged (`2f2e6aca`), and `iter-405` served on the merged code plays 200 of 200 games as before.
   - **Registered before the first fit:** the steps, the seed and the constants, in [v2-first-rung.md](v2-first-rung.md), section 3.
   - **Surprised:** a creature token with no name, which copied a face-down creature. It has a row of its own.
+
+- **12-26 09:30, the smallest budget's fit runs as `v2-rung-11520`** (96,000 steps on the first 11,520 games, 24 states; the first of the rung). It was not held for the system update after all: the distribution's repositories were out of step, and the user chose to update after the run.
+  - **It makes room for other programs** (`anvil/v2/parking.py`), at the user's question. While another program computes on the GPU, or a game holds 2 GB of it, the network and the optimiser go to the host, and they come back at the same step two minutes after the card is free. Tried live: the card went from about 16 GB in use by the fit to 0.7 GB within 20 seconds. In the deterministic forms a parked fit is bit for bit the undisturbed one.
+  - **It runs from a worktree of its own** at `0b1d46f7`, so the main folder may be edited.
+  - **GitHub's test run failed on the push of 09:15** for one test that needed the fork beside the repository. The test no longer needs it.
