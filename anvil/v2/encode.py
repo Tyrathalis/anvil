@@ -88,8 +88,9 @@ def _hash2(s: str) -> tuple[int, int]:
 
 
 # The tables of the live pool (`data/pool/CURRENT`), by their stems: what a trainer reads unless it is told others.
-CARDS = "data/embeddings/cf2ca6ba-qwen3"
-ABILITIES = "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+# They hold every name and key of the label games (`scripts/extend_v2_tables.py`; `O-142`).
+CARDS = "data/embeddings/cf2ca6ba-v2-qwen3"
+ABILITIES = "data/embeddings/abil-cf2ca6ba-v2-qwen3"
 
 
 @dataclass

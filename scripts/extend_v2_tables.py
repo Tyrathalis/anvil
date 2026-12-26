@@ -28,6 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from anvil.v2 import encode, store, vocab  # noqa: E402
 
+# The tables of the pool and of the pinned engine, which an extension keeps row for row.
+BASE_CARDS, BASE_ABILITIES = "data/embeddings/cf2ca6ba-qwen3", "data/embeddings/abil-cf2ca6ba-m14-qwen3"
+
 
 def sweep(runs: list[str], jobs: int, stride: int = 1) -> vocab.Found:
     """Every game must read: a game passed over could hold the one name that is missing."""
@@ -106,8 +109,8 @@ def main() -> int:
         p = sub.add_parser(verb.__name__)
         p.set_defaults(run=verb)
         p.add_argument("runs", nargs="+")
-        p.add_argument("--cards", default=encode.CARDS)
-        p.add_argument("--abilities", default=encode.ABILITIES)
+        p.add_argument("--cards", default=BASE_CARDS if verb is collect else encode.CARDS)
+        p.add_argument("--abilities", default=BASE_ABILITIES if verb is collect else encode.ABILITIES)
         p.add_argument("--jobs", type=int, default=8)
         p.add_argument("--stride", type=int, default=1, help="read one game in this many: a trial, which embeds nothing")
         if verb is collect:

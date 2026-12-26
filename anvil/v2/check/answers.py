@@ -17,10 +17,11 @@ from anvil.v2.check.found import Counts, Records
 EXPLAINED = {
     ("chooseStartingPlayer", None, "event FlipCoin.flipper"):
         "the heuristic that won the flip always plays first, and the flip is public",
-    ("confirmReplacementEffect", None, "?event SpellResolved.spell"):
-        "the heuristic lets its commander go to a hand and no other zone, and what moves it is public",
-    ("confirmReplacementEffect", None, "?event SpellResolved.spell.ak"):
-        "the heuristic lets its commander go to a hand and no other zone, and what moves it is public",
+    **{("confirmReplacementEffect", None, "?" + at):
+       "the heuristic lets its commander go to a hand and no other zone, and what moves it is public"
+       for at in ("event SpellResolved.spell", "event SpellResolved.spell.ak", "event SpellAbilityCast.sa",
+                  "event SpellAbilityCast.sa.ak", "event SpellAbilityCast.nodes[]", "event SpellAbilityCast.nodes[].ak",
+                  "stack top.nodes[]", "stack top.nodes[].ak")},
     ("chooseSingleStaticAbility", None, "pending chooseSingleStaticAbility:"):
         "of cost reductions that wait on each other the heuristic takes the first listed, each time it is asked",
 }
