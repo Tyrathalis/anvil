@@ -1235,3 +1235,13 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The trunk held for 96,000 steps.** The attention's entropy went from 0.76 to 0.67 and the growth from 1.7 to 3.4; the alarm never fired.
   - **The play is a look and no figure of the recipe:** every task was served, the 19 that fail among them. 3 games ended at a cap, 3 were void, and 2 held a fault.
   - **Surprised:** the game the harness skipped ran its worker out of Java memory twice, and so had the one skipped in the first fit's look (`O-234`).
+
+## 12-27, 08:55: five short fits try three changes to the recipe
+
+**The user approved trials of three changes before the larger budgets are fitted** (`O-233`), and they run as `v2-recipe-trials` from commit `596fc851`. The trials, what each is read beside and the rules that decide are in [v2-first-rung.md](v2-first-rung.md), section 3a, written before any was read.
+
+- **The trainer has the three changes behind fields of the recipe that are off by default:** `any_order`, `clip_apart`, and `cool_from` with `cool_to`. With all three off it takes the finished fit's steps again to about one part in a million over 60 steps, which is the card's own arithmetic.
+- **A set in any order is two changes and not one.** The loss counts any of the teacher's picks that are left as right. The picks before a step also stand in a drawn order, since a network that may start anywhere would otherwise meet, in play, picks it was never shown.
+- **The shared clip costs the policy little on the finished fit's figures.** It shrinks the policy's step by 5 to 11% on average, and the spread of that is 4 to 11%. Adam cancels a constant shrink, so little is expected of `apart`.
+- **A clone may now change its recipe,** and its lineage file names the change. `cool` and `all` go on from the finished fit's state at 80,000 steps, so they are read against its last state at equal steps.
+- **The estimate given to the user was short.** Two hours was said; with the check of run-to-run spread and the two late trials it is about four and a half.
