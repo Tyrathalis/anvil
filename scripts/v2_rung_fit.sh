@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One budget's fit of the first rung (docs/design/v2-first-rung.md, section 3): the first GAMES training games, 96,000
-# steps at batch 256, a state every 4,000. The same command starts it and resumes it at the last state. Each state is
+# steps at batch 256, a state every 4,000, the learning rate falling to zero over the last 16,000. The same command starts it and resumes it at the last state. Each state is
 # a process of its own, so a STOP file in the run's folder is obeyed within one, about 20 minutes. While another
 # program holds the GPU the fit takes itself off the card and waits (`anvil/v2/parking.py`); a STOP file ends it then at
 # once. A process that dies, as one may whose memory another program has just taken, is tried again from the last state,
@@ -28,7 +28,8 @@ while (( $(written) < STATES )); do
   [[ -e "$DIR/STOP" ]] && { echo "[fit] stopped at $(written) states"; exit 3; }
   before=$(written)
   "$REPO/.venv/bin/python" scripts/v2_train.py --store "$STORE" --games "$GAMES" --run "$RUN" --iterations 1 \
-    --steps "$STEPS" --batch 256 --lr 1e-4 --warmup 1000 --shares priority=0.15,pay=0.3 --workers "$WORKERS" --yield-gpu --stop-file "$DIR/STOP"
+    --steps "$STEPS" --batch 256 --lr 1e-4 --warmup 1000 --shares priority=0.15,pay=0.3 \
+    --any-order true --clip-apart true --cool-from 80000 --cool-to 96000 --workers "$WORKERS" --yield-gpu --stop-file "$DIR/STOP"
   rc=$?
   # the trainer also exits 1 where a game did not read, with its state written and the game named
   (( $(written) > before )) && { tries=0; continue; }
