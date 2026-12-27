@@ -23,7 +23,7 @@ import json
 import pickle
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -94,9 +94,10 @@ def swapped(e: Encoded, open_: list[int]) -> tuple[Encoded, list[int]] | None:
 
 
 def panel(path: Path, runs: list[Path], card_stem: str, abil_stem: str) -> dict[str, Any]:
+    holds = [[f.name for f in fields(c)] for c in (Encoded, B.Step)]        # a panel of other fields is made again
     if path.exists():
         got = pickle.loads(path.read_bytes())
-        if got["tables"] == (card_stem, abil_stem):
+        if got["tables"] == (card_stem, abil_stem) and got.get("holds") == holds:
             return got
     rows = [r for run in runs for r in store.rows(run)][:GAMES]
     with ProcessPoolExecutor(10, initializer=_begin, initargs=(card_stem, abil_stem, Limits(span=64))) as pool:
@@ -106,7 +107,7 @@ def panel(path: Path, runs: list[Path], card_stem: str, abil_stem: str) -> dict[
     for task in POINTS_AT_CARDS:
         mine = [(task, e, steps[:1], s) for t, e, steps, _ in all_ if t == task and (s := swapped(e, steps[0].open)) is not None]
         choices += mine[:CHOICES // len(POINTS_AT_CARDS)]
-    got = {"tables": (card_stem, abil_stem), "hands": hands, "choices": choices}
+    got = {"tables": (card_stem, abil_stem), "holds": holds, "hands": hands, "choices": choices}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(pickle.dumps(got))
     return got
