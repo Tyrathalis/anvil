@@ -1213,3 +1213,5 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **What it costs.** The two common tasks learn slower by the step. A step takes examples of about 1.8 games and not 0.5, so 96,000 steps are about 15 passes over 11,520 games and 4 over 46,080, and the smallest budget may learn its rare answers by heart.
   - **Built:** the recipe's `shares`, the trunk's start, and both in `scripts/v2_rung_fit.sh`. The shares are a first guess and no other was tried.
   - **Surprised:** the copied start, my first suspect, was no cause.
+
+- **12-26 20:45, the smallest budget's fit is made again as `v2-rung-11520-r2`,** agreed by the user, from `33692464` in the fits' worktree, on kernel 7.4.0-6 after a system update. The recipe is the one registered in [v2-first-rung.md](v2-first-rung.md), section 3. Astra and Neon review the design of the training while it runs, at the user's word.
