@@ -1260,3 +1260,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Limits.** The states are compared on the games the bar is read on, one fit and one seed each, and the counts by the bar are on 1,024 games and not 4,608.
   - **Two brainstorms on the main run's signal** are filed, at the user's word ([Astra](../ops/gpt-signal-brainstorm-2026-12-27.md), [Neon](../ops/neon-signal-brainstorm-2026-12-27.md); `O-235`). Both name credit among hundreds of decisions as the limit, and both would stop the trace from stepping inside a cast.
   - **Surprised:** the bar's `cost`, for which a change to the recipe was sought, had been passed 32,000 steps before the end. Only the last state had been read.
+
+- **12-27 14:10, the largest budget's fit is launched as `v2-rung-46080`,** on the recipe of 12-27 and the user's word, from `e079f2ec` in the fits' worktree, on kernel 7.4.0-6 and driver 620.85.02. The middle budget waits on its read. How it is read is in [v2-first-rung.md](v2-first-rung.md), section 3, written before the launch.
+  - **What it should show at the early looks:** the first state at about 14:32 with the surprise per pick near 0.6, as the trial `any` had, and no health alarm. A check runs on every state as it is written.
+  - **A smoke of 40 steps on the same budget** wrote its state with the four new settings in it, and was deleted.
