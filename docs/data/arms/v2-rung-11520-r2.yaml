@@ -1,0 +1,22 @@
+# The first rung's smallest fit made again (12-26), played (docs/design/v2-first-rung.md, section 3). Written 12-27 at the launch's close. It is
+# a first look at the path with every task served, those that miss their bar among them, and it decides nothing: no
+# rule is registered and no figure of the recipe's strength is read from it.
+arm: v2-rung-11520-r2
+adr: ADR-0143
+verdict_ckpt: v2-rung-11520-r2/iter-0024
+reference_ckpt: none
+
+reads:
+  - id: v2-rung-11520-r2-look
+    kind: v2-score
+    ckpt: v2-rung-11520-r2/iter-0024
+    ref: the heuristic
+    opponent: plain heuristic
+    a: [data/runs/v2-rung-play-11520-r2-s0-20261227-051813, data/runs/v2-rung-play-11520-r2-s1-20261227-053713]
+    expect:
+      games: 999          # 1,000 were launched; game 98 of seat 0 ran its worker out of memory twice and the harness skipped it
+      a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      pool: cf2ca6ba
+    note: every task served, the most likely answer taken; both seats on the same 500 seeds
+
+rules: []

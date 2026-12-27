@@ -1226,3 +1226,12 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 - **12-26 22:10, the launcher looks at a healthy run on time alone** (the user's rule: an early look and then one at least every six hours, error or none; [run check-in](../ops/run-checkin.md)). The sweep wakes the launching session at its first pass after 10 and 30 minutes and then every 5.5 hours. A look does not push to the phone, and the coverage line says whether the timer is there. The live fit's first look was raised by the new code at 22:06 and reached its session.
   - **The live fit at 16,000 of 96,000 steps is healthy.** The attention's entropy is 0.69, the growth 2.1, and 49% of card choices follow a swap of names. It agrees with 86.5% of the pilot's mulligans, against 71.5% for always keeping, and read 91.0% one state earlier.
   - **Surprised:** the look found its session only by the fallback, since the app's restart had changed the session's ref. The relay now tries the recorded name next.
+
+- **12-27 06:00, the smallest budget's fit made again passes 15 of 34 tasks and scores 0.4056 ± 0.0156 over 996 games against the heuristic** (`v2-rung-11520-r2/iter-0024`; ± 0.025 with the deck groups as a sample; `data/runs/v2-rung-reads/rung-11520-r2.json`, [packet](../generated/arms/v2-rung-11520-r2.md)). On the same seeds that is +22.6 ± 1.7pp over the first fit, which passed 5. `O-232` is done.
+  - **Learned:** `priority` (96.2% of whole answers), `attack` (88.5%), `confirm`, `mulligan` (96.4%), `entity_set`, `trigger_order`, `unless_cost`, `zone_order`, `trigger`, `tuck`, `announce`, `ability_set`, `binary` and `number`. `play_or_draw` is copied.
+  - **`cost` holds back three more.** Its surprise in any order is 1.104 against a bar of 1.016, and `pay` (90.0%), `target` (87.6%) and `mode` (89.9%) are of its cast.
+  - **Not learned, of the common tasks:** `block` (84.0%, prior 68.2%), `zone_one` (51.3%), `entity_one` (78.5%) and `scry` (83.6%).
+  - **The value head** reads a cross-entropy of 0.529 on held-out games, against 0.653 for the first fit and 0.693 for a half to everything.
+  - **The trunk held for 96,000 steps.** The attention's entropy went from 0.76 to 0.67 and the growth from 1.7 to 3.4; the alarm never fired.
+  - **The play is a look and no figure of the recipe:** every task was served, the 19 that fail among them. 3 games ended at a cap, 3 were void, and 2 held a fault.
+  - **Surprised:** the game the harness skipped ran its worker out of Java memory twice, and so had the one skipped in the first fit's look (`O-234`).

@@ -1,0 +1,125 @@
+{
+ "id": "v2-rung-11520-r2-look",
+ "arm": "v2-rung-11520-r2",
+ "kind": "v2-score",
+ "ckpt": "v2-rung-11520-r2/iter-0024",
+ "ref": "the heuristic",
+ "opponent": "plain heuristic",
+ "note": "every task served, the most likely answer taken; both seats on the same 500 seeds",
+ "answerer": "model",
+ "n_scored": 996,
+ "score": 0.40562248995983935,
+ "se": 0.015566130143256654,
+ "se_matchup": 0.013751440645340604,
+ "matchups": 99,
+ "se_decks": 0.011011962717870286,
+ "se_rows": null,
+ "games": 999,
+ "caps": 3,
+ "voids": 3,
+ "kinds": {
+  "win": 993,
+  "rules_draw": 0,
+  "cap": 3,
+  "void": 3,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "loop:chooseOptionalCosts": 1,
+  "turn": 2
+ },
+ "voids_by_cause": {
+  "crash_or_hang:TimeoutException": 1,
+  "loop:probe:chooseCardsForConvokeOrImprovise": 2
+ },
+ "stops": {},
+ "faulted_games": 2,
+ "faults": {
+  "reask_exhausted": 3
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 999
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 996,
+  "runs": 1,
+  "decks": 95,
+  "cells": 95,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 6145,
+   "same_run_other_deck": 489365,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.2108218063466232,
+   "seed": null,
+   "deck": 0.030896542942761902,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.009322963463013034,
+   "seed": null,
+   "deck": 0.007789106596769116,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 0.00021166848026769395,
+   "seed": null,
+   "deck": 0.0004137952104981519,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.0006254636907658458,
+  "se_games": 0.014548830890064464,
+  "se_runs": null,
+  "se_all": 0.025009272095881677,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-rung-play-11520-r2-s0-20261227-051813",
+    "data/runs/v2-rung-play-11520-r2-s1-20261227-053713"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "8285cde1b4"
+   ],
+   "pool": [
+    "cf2ca6ba"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "rule_stats": {
+  "score": 0.40562248995983935,
+  "void_share": 0.003003003003003003,
+  "cap_share": 0.003003003003003003,
+  "fault_share": 0.002002002002002002
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2026-12-27"
+}
