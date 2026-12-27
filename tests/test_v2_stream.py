@@ -402,6 +402,22 @@ def test_the_bar_needs_the_data_the_learning_and_the_whole_cast():
 # --- the shuffle ---------------------------------------------------------------------------------
 
 
+def test_a_cast_with_a_member_unread_is_not_played():
+    good = [taskread.TaskRead(t, 500, 50, 0.9, 0.89, 0.1, 0.5, 1.0, 0.3, 0.1, 1.0) for t in ("mode", "target", "pay")]
+    counts = {str(t): 5000 for t in ("mode", "target", "pay", "cost")}
+    assert all(v.startswith("no: cost") for v in taskread.approve(good, counts).values())
+    cost = taskread.TaskRead("cost", 500, 50, 0.9, 0.89, 0.1, 0.5, 1.0, 0.3, 0.1, 1.0)
+    assert set(taskread.approve([*good, cost], counts).values()) == {"learned"}
+
+
+def test_the_examples_met_are_counted_once():
+    assert taskread.met(47_618, 4 + 6 / 45) == 11_520, "the first fit's play_or_draw: one a game"
+    assert taskread.met(700, 0.7) == 700
+    rng = np.random.default_rng(0)
+    drawn_ = rng.random((14, 20_000)) < 0.15
+    assert taskread.met(int(drawn_.sum()), 14, 0.15) == pytest.approx(int(drawn_.any(0).sum()), rel=0.01)
+
+
 def test_the_games_and_a_blocks_examples_are_shuffled(run):
     s = stream.Stream(run, tables(), recipe(block_games=4), workers=0)
     whole = [e.s for g in itertools.islice(s.whole(), 1) for e in g.examples]

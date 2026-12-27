@@ -5,8 +5,8 @@
         [--workers 8] [--out read.json]
 
 The store is read whole, each game once, by the tables the state's network reads. A store the fit was trained on is
-refused. The first condition's training examples are the state's own count of what it drew over the passes it has
-begun, so none is counted twice. `--allow TASK` lets through a task that a paired read has cleared of the second
+refused. The first condition's training examples are those
+the fit has met at least once, from the state's count of what it drew and its passes. `--allow TASK` lets through a task that a paired read has cleared of the second
 condition. The file `--out` writes is what `scripts/v2_serve.py --approved` plays by: it names the state by its
 manifest. The bar's third condition, a gradient into each new input, is not read here. It exits 1 where a game did
 not read.
@@ -46,8 +46,10 @@ def main() -> int:
                          workers=a.workers, asks=True)
     reads, value, games = taskread.read(net.to(a.device), held.whole(), recipe.span, a.batch)
     held.close()
-    passes = rec["place"]["pass"] + 1 if "place" in rec else 1
-    trained = {t: f["decisions"] // passes for t, f in rec["fit"].items() if t != "value"}
+    passes, share = 1.0, recipe.share_of()
+    if "place" in rec:
+        passes = rec["place"]["pass"] + rec["place"]["block"] / max(1, round(rec["stores"][-1]["games"] / recipe.block_games))
+    trained = {t: taskread.met(f["decisions"], passes, share.get(t, 1.0)) for t, f in rec["fit"].items() if t != "value"}
     plays = taskread.approve(reads, trained, a.allow)
     print(f"{len(held.rows)} games, {len(held.refused)} not read; agreement is of whole answers, surprise in nats an answer")
     print(f"{'task':24s} {'examples':>9s} {'games':>6s} {'agree':>7s} {'low':>7s} {'prior':>7s} "

@@ -1215,3 +1215,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Surprised:** the copied start, my first suspect, was no cause.
 
 - **12-26 20:45, the smallest budget's fit is made again as `v2-rung-11520-r2`,** agreed by the user, from `33692464` in the fits' worktree, on kernel 7.4.0-6 after a system update. The recipe is the one registered in [v2-first-rung.md](v2-first-rung.md), section 3. Astra and Neon review the design of the training while it runs, at the user's word.
+
+- **12-26 21:05, Astra and Neon reviewed the fit's design, and both say to let the live fit run** (`O-232`, `O-233`; [Astra](../ops/gpt-v2-fit-review-2026-12-26.md), [Neon](../ops/neon-v2-fit-review-2026-12-26.md)). Their checks and what was done stand on top of each.
+  - **The fault, measured closer.** The first fit's attention had saturated by its first state: an entropy of 0.15 of the uniform's, against 0.68 to 0.76 in the trials. It did not follow an option to the card it names: swapping the cards' names moved its first pick in 0.5% of choices at the end, and in 39.0% for the trial that thins the common tasks.
+  - **A check of a minute** reads these for every state (`scripts/v2_health.py`), on the pilot's games. It runs on each state of `v2-rung-11520-r2` as it is written. Its alarm fires on the first fit's first state, which was 20 minutes in.
+  - **Mended in the read:** the count of examples trained on, which gave 9,523 where 11,520 were met, and a cast with a member unread, which could be served.
+  - **The learning rate is not tied to the value head or to the extreme weights.** The extreme weights' distance from the mean of the log-weights is the same when a whole matrix grows, as it did here: 2.3 deviations in the broken state's first layer and 2.2 to 2.3 in two healthy ones. A fall to zero over the last steps is to be tried.
+  - **Surprised:** both reviews found, apart, that a set is trained in one arbitrary order, which the read's change of 12-25 had left in the loss.

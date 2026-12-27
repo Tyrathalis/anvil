@@ -292,6 +292,14 @@ CAST = frozenset(("mode", "target", "cost", "pay"))
 UNTAUGHT = {"name": "its labels are choices of a card's face and none is a card named"}
 
 
+def met(decisions: int, passes: float, share: float = 1.0) -> int:
+    """How many of a task's examples a fit has met at least once, from the count it drew over so many passes, each pass
+    drawing the task at `share`, another part each time."""
+    if passes <= 1:
+        return decisions
+    return min(decisions, round(decisions / passes / share * (1 - (1 - share) ** passes)))
+
+
 def approve(reads: Sequence[TaskRead], trained: dict[str, int], allowed: Sequence[str] = ()) -> dict[str, str]:
     """The bar: for each task why it is played (`learned`, `copied`, `allowed`) or why it is not. `trained` counts a
     task's examples in the fit, each once. `allowed` names tasks a paired read has let through on its second
@@ -306,7 +314,7 @@ def approve(reads: Sequence[TaskRead], trained: dict[str, int], allowed: Sequenc
             out[r.task] = r.verdict
         else:
             out[r.task] = "allowed" if r.task in allowed else f"no: {r.verdict}"
-    failed = sorted(t for t in CAST & set(out) if out[t].startswith("no"))
+    failed = sorted(t for t in CAST if out.get(t, "no").startswith("no"))       # one that was not read is not played
     for t in CAST & set(out) if failed else ():
         if not out[t].startswith("no"):
             out[t] = f"no: {failed[0]} is of the same cast and is not played"

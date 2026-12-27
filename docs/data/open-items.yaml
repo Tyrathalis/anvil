@@ -1080,3 +1080,9 @@ items:
     destination: m14-build3
     state: open
     note: "The tokens' norm grows from 45 to about 9,500 over the first layers, and the mulligan is answered without regard to the hand. Trial fits of 12-26 (`data/training/v2-stab`) cure it in two parts: a learning rate of 1e-4 with a warm-up of 1,000, and `priority` and `pay` drawn at 0.15 and 0.3 of their number ([record](docs/design/m14-running-record.md), 12-26 20:50). Both are built. It closes when the smallest budget's fit is made again and its `mulligan` is learned."
+  - id: O-233
+    item: Changes to the imitation recipe that two reviews ask for, each to be tried on a short fit before a full one takes it.
+    source: "The reviews of 12-26 ([Astra](docs/ops/gpt-v2-fit-review-2026-12-26.md), [Neon](docs/ops/neon-v2-fit-review-2026-12-26.md))"
+    destination: m14-build3
+    state: open
+    note: "In the order of worth for cost. A set's step takes any pick of the teacher's that is left, as the read scores it, and not the first in the view's order. The value head is clipped apart from the policy. The learning rate goes to zero over the last 15 to 20% of the steps. The commonest tasks are thinned by one rule from their frequency (the square root, capped) in place of two shares by hand, by turns so that a label is not drawn twice before every other is drawn once, and before a worker encodes them. The attention's output projections start apart. Outside the recipe: a read of the bar's third condition, and a figure over tasks beside the one over answers when two budgets are compared, since `priority` and `pay` are 86.7% of the answers; the rule for level is the user's."
