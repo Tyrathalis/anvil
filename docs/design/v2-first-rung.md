@@ -71,6 +71,28 @@ Tasks seen in no pool game (`pile`, `divide`, `free_cast` and `ability_set` amon
 - **A fit takes about 7.6 hours.** The pilot fits stepped at about 890 examples a second from disk (12-25).
 - **The smallest budget's 1,000 games are played with every task served** (`--serve-all`), as a first look at the path. An ask the bar withholds is answered `unfit`, and a game with over 5% of those gives no outcome (`O-228`), so the bar cannot be served before that is settled.
 
+### 3a. The trials before the larger fits (12-27)
+
+The user approved short trials of three changes before the two larger budgets are fitted (`O-233`). The rules below were written before any trial was read. `scripts/v2_recipe_trials.sh` runs them.
+
+| Trial | Starts from | Steps | What it changes | Read beside |
+|---|---|---|---|---|
+| `seed1` | nothing | 4,000 | only the starting weights | the second fit's state at 4,000 |
+| `any` | nothing | 4,000 | a set's step is right at any pick of the teacher's that is left, and the picks before it stand in a drawn order (`any_order`) | the same |
+| `apart` | nothing | 4,000 | the value head's gradient is clipped apart (`clip_apart`) | the same |
+| `cool` | the second fit's state at 80,000 | 16,000 | the rate falls in a line to zero at 96,000 (`cool_from`, `cool_to`) | the second fit's state at 96,000 |
+| `all` | the same | 16,000 | the three together | the same, and `cool` |
+
+Each is read on the first 1,024 held-out games, game against game (`scripts/v2_fit_compare.py`). `seed1` says how far two fits of one recipe differ at 4,000 steps, and a difference no larger than that is no finding.
+
+- **`any` is taken** when the surprise at `cost` and at `attack`, in any order, is lower than the reference's by more than `seed1`'s differs from it, and the mean agreement over tasks is not lower by more than `seed1`'s.
+- **`apart` is taken** unless its mean agreement over tasks or its agreement over answers is lower than the reference's by more than `seed1`'s. It is a repair of a coupling nobody chose, so it need only do no harm.
+- **`cool` is taken** when its agreement over answers is higher than the reference's with a 95% interval above zero, and its mean over tasks is not lower.
+- **`all` decides nothing alone.** It shows whether the changes taken together do harm the single trials did not show, and whether `cost` comes under its bar. If it reads worse than `cool` in agreement over answers, with the interval below zero, the recipe is not registered before that is explained.
+- **The health check** (`scripts/v2_health.py`) raising its alarm on any trial refuses that trial's change.
+
+The held-out games of these trials are the first 1,024 of the 4,608 that the bar is read on. Two or three choices made on them bend a later read of the bar very little, and no figure of a trial is quoted as the recipe's.
+
 ### 4. The bar for a task
 
 A task is served when all three hold, read on the held-out games.

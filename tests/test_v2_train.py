@@ -117,6 +117,46 @@ def test_the_step_is_clipped_and_its_rows_are_not():
     assert rows[0] == rows[1] and moved[0] > 1e-2 and moved[1] == pytest.approx(1e-3, rel=1e-3)
 
 
+def test_the_value_heads_gradient_is_clipped_apart():
+    got = {}
+    for name, coef, apart in (("one", 50.0, False), ("apart", 50.0, True), ("no value", 0.0, True)):
+        r = recipe(grad_clip=1e-3, clip_apart=apart, value_coef=coef)
+        t = train.Trainer(small_net().double(), r, corpus(r))
+        t.step()
+        value = {id(p) for p in t.net.families()["value"]}
+        got[name] = [torch.cat([p.grad.flatten() for p in t.net.parameters()
+                                if p.grad is not None and (id(p) in value) == own]) for own in (False, True)]
+    norms = {k: [float(g.norm()) for g in v] for k, v in got.items()}
+    assert norms["one"][0] < 0.9e-3 and norms["apart"] == pytest.approx([1e-3, 1e-3], rel=1e-3)
+    assert torch.allclose(got["apart"][0], got["no value"][0], atol=1e-12), "the value loss moves nothing but its head"
+
+
+def test_the_rate_is_held_and_then_falls_to_zero():
+    r = recipe(lr=1.0, warmup=2, cool_from=6, cool_to=10)
+    t = train.Trainer(small_net(), r, corpus(r))
+    assert [t.lr_at(i) for i in range(12)] == [0.5, 1, 1, 1, 1, 1, 1, 0.75, 0.5, 0.25, 0, 0]
+    for bad in ({"cool_from": 5}, {"cool_from": 5, "cool_to": 5}):
+        with pytest.raises(ValueError, match="falls"):
+            recipe(**bad)
+
+
+def test_a_set_is_learned_in_any_order():
+    placed, drawn = (corpus(recipe(any_order=on)) for on in (False, True))
+    moved = 0
+    for a, b in zip(placed.examples, drawn.examples):
+        one, two = [s.label for s in a.steps], [s.label for s in b.steps]
+        moved += one != two
+        assert one == two or (a.ask["form"] == "set" and sorted(one) == sorted(two))
+        for i, s in enumerate(b.steps):
+            later = [x.label for x in b.steps[i + 1:] if x.label != 0]
+            assert s.right == (later if a.ask["form"] == "set" and s.label != 0 else [])
+    assert moved > 0
+    r = recipe(any_order=True)
+    t = train.Trainer(small_net(), r, drawn)
+    row = t.step()
+    assert 0 < row["nll"] < train.Trainer(small_net(), recipe(), drawn).step()["nll"]
+
+
 def test_a_game_with_no_outcome_teaches_the_value_nothing():
     grads = []
     for score in (0.0, None):
@@ -314,6 +354,17 @@ def _clone_proof(tmp_path, device: str, source: str = "imitation"):
     assert not same_state(d_on, went_on), "a clone with a new salt fitted the same network"
     assert state_record(d_on)["counters"]["step"] == state_record(went_on)["counters"]["step"]
     assert json.loads((d_on / train.LINEAGE).read_text())[0]["salt"] == r.salt + 1
+
+
+def test_a_clone_may_go_on_with_a_changed_recipe_and_says_so(tmp_path):
+    r = recipe()
+    taken = train.Trainer(small_net(), r, corpus(r)).iterate(tmp_path / "a")
+    new = train.clone(taken, tmp_path / "b", changes={"clip_apart": True})
+    changed = dataclasses.replace(r, clip_apart=True)
+    assert train.Trainer.load(new, corpus(changed), net=small_net(1)).recipe == changed
+    assert json.loads((new / train.LINEAGE).read_text())[-1]["changes"] == {"clip_apart": True}
+    with pytest.raises(TypeError):
+        train.clone(taken, tmp_path / "c", changes={"no_such_field": 1})
 
 
 def test_a_clone_with_the_same_salt_continues_identically_and_a_new_salt_differs(tmp_path):

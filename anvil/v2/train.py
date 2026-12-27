@@ -110,8 +110,14 @@ class Recipe:
     max_handover_share: float = 0.05
     lr: float = 3e-4
     warmup: int = 100                # steps of linear warm-up
+    # The rate falls in a line from its height at step `cool_from` to zero at step `cool_to`; with both 0 it is held.
+    cool_from: int = 0
+    cool_to: int = 0
     weight_decay: float = 0.0
     grad_clip: float = 1.0
+    # The value head's gradient is clipped apart from all others. In one clip, a large one shrinks the policy's step
+    # though the head is cut from the trunk.
+    clip_apart: bool = False
     value_stopgrad: bool = True
     alloc_stopgrad: bool = True      # the allocation head's fit is Build 5's
     block_games: int = 256           # the games whose examples are shuffled together (`stream.Stream`)
@@ -119,6 +125,10 @@ class Recipe:
     # pay=0.3". The answers within a task keep their proportions. At one share for all, a task of one example in 200
     # is not learned (`O-232`).
     shares: str = ""
+    # A set is learned in any order: a step is right at any pick of the teacher's that is left, and the picks before it
+    # stand in an order drawn for the answer. Without it a set is learned in the order of the view's places, which the
+    # network is not shown.
+    any_order: bool = False
     span: int = 64
     max_history: int | None = None
     grad_rows_every: int = 50        # steps between gradient-norm rows; 0 is never
@@ -132,6 +142,10 @@ class Recipe:
                 raise ValueError(f"{name} is a share from 0 to 1")
         if not all(0.0 < x <= 1.0 for x in self.share_of().values()):
             raise ValueError("a task's share is over 0 and at most 1")
+        if (self.cool_from or self.cool_to) and not 0 <= self.cool_from < self.cool_to:
+            raise ValueError("the rate falls from a step to a later one")
+        if self.any_order and self.source != "imitation":
+            raise ValueError("only a teacher's set is learned in any order")
         if self.block_games < 1:
             raise ValueError("a block holds at least one game")
 
@@ -197,7 +211,7 @@ class Corpus:
         the recipe's source learns from are encoded and no other, and a
         position over a limit is left out alone: imitation reads no trace."""
         for game in store.read_game(frame, recipe.max_history):
-            rec = S.game_record(frame, game, recipe.span)
+            rec = S.game_record(frame, game, recipe.span, recipe.salt if recipe.any_order else None)
             for k, n in rec.counts.items():
                 if k.startswith(("unstood:", "unlearned:")):
                     self.skipped[k] += n                # in no source: it did not stand, or it gives no label
@@ -360,7 +374,10 @@ class Trainer:
 
     def lr_at(self, step: int) -> float:
         r = self.recipe
-        return r.lr * min(1.0, (step + 1) / max(1, r.warmup))
+        height = min(1.0, (step + 1) / max(1, r.warmup))
+        if r.cool_to:
+            height *= min(1.0, max(0.0, (r.cool_to - step) / (r.cool_to - r.cool_from)))
+        return r.lr * height
 
     # --- one step's terms ----------------------------------------------------------------
 
@@ -385,19 +402,22 @@ class Trainer:
     def imitation_terms(self, idx: Sequence[int]) -> dict[str, torch.Tensor]:
         r = self.recipe
         b, out = self._forward(idx)
-        direction, weight = S.imitation(out["scores"], b.step_open, b.step_label)
+        direction, weight = S.imitation(out["scores"], b.step_open, b.step_label,
+                                        right=b.step_right if r.any_order else None)
         target, vweight = self._value_target(idx)
         return {"policy": S.policy_loss(out["scores"], direction, weight, r.constant),
                 "value": r.value_coef * S.value_loss(out["value"], target, vweight, r.value_constant),
                 "_picks": torch.tensor(float(b.step_label.shape[0])),
-                "_nll": self._nll(out["scores"], b, weight)}
+                "_nll": self._nll(out["scores"], b, weight, r.any_order)}
 
     @staticmethod
-    def _nll(scores: torch.Tensor, b: B.Batch, weight: torch.Tensor) -> torch.Tensor:
-        """The summed surprise at the picks taken. It is a figure for the log:
+    def _nll(scores: torch.Tensor, b: B.Batch, weight: torch.Tensor, any_order: bool = False) -> torch.Tensor:
+        """The summed surprise at the picks taken, or at any pick that is right. It is a figure for the log:
         the policy term is a surrogate whose value means nothing."""
-        lp = S.log_policy(scores.detach(), b.step_open).gather(1, b.step_label.unsqueeze(1)).squeeze(1)
-        return -(lp * weight.gt(0)).sum()
+        lp = S.log_policy(scores.detach(), b.step_open)
+        at = (lp.masked_fill(~b.step_right, -torch.inf).logsumexp(1) if any_order
+              else lp.gather(1, b.step_label.unsqueeze(1)).squeeze(1))
+        return -(at * weight.gt(0)).sum()
 
     def _trace(self, track: Track) -> tuple[S.Trace, list[int]]:
         """V-trace over one seat-game from the current network, with no gradient."""
@@ -508,7 +528,10 @@ class Trainer:
             p.grad = g
         if want_rows:            # before the clip, which writes into the tensors the rows are read from
             self.rows.extend(self._grad_rows(params, by_term, c))
-        norm = float(torch.nn.utils.clip_grad_norm_(params, r.grad_clip))
+        apart = {id(p) for p in self.net.families()["value"]} if r.clip_apart else set()
+        groups = [[p for p in params if (id(p) in apart) == own] for own in ((False, True) if apart else (False,))]
+        norms = [float(torch.nn.utils.clip_grad_norm_(ps, r.grad_clip)) for ps in groups]
+        norm = math.hypot(*norms)
         if not math.isfinite(norm):
             # A step on it would make every weight a NaN, and the state would be committed as a sound one.
             raise StateError(f"step {c['step']} of iteration {c['iteration']}: the gradient's norm is {norm}")
@@ -722,14 +745,16 @@ def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
     return net, rec
 
 
-def clone(state: str | Path, run: str | Path, salt: int | None = None) -> Path:
+def clone(state: str | Path, run: str | Path, salt: int | None = None, changes: dict[str, Any] | None = None) -> Path:
     """Clone a run whole at a committed iteration into the run directory `run`.
 
     Every file the manifest names is copied and checked. With no `salt`
     every file the next iteration reads is the source's to the byte, and the
     clone continues identically. With a new salt the state record's salt
-    alone changes, and the clone differs wherever the salt is read. The
-    lineage file says where a clone came from; no iteration reads it."""
+    alone changes, and the clone differs wherever the salt is read. `changes`
+    are other fields of the recipe the clone goes on with, for a trial of them
+    against the source's own continuation. The lineage file says where a clone
+    came from and what it changed; no iteration reads it."""
     state, run = Path(state), Path(run)
     manifest = check_manifest(state)
     dst = run / state.name
@@ -741,12 +766,14 @@ def clone(state: str | Path, run: str | Path, salt: int | None = None) -> Path:
     tmp.mkdir(parents=True)
     for name in manifest["files"]:
         shutil.copyfile(state / name, tmp / name)
-    if salt is not None:
+    changes = {**(changes or {}), **({} if salt is None else {"salt": int(salt)})}
+    if changes:
         rec = json.loads((tmp / "state.json").read_text())
-        rec["recipe"]["salt"] = int(salt)
+        rec["recipe"] = asdict(Recipe(**{**rec["recipe"], **changes}))
         (tmp / "state.json").write_text(json.dumps(rec, indent=1, sort_keys=True))
     lineage = json.loads((tmp / LINEAGE).read_text()) if (tmp / LINEAGE).exists() else []
-    lineage.append({"state": str(state.resolve()), "manifest": sha256(state / MANIFEST), "salt": salt})
+    lineage.append({"state": str(state.resolve()), "manifest": sha256(state / MANIFEST), "salt": salt,
+                    **({"changes": changes} if set(changes) - {"salt"} else {})})
     (tmp / LINEAGE).write_text(json.dumps(lineage, indent=1))
     write_manifest(tmp)
     os.replace(tmp, dst)

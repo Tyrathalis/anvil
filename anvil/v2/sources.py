@@ -53,6 +53,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
+import numpy as np
 import torch
 
 from anvil.v2 import batch as B
@@ -150,9 +151,21 @@ class GameRecord:
         return None
 
 
-def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
+def set_order(ask: dict[str, Any], picks: list[int], draw: Sequence[int]) -> list[int]:
+    """A teacher's set in an order drawn from the seed `draw`, or in the view's where the ask's own limits close
+    the drawn one."""
+    drawn = [picks[i] for i in np.random.default_rng(draw).permutation(len(picks))]
+    try:
+        B.pick_steps(ask, drawn)
+    except B.IllegalAnswer:
+        return picks
+    return drawn
+
+
+def game_record(frame: Frame, game: SeatGame, span: int, salt: int | None = None) -> GameRecord:
     """A seat's decision record from its read game. A teacher's set has no
-    order of its own, so its picks are put in the order of the view's places."""
+    order of its own: its picks are put in the order of the view's places, or,
+    with a `salt`, in one drawn for the answer (`Recipe.any_order`)."""
     g = frame.game
     decisions = []
     counts: Counter = Counter()
@@ -176,6 +189,8 @@ def game_record(frame: Frame, game: SeatGame, span: int) -> GameRecord:
         by, ans = pos.answer["by"], pos.answer["ans"]
         if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
             ans = {"picks": sorted(ans["picks"])}
+            if salt is not None and len(ans["picks"]) > 1:
+                ans = {"picks": set_order(pos.ask, ans["picks"], (salt, frame.g, game.seat, i))}
         if pos.unlearned is not None:
             counts[f"unlearned:{pos.unlearned}"] += 1
         mdl = pos.mdl or {}
@@ -217,12 +232,17 @@ def one_hot(label: torch.Tensor, width: int) -> torch.Tensor:
 
 
 def imitation(scores: torch.Tensor, open_: torch.Tensor, teacher: torch.Tensor,
-              teacher_scores: bool = False) -> tuple[torch.Tensor, torch.Tensor]:
+              teacher_scores: bool = False, right: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """The teacher minus the current policy (4.4.7). `teacher` is the
     teacher's one answer as labels (S,), or, with `teacher_scores`, its own
-    scores over the candidates (S, C), read through the shared softmax. The
+    scores over the candidates (S, C), read through the shared softmax. With
+    `right` (S, C) every candidate marked is as right as any other, as the
+    picks of a set are: the target is the policy's own shares among them, so
+    the direction is the gradient of the log of their summed probability. The
     weight is one for every pick."""
-    if teacher_scores:
+    if right is not None:
+        target = policy(scores, open_ & right)
+    elif teacher_scores:
         target = log_policy(teacher.detach(), open_).exp()
     else:
         target = one_hot(teacher, scores.shape[1])

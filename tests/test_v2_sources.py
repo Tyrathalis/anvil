@@ -86,6 +86,25 @@ def test_imitation_of_a_distribution_is_the_divergence_from_the_teacher():
     check_replaces(scores, open_, direction, weight, kl)
 
 
+def test_imitation_of_a_set_is_the_surprise_at_any_pick_that_is_left():
+    scores, open_, label, g = case(3)
+    right = torch.rand(scores.shape, generator=g) > 0.6           # a closed one that is marked counts for nothing
+    right[torch.arange(len(label)), label] = True
+    direction, weight = S.imitation(scores, open_, label, right=right)
+    check_direction(direction, weight, open_)
+    any_ = S.log_policy(scores, open_).masked_fill(~(right & open_), float("-inf")).logsumexp(1)
+    check_replaces(scores, open_, direction, weight, -any_.sum() / CONSTANT)
+    alone = torch.nn.functional.one_hot(label, scores.shape[1]).bool()
+    assert torch.allclose(S.imitation(scores, open_, label, right=alone)[0], S.imitation(scores, open_, label)[0], atol=1e-12)
+
+
+def test_a_sets_drawn_order_keeps_its_picks_and_the_asks_limits():
+    ask = {"form": "set", "min": 0, "max": 5, "opts": [{}] * 6}
+    orders = {tuple(S.set_order(ask, [0, 2, 3, 5], (0, g, 0, 7))) for g in range(40)}
+    assert len(orders) > 10 and {tuple(sorted(o)) for o in orders} == {(0, 2, 3, 5)}
+    assert S.set_order(ask, [0, 2, 3, 5], (0, 1, 0, 7)) == S.set_order(ask, [0, 2, 3, 5], (0, 1, 0, 7))
+
+
 # --- the outcome -------------------------------------------------------------------------
 
 

@@ -208,14 +208,7 @@ def answers(net: V2Net, examples: list[Example], span: int) -> "Answers":
     lp = S.log_policy(out["scores"], b.step_open)
     n = torch.zeros(len(examples), dtype=torch.float64, device=dev)
     surprise = n.index_add(0, b.step_pos, -lp.gather(1, b.step_label.unsqueeze(1)).squeeze(1))
-    right = torch.zeros_like(lp, dtype=torch.bool)
-    at = 0
-    for e in examples:
-        for t, s in enumerate(e.steps):
-            ok = [x.label for x in e.steps[t:] if x.label != STOP] if e.ask["form"] == "set" and s.label != STOP else [s.label]
-            right[at, ok] = True
-            at += 1
-    any_ = n.index_add(0, b.step_pos, -lp.masked_fill(~(right & b.step_open), -torch.inf).logsumexp(1))
+    any_ = n.index_add(0, b.step_pos, -lp.masked_fill(~b.step_right, -torch.inf).logsumexp(1))
     missed = n.index_add(0, b.step_pos, (lp.argmax(1) != b.step_label).double())
     agrees = (missed == 0).cpu().numpy()
     again = [i for i, e in enumerate(examples)

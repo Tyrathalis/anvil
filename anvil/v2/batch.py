@@ -18,7 +18,7 @@ ends, the run's width and the two end flags.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import Any, Sequence
 
 import numpy as np
@@ -41,6 +41,7 @@ class Step:
     open: list[int]
     place: int
     numbers: np.ndarray | None = None      # (C, F) for a number step
+    right: list[int] = field(default_factory=list)      # in a set, the answer's later picks: each as right here as `label`
 
 
 # --- numbers ---------------------------------------------------------------------
@@ -112,7 +113,8 @@ def pick_steps(ask: dict[str, Any], picks: list[int]) -> list[Step]:
         opened = open_candidates(ask, picks[:t])
         if 1 + p not in opened:
             raise IllegalAnswer(f"pick {p} is not open after {picks[:t]}")
-        steps.append(Step(1 + p, opened, t))
+        later = [1 + q for q in picks[t + 1:] if 1 + q in opened] if ask["form"] == "set" else []
+        steps.append(Step(1 + p, opened, t, right=later))
     opened = open_candidates(ask, picks)
     if STOP in opened:
         steps.append(Step(STOP, opened, len(picks)))
@@ -162,6 +164,7 @@ class Batch:
     step_pos: torch.Tensor       # (S,) the position a step belongs to
     step_label: torch.Tensor     # (S,)
     step_open: torch.Tensor      # (S, C)
+    step_right: torch.Tensor     # (S, C) the pick taken and, in a set, every other pick of the answer still to come
     step_place: torch.Tensor     # (S,) picks before it in its answer
     num_feat: torch.Tensor       # (N, F) the number candidates of all steps
     cand_step: torch.Tensor      # (P,) an open candidate's step
@@ -224,13 +227,14 @@ def collate(encoded: Sequence[Encoded], steps: Sequence[Sequence[Step]] | None =
     n_s = len(flat)
     # a number step's candidates are all its runs, an excluded one among them closed (point 1)
     n_c = max([1 + n_k] + [len(s.numbers) for _, s in flat if s.numbers is not None])
-    step_open = np.zeros((n_s, n_c), bool)
+    step_open, step_right = np.zeros((n_s, n_c), bool), np.zeros((n_s, n_c), bool)
     numbers = [np.zeros((0, D_NUM_CAND), np.float32)]
     n_num = 0
     cand_step, cand_place, cand_vec = [], [], []
     step_vec = np.zeros(n_s, np.int64)
     for k, (i, s) in enumerate(flat):
         step_open[k, s.open] = True
+        step_right[k, [s.label, *s.right]] = True
         opened = np.asarray(s.open, np.int64)
         if s.numbers is None:
             vec = option_vectors(opened, int(opt_first[i]))
@@ -253,7 +257,7 @@ def collate(encoded: Sequence[Encoded], steps: Sequence[Sequence[Step]] | None =
         opt_at=t(opt_at), opt_first=t(opt_first.astype(np.int64)),
         step_pos=torch.tensor([i for i, _ in flat], dtype=torch.int64),
         step_label=torch.tensor([s.label for _, s in flat], dtype=torch.int64),
-        step_open=t(step_open),
+        step_open=t(step_open), step_right=t(step_right),
         step_place=torch.tensor([s.place for _, s in flat], dtype=torch.int64),
         num_feat=t(np.concatenate(numbers)),
         cand_step=t(joined(cand_step)), cand_place=t(joined(cand_place)), cand_vec=t(joined(cand_vec)),

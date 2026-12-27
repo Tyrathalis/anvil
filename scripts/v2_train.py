@@ -4,7 +4,8 @@ Fits a v2 network on a store of frames by one registered recipe,
 and writes a whole state at every iteration, the first included. A run
 directory that already holds a committed iteration is continued from its
 last one; `--clone-of` starts the run as a clone of another run's committed
-iteration, with `--salt` to make it differ.
+iteration, with `--salt` to make it differ and any other recipe flag to try
+that change against the source's own continuation.
 
     uv run python scripts/v2_train.py --store data/runs/<frames> --run data/training/<name> \
         --iterations 4 --device cuda
@@ -79,7 +80,7 @@ def main() -> int:
         if train.latest(run) is not None:
             print(f"{run} already holds a committed iteration; a clone starts a new run", file=sys.stderr)
             return 2
-        train.clone(args.clone_of, run, given.get("salt"))
+        train.clone(args.clone_of, run, given.get("salt"), {k: v for k, v in given.items() if k != "salt"})
     state = train.latest(run)
     if state is not None:
         rec = json.loads((state / "state.json").read_text())
