@@ -496,7 +496,7 @@ into `<dir>/run.log`, runs it at low priority, records the run's state as it goe
 line naming what it armed:
 
 ```
-[runs] LAUNCHED mydecks-loop: state ~/.local/state/anvil/runs/mydecks-loop.json (running, pid 41213), log .../run.log, stall alarm 60 min on data/training/mydecks-loop, sinks queue+desk, check-in claude (self-test OK, 3 s), relay to <name> [<ref>], memory watchdog: ARMED -> data/training/mydecks-loop/memory.jsonl
+[runs] LAUNCHED mydecks-loop: state ~/.local/state/anvil/runs/mydecks-loop.json (running, pid 41213), log .../run.log, stall alarm 60 min on data/training/mydecks-loop, sinks queue+desk, check-in claude (self-test OK, 3 s), looks at 10 and 30 min, then every 5.5 h, relay to <name> [<ref>], memory watchdog: ARMED -> data/training/mydecks-loop/memory.jsonl
 ```
 
 While it runs, the launcher's supervisor watches the run's own directory: no new file for

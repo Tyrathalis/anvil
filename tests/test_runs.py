@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -162,6 +163,7 @@ def test_checkin_relays_to_the_launching_session(state, claude_shim):
     rc = _launch(state, "cr", ["sh", "-c", "exit 2"], checkin="claude", launched_by="bridge-abc-7f [33c4ae]")
     assert rc == 1
     assert "whose row carries the ref [33c4ae]" in claude_shim.read_text()
+    assert 'the session whose name or title is "bridge-abc-7f"' in claude_shim.read_text()  # after a restart
 
 
 def test_wait_heartbeats_its_own_run(state, monkeypatch):
@@ -229,6 +231,46 @@ def test_sweep_marks_gone_and_checks_in(state, claude_shim):
     assert kinds == ["gone", "checkin"]
     assert 'run "gone" is GONE' in claude_shim.read_text() and "Killed" in claude_shim.read_text()
     assert runs.main(["sweep"]) == 0 and len(runs.read_alerts()) == 2  # idempotent
+
+
+def test_the_looks_fall_early_and_then_never_six_hours_apart():
+    t0 = datetime(2026, 12, 26, 20, 0, tzinfo=timezone.utc)
+    at, last, sweeps = [], None, range(7, 24 * 60, 10)
+    for m in sweeps:
+        now = t0 + timedelta(minutes=m)
+        if runs.look_due(t0.isoformat(), last, now) is not None:
+            at.append(m)
+            last = now.isoformat()
+    assert at[:2] == [17, 37] and len(at) == 6
+    assert all(b - a < 360 for a, b in zip(at, at[1:]))
+    late = t0 + timedelta(hours=13)
+    assert runs.look_due(t0.isoformat(), None, late) and runs.look_due(t0.isoformat(), late.isoformat(), late) is None
+    # a relaunch starts the early looks again: a look before its start does not count
+    assert runs.look_due(t0.isoformat(), (t0 - timedelta(hours=1)).isoformat(), t0 + timedelta(minutes=11))
+
+
+@pytest.mark.parametrize("ago_min, requested, kinds", [(5, "auto", []), (45, "none", []), (45, "auto", ["look", "checkin"])])
+def test_the_sweep_looks_at_a_healthy_run_and_wakes_its_launcher(state, claude_shim, ago_min, requested, kinds):
+    d = state / "well"
+    d.mkdir()
+    started = (datetime.now().astimezone() - timedelta(minutes=ago_min)).isoformat(timespec="seconds")
+    runs._write_json(runs._run_file("well"), {
+        "name": "well", "state": "running", "pid": os.getpid(), "supervisor_pid": os.getpid(), "started": started,
+        "cmd": ["x"], "dir": str(d), "log": str(d / "run.log"), "checkin_requested": requested, "tag": "anvil",
+        "launched_by": "bridge [33c4ae]"})
+    before = runs.read_run("well")
+    assert runs.main(["sweep"]) == 0 and runs.main(["sweep"]) == 0  # the second raises none
+    assert [a["kind"] for a in runs.read_alerts()] == kinds and runs.read_run("well") == before
+    if kinds:
+        said = claude_shim.read_text()
+        assert "the ref [33c4ae]" in said and "send no push notification" in said and "owns the close" not in said
+
+
+def test_a_look_that_reaches_no_session_says_so(state, claude_shim):
+    (state / "bin" / "claude").write_text("#!/bin/sh\necho expired >&2\nexit 1\n")
+    started = (datetime.now().astimezone() - timedelta(minutes=45)).isoformat(timespec="seconds")
+    runs.look({"name": "x", "state": "running", "started": started, "checkin_requested": "auto"})
+    assert [a["kind"] for a in runs.read_alerts()] == ["look", "checkin", "look_unsent"]
 
 
 def test_watch_roots_keep_a_chain_from_false_stalling(state):

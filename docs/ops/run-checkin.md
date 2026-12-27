@@ -12,9 +12,17 @@ The [quickstart, §7½](../design/quickstart-custom-pool.md) is the operator's g
   `claude -p` session with read-only tools. The sweep (`anvil.runs sweep`, on a ten-minute user timer after
   `anvil.runs install-sweep`) does the same for a run it marks `gone` or `orphaned`. A stall that flaps raises at
   most one check-in per 20 minutes. A run stopped with `anvil.runs pause` records `paused` and raises none.
-- **What it does.** It pushes one notification, messages one Claude Code session and acks its own alert. The
+- **Looks at a healthy run.** A run can go wrong and raise nothing, so the sweep also wakes the launching session on
+  time alone: at its first pass after 10 and after 30 minutes, then every 5.5 hours, so no two are six hours apart
+  (the user, 12-26). A look does not push to the phone. The session it wakes reads the run's own signals (its losses,
+  its health figures, a sample of its output) against what it expected by then, and tells the user only of what is
+  wrong. A relaunch starts the early looks again. The coverage line reads `looks at 10 and 30 min, then every 5.5 h`,
+  or `looks NONE` where the sweep's timer is not installed. `--checkin none` turns them off. A look that reaches no
+  session raises `look_unsent`.
+- **What it does.** On an event it pushes one notification, messages one Claude Code session and acks its own alert. The
   session is the one whose ListAgents row carries the bracketed ref recorded by `--launched-by '<name> [<ref>]'`
-  (`relaunch --launched-by` re-points it). With no match, it is the newest session whose title contains "anvil".
+  (`relaunch --launched-by` re-points it). A restart of the app changes the ref; the session of the recorded name is
+  next. With no match, it is the newest session whose title contains "anvil".
   The message tells any other reader not to write the run's close: the launching session owns it.
 - **How you know it is armed.** `--checkin auto` (the default) uses `claude` when the CLI is on the path. The
   launch and every `relaunch` run a self-test, and the coverage line reads `check-in claude (self-test OK, N s)` or

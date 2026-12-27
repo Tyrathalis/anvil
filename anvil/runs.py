@@ -53,6 +53,13 @@ construction, what the checklist used to ask each script to remember:
               claude when the CLI is on PATH; $ANVIL_CHECKIN overrides); the
               launch runs a self-test so a missing consumer (no CLI, an
               expired login) shows in the coverage line, not the next morning
+  look        a run that goes wrong without an error raises none of these, so the
+              sweep also wakes the launching session on time alone: 10 and 30
+              minutes after the start and then every 5.5 hours (LOOK_AT_S,
+              LOOK_EVERY_S). A look asks that session to read the run's own
+              signals; it does not push to the phone. The coverage line says
+              whether the sweep's timer is there to do it. `--checkin none`
+              turns it off
   watch       --watch <glob> (repeatable) adds artifact roots to the stall
               tick beside --dir: a read chain launched from its own dir writes
               its arms under data/runs/<name>-*, which the tick would read as
@@ -108,7 +115,7 @@ Verbs:
   alerts  [--unacked] [--json]     the queue
   ack     --all | --id ID...       mark alerts read
   prune   [--days 30]              drop terminal run records older than N days
-  sweep                            mark gone and orphaned runs (dead supervisor), alert, check in
+  sweep                            mark gone and orphaned runs (dead supervisor), alert, check in; raise the looks due
   install-sweep                   a systemd user timer for sweep (Linux); a cron line elsewhere
 State dir: $ANVIL_STATE_DIR, else ~/.local/state/anvil.
 """
@@ -367,6 +374,8 @@ CHECKIN_TOOLS = ("ToolSearch,ListAgents,SendMessage,PushNotification,Read,"
 CHECKIN_MIN_GAP_S = 20 * 60   # a flapping stall raises at most one check-in per 20 min
 CHECKIN_DONE_MIN_S = 3600     # a done under an hour is not worth a phone push
 CHECKIN_TIMEOUT_S = 600
+LOOK_AT_S = (10 * 60, 30 * 60)      # the early looks at a run, from its start
+LOOK_EVERY_S = 5.5 * 3600           # and the later ones: with the sweep's ten minutes, never six hours apart
 
 
 def checkin_mode(requested: str | None) -> str:
@@ -389,11 +398,15 @@ def _relay_rule(st: dict) -> str:
         # A session's own "This session is <name> [<ref>]" name is NOT what peers see —
         # a session with a conversation title is listed by that title; only the bracketed ref
         # is the same from every side. A match on the name reports a titled launcher as "not
-        # listed" and falls back, so match the ref.
+        # listed" and falls back, so match the ref. The ref is new after the app restarts, and the
+        # name is then the only thread left to the launcher.
         m = re.search(r"\[([0-9a-f]{4,})\]", who)
         key = (f"whose row carries the ref [{m.group(1)}] (the bracketed id; the row's name or title may differ)"
                if m else f"named \"{who}\" — or, if no row has that name, whose row carries that text as its ref")
-        return (f"With SendMessage, send ONE message to the session {key}: the session that launched this run. "
+        name = who[:m.start()].strip() if m else ""
+        again = (f"If no row carries that ref (a restart of the app changes it), send it to the session whose name or title is "
+                 f"\"{name}\". " if name else "")
+        return (f"With SendMessage, send ONE message to the session {key}: the session that launched this run. {again}"
                 f"Only if no row matches, send it {fallback}.")
     return f"With SendMessage, send ONE message {fallback} (this run recorded no launching session)."
 
@@ -401,6 +414,22 @@ def _relay_rule(st: dict) -> str:
 def checkin_prompt(rec: dict, st: dict, tail: str) -> str:
     run, kind = rec["run"], rec["kind"].upper()
     first = (rec.get("msg") or "").splitlines()[0][:200] if rec.get("msg") else ""
+    if rec["kind"] == "look":
+        return (
+            "You are the Anvil run check-in (ADR-0107). You are read-only: never edit files, never kill, launch "
+            f"or fix anything.\nA scheduled look at the run \"{run}\" is due: {first}\n"
+            f"Last log lines:\n{tail}\n\n"
+            "Do exactly this, and send no push notification:\n"
+            "1. If SendMessage or ListAgents are deferred in your tool list, load them with ToolSearch (query "
+            "\"select:SendMessage,ListAgents\").\n"
+            "2. Call ListAgents. " + _relay_rule(st) + f" The message: \"Scheduled look at the run {run}: {first} "
+            f"No error was raised; the look is for a fault that raises none. State file {_run_file(run)}, log "
+            f"{st.get('log')}, run dir {st.get('dir')}. If you launched this run, read its own signals against what "
+            "you expected of it by now. If you did not, leave it and its record to the launcher.\"\n"
+            f"3. Ack this alert with one shell command: `uv run python -m anvil.runs ack --id {rec['id']}` "
+            f"(if uv is missing: `python -m anvil.runs ack --id {rec['id']}`).\n"
+            "4. Reply with ONE line: which session you messaged. Nothing else."
+        )
     return (
         "You are the Anvil run check-in (ADR-0107). You are read-only: never edit files, never kill, launch "
         "or fix anything — diagnosis belongs to the supervising session.\n"
@@ -1031,7 +1060,7 @@ def launch(a: argparse.Namespace, cmd: list[str]) -> int:
         f"[runs] LAUNCHED {a.name}: state {_run_file(a.name)} ({st.get('state', '?')}, pid {st.get('pid')}), "
         f"log {st.get('log')}, stall alarm {stall_s // 60} min on {run_dir}"
         + (f" + {' '.join(a.watch)}" if a.watch else "") + f", sinks {'+'.join(sinks)}, "
-        f"check-in {checkin_note}, relay to "
+        f"check-in {checkin_note}, {_looks_note(a.checkin)}, relay to "
         + (f"{st['launched_by']}" if st.get("launched_by") else "UNSET (any live anvil session; pass --launched-by)")
         + f", {mem_note}{quiet_note}"
         + (f"; note: {st['note']}" if st.get("note") else ""),
@@ -1361,6 +1390,48 @@ def relaunch(a: argparse.Namespace) -> int:
     return launch(ra, list(r["cmd"]))
 
 
+def look_due(started: str, last: str | None, now: datetime | None = None) -> float | None:
+    """The seconds a run has been up, if a look's time has passed since the last look (or the start); else None. A
+    sweep that was away raises one look for all it missed."""
+    t0 = datetime.fromisoformat(started)
+    up = ((now or datetime.now(timezone.utc)) - t0).total_seconds()
+    seen = (datetime.fromisoformat(last) - t0).total_seconds() if last else 0.0
+    slots: list[float] = [s for s in LOOK_AT_S if s <= up]
+    if up >= LOOK_EVERY_S:
+        slots.append(up // LOOK_EVERY_S * LOOK_EVERY_S)
+    return up if slots and max(slots) > max(seen, 0.0) else None
+
+
+def look(r: dict) -> bool:
+    """Raise the look at a live run if one is due. The queue is the memory of the looks raised: the run's state file
+    is its supervisor's to write."""
+    requested = r.get("checkin_requested") or r.get("checkin")
+    if requested == "none" or not r.get("started"):
+        return False
+    last = [x["ts"] for x in read_alerts() if x.get("run") == r["name"] and x.get("kind") == "look"]
+    up = look_due(r["started"], last[-1] if last else None)
+    if up is None:
+        return False
+    claude = checkin_mode(requested) == "claude"
+    rec = alert(r["name"], "look", f"it reads `{r['state']}`, {up / 3600:.1f} h after its start.", r.get("dir"),
+                r.get("tag", "anvil"), sinks=not claude)
+    if claude:
+        got = llm_checkin(rec, r)["msg"]
+        if ": ok (" not in got:
+            alert(r["name"], "look_unsent", f"the look did not reach a session: {got}", r.get("dir"), r.get("tag", "anvil"))
+    return True
+
+
+def _looks_note(requested: str | None) -> str:
+    """The coverage line's word on the looks: they need the sweep's timer."""
+    if requested == "none":
+        return "looks OFF"
+    on = shutil.which("systemctl") and subprocess.run(["systemctl", "--user", "is-active", "--quiet", "anvil-runs-sweep.timer"],
+                                                      check=False).returncode == 0
+    return (f"looks at {' and '.join(str(s // 60) for s in LOOK_AT_S)} min, then every {LOOK_EVERY_S / 3600:g} h" if on
+            else "looks NONE — no sweep timer here (`anvil.runs install-sweep`, or a cron line)")
+
+
 def sweep(a: argparse.Namespace) -> int:
     """Runs whose supervisor died never alert themselves. Idempotent; a
     timer's job. Three readings of a dead supervisor:
@@ -1420,7 +1491,13 @@ def sweep(a: argparse.Namespace) -> int:
         # also silence the one event the supervisor cannot report itself
         if checkin_mode(r.get("checkin_requested") or r.get("checkin")) == "claude":
             llm_checkin(rec, r)
-    print(f"swept {n} gone run(s)" + (f", {n_orphaned} orphaned" if n_orphaned else ""))
+    n_looks = 0
+    for p in (state_dir() / "runs").glob("*.json"):
+        r = read_run(p.stem)
+        if r and r.get("state") in LIVE_STATES and (liveness(r) == "supervised" or command_alive(r)):
+            n_looks += look(r)
+    print(f"swept {n} gone run(s)" + (f", {n_orphaned} orphaned" if n_orphaned else "")
+          + (f", {n_looks} look(s) raised" if n_looks else ""))
     return 0
 
 
