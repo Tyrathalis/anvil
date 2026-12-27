@@ -93,6 +93,20 @@ Each is read on the first 1,024 held-out games, game against game (`scripts/v2_f
 
 The held-out games of these trials are the first 1,024 of the 4,608 that the bar is read on. Two or three choices made on them bend a later read of the bar very little, and no figure of a trial is quoted as the recipe's.
 
+**Read 12-27** ([record](m14-running-record.md), 14:15). The rules take all three changes, and no trial raised the health alarm. The recipe is registered anew only on the user's word.
+
+| Trial | Agreement over answers | Mean over tasks | Surprise at `cost` | Tasks through the bar |
+|---|---|---|---|---|
+| `any` | +0.60 ± 0.07pp | +2.1pp | 1.627 against 1.773 | not compared |
+| `seed1` | +0.40 ± 0.08pp | +1.9pp | 1.689 against 1.773 | not compared |
+| `apart` | +0.19 ± 0.06pp | +1.2pp | 1.744 against 1.773 | not compared |
+| `cool` | +0.60 ± 0.05pp | +0.4pp | 1.642 against 1.100 | 7 against 16 |
+| `all` | +0.64 ± 0.06pp | +0.6pp | 1.604 against 1.100 | 10 against 16 |
+
+- **The falling rate makes the smallest fit overconfident.** It agrees more often and is surer where it is wrong, after about 15 passes over 11,520 games. One divisor a task takes the surprise under the reference's and changes no greedy choice.
+- **The smallest fit is best by the bar between 32,000 and 64,000 steps,** 5 to 10 passes, where 22 tasks go through, `cost` and its cast among them. At 96,000 steps 16 do.
+- **A fit's read therefore takes the states along its length** and not the last alone. The state before the rate falls is read beside the last.
+
 ### 4. The bar for a task
 
 A task is served when all three hold, read on the held-out games.

@@ -1085,10 +1085,16 @@ items:
     source: "The reviews of 12-26 ([Astra](docs/ops/gpt-v2-fit-review-2026-12-26.md), [Neon](docs/ops/neon-v2-fit-review-2026-12-26.md))"
     destination: m14-build3
     state: open
-    note: "In the order of worth for cost. A set's step takes any pick of the teacher's that is left, as the read scores it, and not the first in the view's order. The value head is clipped apart from the policy. The learning rate goes to zero over the last 15 to 20% of the steps. The commonest tasks are thinned by one rule from their frequency (the square root, capped) in place of two shares by hand, by turns so that a label is not drawn twice before every other is drawn once, and before a worker encodes them. The attention's output projections start apart. Outside the recipe: a read of the bar's third condition, and a figure over tasks beside the one over answers when two budgets are compared, since `priority` and `pay` are 86.7% of the answers; the rule for level is the user's."
+    note: "In the order of worth for cost. A set's step takes any pick of the teacher's that is left, as the read scores it, and not the first in the view's order. The value head is clipped apart from the policy. The learning rate goes to zero over the last 15 to 20% of the steps. The commonest tasks are thinned by one rule from their frequency (the square root, capped) in place of two shares by hand, by turns so that a label is not drawn twice before every other is drawn once, and before a worker encodes them. The attention's output projections start apart. Outside the recipe: a read of the bar's third condition, and a figure over tasks beside the one over answers when two budgets are compared, since `priority` and `pay` are 86.7% of the answers; the rule for level is the user's. **Tried 12-27** ([v2-first-rung.md](docs/design/v2-first-rung.md), section 3a): the first three are taken by their rules, and a new recipe with them waits on the user. The falling rate made the smallest fit overconfident at 15 passes."
   - id: O-234
     item: A v2 game now and then runs its worker out of Java memory, and the harness skips it.
     source: "The first rung's two looks at play, 12-26 and 12-27 ([record](docs/design/m14-running-record.md), 12-27 06:00)"
     destination: m14-build3
     state: open
     note: "One game in each 1,000, twice each on a fresh worker: seed -3787564161131504072 (seat 1, state `v2-rung-11520/iter-0024`) and seed -4956798247927264315 (seat 0, `v2-rung-11520-r2/iter-0024`). Neither is traced. A heap dump on the second tells whether the game, its frames or the undo's marks hold the memory."
+  - id: O-235
+    item: More learning signal per game for the main run, from two brainstorms.
+    source: "The user, 12-27; [Astra](docs/ops/gpt-signal-brainstorm-2026-12-27.md), [Neon](docs/ops/neon-signal-brainstorm-2026-12-27.md)"
+    destination: m14-build3
+    state: open
+    note: "Before the main run, on games already stored: a trace that does not step inside a cast, or steps only at settled boundaries, against the present one that steps at every answer; and the gradient's noise by task and by confidence, `pay` first. After its first block: two options of one position played out few times over many positions, first as a thinning of the pair read's stored rolls. Both reviewers would try one lookahead roll in place of two. They differ on the source test: Neon would drop it as priced, Astra would keep it."

@@ -1236,12 +1236,27 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The play is a look and no figure of the recipe:** every task was served, the 19 that fail among them. 3 games ended at a cap, 3 were void, and 2 held a fault.
   - **Surprised:** the game the harness skipped ran its worker out of Java memory twice, and so had the one skipped in the first fit's look (`O-234`).
 
-## 12-27, 08:55: five short fits try three changes to the recipe
+- **12-27 08:55, five short fits try three changes to the recipe.** The user approved trials of three changes before the larger budgets are fitted (`O-233`), and they run as `v2-recipe-trials` from commit `596fc851`. The trials, what each is read beside and the rules that decide are in [v2-first-rung.md](v2-first-rung.md), section 3a, written before any was read.
+  - **The trainer has the three changes behind fields of the recipe that are off by default:** `any_order`, `clip_apart`, and `cool_from` with `cool_to`. With all three off it takes the finished fit's steps again to about one part in a million over 60 steps, which is the card's own arithmetic.
+  - **A set in any order is two changes and not one.** The loss counts any of the teacher's picks that are left as right. The picks before a step also stand in a drawn order, since a network that may start anywhere would otherwise meet, in play, picks it was never shown.
+  - **The shared clip costs the policy little on the finished fit's figures.** It shrinks the policy's step by 5 to 11% on average, and the spread of that is 4 to 11%. Adam cancels a constant shrink, so little is expected of `apart`.
+  - **A clone may now change its recipe,** and its lineage file names the change. `cool` and `all` go on from the finished fit's state at 80,000 steps, so they are read against its last state at equal steps.
+  - **The estimate given to the user was short.** Two hours was said; with the check of run-to-run spread and the two late trials it is about four and a half.
 
-**The user approved trials of three changes before the larger budgets are fitted** (`O-233`), and they run as `v2-recipe-trials` from commit `596fc851`. The trials, what each is read beside and the rules that decide are in [v2-first-rung.md](v2-first-rung.md), section 3a, written before any was read.
+- **12-27 14:15, the five trials are read: the rules take all three changes, and the smallest fit has gone past its best state by the bar** (`v2-recipe-trials`, rc 0 at 13:32 after 4.6 hours; `O-233`; results in [v2-first-rung.md](v2-first-rung.md), section 3a). No larger fit is launched: the recipe waits on the user.
+  - **`any` and `apart` are taken.** `any` lowers the surprise at `cost` by 0.146 and at `attack` by 0.100, where another seed moves them by 0.084 and 0.038. `apart` does no harm and shows no gain beyond the seed's. One other seed is all there is to judge by.
+  - **`cool` meets its rule, and the rule had a hole.** Its agreement over answers is +0.60 ± 0.05pp on the reference and its mean over tasks +0.43pp, but its surprise on most of the less common tasks is 1.2 to 2 times as high and nine tasks fall under their bar. `all` reads +0.64 ± 0.06pp and +0.58pp, level with `cool`, and six tasks fall. The rule read agreement alone, and the bar is on surprise.
+  - **The fit learned its games by heart.** Over the last 1,000 steps `cool`'s loss on its training games is 26.8 a step against the reference's 47.1. The finished fit's states, read on the same 1,024 held-out games (`data/runs/v2-overfit`):
 
-- **The trainer has the three changes behind fields of the recipe that are off by default:** `any_order`, `clip_apart`, and `cool_from` with `cool_to`. With all three off it takes the finished fit's steps again to about one part in a million over 60 steps, which is the card's own arithmetic.
-- **A set in any order is two changes and not one.** The loss counts any of the teacher's picks that are left as right. The picks before a step also stand in a drawn order, since a network that may start anywhere would otherwise meet, in play, picks it was never shown.
-- **The shared clip costs the policy little on the finished fit's figures.** It shrinks the policy's step by 5 to 11% on average, and the spread of that is 4 to 11%. Adam cancels a constant shrink, so little is expected of `apart`.
-- **A clone may now change its recipe,** and its lineage file names the change. `cool` and `all` go on from the finished fit's state at 80,000 steps, so they are read against its last state at equal steps.
-- **The estimate given to the user was short.** Two hours was said; with the check of run-to-run spread and the two late trials it is about four and a half.
+    | Steps, thousands | 4 | 16 | 32 | 48 | 64 | 80 | 96 |
+    |---|---|---|---|---|---|---|---|
+    | Agreement over answers | 0.841 | 0.900 | 0.919 | 0.927 | 0.933 | 0.936 | 0.937 |
+    | Mean agreement over 28 tasks | 0.676 | 0.791 | 0.829 | 0.840 | 0.849 | 0.845 | 0.855 |
+    | Mean surprise over the prior's | 0.683 | 0.460 | 0.380 | 0.364 | 0.368 | 0.420 | 0.407 |
+    | Tasks the bar lets through | 5 | 13 | 22 | 22 | 22 | 21 | 16 |
+
+    The states from 32,000 to 64,000 steps, 5 to 10 passes over the games, let through 22 tasks and the whole of the cast: `cost` reads 0.838 at 64,000 steps against a bar of 1.018. The larger budgets make about 7 and 4 passes in 96,000 steps.
+  - **It is confidence and not knowledge that spoils.** With a task's scores divided by one number, chosen on half of 384 games and read on the other half, `cost` reads 0.765 for the finished fit, 0.742 for its state at 64,000 steps and 0.714 for `all`, and `all` is the best of the three on most tasks. It wants to be divided by 4, the largest number tried. The division changes no greedy choice.
+  - **Limits.** The states are compared on the games the bar is read on, one fit and one seed each, and the counts by the bar are on 1,024 games and not 4,608.
+  - **Two brainstorms on the main run's signal** are filed, at the user's word ([Astra](../ops/gpt-signal-brainstorm-2026-12-27.md), [Neon](../ops/neon-signal-brainstorm-2026-12-27.md); `O-235`). Both name credit among hundreds of decisions as the limit, and both would stop the trace from stepping inside a cast.
+  - **Surprised:** the bar's `cost`, for which a change to the recipe was sought, had been passed 32,000 steps before the end. Only the last state had been read.
