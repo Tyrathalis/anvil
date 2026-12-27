@@ -60,7 +60,7 @@ from anvil.v2 import batch as B
 from anvil.v2 import decode
 from anvil.v2 import sources as S
 from anvil.v2.net import STOP, V2Net
-from anvil.v2.train import Corpus, Example
+from anvil.v2.train import Corpus, Example, cut
 
 SMALL_MENU = 8
 ROUNDS = 200            # of the weights' fit; it stops sooner when nothing moves
@@ -392,7 +392,8 @@ def read(net: V2Net, games: Iterable[Corpus], span: int, batch: int = 256) -> Re
     net.eval()
     rows, prior = Rows(), Prior()
     same: dict[Any, Any] = {}               # an answer's reading is kept once, however often it is met
-    for examples, of in _batches(games, batch):
+    for (examples, of), part in ((b, p) for b in _batches(games, batch) for p in cut([e.enc.n_tok for e in b[0]], batch)):
+        examples, of = [examples[i] for i in part], [of[i] for i in part]
         got = answers(net, examples, span)
         rows.surprise += got.surprise.tolist()
         rows.surprise_any += got.surprise_any.tolist()

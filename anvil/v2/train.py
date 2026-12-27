@@ -64,10 +64,21 @@ class StateError(ValueError):
 # --- the recipe --------------------------------------------------------------------------
 
 
-# The padded tokens of one forward pass under imitation. A pass takes 0.32 GB for a thousand of them and 0.017 GB for a
+# The padded tokens of one forward pass of a fit or of its read. A pass takes 0.32 GB for a thousand of them and 0.017 GB for a
 # thousand leaves (measured 12-26), so this is about 8 GB; 64 positions of the median length are 9,920. Without it one
 # long game's positions met in a pass that asked for more than the card's 24 GB.
 PART_TOKENS = 16384
+
+
+def cut(tokens: Sequence[int], most: int) -> list[list[int]]:
+    """The places of positions of these sizes in parts of at most `most`, those of like length together, and of at most
+    `PART_TOKENS` with the padding."""
+    parts: list[list[int]] = []
+    for i in sorted(range(len(tokens)), key=tokens.__getitem__):        # the last of a part is its longest
+        if not parts or len(parts[-1]) == most or (len(parts[-1]) + 1) * tokens[i] > PART_TOKENS:
+            parts.append([])
+        parts[-1].append(i)
+    return parts
 
 
 @dataclass
@@ -358,16 +369,9 @@ class Trainer:
         return target.to(self.device), weight.to(self.device)
 
     def by_length(self, idx: Sequence[int]) -> list[list[int]]:
-        """The examples of a batch in parts of at most `chunk`, those of like length together, and of at most
-        `PART_TOKENS` with the padding. The terms are sums over the recipe's constants, so the parts' gradients add up
-        to the batch's however it is cut."""
-        tokens = {i: self.corpus.examples[i].enc.n_tok for i in idx}
-        parts: list[list[int]] = [[]]
-        for i in sorted(idx, key=tokens.__getitem__):       # the last of a part is its longest
-            if len(parts[-1]) == self.recipe.chunk or parts[-1] and (len(parts[-1]) + 1) * tokens[i] > PART_TOKENS:
-                parts.append([])
-            parts[-1].append(i)
-        return parts
+        """The examples of a batch in parts of at most `chunk`. The terms are sums over the recipe's constants, so the
+        parts' gradients add up to the batch's however it is cut."""
+        return [[idx[i] for i in part] for part in cut([self.corpus.examples[i].enc.n_tok for i in idx], self.recipe.chunk)]
 
     def imitation_terms(self, idx: Sequence[int]) -> dict[str, torch.Tensor]:
         r = self.recipe

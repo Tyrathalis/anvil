@@ -250,7 +250,7 @@ def test_the_prior_has_a_probability_for_every_form():
         assert got == pytest.approx(agrees), name
 
 
-def test_the_read_by_task_agrees_with_the_decoder_and_with_the_loss(run):
+def test_the_read_by_task_agrees_with_the_decoder_and_with_the_loss(run, monkeypatch):
     r = recipe()
     held = stream.Stream(run, tables(), r, workers=0, asks=True)
     net = small_net().double().eval()
@@ -293,6 +293,10 @@ def test_the_read_by_task_agrees_with_the_decoder_and_with_the_loss(run):
         game = [k for k, g in enumerate(held.whole()) for e in g.examples if e.task == x.task]
         assert x.lead_low == pytest.approx(taskread.low(lead, np.array(game)))
         assert x.agreement_low <= x.agreement and 0 <= x.prior_agreement <= 1 and x.prior_surprise >= 0
+    monkeypatch.setattr(train, "PART_TOKENS", 2 * max(e.enc.n_tok for e in examples))
+    small = taskread.read(net, held.whole(), r.span, batch=16)
+    assert [(n, k) for n, k, *_ in small.games] == [(n, k) for n, k, *_ in games], "however its passes are cut"
+    assert [x.surprise for x in small.tasks] == pytest.approx([x.surprise for x in reads])
 
 
 def test_a_fitted_network_passes_the_bar_that_a_new_one_does_not(run):
