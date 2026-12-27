@@ -1074,3 +1074,9 @@ items:
     destination: conditional
     state: open
     note: "Game 13854 of `v2-labels-train-20261225-120546`, seed 6657665591069238556, `dc-863954.dck` against `dc-864789.dck`; it killed its worker on both tries, after 256 identical `chooseManaFromPool` callbacks of the seat with `dc-864789`. 1 game in 50,688. To run down with the fork's next change; it may be upstream's."
+  - id: O-232
+    item: The trunk of v2's network collapses in the imitation fit, so a task that weighs several cards together is not learned.
+    source: "The first rung's smallest fit, 12-26 ([record](docs/design/m14-running-record.md), 12-26 19:15)"
+    destination: m14-build3
+    state: open
+    note: "The tokens' norm grows from 45 to about 9,500 over the first layers, and the mulligan is answered without regard to the hand. Two trial fits of 4,000 steps at a learning rate of 1e-4 and a warm-up of 1,000 run since 12-26 19:08 (`v2-stab`), one with the layers started apart and small. The recipe's steps are registered anew before the fit is made again, and the larger budgets wait on it."
