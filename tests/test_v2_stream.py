@@ -116,6 +116,39 @@ def test_the_draw_is_the_salts_and_no_workers(run):
     assert drawn(back, 23) == want[17:] and place["at"] > 0
 
 
+def test_a_tasks_share_is_drawn_and_every_other_task_is_whole(run):
+    whole = stream.Stream(run, tables(), recipe(block_games=3), workers=0)
+    count = [Counter(e.task for g in whole.whole() for e in g.examples)]
+    common = count[0].most_common(1)[0][0]
+    r = recipe(block_games=3, shares=f"{common}=0.5")
+    s = stream.Stream(run, tables(), r, workers=0)
+    seen: list[set] = []
+    for p in (0, 1):
+        n: Counter = Counter()
+        seen.append(set())
+        for q, _, rows in s._read_blocks(p, 0):
+            if q > p:
+                break
+            n.update(e.task for e, _ in rows)
+            seen[-1] |= {(t.key, t.seat, e.s) for e, t in rows if e.task == common}
+        assert {**n, common: 0} == {**count[0], common: 0} and 0.25 < n[common] / count[0][common] < 0.75
+    assert seen[0] != seen[1], "another part of them each pass"
+    want = drawn(stream.Stream(run, tables(), r, workers=0), 30)
+    back = stream.Stream(run, tables(), r, workers=0)
+    drawn(back, 11)
+    again = stream.Stream(run, tables(), r, workers=0)
+    again.seek(dict(back.place))
+    assert drawn(again, 19) == want[11:]
+    for bad in ("pay=0", "pay=1.5"):
+        with pytest.raises(ValueError, match="share"):
+            recipe(shares=bad)
+
+
+def test_the_trunks_layers_start_apart():
+    first, second = [dict(x.named_parameters())["linear1.weight"] for x in list(small_net().trunk.layers)[:2]]
+    assert not torch.equal(first, second)
+
+
 def test_a_stream_reads_no_more_than_one_block_ahead(run, monkeypatch):
     read: list[int] = []
     real = stream.read
@@ -194,14 +227,14 @@ def test_the_outcome_source_is_not_streamed_and_draws_as_it_did(run):
     assert [row["value"] for row in rows] == pytest.approx(PINNED["value"], rel=1e-6)
 
 
-# computed by the code before the stream (main at 3865f98)
+# computed by the code before the stream (main at 3865f98); the losses anew 12-26, when the trunk's start changed and nothing else
 PINNED: dict[str, Any] = {
     "corpus": (186, 12, {"unstood:undo": 36, "unstood:redo": 30, "unstood:drop:activation_refused": 6,
                          "unlearned:trunc:closed_whole": 6, "no_observation": 24, "unstood:rollback": 6,
                          "unlearned:replay_failed:illegal": 6, "unlearned:reads_hidden": 6}),
     "tracks": [[8, 6], [4, 8], [6, 2]], "picks": [46.0, 46.0, 46.0],
-    "nll": [39.5584185879402, 40.133421672303825, 39.65849715104849],
-    "value": [4.028708336587994, 4.161228655663278, 4.1307478753650155]}
+    "nll": [40.258567905800305, 40.73371440681787, 39.809551258590275],
+    "value": [4.113505177698638, 4.135840877516311, 4.153076074558696]}
 
 
 def test_company_counts_an_examples_own_game_beside_it():

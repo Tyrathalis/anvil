@@ -28,7 +28,7 @@ while (( $(written) < STATES )); do
   [[ -e "$DIR/STOP" ]] && { echo "[fit] stopped at $(written) states"; exit 3; }
   before=$(written)
   "$REPO/.venv/bin/python" scripts/v2_train.py --store "$STORE" --games "$GAMES" --run "$RUN" --iterations 1 \
-    --steps "$STEPS" --batch 256 --workers "$WORKERS" --yield-gpu --stop-file "$DIR/STOP"
+    --steps "$STEPS" --batch 256 --lr 1e-4 --warmup 1000 --shares priority=0.15,pay=0.3 --workers "$WORKERS" --yield-gpu --stop-file "$DIR/STOP"
   rc=$?
   # the trainer also exits 1 where a game did not read, with its state written and the game named
   (( $(written) > before )) && { tries=0; continue; }

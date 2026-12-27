@@ -115,6 +115,10 @@ class Recipe:
     value_stopgrad: bool = True
     alloc_stopgrad: bool = True      # the allocation head's fit is Build 5's
     block_games: int = 256           # the games whose examples are shuffled together (`stream.Stream`)
+    # Imitation draws a task named here at this share of its examples, another part of them each pass: "priority=0.15,
+    # pay=0.3". The answers within a task keep their proportions. At one share for all, a task of one example in 200
+    # is not learned (`O-232`).
+    shares: str = ""
     span: int = 64
     max_history: int | None = None
     grad_rows_every: int = 50        # steps between gradient-norm rows; 0 is never
@@ -126,8 +130,13 @@ class Recipe:
         for name in ("max_fallback_share", "max_handover_share"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} is a share from 0 to 1")
+        if not all(0.0 < x <= 1.0 for x in self.share_of().values()):
+            raise ValueError("a task's share is over 0 and at most 1")
         if self.block_games < 1:
             raise ValueError("a block holds at least one game")
+
+    def share_of(self) -> dict[str, float]:
+        return {task.strip(): float(x) for task, x in (part.split("=") for part in self.shares.split(",") if part)}
 
     def learns(self, by: str, weightless: bool, drawn: bool = True) -> bool:
         """Whether the source learns from an answer: imitation from a teacher's, the outcome from the model's own

@@ -128,6 +128,14 @@ class V2Net(nn.Module):
             d, cfg.n_heads, dim_feedforward=4 * d, activation="gelu", batch_first=True,
             norm_first=True, dropout=0.0)
         self.trunk = nn.TransformerEncoder(layer, cfg.n_layers, enable_nested_tensor=False)
+        with torch.no_grad():                     # the encoder copies one layer: here each starts apart, and adds little
+            for each in self.trunk.layers:
+                assert isinstance(each, nn.TransformerEncoderLayer)
+                each.self_attn._reset_parameters()
+                each.linear1.reset_parameters()
+                each.linear2.reset_parameters()
+                each.self_attn.out_proj.weight /= (2 * cfg.n_layers) ** 0.5
+                each.linear2.weight /= (2 * cfg.n_layers) ** 0.5
         self.out_norm = nn.LayerNorm(d)
 
         # ---- the scorer ----

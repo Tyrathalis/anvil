@@ -197,13 +197,16 @@ class Stream:
     def _read_blocks(self, pass_: int, block: int) -> Iterator[tuple[int, int, list[Any]]]:
         plan, again = itertools.tee(self._plan(pass_, block))
         read_ = self._games((i for _, _, games in again for i in games), max(self._ahead, self.recipe.block_games))
-        empty = 0
+        empty, share = 0, self.recipe.share_of()
         for p, b, games in plan:
             rows = [(e, game.tracks[e.track]) for game in itertools.islice(read_, len(games)) for e in game.examples]
             empty = 0 if rows else empty + len(games)
             if empty >= 2 * len(self.rows):         # so many games in a row hold a whole pass
                 raise train.StateError("the store holds nothing imitation learns from")
-            order = np.random.default_rng([self.recipe.salt, p, 1 + b]).permutation(len(rows))
+            rng = np.random.default_rng([self.recipe.salt, p, 1 + b])
+            order = rng.permutation(len(rows))
+            if share:
+                order = order[rng.random(len(rows)) < [share.get(str(rows[i][0].task), 1.0) for i in order]]
             yield p, b, [rows[i] for i in order]
 
     # --- the draw --------------------------------------------------------------------

@@ -1193,3 +1193,23 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The play is a look and no figure of the recipe.** Every task was served, the 29 that fail among them. 6 games ended at a cap, 1 at the draw clock, 4 held faults, and game 217 of seat 1 killed its worker twice (seed -3787564161131504072).
   - **The read ran out of the GPU's memory once,** as the fit had, and cuts its passes by the same limit now.
   - **Surprised:** the pilot fit had `mulligan` at the prior exactly, and nothing was made of it. A task a simple rule can answer is a check of the network, and the read did not make it.
+
+- **12-26 20:50, the fit's fault has two parts, and both have a cure on trial fits: the learning rate, and the share of the common tasks** (`O-232`; `data/training/v2-stab`, 160 held-out games, one seed each). The fit is not made again yet: it changes the registered recipe, which is the user's to agree.
+  - **The rate.** At 1e-4 with a warm-up of 1,000, in place of 3e-4 and 100, the tokens' norm ends at 118 after 4,000 steps and not in the thousands. Attack agrees at 68.6% against 55.0% at the same step, and `confirm` at 95.9% against 84.0%. Starting the trunk's layers apart and small brings the norm to 42 and leaves agreement about level; it is kept, since a start of ten copies is an accident of `nn.TransformerEncoder`.
+  - **The share.** `priority` and `pay` are 87% of the examples. Drawn at 0.15 and 0.3 of their number, 4,000 steps beat 8,000 on the full mix in most other tasks, and beat the 96,000-step fit of this morning in many:
+
+    | Task | Prior | Full mix, 4,000 | Full mix, 8,000 | Shares, 4,000 | The fit of 96,000 (all held-out games) |
+    |---|---|---|---|---|---|
+    | `priority` | 0.885 | 0.915 | 0.931 | 0.910 | 0.937 |
+    | `pay` | 0.256 | 0.632 | 0.711 | 0.629 | 0.755 |
+    | `attack` | 0.528 | 0.686 | 0.722 | 0.759 | 0.647 |
+    | `target` | 0.343 | 0.419 | 0.501 | 0.666 | 0.433 |
+    | `block` | 0.683 | 0.698 | 0.699 | 0.727 | 0.691 |
+    | `zone_order` | 0.291 | 0.326 | 0.394 | 0.608 | 0.370 |
+    | `entity_one` | 0.318 | 0.331 | 0.302 | 0.495 | 0.349 |
+    | `mulligan` | 0.710 | 0.710 | 0.710 | 0.734 | 0.710 |
+
+  - **The mulligan starts to be learned there and nowhere else:** a hand with no land is kept at 0.41 and one with three at 0.84. It is far from the 88% that the lands alone give.
+  - **What it costs.** The two common tasks learn slower by the step. A step takes examples of about 1.8 games and not 0.5, so 96,000 steps are about 15 passes over 11,520 games and 4 over 46,080, and the smallest budget may learn its rare answers by heart.
+  - **Built:** the recipe's `shares`, the trunk's start, and both in `scripts/v2_rung_fit.sh`. The shares are a first guess and no other was tried.
+  - **Surprised:** the copied start, my first suspect, was no cause.
