@@ -37,7 +37,7 @@ from anvil.v2 import sources as S
 from anvil.v2 import store, train
 from anvil.v2.encode import Encoded, Encoder, Limits, OverLimit, Tables
 
-LAM, SURE = 0.97, 0.95
+LAM, SURE, BLOCKS = 0.97, 0.95, 20
 TASKS = ("priority", "pay", "target", "attack", "block")
 _ENC: Encoder
 
@@ -263,8 +263,12 @@ def noise(a: argparse.Namespace) -> None:
     order = list(np.random.default_rng(0).permutation(sorted(games)))[:a.games]
     grams, counts, mirror = [], [], []
     total = torch.zeros(len(names), size, device="cuda")
+    # The sums of BLOCKS equal parts of the games, whole and for the unsure priority asks: what the parts share is signal.
+    blocks = torch.zeros(BLOCKS, 2, size)
+    block = torch.zeros(2, size, device="cuda")
     start = time.monotonic()
-    for g in order:
+    order = order[:len(order) // BLOCKS * BLOCKS]
+    for done, g in enumerate(order, 1):
         mine = torch.zeros(len(names), size, device="cuda")
         count = np.zeros(len(names), int)
         for i in games[g]:
@@ -291,11 +295,16 @@ def noise(a: argparse.Namespace) -> None:
                     mine[k] -= torch.cat([torch.zeros(q.numel(), device="cuda") if x is None else x.flatten().float()
                                           for q, x in zip(params, grads)])
         total += mine
+        block += torch.stack([mine.sum(0), mine[1]])
+        if done % (len(order) // BLOCKS) == 0:
+            blocks[done // (len(order) // BLOCKS) - 1] = block.cpu()
+            block.zero_()
         grams.append((mine.double() @ mine.double().T).cpu().numpy() if size < 1e6 else (mine @ mine.T).double().cpu().numpy())
         counts.append(count)
         mirror.append(seats[games[g][0]].mirror)
     gram, whole = np.array(grams), (total @ total.T).double().cpu().numpy()
-    np.savez(Path(a.out) / "noise.npz", gram=gram, whole=whole, count=np.array(counts), mirror=mirror, names=names)
+    np.savez(Path(a.out) / "noise.npz", gram=gram, whole=whole, count=np.array(counts), mirror=mirror, names=names,
+             blocks=np.array([[[float(blocks[i, k] @ blocks[j, k]) for j in range(BLOCKS)] for i in range(BLOCKS)] for k in (0, 1)]))
     print(f"{len(order)} games, {size:,} weights, {time.monotonic() - start:.0f} s")
     noise_read(a)
 
@@ -309,6 +318,16 @@ def noise_read(a: argparse.Namespace) -> None:
     signal = (r["whole"] - gram.sum(0)) / (n * (n - 1))
     print(f"a game's gradient: mean square {var.mean():.4g}; the squared mean {signal.sum():+.4g}, "
           f"so {signal.sum() / var.mean():+.5f} of it is signal; {var.mean() / signal.sum():.0f} games to equal the noise")
+    each = n // BLOCKS
+    for name, b, own in (("all", r["blocks"][0], var), (names[1], r["blocks"][1], gram[:, 1, 1])):
+        # between two parts there is no shared game; the error leaves out one part at a time
+        got = lambda keep: (b[np.ix_(keep, keep)].sum() - np.trace(b[np.ix_(keep, keep)])) / (len(keep) * (len(keep) - 1)) / each ** 2  # noqa: E731, B023
+        full = got(np.arange(BLOCKS))
+        out = np.array([got(np.delete(np.arange(BLOCKS), i)) for i in range(BLOCKS)])
+        err = ((BLOCKS - 1) / BLOCKS * ((out - out.mean()) ** 2).sum()) ** 0.5
+        print(f"signal between the parts, {name}: {full:.4g} (error {err:.2g}) against a game's {own.mean():.4g}: "
+              f"{own.mean() / full:.0f} games, from {own.mean() / (full + 2 * err):.0f} to "
+              f"{own.mean() / (full - 2 * err) if full > 2 * err else np.inf:.0f}")
     top = np.sort(var)[::-1]
     print(f"the noisiest 1% of games hold {top[:max(1, n // 100)].sum() / var.sum():.1%}, 10% hold {top[:n // 10].sum() / var.sum():.1%}")
     for w, m in (("self-play", mirror), ("against the heuristic", ~mirror)):
@@ -329,9 +348,9 @@ def pull(a: argparse.Namespace) -> None:
     for s in seats:
         s.choices = [c for c in s.choices if c.stood]
     seats = [s for s in seats if s.choices]
-    arms = [(lam, w) for lam in (LAM, 1.0) for w in (0.0, 0.3)]
+    arms = [tuple(float(x) for x in arm.split(",")) for arm in a.arms]
     heads = {(f, k): copy.deepcopy(net.value_head).train() for f in (0, 1) for k in range(len(arms))}
-    opts = {k: torch.optim.AdamW(h.parameters(), lr=a.lr) for k, h in heads.items()}
+    opts = {k: torch.optim.AdamW(h.parameters(), lr=arms[k[1]][2]) for k, h in heads.items()}
     read: list[dict[str, Any]] = []
     scale = 1.0 / (a.batch * np.mean([len(s.choices) for s in seats]))
 
@@ -364,7 +383,7 @@ def pull(a: argparse.Namespace) -> None:
                     s = seats[i]
                     cuts = parts(s.choices, np.arange(len(s.choices)))
                     held = [feats(p, s) for p in cuts]
-                    for k, (lam, w) in enumerate(arms):
+                    for k, (lam, w, _) in enumerate(arms):
                         h = heads[f, k]
                         z = torch.empty(len(s.choices), dtype=torch.float64, device="cuda")
                         with torch.no_grad():
@@ -390,17 +409,17 @@ def pull(a: argparse.Namespace) -> None:
                         q.grad = torch.stack(gs).sum(0)
                     torch.nn.utils.clip_grad_norm_(heads[f, k].parameters(), 1.0)
                     opts[f, k].step()
-        for k, (lam, w) in enumerate(arms):
+        for k, (lam, w, lr) in enumerate(arms):
             m = np.median(np.array(norms[k]), 0)
-            print(f"epoch {epoch}, trace {lam}, pull {w}: median gradient of the fit {m[0]:.3f}, of the pull {m[1]:.3f}")
+            print(f"epoch {epoch}, trace {lam}, pull {w}, rate {lr:g}: median gradient of the fit {m[0]:.3f}, of the pull {m[1]:.3f}")
         look(epoch)
         print(f"{time.monotonic() - start:.0f} s", flush=True)
-    with open(Path(a.out) / "pull.pkl", "wb") as fh:
+    with open(Path(a.out) / f"{a.name}.pkl", "wb") as fh:
         pickle.dump({"arms": arms, "read": read, "game": [s.game for s in seats], "score": [s.score for s in seats],
                      "mirror": [s.mirror for s in seats]}, fh)
 
 
-def pull_read(seats: list[Seat], arms: list[tuple[float, float]], read: list[dict[str, Any]], a: argparse.Namespace) -> None:
+def pull_read(seats: list[Seat], arms: list[tuple[float, ...]], read: list[dict[str, Any]], a: argparse.Namespace) -> None:
     """Each arm's surprise at the result on the games it was not fitted on, against the weights it began from."""
     now, begin = read[-1], read[0]
     n = np.array([len(s.choices) for s in seats])
@@ -415,19 +434,19 @@ def pull_read(seats: list[Seat], arms: list[tuple[float, float]], read: list[dic
         per = np.bincount(game, d, minlength=game.max() + 1)[np.unique(game)]
         return float(per.std(ddof=1) * len(per) ** 0.5 / len(d))
 
-    for k, (lam, w) in enumerate(arms if now["epoch"] else arms[:1]):
+    for k, (lam, w, lr) in enumerate(arms if now["epoch"] else arms[:1]):
         z = np.concatenate([q[k] for q in now["z"]])
         v = 1 / (1 + np.exp(-z))
         step = np.diff(v)[np.diff(np.repeat(np.arange(len(seats)), n)) == 0]
         d = ce(z) - base
         e = paired(d)
         adv = advantage(v, first, np.array([s.score for s in seats]), LAM)
-        print(f"  trace {lam}, pull {w}: cross-entropy {ce(z).mean():.4f} ({d.mean():+.4f}, error {e:.4f}), high by "
+        print(f"  trace {lam}, pull {w}, rate {lr:g}: cross-entropy {ce(z).mean():.4f} ({d.mean():+.4f}, error {e:.4f}), high by "
               f"{(v - y).mean():+.4f}, step {np.sqrt((step ** 2).mean()):.4f}, advantage {np.sqrt((adv ** 2).mean()):.4f}")
     if now["epoch"]:
-        for i, lam in ((0, LAM), (2, 1.0)):
-            got = [ce(np.concatenate([q[k] for q in now["z"]])) for k in (i, i + 1)]
-            print(f"  trace {lam}: the pull less no pull {(got[1] - got[0]).mean():+.4f}, error {paired(got[1] - got[0]):.4f}")
+        for i, j in ((i, j) for i, x in enumerate(arms) for j, y in enumerate(arms) if x[0] == y[0] and x[2] == y[2] and x[1] < y[1]):
+            got = [ce(np.concatenate([q[k] for q in now["z"]])) for k in (i, j)]
+            print(f"  trace {arms[i][0]}, rate {arms[i][2]:g}: the pull less no pull {(got[1] - got[0]).mean():+.4f}, error {paired(got[1] - got[0]):.4f}")
 
 
 def main() -> int:
@@ -439,8 +458,10 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--games", type=int, default=600, help="noise: the games whose gradient is taken")
     ap.add_argument("--batch", type=int, default=8, help="pull: seat-games a step")
+    ap.add_argument("--name", default="pull", help="pull: the name its values are kept under")
     ap.add_argument("--epochs", type=int, default=3)
-    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--arms", nargs="+", default=["0.97,0,1e-4", "0.97,0.3,1e-4", "1,0,1e-4", "1,0.3,1e-4"],
+                    help="pull: a trace, a pull and a learning rate for each fit")
     a = ap.parse_args()
     {"encode": encode, "push": push, "push-read": push_read, "noise": noise, "noise-read": noise_read, "pull": pull}[a.do](a)
     return 0

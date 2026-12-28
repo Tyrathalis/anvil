@@ -1323,3 +1323,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Corrections to earlier entries.** The trace look's 1,195 games hold 996 deals, since the 200 of the handover check repeat deals of the larger run; on the 996 the pulled branch's trace reads -0.81 ± 0.48pp by Astra's count. `O-236` called 158 choices of a card's face the blind teacher's names.
   - **Neon ran without a shell.** Auto mode refused the launch that skips its permission prompts, and the user is content with the read-only mode.
   - **Surprised:** the games stored for reading strength cannot be used to read the learning's noise, since every answer in them is greedy.
+
+- **12-28 15:55, the first calibration on sampled games is read: the main run goes without the pull, and the value must learn far more slowly** ([v2-calibration.md](v2-calibration.md); `O-235`, `O-237`, `O-238`).
+  - **The run.** `v2-sampled-1`, 1,000 games in 49 minutes (seed base 20290101), closed with every game scored and no server error.
+  - **Dropped answers push towards playing** by 0.0063 ± 0.0026 a game, a seventh of the signal. The rule says to learn from every answer drawn. That waits on the user (`O-237`).
+  - **The signal equals the noise at about 2,050 games** (1,210 to 6,630). What is seen of it is mostly in priority asks the network is unsure of.
+  - **The start step is built:** `Trainer.start`, `--start-from`, `--read`, `--own-approval`. It ran on the trial games.
+  - **Drills are on the schedule** for Build 5 (`O-240`, the user), with the forks of M7 on the item.
+  - **Surprised:** at a rate of 1e-4 the value goes from 0.438 to about 0.50 on new games in two passes, with the pull or without. The main run would have done the same to it. The first rerun of the noise read died on a shadowed name and was started again.
