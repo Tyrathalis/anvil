@@ -129,11 +129,11 @@ The states along its length, on the first 1,024 held-out games, beside the small
 
 ### 3c. The value head's own fit (planned 12-28, `O-229`)
 
-**Proposed, and not launched.** The main run takes the value head as its baseline. The head that the imitation fit made in passing jumps by 0.110 between neighbouring choices, and about two thirds of that is taken back at once ([record](m14-running-record.md), 12-28 08:30). The jump is 0.095 from one priority ask to the next, and 0.15 to 0.17 where the kind of ask changes, as from a play to its payment. The mean of a seat's last eight values predicts the result better than the last alone (Brier 0.1688 against 0.1741).
+**Approved by the user 12-28.** The main run takes the value head as its baseline. The head that the imitation fit made in passing jumps by 0.110 between neighbouring choices, and about two thirds of that is taken back at once ([record](m14-running-record.md), 12-28 08:30). The jump is 0.095 from one priority ask to the next, and 0.15 to 0.17 where the kind of ask changes, as from a play to its payment. The mean of a seat's last eight values predicts the result better than the last alone (Brier 0.1688 against 0.1741).
 
-**The question** is whether the trunk that copies the heuristic holds a steady estimate that a better head can read, or whether the value needs a trunk of its own.
+**The question** is whether the trunk that copies the heuristic holds a steady estimate that a better head can read, or whether the value needs more layers of its own.
 
-1. **Store the trunk's output once.** `v2-rung-46080/iter-0024` reads 16 choices of each seat of the 46,079 training games, drawn evenly over the game, and every choice of 1,024 held-out games. Two vectors are kept for each: the state's readout, which the present head reads, and the mean of all tokens. No game is played.
+1. **Store the trunk's output once.** `v2-rung-46080/iter-0024` reads 16 choices of each seat of the 46,079 training games, eight pairs of neighbours drawn evenly over the game, and every choice of 1,024 held-out games. Two vectors are kept for each: the state's readout, which the present head reads, and the mean of all tokens. No game is played.
 2. **Fit four heads on what is stored,** each in minutes and with the trunk frozen: the present shape on the readout; the same on both vectors; each of the two again with a second term that pulls the values of neighbouring choices of one game together. The term's weight is chosen on 512 of the held-out games and read on the other 512.
 3. **Read each beside the present head** on the same held-out games, a game as one draw: the cross-entropy, the calibration by tenths, and the share of a step's variance that the next step takes back.
 
@@ -141,9 +141,23 @@ The states along its length, on the first 1,024 held-out games, beside the small
 
 - **A head is better** when its cross-entropy on the 512 games is lower with the 95% interval of the difference below zero, or not higher by more than 0.005 with the jitter's share at most half the present one's. The pull alone can make a value steady by making it blind, so a steadier head that predicts worse is refused.
 - **If a frozen-trunk head is better,** it replaces the present one, and the look at the trace is taken again with it.
-- **If none is,** the trunk is the limit. The next trial is then a value network of its own, talked over with the user first, since it adds a second network to the recipe.
+- **If none is,** the trunk's two stored vectors are the limit, and not yet the trunk. The next trial is a branch: layers of the value's own that read all of the trunk's tokens, with the trunk still frozen (the user, 12-28). A second network comes only after a branch has failed.
 
 **What it does not settle.** The heads learn from the heuristic's games, so a value read on another player's games stays off by that player's strength. The main run learns the head on its own games as it goes.
+
+**Read 12-28** ([record](m14-running-record.md), 09:30), on the 510 scored games of the reading half. All four heads are better by the rule.
+
+| Head | Cross-entropy | Less the present head's, 95% | Jitter's share | Step |
+|---|---|---|---|---|
+| The present one | 0.465 | | 0.66 | 0.109 |
+| On the readout | 0.455 | -0.010 ± 0.007 | 0.66 | 0.114 |
+| On the readout, with a pull of 0.1 | 0.459 | -0.006 ± 0.006 | 0.57 | 0.082 |
+| On the readout and the tokens' mean | **0.440** | **-0.025 ± 0.010** | 0.68 | 0.106 |
+| On both, with a pull of 0.3 | 0.451 | -0.014 ± 0.007 | 0.50 | 0.059 |
+
+- **The trunk holds more of who is winning than its readout shows.** The mean of its tokens, the crudest look at them, gives most of the gain. A branch that reads the tokens with layers of its own is therefore worth its trial, though the rule did not call for it.
+- **The pull buys steadiness with prediction.** It halves the step and gives up about half the gain. No head brings the jitter's share to half the present one's.
+- **The network is not changed yet.** The head that reads both vectors stands ready (`data/training/v2-value-fit/heads/both.pt`), and the branch is read beside it, so the network's shape changes once.
 
 ### 4. The bar for a task
 

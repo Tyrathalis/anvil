@@ -1296,3 +1296,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Limits.** The games are greedy, where the main run samples. The head is the one the imitation fit made in passing, and its own fit is owed (`O-229`). A spread of advantages is no measure of the gradient's noise.
   - **What follows:** the value head's own fit comes before any change of the trace, and this look is taken again on it.
   - **Surprised:** the mend both reviewers ranked first moves almost nothing here.
+
+- **12-28 09:30, four value heads fitted on the frozen trunk all beat the present one, and the best reads more than the readout** (`O-229`; the user approved the plan; `v2-value-features`, rc 0 at 09:03 after 41 minutes; `scripts/v2_value_features.py`, `scripts/v2_value_fit.py`; [v2-first-rung.md](v2-first-rung.md), section 3c, with the table). Trained on 1.47 million choices of 45,952 games, 16 a seat.
+  - **The head on the readout and the mean of the tokens reads 0.440 against 0.465,** -0.025 ± 0.010 (95%) on 510 held-out games. The present shape fitted again on the readout gains 0.010.
+  - **The gain holds on games the network played.** On the 1,195 games of the trace's look, whose player is not the one it learned from, that head's Brier is 0.161 against 0.174.
+  - **The jitter is not cured.** Its share is 0.68 for the best head and 0.50 for the steadiest.
+  - **The look at the trace, taken again with three of the heads, says what it said.** Not stepping inside an action moves the means by nothing seen. Playing against passing, the present trace differs from the return to the end by -0.72 to -0.85pp with an error of 0.45. The same sign stands on every head, on the same games, and it is not settled.
+  - **Limits.** One seed a head. The new heads start with a layer norm that the present one has not. The pull's weight and the kept step were chosen on the other 509 held-out games, as planned. Every plain fit was still falling slowly at its last step.
+  - **Surprised:** the mean of the tokens, a crude look, gives more than a new fit of the head does.
