@@ -5,7 +5,8 @@ and writes a whole state at every iteration, the first included. A run
 directory that already holds a committed iteration is continued from its
 last one; `--clone-of` starts the run as a clone of another run's committed
 iteration, with `--salt` to make it differ and any other recipe flag to try
-that change against the source's own continuation.
+that change against the source's own continuation. `--start-from` begins a
+new run, with its own recipe and optimiser, from another run's network.
 
     uv run python scripts/v2_train.py --store data/runs/<frames> --run data/training/<name> \
         --iterations 4 --device cuda
@@ -52,6 +53,9 @@ def main() -> int:
                     help="leave the GPU while another program holds it (anvil.v2.parking)")
     ap.add_argument("--stop-file", type=Path, default=None, help="with --yield-gpu: ends a parked fit, exit code 3")
     ap.add_argument("--clone-of", default=None, help="a committed iteration of another run")
+    ap.add_argument("--start-from", default=None,
+                    help="a network a new run starts from: its weights, with a new optimiser and recipe; needs --read")
+    ap.add_argument("--read", default=None, help="the held-out read that says what tasks --start-from may play")
     ap.add_argument("--init-seed", type=int, default=0, help="the seed of a new network's weights")
     ap.add_argument("--deterministic", action="store_true",
                     help="refuse any operation with no deterministic form (the clone's proof runs so)")
@@ -76,6 +80,8 @@ def main() -> int:
             given[f.name] = float(v)
         else:
             given[f.name] = int(v)
+    if bool(args.start_from) != bool(args.read) or (args.start_from and args.clone_of):
+        ap.error("--start-from needs --read, and is not given with --clone-of")
     if args.clone_of:
         if train.latest(run) is not None:
             print(f"{run} already holds a committed iteration; a clone starts a new run", file=sys.stderr)
@@ -124,6 +130,9 @@ def fit(args: argparse.Namespace, run: Path, state: Path | None, recipe: train.R
     if state is not None:
         trainer = train.Trainer.load(state, corpus, args.device)
         print(f"continuing from {state}", flush=True)
+    elif args.start_from:
+        trainer = train.Trainer.start(args.start_from, args.read, recipe, corpus, args.device)
+        print(f"a new run from {args.start_from}: {json.dumps(asdict(recipe))}", flush=True)
     else:
         torch.manual_seed(args.init_seed)
         trainer = train.Trainer(V2Net.from_tables(args.cards, args.abilities), recipe, corpus, args.device)

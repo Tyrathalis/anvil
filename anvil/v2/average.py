@@ -90,6 +90,7 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
     _same("the network's config", [r["net"] for r in recs], states)
     _same("the recipe", [r["recipe"] for r in recs], states)
     _same("the lineage", lineages, states)
+    _same("the approval", [r.get("guards", {}).get("approval") for r in recs], states)
     _same("the stores' encoding", [_encodings(r) for r in recs], states)
     iterations = [r["counters"]["iteration"] for r in recs]
     if len(set(iterations)) != len(iterations):
@@ -134,7 +135,7 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
     fit = {task: {**rec, "served": task in every} for task, rec in last.get("fit", {}).items()}
     record = {
         "kind": "average", "net": last["net"], "recipe": last["recipe"], "counters": last["counters"],
-        "fit": fit, "stores": last["stores"], "served_differs": differs,
+        "fit": fit, "guards": last.get("guards", {}), "stores": last["stores"], "served_differs": differs,
         "averaged_from": [{"state": str(s.resolve()), "manifest": m, "iteration": i}
                           for s, m, i in zip(states, manifests, iterations)],
     }

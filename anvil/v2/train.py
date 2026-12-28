@@ -357,7 +357,8 @@ class Trainer:
         self.opt = torch.optim.AdamW(self.net.parameters(), lr=recipe.lr, weight_decay=recipe.weight_decay)
         self.counters: dict[str, Any] = {"iteration": 0, "step": 0, "examples": 0, "picks": 0, "wall": 0.0}
         self.fit: dict[str, dict[str, Any]] = {}
-        self.guards: dict[str, Any] = {}           # the guards' baselines; none is registered yet
+        # What holds the run: `approval` is the held-out read that says what tasks it may play (`start`).
+        self.guards: dict[str, Any] = {}
         self.lineage: list[dict[str, Any]] = []     # the clones behind this run, oldest first
         self.rows: list[dict[str, Any]] = []       # gradient-norm rows since the last save
         self.log: list[dict[str, Any]] = []
@@ -584,11 +585,12 @@ class Trainer:
             c["picks"] += len(e.steps)
             if e.task is None:
                 continue
-            rec = self.fit.setdefault(e.task, {"source": self.recipe.source, "decisions": 0, "picks": 0})
+            rec = self.fit.setdefault(e.task, {"source": self.recipe.source, "decisions": 0, "picks": 0, "served": False})
             rec["decisions"] += 1
             rec["picks"] += len(e.steps)
             rec["iteration"] = c["iteration"] + 1
-            rec["served"] = rec["decisions"] >= self.recipe.fit_min
+            if "approval" not in self.guards:
+                rec["served"] = rec["decisions"] >= self.recipe.fit_min
         if examples:
             rec = self.fit.setdefault("value", {"source": self.recipe.source, "decisions": 0})
             rec["decisions"] += len(examples) if self.recipe.value_coef else 0
@@ -659,6 +661,23 @@ class Trainer:
         os.replace(tmp, final)
         self.rows, self.log = [], []
         return final
+
+    @classmethod
+    def start(cls, state: str | Path, read: str | Path, recipe: Recipe, corpus: "Corpus | Stream",
+              device: str | torch.device = "cpu") -> "Trainer":
+        """A new run from another's network, a graft or an average among them: its weights, and the tasks its held-out
+        read lets it play. The optimiser, the warm-up and the counters are new, since the recipe is another. The
+        approval holds for the whole run: no count of examples gives back a task the read withheld."""
+        state = Path(state)
+        net, rec = load_net(state)
+        manifest = sha256(state / MANIFEST)
+        self = cls(net, recipe, corpus, device)
+        # A graft changes the value alone, so the read of the state it was made from speaks for its policy.
+        read_of = rec["grafted_from"]["manifest"] if rec.get("kind") == "graft" else manifest
+        self.fit = approved(rec["fit"], read, read_of)
+        self.guards = {"approval": {"read": str(Path(read).resolve()), "sha256": sha256(Path(read)), "of": read_of}}
+        self.lineage = [{"state": str(state.resolve()), "manifest": manifest, "salt": None, "started": True}]
+        return self
 
     @classmethod
     def load(cls, state: str | Path, corpus: "Corpus | Stream", device: str | torch.device = "cpu",
@@ -753,6 +772,16 @@ def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
     net = V2Net.from_config(rec["net"])
     net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
     return net, rec
+
+
+def approved(fit: dict[str, Any], read: str | Path, manifest_sha256: str) -> dict[str, Any]:
+    """A fit record that serves the tasks a held-out read let through and no other (`taskread.approve`). The trainer
+    marks a task as soon as it has drawn it, which says what the fit has met and not what it has learned."""
+    rec = json.loads(Path(read).read_text())
+    if rec["manifest_sha256"] != manifest_sha256:
+        raise StateError(f"{read} is the read of another state")
+    return {t: {**f, "served": not rec["plays"].get(t, "no").startswith("no")} for t, f in fit.items() if t != "value"} \
+        | {t: f for t, f in fit.items() if t == "value"}
 
 
 def clone(state: str | Path, run: str | Path, salt: int | None = None, changes: dict[str, Any] | None = None) -> Path:

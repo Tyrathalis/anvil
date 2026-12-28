@@ -609,7 +609,7 @@ items:
     source: "[ADR-0146](docs/decisions/ADR-0146-the-goal-is-the-recipe.md), decision 8"
     destination: housekeeping
     state: open
-    note: "At the next documentation pass. The sections stay; each gets a status line. `CLAUDE.md` names the Chronicle stream the same way."
+    note: "At the next documentation pass. The sections stay; each gets a status line. `CLAUDE.md` names the Chronicle stream the same way. Grindstone's line names the drill trial the user put on the schedule 12-28 (`O-240`)."
   - id: O-151
     item: "`value_pretrain.value_logits` leaves out the stack entries' ability rows, and it is left so: the user ruled 12-17 that the recipe of record is not changed."
     source: "`O-023`; the reviews of 12-07 to 12-10; the reads session, 12-17"
@@ -1122,3 +1122,9 @@ items:
     destination: m14-build3
     state: open
     note: "One trunk serves 28 tasks, and priority and payment make up most of the outcome's updates. The watch, each iteration: the held-out read by task on a fixed slice, the share of casts refused, and the value on newly played games before they are fitted, against the heuristic and in self-play apart. An anchor to the first rung is the answer in reserve. The value does not know its opponent; whether it should is read there."
+  - id: O-240
+    item: Generated drills for rare and difficult decisions and cards, on v2.
+    source: "The user, 12-28, on the reviews of the value branch"
+    destination: m14-build5
+    state: open
+    note: "Two kinds, in order of cost. (1) *Targeted games:* whole games with decks that hold the cards of a rare task. The first rung's bar already allows them for a task with too little data (`vote`, `pile`, `free_cast`), and they need no new code. (2) *Drills from positions:* a position of a real game where the decision comes up is played on several times from each answer, and the results teach that decision. That needs a v2 game copied and played on, which Build 5 builds for lookahead, so it is tried there. Drills are off in M13's recipe and none has run on v2. **What starts it:** the watch by task (`O-239`) names tasks that stall or are forgotten in the first block, and the block's talk decides. **Conditions:** every drill traces to a real game (a design invariant); drills are a capped share of training and are marked in the store; the value does not learn from them unless their part is weighed, since drilled positions are not the game's own mix; the read is on held-out decisions of the drilled kind and on whole games. It moves the Strong line of the recipe's goal and costs the Simple one, so it stays only if whole games gain."

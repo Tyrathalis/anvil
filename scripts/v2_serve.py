@@ -8,8 +8,9 @@ iteration of a v2 training run. `--alone` serves each position in a batch of its
 on nothing else in flight; a proof that needs one game to be the same game twice runs so. `--sample` draws each
 answer, where the default takes the most likely one.
 
-A state is served with one of two flags. `--approved` names its held-out read (`scripts/v2_fit_read.py --out`), and
-the network plays the tasks that read let through; an ask of another is answered `unfit`. `--serve-all` plays every
+A state is served with one of three flags. `--approved` names its held-out read (`scripts/v2_fit_read.py --out`), and
+the network plays the tasks that read let through; an ask of another is answered `unfit`. `--own-approval` is for a
+state of a run that was started from such a network (`scripts/v2_train.py --start-from`), which carries the read's word. `--serve-all` plays every
 task the fit has met, whatever it learned: a proof of the wire or a first look at a broken path needs no more, and
 no figure of the network's strength is read so.
 
@@ -58,6 +59,7 @@ def main() -> int:
     src.add_argument("--replay", help="a recorded run whose answers are given again")
     by = ap.add_mutually_exclusive_group()
     by.add_argument("--approved", help="the state's held-out read, which says what tasks it may play")
+    by.add_argument("--own-approval", action="store_true", help="play the tasks the state's run was started with")
     by.add_argument("--serve-all", action="store_true", help="play every task the fit has met; for proofs")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
@@ -83,8 +85,8 @@ def main() -> int:
     ap.add_argument("--open-refuse-rate", type=float, default=0.0, help="a game the server does not hold")
     ap.add_argument("--inject-seed", type=int, default=0)
     args = ap.parse_args()
-    if args.state and not (args.approved or args.serve_all):
-        ap.error("--state needs --approved or --serve-all")
+    if args.state and not (args.approved or args.own_approval or args.serve_all):
+        ap.error("--state needs --approved, --own-approval or --serve-all")
 
     if args.replay:
         server: Any = Replay(args.replay)
@@ -92,7 +94,7 @@ def main() -> int:
         import torch
 
         device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-        server = serve.load(args.state, device, args.approved, greedy=not args.sample, temperature=args.temperature,
+        server = serve.load(args.state, device, args.approved, args.own_approval, greedy=not args.sample, temperature=args.temperature,
                       salt=args.salt, alone=args.alone)
         kept = sorted(t for t, r in server.fit.items() if not r.get("served"))
         print(f"tasks handed to the heuristic: {', '.join(kept) or 'none'}", flush=True)

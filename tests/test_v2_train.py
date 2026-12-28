@@ -17,7 +17,7 @@ import statistics
 import pytest
 import torch
 
-from anvil.v2 import encode, train
+from anvil.v2 import average, encode, train
 from tests._v2_runs import corpus, frames, recipe, same_state, small_net, state_record, tables
 
 # --- the corpus and the sampling -----------------------------------------------------------
@@ -511,3 +511,48 @@ def test_a_network_and_a_corpus_of_different_tables_do_not_start_a_run():
     net.cfg = dataclasses.replace(net.cfg, card_stem="tables/b", abil_stem="tables/x")
     with pytest.raises(train.StateError, match="encoded against tables/a"):
         train.Trainer(net, r, c)
+
+
+# --- a run started from another's network --------------------------------------------------
+
+
+def test_a_run_starts_from_a_network_with_its_own_optimiser_and_the_tasks_its_read_lets_it_play(tmp_path):
+    first = recipe(steps=40)
+    taken = train.Trainer(small_net(), first, corpus(first)).iterate(tmp_path / "rung")
+    fit = state_record(taken)["fit"]
+    kept, *others = sorted(set(fit) - {"value"})
+    read = tmp_path / "read.json"
+
+    def says(manifest: str) -> None:
+        read.write_text(json.dumps({"manifest_sha256": manifest, "plays": {t: "learned" for t in others} | {kept: "no: not learned"}}))
+
+    r = recipe(source="outcome", batch=2)
+    games = corpus(r, teacher=False)
+    says("another")
+    with pytest.raises(train.StateError, match="another state"):
+        train.Trainer.start(taken, read, r, games)
+    says(train.sha256(taken / train.MANIFEST))
+    t = train.Trainer.start(taken, read, r, games)
+    old = torch.load(taken / "model.pt", weights_only=True)
+    assert all(torch.equal(v, old[k]) for k, v in t.net.state_dict().items())
+    assert t.counters["step"] == 0 and not t.opt.state and t.lr_at(0) == r.lr / r.warmup
+
+    # Whatever the run draws, a task the read withheld stays withheld, over an iteration, a restart and an average.
+    t._count(t._tracks)
+    assert not t.fit[kept]["served"]
+    states = [t.iterate(tmp_path / "main")]
+    again = train.Trainer.load(states[0], games)
+    assert again.guards == t.guards and again.lineage[0]["started"]
+    states.append(again.iterate(tmp_path / "main"))
+    mean = average.average(states, tmp_path / "mean")
+    for s in (*states, mean):
+        got = state_record(s)
+        assert {t for t, f in got["fit"].items() if not f["served"]} == {kept} and got["guards"] == t.guards
+
+
+def test_a_task_no_read_spoke_for_is_not_played_by_a_started_run():
+    r = recipe(source="outcome", batch=2)
+    t = train.Trainer(small_net(), r, corpus(r, teacher=False))
+    t.guards = {"approval": {}}
+    t._count(t._tracks)
+    assert t.fit and not any(f["served"] for task, f in t.fit.items() if task != "value")

@@ -125,7 +125,7 @@ The main run starts from the end of the first rung with the search off. It is on
 
 ### Build 5 — the engine source and the source test
 
-The engine source is built on v2 beside the main run and never holds it up. Build 5 owns the allocation head's fit and its first data, lookahead on v2's bridge with option identity in every reader (`O-086`, `O-087`), the refresh routine, the read drivers for two fits a side, and the calibration of the engine's side, which cannot be priced before the engine runs on v2. The gate and, on a pass, the loop comparison run as the [source test](v2-source-test.md) says, from the first whole state saved after the engine source is ready. Its blocks are wall times and do not cross a main-run block's end. On file the gate is about 15 box hours and the comparison about 50, at `iter-405`'s prices.
+The engine source is built on v2 beside the main run and never holds it up. Build 5 owns the allocation head's fit and its first data, lookahead on v2's bridge with option identity in every reader (`O-086`, `O-087`), the refresh routine, the read drivers for two fits a side, and the calibration of the engine's side, which cannot be priced before the engine runs on v2. It also owns the first trial of drills, positions of real games played on from, for rare and difficult decisions (the user, 12-28; `O-240`); whether to run it is asked at the first block's talk. The gate and, on a pass, the loop comparison run as the [source test](v2-source-test.md) says, from the first whole state saved after the engine source is ready. Its blocks are wall times and do not cross a main-run block's end. On file the gate is about 15 box hours and the comparison about 50, at `iter-405`'s prices.
 
 ## Done when
 
