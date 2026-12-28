@@ -159,6 +159,20 @@ The states along its length, on the first 1,024 held-out games, beside the small
 - **The pull buys steadiness with prediction.** It halves the step and gives up about half the gain. No head brings the jitter's share to half the present one's.
 - **The network is not changed yet.** The head that reads both vectors stands ready (`data/training/v2-value-fit/heads/both.pt`), and the branch is read beside it, so the network's shape changes once.
 
+### 3d. A branch of the value's own (planned 12-28, `O-229`)
+
+**Approved by the user 12-28.** The mean of the tokens is a crude look, and it gave most of the gain in 3c. This asks whether layers of the value's own, reading every token, find more.
+
+- **The branch** is two transformer layers of the trunk's own shape on the trunk's output, and then the head `both` of 3c on the branch's readout and the mean of its tokens. With its layers silent it is `both`, so it can only add to it. The trunk stays frozen, so no play changes.
+- **The fit** takes the choices of 3c: 16 a seat of the 46,079 training games, in pairs of neighbours, about four passes over them. Three heads learn side by side from the same draws: the branch, the branch with the pull of 0.3 that 3c chose, and `both` again as a check of the shorter fit. Each is kept at the step that reads best on the 1,024 held-out games of 3c.
+- **The read** is on 1,536 other held-out games, every choice of them, which no value head was chosen or read on. The reference is 3c's stored `both`. The 1,195 played games of the trace's look are read too, and decide nothing.
+
+**The rules, written before any fit:**
+
+- **The branch is taken** when its cross-entropy is lower than `both`'s by at least 0.005, with the 95% interval of the difference below zero, a game as one draw. A smaller gain does not pay for two more layers at every position.
+- **The pulled branch is taken instead of the plain one** when it passes the same rule and its jitter's share is lower.
+- **If neither passes,** `both` goes into the network. A second network is then talked over with the user. A branch still improving at its last step has not failed, and the record says which it was.
+
 ### 4. The bar for a task
 
 A task is served when all three hold, read on the held-out games.
