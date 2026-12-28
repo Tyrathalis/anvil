@@ -30,9 +30,14 @@ def load(d: Path) -> dict[str, Any]:
     r = np.load(d / "rows.npz")
     out: dict[str, Any] = {k: r[k] for k in r.files}
     out["x"], out["old"] = np.load(d / "x.npy"), np.load(d / "old.npy")
-    same = (out["game"][1:] == out["game"][:-1]) & (out["seat"][1:] == out["seat"][:-1]) & (out["at"][1:] == out["at"][:-1] + 1)
-    out["next"] = np.r_[same, False]            # the row after this one is the seat's next choice
+    out["next"] = neighbours(out)
     return out
+
+
+def neighbours(r: dict[str, Any]) -> np.ndarray:
+    """True where the row after this one is the seat's next choice."""
+    same = (r["game"][1:] == r["game"][:-1]) & (r["seat"][1:] == r["seat"][:-1]) & (r["at"][1:] == r["at"][:-1] + 1)
+    return np.r_[same, False]
 
 
 def head(d: int) -> nn.Module:

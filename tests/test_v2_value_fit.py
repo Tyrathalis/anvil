@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import v2_value_branch as X  # noqa: E402
 import v2_value_features as F  # noqa: E402
 import v2_value_fit as V  # noqa: E402
 
@@ -35,3 +38,35 @@ def test_the_error_takes_a_game_as_one_draw():
     x = np.repeat(np.random.default_rng(1).normal(size=50), 20)
     mean, se = V.by_game(x, game)
     assert np.isclose(mean, x.mean()) and np.isclose(se, x[::20].std() / 50 ** 0.5)
+
+
+def test_a_branch_with_silent_layers_is_the_head_on_both_vectors_and_padding_changes_nothing():
+    torch.manual_seed(0)
+    b = X.Branch(32, 4, 2)
+    feats, pad = torch.randn(3, 9, 32), torch.zeros(3, 9, dtype=torch.bool)
+    pad[1, 6:] = True
+    moved = feats.clone()
+    moved[1, 6:] = 7.0
+    assert torch.allclose(b(feats, pad), b(moved, pad), atol=1e-5)
+    with torch.no_grad():
+        for each in b.layers:
+            each.self_attn.out_proj.weight.zero_()      # type: ignore[union-attr]
+            each.self_attn.out_proj.bias.zero_()        # type: ignore[union-attr]
+            each.linear2.weight.zero_()                 # type: ignore[union-attr]
+            each.linear2.bias.zero_()                   # type: ignore[union-attr]
+    one = X.Branch(32, 4, 0)
+    one.head = b.head
+    assert torch.allclose(b(feats, pad), one(feats, pad), atol=1e-5)
+
+
+def test_a_batch_holds_every_pair_once_a_pass_with_its_halves_side_by_side():
+    c = SimpleNamespace(next=np.tile([True, False], 64), n_tok=np.arange(128) % 50)
+    draws = X.pair_batches(c, np.random.default_rng(0), pairs=16, micro=4)      # type: ignore[arg-type]
+    seen = []
+    for _ in range(4):
+        parts = next(draws)
+        assert [len(p) for p in parts] == [8] * 4
+        for p in parts:
+            assert (p[4:] == p[:4] + 1).all()
+            seen += list(p[:4])
+    assert sorted(seen) == list(range(0, 128, 2))
