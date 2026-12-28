@@ -56,5 +56,5 @@ if count < baseline:
 PY
 fi
 echo "[pre-push] pytest (CPU, as CI runs it — a GPU cotenant must never park the gate)..."
-CUDA_VISIBLE_DEVICES="" uv run pytest -q
+CUDA_VISIBLE_DEVICES="" bash scripts/pytest_shards.sh
 echo "[pre-push] green — pushing"

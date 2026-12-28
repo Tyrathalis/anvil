@@ -36,7 +36,8 @@ def load(fit: str, source: str) -> list[reads.GameEnd]:
 def tally_line(name: str, t: dict) -> str:
     return (f"{name}: {t['games']} games, {t['scored']} scored; kinds {t['kinds']}; caps {t['caps'] or 'none'}; "
             f"voids {t['voids'] or 'none'}; stops {t['stops'] or 'none'}; "
-            f"faulted games {t['faulted_games']}" + (f" ({t['faults']})" if t["faults"] else ""))
+            f"faulted games {t['faulted_games']}" + (f" ({t['faults']})" if t["faults"] else "")
+            + (f"; games with an ask handed over {t['handed_games']} ({t['handed']})" if t["handed"] else ""))
 
 
 def report(fits: list[str], against: list[str], answerer: str, unit: str, source: str) -> dict:

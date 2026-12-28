@@ -86,9 +86,21 @@ def test_a_games_faults_are_read_from_its_end_record_and_counted():
     faults = [{"cb": "x()", "why": "unfit", "n": 2}, {"cb": "y()", "why": "memory", "n": 1},
               {"cb": "z()", "why": "unfit", "n": 1}]
     g = game(0, 1, ("a", "b"), 0, {**won(0), "faults": faults})
-    assert g.faults == (("memory", 1), ("unfit", 3)) and g.faulted == 4
+    assert g.faults == (("memory", 1),) and g.faulted == 1
+    assert g.handed == (("x()", 2), ("z()", 1)), "an ask of a task the fit record withholds is a handover"
     t = reads.tally([g, game(1, 2, ("a", "b"), 0, won(1))])
-    assert t["faulted_games"] == 1 and t["faults"] == {"memory": 1, "unfit": 3}
+    assert t["faulted_games"] == 1 and t["faults"] == {"memory": 1}
+    assert t["handed_games"] == 1 and t["handed"] == {"x()": 2, "z()": 1}
+
+
+def test_a_game_with_an_ask_handed_to_the_heuristic_is_not_restated_as_lost():
+    def one(why):
+        a = [game(0, 1, ("a", "b"), 0, {**won(0), "faults": [{"cb": "x()", "why": why, "n": 1}]}),
+             game(1, 2, ("a", "b"), 0, won(0))]
+        b = [game(0, 1, ("a", "b"), 0, won(1)), game(1, 2, ("a", "b"), 0, won(1))]
+        return reads.paired(a, b, "model")["restated"]
+    assert one("unfit")["mean"] == 1.0 and not one("unfit")["counted_against"]
+    assert one("memory")["mean"] == 0.5 and one("memory")["counted_against"] == {"a_faulted": 1}
 
 
 def test_a_run_is_read_from_its_frames_or_from_its_rows_by_one_module(tmp_path):
@@ -126,7 +138,7 @@ def test_a_run_is_read_from_its_frames_or_from_its_rows_by_one_module(tmp_path):
 
 
 def test_a_paired_read_is_restated_with_every_lost_game_against_the_first_side():
-    faulted = {**won(0), "faults": [{"cb": "x()", "why": "unfit", "n": 1}]}
+    faulted = {**won(0), "faults": [{"cb": "x()", "why": "memory", "n": 1}]}
     a = [game(0, 1, ("a", "b"), 0, won(0)),            # won; b lost: +1
          game(1, 2, ("a", "b"), 0, faulted),           # won with a fault: counted as 0 against b's win: -1
          game(2, 3, ("a", "b"), 0, None),              # void: 0 against b's 0: 0

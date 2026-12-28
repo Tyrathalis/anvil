@@ -22,6 +22,11 @@ by a fault scores 0 for it, and a game of the second side that is void,
 unscored, missing or answered in part by a fault scores 1 for the second
 side. A verdict that holds only without its lost games is not a verdict.
 
+An ask the server answered `unfit` is a handover and no fault (contracts
+2.2.2): the checkpoint's fit record keeps the task from the network, and the
+heuristic answers it by design. Such asks are counted apart, by callback, and
+a game that holds one is not lost.
+
 The restatement is the lowest the mean over EVERY key can be, and it is no
 bound on the plain figure, which is a mean over the scored pairs alone. A key
 the first side lost and the second side lost the game of restates at 0, so a
@@ -69,8 +74,9 @@ class GameEnd:
     answerers: tuple[str, ...]
     checkpoints: tuple[str | None, ...]
     outcome: outcome.Outcome
-    faults: tuple[tuple[str, int], ...] = ()         # the end record's faults, by reason
+    faults: tuple[tuple[str, int], ...] = ()         # the end record's faults, by reason, `unfit` left out
     ident: tuple[tuple[str, str], ...] = ()          # the header's fork commit, pool and format
+    handed: tuple[tuple[str, int], ...] = ()         # the asks handed to the heuristic (`unfit`), by callback
 
     @property
     def matchup(self) -> tuple[str, ...]:
@@ -96,13 +102,17 @@ def game_end(frame: store.Frame) -> GameEnd:
     game = frame.game
     players = game["players"]
     by_reason: Counter[str] = Counter()
+    handed: Counter[str] = Counter()
     for f in (frame.end or {}).get("faults") or []:
-        by_reason[str(f.get("why", ""))] += int(f.get("n", 0))
+        if f.get("why") == store.HANDED:
+            handed[str(f.get("cb", ""))] += int(f.get("n", 0))
+        else:
+            by_reason[str(f.get("why", ""))] += int(f.get("n", 0))
     return GameEnd(frame.run, frame.worker, frame.g, game.get("seed"),
                    tuple(p.get("deck", "") for p in players), tuple(p.get("ans", "") for p in players),
                    tuple(p.get("ckpt") for p in players),
                    outcome.classify_end(frame.end, len(players)),
-                   tuple(sorted(by_reason.items())), _ident(game))
+                   tuple(sorted(by_reason.items())), _ident(game), tuple(sorted(handed.items())))
 
 
 def ends(run: str | Path) -> Iterator[GameEnd]:
@@ -165,19 +175,22 @@ def run_ends(run: str | Path, source: str = "auto") -> Iterator[GameEnd]:
 
 
 def tally(games: Iterable[GameEnd]) -> dict[str, Any]:
-    """Games by kind, caps by reason and voids by cause, and the games a
-    fault answered in."""
+    """Games by kind, caps by reason and voids by cause, the games a
+    fault answered in, and those with an ask handed to the heuristic."""
     kinds: Counter[str] = Counter()
     caps: Counter[str] = Counter()
     voids: Counter[str] = Counter()
     stops: Counter[str] = Counter()
     faults: Counter[str] = Counter()
-    n = faulted = 0
+    handed: Counter[str] = Counter()
+    n = faulted = handed_games = 0
     for g in games:
         o = g.outcome
         n += 1
         faulted += g.faulted > 0
         faults.update(dict(g.faults))
+        handed_games += bool(g.handed)
+        handed.update(dict(g.handed))
         kinds[o.kind] += 1
         if o.kind == outcome.CAP:
             caps[o.cause] += 1
@@ -188,7 +201,8 @@ def tally(games: Iterable[GameEnd]) -> dict[str, Any]:
     return {"games": n, "scored": sum(kinds[k] for k in (outcome.WIN, outcome.RULES_DRAW, outcome.CAP)),
             "kinds": {k: kinds[k] for k in outcome.KINDS}, "caps": dict(sorted(caps.items())),
             "voids": dict(sorted(voids.items())), "stops": dict(sorted(stops.items())),
-            "faulted_games": faulted, "faults": dict(sorted(faults.items()))}
+            "faulted_games": faulted, "faults": dict(sorted(faults.items())),
+            "handed_games": handed_games, "handed": dict(sorted(handed.items()))}
 
 
 def standard_error(values: Sequence[float]) -> float:

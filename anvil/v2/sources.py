@@ -171,7 +171,7 @@ def game_record(frame: Frame, game: SeatGame, span: int, salt: int | None = None
     counts: Counter = Counter()
     for i, pos in enumerate(game.positions):
         counts["rows"] += 1
-        by = (pos.answer or {}).get("by")
+        by = pos.answered_by
         if by is not None:
             counts[f"by:{by}"] += 1                 # a fault is counted before an answerless one is dropped
             if pos.decision:
@@ -181,12 +181,12 @@ def game_record(frame: Frame, game: SeatGame, span: int, salt: int | None = None
             # An answer the engine did not keep: no decision of the record (point 16).
             counts[f"unstood:{pos.unstood}"] += 1
             continue
-        if pos.answer is None or "ans" not in pos.answer:
+        if by is None or pos.answer is None or "ans" not in pos.answer:
             # A stopped game's open ask, or a fault that applied no answer the ask could hold:
             # neither is a row a source learns from.
             counts["answerless"] += 1
             continue
-        by, ans = pos.answer["by"], pos.answer["ans"]
+        ans = pos.answer["ans"]
         if by in TEACHERS and pos.ask["form"] == "set" and "picks" in ans:
             ans = {"picks": sorted(ans["picks"])}
             if salt is not None and len(ans["picks"]) > 1:

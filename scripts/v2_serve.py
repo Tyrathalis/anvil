@@ -94,6 +94,8 @@ def main() -> int:
         device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
         server = serve.load(args.state, device, args.approved, greedy=not args.sample, temperature=args.temperature,
                       salt=args.salt, alone=args.alone)
+        kept = sorted(t for t, r in server.fit.items() if not r.get("served"))
+        print(f"tasks handed to the heuristic: {', '.join(kept) or 'none'}", flush=True)
     if args.dump:
         server = Dumping(server, args.dump)
     Counted.fault_rate, Counted.void_rate, Counted.inject_seed = args.fault_rate, args.void_rate, args.inject_seed

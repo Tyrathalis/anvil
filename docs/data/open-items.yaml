@@ -1054,8 +1054,8 @@ items:
     item: A task the bar keeps from the network is answered `unfit`, a fault, and not handed to the heuristic in writing.
     source: "Astra's review of the training side, 12-25 ([review](docs/ops/gpt-v2-training-review-2026-12-25.md), finding 1)"
     destination: m14-build3
-    state: open
-    note: "The fallback answers, so games go on, but a game over 5% of fallbacks gives no outcome (`O-193`), and the paired games of a doubtful task compare against the fallback and not the heuristic's own answer. To settle before the rung's reads: whether the fork's handover rows can carry it (contracts 2.2) or the read counts the faults."
+    state: done
+    note: "The fallback answers, so games go on, but a game over 5% of fallbacks gives no outcome (`O-193`), and the paired games of a doubtful task compare against the fallback and not the heuristic's own answer. To settle before the rung's reads: whether the fork's handover rows can carry it (contracts 2.2) or the read counts the faults. **Done 12-28:** the readers take `unfit` as a handover, by callback, apart from the faults; a game with one is not restated as lost; the close holds on a callback the read does not list. The fork is unchanged. The answer the fork applies is the heuristic's own for that callback, except for naming a card, where it is the menu's first name (`O-236`)."
   - id: O-229
     item: The value head, trained on imitation's stream, learns by heart who won the games of the current block, and its gradient moves the trunk.
     source: "The Opus review of the training side, 12-25 ([review](docs/ops/opus-v2-training-review-2026-12-25.md), finding 1)"
@@ -1098,3 +1098,9 @@ items:
     destination: m14-build3
     state: open
     note: "Before the main run, on games already stored: a trace that does not step inside a cast, or steps only at settled boundaries, against the present one that steps at every answer; and the gradient's noise by task and by confidence, `pay` first. After its first block: two options of one position played out few times over many positions, first as a thinning of the pair read's stored rolls. Both reviewers would try one lookahead roll in place of two. They differ on the source test: Neon would drop it as priced, Astra would keep it."
+  - id: O-236
+    item: A `name` ask the fit record withholds is answered with the first name of the menu, which is nobody's choice.
+    source: "The work on `O-228`, 12-28"
+    destination: m14-build3
+    state: open
+    note: "The stock answer reads hidden cards, so the fork gives a fault the first name in its place (contracts 2.2.5). The fit `v2-rung-46080` agrees with the blind teacher's name in 34% of 158 held-out asks against 36% for the prior, so it has not learned the task either. It is about 1 ask in 29 games, both seats counted. To settle before the rung's whole-game read: serve the network's own name, or give the fork the blind teacher's."

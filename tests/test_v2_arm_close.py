@@ -33,7 +33,8 @@ def plan(n: int = 40) -> list[tuple[int, int, tuple[str, str], int]]:
 
 
 def frames_run(repo: Path, name: str, wins: Mapping[int, bool | None], n: int = 40, fork: str = R.FORK,
-               faults: frozenset[int] = frozenset(), skip: frozenset[int] = frozenset()) -> str:
+               faults: frozenset[int] = frozenset(), skip: frozenset[int] = frozenset(),
+               why: str = "memory") -> str:
     """Frames where the model wins game i when `wins[i]`, and the game has no
     end record when it is None."""
     games = []
@@ -43,7 +44,7 @@ def frames_run(repo: Path, name: str, wins: Mapping[int, bool | None], n: int = 
         recs = [R.header(i, seed, decks, seat, fork)]
         w = wins.get(i, False)
         if w is not None:
-            f = [{"cb": "x()", "why": "unfit", "n": 1}] if i in faults else []
+            f = [{"cb": "x()", "why": why, "n": 1}] if i in faults else []
             recs.append(R.end("win", seat if w else 1 - seat, faults=f))
         games.append(recs)
     R.write_frames(repo / "data/runs" / name, games)
@@ -163,6 +164,16 @@ def test_two_fits_against_one_reference_give_the_split_a_run_source(tmp_path):
     arm_file(tmp_path, [spec({"seed1": [f1], "seed2": [f2]}, {"seed1": b})])
     with pytest.raises(SystemExit, match="b by fit names the fits of a"):
         close.close("v2-test", tmp_path)
+
+
+def test_the_close_holds_a_handover_the_read_does_not_list(tmp_path):
+    a = frames_run(tmp_path, "arm", {i: True for i in range(10)}, faults=frozenset({2, 7}), why="unfit")
+    expect = {"games": 40, "a_fork_commit": R.FORK, "pool": "cf2ca6ba"}
+    base = {"id": "r1", "kind": "v2-score", "ckpt": "v2/iter-0001", "ref": "the heuristic", "a": [a]}
+    rec, held = close.read_one({**base, "expect": expect}, tmp_path)
+    assert held == ["r1: side a handed ['x()'] to the heuristic, which `expect: handover` does not list"]
+    assert rec is not None and rec["faulted_games"] == 0 and rec["handed_games"] == 2 and rec["handed"] == {"x()": 2}
+    assert close.read_one({**base, "expect": {**expect, "handover": ["x()"]}}, tmp_path)[1] == []
 
 
 def test_the_strict_close_holds_what_is_missing_unexpected_or_mixed(tmp_path):

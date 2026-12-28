@@ -15,7 +15,8 @@ reference, joined on seed, decks and seat). Its keys:
   answerer  whose seats are scored (default `model`)
   unit      the deck group of the variance split: `deck` (default), `matchup` or `opponent`
   expect    what the runs must be: `games` (the games a fit plays, counted before any is lost), `a_fork_commit`,
-            `b_fork_commit` and `pool`
+            `b_fork_commit` and `pool`; and `handover`, the callbacks that may be handed to the heuristic because
+            the checkpoint's fit record keeps their task from the network (none unless listed)
   omitted   a reason; the read was not run on purpose
 
 A rule's `stat` is one of STATS. `t` and `delta_pp` are the paired difference over the pairs both sides scored;
@@ -61,7 +62,7 @@ from anvil.v2 import reads, variance  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 KINDS = ("v2-score", "v2-paired")
 READ_KEYS = {"id", "kind", "ckpt", "ref", "opponent", "note", "a", "b", "answerer", "unit", "expect", "omitted"}
-EXPECT_KEYS = {"games", "a_fork_commit", "b_fork_commit", "pool"}
+EXPECT_KEYS = {"games", "a_fork_commit", "b_fork_commit", "pool", "handover"}
 SCORE_STATS = ("score", "void_share", "cap_share", "fault_share")
 STATS = SCORE_STATS + ("t", "delta_pp", "t_matchup", "t_restated", "delta_restated_pp", "lost_share")
 SCORING_RULE = "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out"
@@ -135,15 +136,22 @@ def _clean(x: Any) -> Any:
 
 
 def _merge_tally(tallies: list[dict]) -> dict:
-    out: dict = {"games": 0, "scored": 0, "faulted_games": 0, "kinds": {}, "caps": {}, "voids": {}, "stops": {},
-                 "faults": {}}
+    out: dict = {"games": 0, "scored": 0, "faulted_games": 0, "handed_games": 0, "kinds": {}, "caps": {},
+                 "voids": {}, "stops": {}, "faults": {}, "handed": {}}
     for t in tallies:
-        for k in ("games", "scored", "faulted_games"):
+        for k in ("games", "scored", "faulted_games", "handed_games"):
             out[k] += t[k]
-        for k in ("kinds", "caps", "voids", "stops", "faults"):
+        for k in ("kinds", "caps", "voids", "stops", "faults", "handed"):
             for name, n in t[k].items():
                 out[k][name] = out[k].get(name, 0) + n
     return out
+
+
+def _handed(spec: dict, side: str, tally: dict) -> list[str]:
+    """What holds the close where a side handed over a callback the read does not list."""
+    extra = sorted(set(tally["handed"]) - set((spec.get("expect") or {}).get("handover") or []))
+    return [f"{spec['id']}: side {side} handed {extra} to the heuristic, which `expect: handover` does not list"] \
+        if extra else []
 
 
 def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
@@ -170,6 +178,7 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         "games": games, "caps": tally["kinds"].get("cap", 0), "voids": tally["kinds"].get("void", 0),
         "kinds": tally["kinds"], "caps_by_reason": tally["caps"], "voids_by_cause": tally["voids"],
         "stops": tally["stops"], "faulted_games": tally["faulted_games"], "faults": tally["faults"],
+        "handed_games": tally["handed_games"], "handed": tally["handed"],
         "no_single_seat": no_seat, "fits": {fit: len(g) for fit, g in a_games.items()},
         "by_fit": pooled["by_run"] if len(a_fits) > 1 else None,
         "split": pooled["split"], "unit": unit, "scoring_rule": SCORING_RULE,
@@ -194,6 +203,7 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         held.append(f"{spec['id']}: side a's fork commit is {ident_a['fork_commit']}, not {expect['a_fork_commit']}")
     if "pool" in expect and ident_a["pool"] != [str(expect["pool"])]:
         held.append(f"{spec['id']}: side a's pool is {_stated(ident_a['pool'])}, not {expect['pool']}")
+    held += _handed(spec, "a", tally)
     if no_seat:
         held.append(f"{spec['id']}: {no_seat} games of side a have no single {answerer} seat")
 
@@ -227,6 +237,7 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         restated = reads.restated_figure(worst_v, worst_c, worst_k)
         ident_b = reads.identity([g for gs in b_games.values() for g in gs])
         tally_b = _merge_tally([reads.tally(g) for g in b_games.values()])
+        held += _handed(spec, "b", tally_b)
         rec.update({
             "paired_n": pp["n"], "paired_delta": pp["mean"], "paired_se": pp["se"],
             "paired_se_matchup": pp["se_matchup"], "paired_se_decks": pp["se_decks"],
@@ -239,7 +250,8 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
             "restated": {"n": restated["n"], "delta": restated["mean"], "se": restated["se"],
                          "t": reads.t_of(restated), "counted_against": dict(sorted(against.items()))},
             "reference": {"games": tally_b["games"], "kinds": tally_b["kinds"], "caps_by_reason": tally_b["caps"],
-                          "voids_by_cause": tally_b["voids"]},
+                          "voids_by_cause": tally_b["voids"], "handed_games": tally_b["handed_games"],
+                          "handed": tally_b["handed"]},
         })
         rec["source"]["b"] = b_fits
         rec["identity"]["b"] = ident_b
@@ -336,7 +348,8 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
              f"- Side a: {r['games']} games in {len(r['fits'])} fit{'s' if len(r['fits']) != 1 else ''}; by kind "
              f"{r['kinds']}; caps by reason {r['caps_by_reason'] or 'none'}; voids by cause "
              f"{r['voids_by_cause'] or 'none'}; stops {r['stops'] or 'none'}; faults {r['faults'] or 'none'} in "
-             f"{r['faulted_games']} games. Fork commit {r['identity']['a']['fork_commit']}, pool "
+             f"{r['faulted_games']} games; handed to the heuristic {r['handed'] or 'nothing'} in "
+             f"{r['handed_games']} games. Fork commit {r['identity']['a']['fork_commit']}, pool "
              f"{r['identity']['a']['pool']}.",
              f"- The {r['answerer']} seat's score is {_pm(r['score'], r['se'])} over {r['n_scored']} scored games, "
              f"and ± {r['se_matchup']:.4f} clustered on {r['matchups']} matchups." + _also(r["se_decks"], r["se_rows"], 1, 4)]
@@ -345,7 +358,8 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
         if paired:
             ref = r["reference"]
             d += [f"- Side b: {ref['games']} games; by kind {ref['kinds']}; caps by reason "
-                  f"{ref['caps_by_reason'] or 'none'}; voids by cause {ref['voids_by_cause'] or 'none'}. Fork commit "
+                  f"{ref['caps_by_reason'] or 'none'}; voids by cause {ref['voids_by_cause'] or 'none'}; handed to the "
+                  f"heuristic {ref['handed'] or 'nothing'}. Fork commit "
                   f"{r['identity']['b']['fork_commit']}, pool {r['identity']['b']['pool']}.",
                   f"- The paired difference is {_pm(r['paired_delta'], r['paired_se'], 100, 2, True)} points over "
                   f"{r['paired_n']} pairs, and ± {100 * r['paired_se_matchup']:.2f} clustered by matchup. The join "

@@ -572,6 +572,17 @@ def test_a_fault_a_forced_ask_a_handover_and_coverage_have_no_weight():
     assert {"fault", "forced", "model"} <= seen
 
 
+def test_an_ask_the_fit_record_withholds_is_a_handover_and_another_fault_is_not():
+    frame = _frame()
+    before = S.game_record(frame, store.read_seat(frame, 0), span=64)
+    assert before.counts["by:fault"] > 0 and not before.counts["by:handover"]
+    unfit = _with(frame, lambda rs: [r.update(why="unfit") for r in rs if r["k"] == "ret" and r["by"] == "fault"])
+    after = S.game_record(unfit, store.read_seat(unfit, 0), span=64)
+    assert after.counts["by:handover"] == before.counts["by:fault"] and not after.counts["by:fault"]
+    assert after.fallback_share == 0.0 and after.handover_share == before.fallback_share > 0.0
+    assert all(d.weightless for d in after.decisions if d.by == "handover")
+
+
 def test_a_teachers_set_is_put_in_the_views_order():
     frame = _frame()
     for seat in (0, 1):

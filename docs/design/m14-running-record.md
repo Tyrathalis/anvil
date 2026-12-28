@@ -1280,3 +1280,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **6 games ended at a cap, 4 were void, and 3 held a fault.** No game ran its worker out of memory, where one in each of the two earlier looks did (`O-234`).
   - **Proposed to the user, not decided:** the middle budget is left unfitted. It would say only whether the precon rung can be made of 23,040 games in place of 46,080. That saves about 8 hours of generation once, and the fit costs 8.5. The next work is then the handover of withheld tasks (`O-228`).
   - **Surprised:** nothing further.
+
+- **12-28 07:50, a task the bar withholds is counted as a handover and not a fault, and the bar can be served** (`O-228`, done; [contracts](v2-contracts.md), 2.2.2). The user skipped the middle budget the same day, so the precon rung is generated at 46,080 games.
+  - **The change is in the readers and the fork is as it was.** The server answers such an ask `unfit`, the fork applies the heuristic's answer and stamps the row a fault with that reason, and `sources.py` and `reads.py` count it as a handover by callback. A paired read's restatement no longer counts such a game as lost, and `v2_arm_close.py --strict` holds on a callback the read does not list.
+  - **200 games served by the bar** (`v2-handover-check`, `v2-rung-46080/iter-0024`, `--approved`) handed over 77 of the model's 52,454 choices, 0.15%, on the withheld tasks alone: `symbol_one` 69, `vote` 3, `pile` 2, `name` 2, `ability_one` 1. 32 games held one, and each would have been a faulted game. The largest share of one game is 2.1% against a limit of 5%. The score is 0.427 over 199 games, which is a check and no read.
+  - **A withheld `name` ask gets the menu's first name** (`O-236`), since the heuristic's own answer reads hidden cards.
+  - **The test suite runs in shards,** `scripts/pytest_shards.sh`, 65 seconds where it took 290, and the pre-push hook calls it.
+  - **Surprised:** the first draft read a row's reason from the answer, where the reader keeps it on the position, so no handover would have been seen. The tests written for it are on the frame's own rows.

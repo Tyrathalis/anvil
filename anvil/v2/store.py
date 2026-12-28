@@ -68,6 +68,9 @@ import zstandard
 from anvil import outcome
 from anvil.v2 import contract as C
 
+# The server's reply to an ask of a task that the checkpoint's fit record keeps from the network. The frame stamps the
+# row as a fault with this reason. It is a handover: the heuristic answers the task by design.
+HANDED = "unfit"
 # The event that says whose turn began, as events.yaml names it. It is data: the reader
 # needs a turn's owner to find one cycle of turns, and the view gives it nowhere else.
 TURN_EVENT = {"kind": "TurnBegan", "owner": "turnOwner"}
@@ -229,6 +232,13 @@ class Position:
     @property
     def stood(self) -> bool:
         return self.unstood is None
+
+    @property
+    def answered_by(self) -> str | None:
+        """Who answered the ask. The fault `HANDED` is a handover (contracts 2.2.2)."""
+        if self.answer is None:
+            return None
+        return "handover" if self.answer["by"] == "fault" and self.why == HANDED else self.answer["by"]
 
     @property
     def decision(self) -> bool:
