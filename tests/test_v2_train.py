@@ -249,6 +249,23 @@ def test_the_outcome_source_refuses_a_store_without_the_generators_probabilities
         train.Trainer(small_net(), r, c).step()
 
 
+def test_an_outcome_pass_holds_no_more_tokens_than_the_card_does(monkeypatch):
+    r = recipe(source="outcome", batch=2, value_pull=0.3)
+    c = corpus(r, teacher=False)
+    steps, seen, forward = [], [], train.Trainer._forward
+    monkeypatch.setattr(train.Trainer, "_forward", lambda self, idx: (
+        seen.append(len(idx) * max(self.corpus.examples[i].enc.n_tok for i in idx)), forward(self, idx))[1])
+    limit = 2 * max(e.enc.n_tok for e in c.examples)
+    for most in (train.PART_TOKENS, limit):
+        monkeypatch.setattr(train, "PART_TOKENS", most)
+        seen.clear()
+        t = train.Trainer(small_net().double(), r, c)
+        t.step()
+        assert max(seen) <= most
+        steps.append(torch.cat([p.grad.flatten() for p in t.net.parameters() if p.grad is not None]))
+    assert torch.allclose(steps[0], steps[1], atol=1e-10)
+
+
 def test_the_pull_moves_the_value_alone_and_only_over_whole_games():
     with pytest.raises(ValueError, match="pulled over whole"):
         recipe(value_pull=0.3)

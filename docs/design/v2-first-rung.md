@@ -185,7 +185,8 @@ The states along its length, on the first 1,024 held-out games, beside the small
 
 - **The pull now helps the prediction as well.** The plain branch learns the training games too closely: it reads better than the pulled one on them and worse on new ones. It is also overconfident, winning 6% of the games it puts at 3%. The pulled branch wins 5% of those it puts at 4%.
 - **The fit lacks its last 400 steps of 5,600.** One batch of long positions did not fit in the card's memory. The rate was near its end, and the pulled branch's curve had gained 0.0006 over the last 400 steps it ran.
-- **The network is not changed yet.** What it takes is two layers under the value head and the pull in the value's loss (`O-229`).
+- **It is in the network since 12-28** (`net.ValueBranch`; the state is `data/training/v2-value-branch/net`). In exact arithmetic every score and every drawn answer is the old network's, on 62,251 held-out choices of all 34 tasks. Two reviews pass it ([Astra](../ops/gpt-value-branch-review-2026-12-28.md), [Neon](../ops/neon-value-branch-review-2026-12-28.md)).
+- **The pull belongs to this fit and not yet to the main run.** There the value learns from a target that already leans on its own later values, against which the pull is 2.2 times as strong as the loss it steadies (`O-238`).
 
 ### 4. The bar for a task
 

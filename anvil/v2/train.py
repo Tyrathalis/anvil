@@ -429,21 +429,20 @@ class Trainer:
         choice's (`sources.neighbours`)."""
         r = self.recipe
         idx = list(range(track.first, track.first + track.count))
-        values, ratios = [], []
+        logits, ratios = (torch.empty(len(idx), dtype=torch.float64, device=self.device) for _ in range(2))
         with torch.no_grad():
-            for at in range(0, len(idx), r.chunk):
-                part = idx[at:at + r.chunk]
+            for part in self.by_length(idx):
+                where = torch.tensor(part, device=self.device) - track.first
                 b, out = self._forward(part)
-                values.append(out["value"].double())
+                logits[where] = out["value"].double()
                 mu = torch.tensor([m for i in part for m in self._mu(i)], dtype=torch.float64,
                                   device=self.device)
-                ratios.append(S.decision_log_ratio(out["scores"], b.step_open, b.step_label,
-                                                   b.step_pos, len(part), mu))
+                ratios[where] = S.decision_log_ratio(out["scores"], b.step_open, b.step_label,
+                                                     b.step_pos, len(part), mu)
         acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in idx], device=self.device)
         chosen = torch.tensor([self.corpus.examples[i].chosen for i in idx], device=self.device)
         assert track.score is not None
-        logits = torch.cat(values)
-        return S.vtrace(torch.sigmoid(logits), torch.cat(ratios), acted, track.score, r.lam,
+        return S.vtrace(torch.sigmoid(logits), ratios, acted, track.score, r.lam,
                         r.rho_clip, r.c_clip, chosen), idx, S.neighbours(logits, chosen)
 
     def _mu(self, i: int) -> list[float]:
@@ -460,15 +459,16 @@ class Trainer:
         return e.mu_logp
 
     def outcome_terms(self, track_idx: Sequence[int]) -> Iterable[dict[str, torch.Tensor]]:
-        """The outcome's terms, a chunk of a seat-game at a time. The trainer
-        sums their gradients before it steps, so a step reads whole games in
-        order however they are cut for memory."""
+        """The outcome's terms, a part of a seat-game at a time. The trainer
+        sums their gradients before it steps, so a step reads whole games
+        however they are cut for memory: the trace is taken in order first,
+        and a part's rows are looked up in it."""
         r = self.recipe
         for t in track_idx:
-            trace, idx, near = self._trace(self.corpus.tracks[t])
-            for at in range(0, len(idx), r.chunk):
-                part = idx[at:at + r.chunk]
-                where = torch.arange(at, at + len(part), device=self.device)
+            track = self.corpus.tracks[t]
+            trace, idx, near = self._trace(track)
+            for part in self.by_length(idx):
+                where = torch.tensor(part, device=self.device) - track.first
                 b, out = self._forward(part)
                 acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in part],
                                      device=self.device)
