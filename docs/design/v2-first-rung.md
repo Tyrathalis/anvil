@@ -173,6 +173,20 @@ The states along its length, on the first 1,024 held-out games, beside the small
 - **The pulled branch is taken instead of the plain one** when it passes the same rule and its jitter's share is lower.
 - **If neither passes,** `both` goes into the network. A second network is then talked over with the user. A branch still improving at its last step has not failed, and the record says which it was.
 
+**Read 12-28** ([record](m14-running-record.md), 12:55), on 778,686 choices of 1,533 scored games. Both branches pass, and by the second rule **the pulled branch is taken**.
+
+| Head | Cross-entropy | Less 3c's `both`, 95% | Jitter's share | Step |
+|---|---|---|---|---|
+| The present one | 0.500 | +0.025 ± 0.006 | 0.67 | 0.110 |
+| `both`, of 3c | 0.475 | | 0.67 | 0.107 |
+| `both`, on this fit's draws | 0.482 | +0.007 ± 0.002 | 0.65 | 0.106 |
+| The branch | 0.445 | -0.030 ± 0.011 | 0.68 | 0.095 |
+| **The branch, with a pull of 0.3** | **0.427** | **-0.049 ± 0.009** | 0.49 | 0.049 |
+
+- **The pull now helps the prediction as well.** The plain branch learns the training games too closely: it reads better than the pulled one on them and worse on new ones. It is also overconfident, winning 6% of the games it puts at 3%. The pulled branch wins 5% of those it puts at 4%.
+- **The fit lacks its last 400 steps of 5,600.** One batch of long positions did not fit in the card's memory. The rate was near its end, and the pulled branch's curve had gained 0.0006 over the last 400 steps it ran.
+- **The network is not changed yet.** What it takes is two layers under the value head and the pull in the value's loss (`O-229`).
+
 ### 4. The bar for a task
 
 A task is served when all three hold, read on the held-out games.

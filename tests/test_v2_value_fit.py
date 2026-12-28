@@ -70,3 +70,10 @@ def test_a_batch_holds_every_pair_once_a_pass_with_its_halves_side_by_side():
             assert (p[4:] == p[:4] + 1).all()
             seen += list(p[:4])
     assert sorted(seen) == list(range(0, 128, 2))
+
+
+def test_a_part_of_long_choices_holds_fewer_of_them():
+    c = SimpleNamespace(next=np.tile([True, False], 64), n_tok=np.repeat([100, 5000], 64))
+    parts = next(X.pair_batches(c, np.random.default_rng(0), pairs=64, micro=32))      # type: ignore[arg-type]
+    assert sorted(np.concatenate(parts)) == list(range(128))
+    assert all(len(p) * c.n_tok[p].max() <= X.TOKENS for p in parts) and max(map(len, parts)) == 64

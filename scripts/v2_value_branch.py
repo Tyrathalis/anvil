@@ -36,6 +36,7 @@ from anvil.v2 import store, stream, taskread, train
 from anvil.v2.encode import Encoded
 
 LEAVES = {"leaf_tok": np.int16, "leaf_kind": np.int8, "leaf_path": np.int32, "leaf_num": np.float32, "leaf_row": np.int32}
+TOKENS = 256 * 400     # the most padded tokens a part of a training step holds
 GAIN = 0.005            # section 3d: the least a branch must gain on `both`
 
 
@@ -191,7 +192,14 @@ def pair_batches(c: Choices, rng: np.random.Generator, pairs: int, micro: int) -
         for s in range(0, len(order) - pairs + 1, pairs):
             i = order[s:s + pairs]
             i = first[i[np.argsort(long[i], kind="stable")]]
-            yield [np.r_[p, p + 1] for p in np.split(i, range(micro, pairs, micro))]
+            parts, a = [], 0
+            while a < pairs:                    # the longest stand last, and a part of long ones holds fewer
+                n = micro
+                while n > 1 and 2 * n * max(c.n_tok[i[a:a + n]].max(), c.n_tok[i[a:a + n] + 1].max()) > TOKENS:
+                    n //= 2
+                parts.append(np.r_[i[a:a + n], i[a:a + n] + 1])
+                a += n
+            yield parts
 
 
 def fit(args: argparse.Namespace) -> None:
@@ -201,7 +209,7 @@ def fit(args: argparse.Namespace) -> None:
     net = net.to("cuda").eval().requires_grad_(False)
     net.half_trunk = True
     tr, ch = Choices(Path(args.train)), Choices(Path(args.choose))
-    pull = {"branch": 0.0, "branch+pull": args.pull, "both": 0.0}
+    pull: dict[str, float] = {"branch": 0.0, "branch+pull": args.pull, "both": 0.0}
     heads: dict[str, nn.Module] = {}
     for k in pull:
         torch.manual_seed(0)
@@ -211,6 +219,9 @@ def fit(args: argparse.Namespace) -> None:
     best = {k: (float("inf"), 0) for k in pull}
     y = torch.from_numpy(tr.rows["score"].astype(np.float32)).cuda()
     draws = pair_batches(tr, np.random.default_rng(0), args.pairs_a_step, args.micro)
+    if args.read_only:
+        lines = [json.loads(t) for t in (out / "fit.jsonl").read_text().splitlines()]
+        return read(args, net, heads, {k: min(lines, key=lambda t: t[k][1])["step"] for k in pull})
     todo = (next(draws) for _ in range(args.steps))
     at0 = time.monotonic()
     ran = {k: 0.0 for k in pull}
@@ -248,12 +259,18 @@ def fit(args: argparse.Namespace) -> None:
             print(json.dumps(line), flush=True)
             with open(out / "fit.jsonl", "a") as f:
                 f.write(json.dumps(line) + "\n")
+    read(args, net, heads, {k: v[1] for k, v in best.items()})
+
+
+def read(args: argparse.Namespace, net: Any, heads: dict[str, nn.Module], kept: dict[str, int]) -> None:
+    """The kept heads beside section 3c's `both` on every `--read`."""
+    out = Path(args.out)
     for k, h in heads.items():
         h.load_state_dict(torch.load(out / f"{k}.pt"))
         h.eval()
     was = Branch(net.d, net.cfg.n_heads, 0).cuda()
     was.head.load_state_dict(torch.load(args.both))
-    res: dict[str, Any] = {"kept": {k: v[1] for k, v in best.items()}}
+    res: dict[str, Any] = {"kept": kept}
     net.half_trunk = False                      # the reads are in full precision, as section 3c's were
     for n, d in enumerate(args.read):
         c = Choices(Path(d))
@@ -308,6 +325,7 @@ def main() -> int:
     b.add_argument("--looks", type=int, default=14)
     b.add_argument("--layers", type=int, default=2)
     b.add_argument("--lr", type=float, default=3e-4)
+    b.add_argument("--read-only", action="store_true", help="read the heads a fit kept in --out")
     b.add_argument("--pull", type=float, default=0.3)
     args = ap.parse_args()
     store_choices(args) if args.do == "store" else fit(args)
