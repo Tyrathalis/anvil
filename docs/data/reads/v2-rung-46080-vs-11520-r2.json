@@ -1,0 +1,250 @@
+{
+ "id": "v2-rung-46080-vs-11520-r2",
+ "arm": "v2-rung-46080",
+ "kind": "v2-paired",
+ "ckpt": "v2-rung-46080/iter-0024",
+ "ref": "v2-rung-11520-r2/iter-0024",
+ "opponent": "plain heuristic",
+ "note": "the same matchups, seeds and seats; the two fits differ by their games and by three changes to the recipe",
+ "answerer": "model",
+ "n_scored": 996,
+ "score": 0.43373493975903615,
+ "se": 0.015711243031000355,
+ "se_matchup": 0.014852042257615071,
+ "matchups": 99,
+ "se_decks": 0.014725795282310012,
+ "se_rows": null,
+ "games": 1000,
+ "caps": 6,
+ "voids": 4,
+ "kinds": {
+  "win": 990,
+  "rules_draw": 0,
+  "cap": 6,
+  "void": 4,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "turn": 4,
+  "windows": 2
+ },
+ "voids_by_cause": {
+  "crash_or_hang:TimeoutException": 1,
+  "draw_clock": 2,
+  "loop:probe:chooseCardsForConvokeOrImprovise": 1
+ },
+ "stops": {},
+ "faulted_games": 3,
+ "faults": {
+  "reask_exhausted": 3
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 1000
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 996,
+  "runs": 1,
+  "decks": 95,
+  "cells": 95,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 6119,
+   "same_run_other_deck": 489391,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.2065697009315247,
+   "seed": null,
+   "deck": 0.03977728951169948,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.01227107500825544,
+   "seed": null,
+   "deck": 0.011192020048946196,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 0.0002073992981240208,
+   "seed": null,
+   "deck": 0.0005306493538388805,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.0007380486519629012,
+  "se_games": 0.014401364453551642,
+  "se_runs": null,
+  "se_all": 0.027167050851406402,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-rung-play-46080-s0-20261227-233549",
+    "data/runs/v2-rung-play-46080-s1-20261227-235731"
+   ]
+  },
+  "b": {
+   "fit": [
+    "data/runs/v2-rung-play-11520-r2-s0-20261227-051813",
+    "data/runs/v2-rung-play-11520-r2-s1-20261227-053713"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "8285cde1b4"
+   ],
+   "pool": [
+    "cf2ca6ba"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  },
+  "b": {
+   "fork_commit": [
+    "8285cde1b4"
+   ],
+   "pool": [
+    "cf2ca6ba"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "paired_n": 992,
+ "paired_delta": 0.02620967741935484,
+ "paired_se": 0.01624142487408623,
+ "paired_se_matchup": 0.019309648066939293,
+ "paired_se_decks": 0.019356514981692604,
+ "paired_se_rows": null,
+ "t": 1.6137548043074292,
+ "t_matchup": 1.357335842087631,
+ "paired_by_fit": null,
+ "paired_split": {
+  "unit": "deck",
+  "n": 992,
+  "runs": 1,
+  "decks": 95,
+  "cells": 95,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 6089,
+   "same_run_other_deck": 485447,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.27048776482180975,
+   "seed": null,
+   "deck": -0.008924710564599488,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.020584755338541556,
+   "seed": null,
+   "deck": 0.009867199647708666,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 0.00027266911776392113,
+   "seed": null,
+   "deck": -0.00011944186367530491,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00015322725408861622,
+  "se_games": 0.01651269565406936,
+  "se_runs": null,
+  "se_all": 0.01651269565406936,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "shared_reference": false,
+ "joined": 999,
+ "lost": 8,
+ "unscored_in": {
+  "a": 4,
+  "b": 3,
+  "both": 0
+ },
+ "only_a": 1,
+ "only_b": 0,
+ "restated": {
+  "n": 1000,
+  "delta": 0.022,
+  "se": 0.016241298586621076,
+  "t": 1.354571488398268,
+  "counted_against": {
+   "a_faulted": 3,
+   "a_unscored": 4,
+   "b_faulted": 2,
+   "b_missing": 1,
+   "b_unscored": 3
+  }
+ },
+ "reference": {
+  "games": 999,
+  "kinds": {
+   "win": 993,
+   "rules_draw": 0,
+   "cap": 3,
+   "void": 3,
+   "stop": 0
+  },
+  "caps_by_reason": {
+   "loop:chooseOptionalCosts": 1,
+   "turn": 2
+  },
+  "voids_by_cause": {
+   "crash_or_hang:TimeoutException": 1,
+   "loop:probe:chooseCardsForConvokeOrImprovise": 2
+  }
+ },
+ "rule_stats": {
+  "score": 0.43373493975903615,
+  "void_share": 0.004,
+  "cap_share": 0.006,
+  "fault_share": 0.003,
+  "t": 1.6137548043074292,
+  "delta_pp": 2.620967741935484,
+  "t_matchup": 1.357335842087631,
+  "t_restated": 1.354571488398268,
+  "delta_restated_pp": 2.1999999999999997,
+  "lost_share": 0.008
+ },
+ "problems": [
+  "v2-rung-46080-vs-11520-r2: 1 keys are on side a alone and 0 on side b alone; the two sides did not play the same games",
+  "v2-rung-46080-vs-11520-r2: the reference holds 999 games, not the 1000 expected"
+ ],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2026-12-28"
+}

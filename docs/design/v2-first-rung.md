@@ -1,6 +1,6 @@
 # The first rung: the heuristic's games, the fits and the bars
 
-**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). The pilot of step 1 is read (12-25, [record](m14-running-record.md)): its bars hold, and the 46,080 and 4,608 games are about 21 hours at sixteen workers. The label games are running since 12-25 (`v2-labels`, `scripts/v2_label_games.sh`), the held-out set first. The section "Decided by the user, 12-23" holds the four choices.
+**Doc status:** living · **agreed with the user 12-23.** It fills in what [m14-plan.md](m14-plan.md), Build 3, leaves open: how the teacher's games are generated, what they cost, what is held back, and the bar a task must pass to be served (`O-145`). The pilot of step 1 is read (12-25, [record](m14-running-record.md)): its bars hold, and the 46,080 and 4,608 games are about 21 hours at sixteen workers. The label games are whole since 12-26 (`v2-labels`). The smallest budget and the largest are fitted and read (sections 3a and 3b), and the middle one is not. The section "Decided by the user, 12-23" holds the four choices.
 
 v2 starts from an empty network that learns to copy the heuristic on every ask. This page is that step on the pool `cf2ca6ba`. The precon pool runs the same recipe later, with its own games.
 
@@ -108,6 +108,24 @@ The held-out games of these trials are the first 1,024 of the 4,608 that the bar
 - **The falling rate makes the smallest fit overconfident.** It agrees more often and is surer where it is wrong, after about 15 passes over 11,520 games. One divisor a task takes the surprise under the reference's and changes no greedy choice.
 - **The smallest fit is best by the bar between 32,000 and 64,000 steps,** 5 to 10 passes, where 22 tasks go through, `cost` and its cast among them. At 96,000 steps 16 do.
 - **A fit's read therefore takes the states along its length** and not the last alone. The state before the rate falls is read beside the last.
+
+### 3b. The largest budget's fit (12-27)
+
+The fit `v2-rung-46080` ran whole, and its last state is read on all 4,608 held-out games ([record](m14-running-record.md), 12-27 23:40). It lets through 28 of 34 tasks, the whole of the cast among them. The smallest budget's fit let through 15.
+
+The states along its length, on the first 1,024 held-out games, beside the smallest budget's fit where that was read:
+
+| Steps, thousands | 32 | 48 | 64 | 80 | 96 |
+|---|---|---|---|---|---|
+| Agreement over answers | 0.920 | 0.929 | 0.934 | 0.940 | 0.951 |
+| The smallest budget's | 0.919 | 0.927 | 0.933 | 0.936 | 0.937 |
+| Tasks through the bar | 23 | 25 | 25 | 27 | 27 |
+| The smallest budget's | 22 | 22 | 22 | 21 | 16 |
+| Surprise at `cost` | 0.827 | 0.783 | 0.659 | 0.614 | 0.499 |
+
+- **The last state is the one to serve.** It lets through the same tasks as the state at 80,000 steps and agrees more often by 1.12 ± 0.06pp.
+- **More games keep the fit from going stale, and the falling rate then pays.** Before the rate falls the two budgets agree with the heuristic about equally often. The two recipes differ as well, so the gain is not the games' alone.
+- **In play it scores 0.434 ± 0.016 over 996 games against the heuristic,** with every task served ([packet](../generated/arms/v2-rung-46080.md)). The smallest budget's fit scored 0.406 ± 0.016 on the same seeds, and the difference of 2.6 ± 1.9pp is not settled.
 
 ### 4. The bar for a task
 

@@ -1264,3 +1264,19 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 - **12-27 14:10, the largest budget's fit is launched as `v2-rung-46080`,** on the recipe of 12-27 and the user's word, from `e079f2ec` in the fits' worktree, on kernel 7.4.0-6 and driver 620.85.02. The middle budget waits on its read. How it is read is in [v2-first-rung.md](v2-first-rung.md), section 3, written before the launch.
   - **What it should show at the early looks:** the first state at about 14:32 with the surprise per pick near 0.6, as the trial `any` had, and no health alarm. A check runs on every state as it is written.
   - **A smoke of 40 steps on the same budget** wrote its state with the four new settings in it, and was deleted.
+
+- **12-27 23:40, the largest budget's fit passes 28 of 34 tasks, where the smallest budget's passed 15** (`v2-rung-46080`, rc 0 at 22:41 after 8.5 hours; its last state on all 4,608 held-out games; `data/runs/v2-rung-46080-reads`; [v2-first-rung.md](v2-first-rung.md), section 3b). Its answers agree with the heuristic's in 95.1% against 93.8%, +1.33 ± 0.03pp game against game. No state raised the health alarm.
+  - **The whole of the cast passes.** `cost` reads 0.472 in any order against a bar of 1.016, and `pay`, `target` and `mode` go through with it.
+  - **Not through:** `symbol_one` misses its bar by 0.006 (0.695 against 0.689) and `ability_one` by 0.057 (0.408 against 0.351). `name` has labels that name no card, and `pile`, `vote` and `free_cast` have too little data. All six are rare.
+  - **The last state is the best and the falling rate did no harm.** The state at 80,000 steps lets through the same 27 tasks as the last on the first 1,024 games, and the last leads it by +1.12 ± 0.06pp. The rule that would have put the choice of state to the user did not fire.
+  - **Before the rate falls, four times the games bought little.** At 32,000, 64,000 and 80,000 steps this fit leads the smallest budget's by +0.12, +0.10 and +0.41pp (± 0.07 each), and the recipes differ too. What the games bought is that the fit does not go stale: at 80,000 steps it lets through 27 tasks against 21, and the falling rate then helps where it had spoiled the smallest fit's surprise.
+  - **Limits.** One fit and one seed a budget, and the two budgets' recipes differ by three changes, so the lead is not the games' alone.
+  - **The value head** reads a cross-entropy of 0.494 on all the held-out games, against 0.529.
+  - **1,000 games against the heuristic run as `v2-rung-play-46080`** since 23:35, on the seeds of the smallest fit's look, with every task served. It is a look and decides nothing.
+  - **Surprised:** at equal steps and before the rate falls, the two budgets are nearly the same fit.
+
+- **12-28 00:30, the largest budget's fit scores 0.4337 ± 0.0157 over 996 games against the heuristic** (`v2-rung-play-46080`, rc 0 at 00:23, 48 minutes; ± 0.027 with the deck groups as a sample; [packet](../generated/arms/v2-rung-46080.md)). It is a look with every task served and no figure of the recipe. The rung's floor is 0.40 on 5,000 games, and that read is not made.
+  - **Its lead on the smallest budget's fit in play is not settled:** +2.6 ± 1.9pp on the same seeds, one standard error, by matchup. In agreement the lead is clear.
+  - **6 games ended at a cap, 4 were void, and 3 held a fault.** No game ran its worker out of memory, where one in each of the two earlier looks did (`O-234`).
+  - **Proposed to the user, not decided:** the middle budget is left unfitted. It would say only whether the precon rung can be made of 23,040 games in place of 46,080. That saves about 8 hours of generation once, and the fit costs 8.5. The next work is then the handover of withheld tasks (`O-228`).
+  - **Surprised:** nothing further.

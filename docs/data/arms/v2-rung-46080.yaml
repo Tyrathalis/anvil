@@ -1,0 +1,35 @@
+# The first rung's largest fit (12-27), played (docs/design/v2-first-rung.md, section 3b). Written 12-28 at the close.
+# It is a look at the path with every task served, those that miss their bar among them, and it decides nothing: no
+# rule is registered and no figure of the recipe's strength is read from it.
+arm: v2-rung-46080
+adr: ADR-0143
+verdict_ckpt: v2-rung-46080/iter-0024
+reference_ckpt: v2-rung-11520-r2/iter-0024
+
+reads:
+  - id: v2-rung-46080-look
+    kind: v2-score
+    ckpt: v2-rung-46080/iter-0024
+    ref: the heuristic
+    opponent: plain heuristic
+    a: [data/runs/v2-rung-play-46080-s0-20261227-233549, data/runs/v2-rung-play-46080-s1-20261227-235731]
+    expect:
+      games: 1000
+      a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      pool: cf2ca6ba
+    note: every task served, the most likely answer taken; both seats on the same 500 seeds
+  - id: v2-rung-46080-vs-11520-r2
+    kind: v2-paired
+    ckpt: v2-rung-46080/iter-0024
+    ref: v2-rung-11520-r2/iter-0024
+    opponent: plain heuristic
+    a: [data/runs/v2-rung-play-46080-s0-20261227-233549, data/runs/v2-rung-play-46080-s1-20261227-235731]
+    b: [data/runs/v2-rung-play-11520-r2-s0-20261227-051813, data/runs/v2-rung-play-11520-r2-s1-20261227-053713]
+    expect:
+      games: 1000
+      a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      b_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      pool: cf2ca6ba
+    note: the same matchups, seeds and seats; the two fits differ by their games and by three changes to the recipe
+
+rules: []
