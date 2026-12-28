@@ -1287,3 +1287,12 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **A withheld `name` ask gets the menu's first name** (`O-236`), since the heuristic's own answer reads hidden cards.
   - **The test suite runs in shards,** `scripts/pytest_shards.sh`, 65 seconds where it took 290, and the pre-push hook calls it.
   - **Surprised:** the first draft read a row's reason from the answer, where the reader keeps it on the position, so no handover would have been seen. The tests written for it are on the frame's own rows.
+
+- **12-28 08:30, a first look at the credit trace on v2's own games: the steps inside a cast matter little, and the value head's jitter matters more** (`O-235`, `O-229`; `data/runs/v2-trace-look`). It reads the value head of `v2-rung-46080/iter-0024` at 311,141 choices of 1,195 scored games that state played against the heuristic. The old on-policy games cannot answer this, since the old bridge asks for no step of a cast. No rule was written before it, so it decides nothing.
+  - **14.3% of the trace's steps are inside an action.** Not stepping there raises the spread of the advantage from 0.150 to 0.162 and leaves its means where they were, within their errors. Both reviewers put this mend first.
+  - **No trace is seen to favour passing.** Playing against passing at a priority ask, the present trace differs from the return to the game's end by -0.64 ± 0.45pp, and a trace that steps by 0.75 at the seat's own turns by -0.34 ± 0.33pp. The error leaves room for about a point.
+  - **The value jumps between neighbouring choices.** Its step is 0.110 between actions and 0.130 inside one, and a step's correlation with the next is -0.335, where a perfect value has 0. If the jitter is independent from ask to ask, it has a spread of about 0.065 and makes about two thirds of a step's variance.
+  - **Every trace that leans on the value reads 3 to 10pp high** on all kinds of choice. The head learned from games of the heuristic against itself, where a seat scores a half, and this seat scores 0.433. A head fitted on the games it judges would not carry this.
+  - **Limits.** The games are greedy, where the main run samples. The head is the one the imitation fit made in passing, and its own fit is owed (`O-229`). A spread of advantages is no measure of the gradient's noise.
+  - **What follows:** the value head's own fit comes before any change of the trace, and this look is taken again on it.
+  - **Surprised:** the mend both reviewers ranked first moves almost nothing here.
