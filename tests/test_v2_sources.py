@@ -374,6 +374,21 @@ def test_vtrace_passes_no_gradient():
     assert not trace.target.requires_grad and not trace.advantage.requires_grad and not trace.ratio.requires_grad
 
 
+def test_the_pull_is_the_squared_gap_of_neighbouring_choices_however_a_game_is_cut():
+    z = torch.randn(9, dtype=torch.float64, requires_grad=True)
+    chosen = torch.tensor([0, 1, 1, 0, 0, 1, 1, 1, 0], dtype=torch.bool)
+    near = S.neighbours(z, chosen)
+    assert near[~chosen].isnan().all() and near[1, 0].isnan() and near[7, 1].isnan()
+    assert near[2, 1] == z[5] and near[5, 0] == z[2]          # over the forced asks between them
+    c = z[chosen]
+    want = torch.autograd.grad((c[1:] - c[:-1]).square().sum() / 4.0, z)[0]
+    whole = S.value_pull(z, near, 4.0)
+    assert torch.isclose(whole, 2 * (c[1:] - c[:-1]).square().sum() / 4.0)
+    for size in (9, 2, 1):
+        got = torch.autograd.grad(torch.stack([S.value_pull(z[a:a + size], near[a:a + size], 4.0) for a in range(0, 9, size)]).sum(), z)[0]
+        assert torch.allclose(got, want)
+
+
 def test_the_value_loss_is_the_cross_entropy_to_the_score():
     logit = torch.tensor([0.3, -1.2, 2.0], requires_grad=True)
     target = torch.tensor([1.0, 0.5, 0.0], dtype=torch.float64)

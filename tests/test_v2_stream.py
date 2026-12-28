@@ -219,7 +219,7 @@ def test_the_outcome_source_is_not_streamed_and_draws_as_it_did(run):
     r = recipe(source="outcome", batch=2, steps=3, value_stopgrad=False)
     c = corpus(r, teacher=False)
     assert (len(c.examples), len(c.tracks), dict(c.skipped)) == PINNED["corpus"]
-    t = train.Trainer(small_net().double(), r, c)
+    t = train.Trainer(small_net(value_layers=0).double(), r, c)        # the figures are the old value head's
     assert [train.sample(r.salt, 0, k, t._tracks, 2) for k in range(3)] == PINNED["tracks"]
     rows = [t.step() for _ in range(3)]
     assert [row["picks"] for row in rows] == PINNED["picks"]

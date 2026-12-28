@@ -13,7 +13,11 @@ read the trunk after its output norm:
   (the charter's decision 3); a pick is fed back with its place in the answer,
   so two answers that differ only in order give different states (4.1.6). A
   payment's asks are asks like any other (4.1.4).
-- **The value head** predicts the seat's expected score under ADR-0141.
+- **The value** predicts the seat's expected score under ADR-0141. It is a
+  branch: layers of its own over all of the trunk's tokens, and then a head on
+  their readout and their mean (`ValueBranch`; docs/design/v2-first-rung.md,
+  section 3d). A state written before 12-28 has a head on the trunk's readout
+  alone (`value_layers` 0).
 - **The allocation head** predicts whether a search at the ask would change
   the answer. Its architecture is here and its fit is Build 5's; it takes no
   loss in a run that trains with search off (4.1.7).
@@ -67,6 +71,7 @@ class NetConfig:
     d_model: int = 512
     n_heads: int = 8
     n_layers: int = 10
+    value_layers: int = 2               # the value's own; 0 is the head of a state written before 12-28
     d_id: int = 48
     d_ptr: int = 64
     n_buckets: int = encode.N_BUCKETS
@@ -81,9 +86,41 @@ class NetConfig:
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
 
+    @classmethod
+    def read(cls, cfg: dict[str, Any]) -> "NetConfig":
+        """A checkpoint's config. One that does not name the value's layers was written before it had any."""
+        return cls(**{"value_layers": 0, **cfg})
+
 
 def _mlp(d_in: int, d: int, d_out: int | None = None) -> nn.Sequential:
     return nn.Sequential(nn.Linear(d_in, d), nn.GELU(), nn.Linear(d, d_out or d))
+
+
+class ValueBranch(nn.Module):
+    """The value's own layers on the trunk's tokens, and then a head on their readout and their mean. The mean is
+    the tokens' own, without the padding. With no layers it is the head alone."""
+
+    def __init__(self, d: int, heads: int, layers: int):
+        super().__init__()
+        self.layers = nn.ModuleList(nn.TransformerEncoderLayer(
+            d, heads, dim_feedforward=4 * d, activation="gelu", batch_first=True, norm_first=True, dropout=0.0)
+            for _ in range(layers))
+        with torch.no_grad():                   # each layer starts by adding little, as the trunk's do
+            for each in self.layers:
+                assert isinstance(each, nn.TransformerEncoderLayer)
+                each.self_attn.out_proj.weight /= (2 * layers) ** 0.5
+                each.linear2.weight /= (2 * layers) ** 0.5
+        self.head = nn.Sequential(nn.LayerNorm(2 * d), nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1))
+
+    def forward(self, feats: torch.Tensor, pad: torch.Tensor, half: bool = False) -> torch.Tensor:
+        """The logit of each position. feats (B, T, d), pad (B, T) -> (B,)."""
+        x = feats
+        with torch.autocast("cuda", torch.bfloat16, enabled=half and x.is_cuda):
+            for each in self.layers:
+                x = each(x, src_key_padding_mask=pad)
+        x = x.to(feats.dtype)
+        real = (~pad).unsqueeze(-1)
+        return self.head(torch.cat([x[:, 0], (x * real).sum(1) / real.sum(1)], -1)).squeeze(-1)
 
 
 class V2Net(nn.Module):
@@ -149,7 +186,7 @@ class V2Net(nn.Module):
         self.count_proj = nn.Linear(D_NUM, d)     # how many picks the answer holds so far
 
         # ---- the other two outputs ----
-        self.value_head = _mlp(d, d, 1)
+        self.value_head = ValueBranch(d, cfg.n_heads, cfg.value_layers) if cfg.value_layers else _mlp(d, d, 1)
         self.alloc_head = _mlp(2 * d, d, 1)
         self.value_stopgrad = False
         self.alloc_stopgrad = False
@@ -172,7 +209,7 @@ class V2Net(nn.Module):
     def from_config(cls, cfg: dict[str, Any] | NetConfig) -> "V2Net":
         """Build a network a checkpoint names, with its tables read from their stems."""
         if not isinstance(cfg, NetConfig):
-            cfg = NetConfig(**cfg)
+            cfg = NetConfig.read(cfg)
         if cfg.arch != "v2":
             raise ValueError(f"unknown checkpoint arch {cfg.arch!r}")
         if not cfg.card_stem:
@@ -249,12 +286,13 @@ class V2Net(nn.Module):
 
     # --- the outputs --------------------------------------------------------------
 
-    def value(self, feats: torch.Tensor) -> torch.Tensor:
-        """The value head's logit; the seat's expected score is its sigmoid. (B,)."""
-        state = feats[:, 0]
+    def value(self, feats: torch.Tensor, pad: torch.Tensor) -> torch.Tensor:
+        """The value's logit; the seat's expected score is its sigmoid. (B,)."""
         if self.value_stopgrad:
-            state = state.detach()
-        return self.value_head(state).squeeze(-1)
+            feats = feats.detach()
+        if isinstance(self.value_head, ValueBranch):
+            return self.value_head(feats, pad, self.half_trunk)
+        return self.value_head(feats[:, 0]).squeeze(-1)
 
     def allocation(self, feats: torch.Tensor, b: Any) -> torch.Tensor:
         """The allocation head's logit: whether a search here would change the answer. (B,)."""
@@ -293,16 +331,18 @@ class V2Net(nn.Module):
         out = torch.full((q.shape[0], width), NEG, dtype=s.dtype, device=s.device)
         return out.index_put((step, place), s)
 
-    def forward(self, b: Any) -> dict[str, torch.Tensor]:
+    def forward(self, b: Any, value: bool = True) -> dict[str, torch.Tensor]:
         """Teacher-forced: every decoder step of every answer in the batch.
 
         Returns `scores` (S, C) with closed candidates at NEG, `value` (B,) and
-        `alloc` (B,) logits, and `feats`. A step's candidates are its
+        `alloc` (B,) logits, and `feats`; with `value` off, no value. A step's candidates are its
         position's stop and options, or the numbers of its level; its memory
         holds the picks before it in the same answer (`b.pair_src`,
         `b.pair_dst`)."""
         feats, vectors = self.encode(b)
-        out = {"feats": feats, "value": self.value(feats), "alloc": self.allocation(feats, b)}
+        out = {"feats": feats, "alloc": self.allocation(feats, b)}
+        if value:
+            out["value"] = self.value(feats, b.pad)
         if b.step_pos.shape[0] == 0:
             out["scores"] = feats.new_zeros(0, 1)
             return out

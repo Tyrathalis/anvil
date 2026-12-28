@@ -50,7 +50,7 @@ def frozen_keys(net_cfg: dict[str, Any]) -> tuple[set[str], set[str]]:
     """The checkpoint's keys the trainer moves, and the ones it does not, read
     from the network itself and not from a list of names kept beside it. The
     text tables are not in a checkpoint, so the network is built without them."""
-    net = V2Net(NetConfig(**{**net_cfg, "card_stem": "", "abil_stem": ""}))
+    net = V2Net(NetConfig.read({**net_cfg, "card_stem": "", "abil_stem": ""}))
     moved = {n for n, _ in net.named_parameters()}
     return moved, set(net.state_dict()) - moved
 
@@ -138,6 +138,11 @@ def average(states: Sequence[str | Path], out: str | Path, allow_served_diff: bo
         "averaged_from": [{"state": str(s.resolve()), "manifest": m, "iteration": i}
                           for s, m, i in zip(states, manifests, iterations)],
     }
+    return write(out, model, record)
+
+
+def write(out: Path, model: dict[str, torch.Tensor], record: dict[str, Any]) -> Path:
+    """A checkpoint to read: the weights, their record and a manifest, whole or not at all."""
     tmp = out.parent / f".{out.name}.tmp"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -166,4 +171,4 @@ def last_states(run: str | Path, n: int) -> list[Path]:
     return last
 
 
-__all__ = ["AVERAGE_FILES", "AverageError", "average", "frozen_keys", "last_states"]
+__all__ = ["AVERAGE_FILES", "AverageError", "average", "frozen_keys", "last_states", "write"]

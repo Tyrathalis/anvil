@@ -4,12 +4,13 @@
 
     uv run python scripts/v2_value_branch.py store --state STATE --store RUN... --out DIR [--pairs 8] [--games N] [--skip N]
     uv run python scripts/v2_value_branch.py fit --state STATE --both both.pt --train DIR --choose DIR --read DIR... --out DIR
+    uv run python scripts/v2_value_branch.py graft --state STATE --branch branch+pull.pt --out DIR
 
 `store` writes the encoded choices of `scripts/v2_value_features.py`'s draw, with no trunk run: one flat file for each
 kind of leaf array, and `rows.npz` with `first` (where a choice's leaves start), `n_tok` and that script's columns.
 `fit` runs the frozen trunk on them once for all heads. Heads: `branch`, `branch+pull` and `both`, on the same draws.
 Each is kept at the step where the cross-entropy on `--choose` is lowest. The first `--read` decides the rule, and
-the others are only printed.
+the others are only printed. `graft` writes the state's network with a branch as its value (`net.ValueBranch`).
 """
 from __future__ import annotations
 
@@ -31,9 +32,10 @@ import v2_value_features as F
 import v2_value_fit as V
 from torch import nn
 
+from anvil.v2 import average, store, stream, taskread, train
 from anvil.v2 import batch as B
-from anvil.v2 import store, stream, taskread, train
 from anvil.v2.encode import Encoded
+from anvil.v2.net import NetConfig, V2Net, ValueBranch
 
 LEAVES = {"leaf_tok": np.int16, "leaf_kind": np.int8, "leaf_path": np.int32, "leaf_num": np.float32, "leaf_row": np.int32}
 TOKENS = 256 * 400     # the most padded tokens a part of a training step holds
@@ -130,33 +132,7 @@ class Choices:
         return B.collate(es)
 
 
-# --- the heads ---------------------------------------------------------------------
-
-
-class Branch(nn.Module):
-    """Layers of the value's own on the trunk's tokens, and then the head on their readout and their mean. With
-    `layers` 0 it is the head `both` of section 3c."""
-
-    def __init__(self, d: int, heads: int, layers: int):
-        super().__init__()
-        self.layers = nn.ModuleList(nn.TransformerEncoderLayer(
-            d, heads, dim_feedforward=4 * d, activation="gelu", batch_first=True, norm_first=True, dropout=0.0)
-            for _ in range(layers))
-        with torch.no_grad():                   # each layer starts by adding little, as the trunk's do
-            for each in self.layers:
-                assert isinstance(each, nn.TransformerEncoderLayer)
-                each.self_attn.out_proj.weight /= (2 * layers) ** 0.5
-                each.linear2.weight /= (2 * layers) ** 0.5
-        self.head = V.head(2 * d)
-
-    def forward(self, feats: torch.Tensor, pad: torch.Tensor) -> torch.Tensor:
-        x = feats
-        with torch.autocast("cuda", torch.bfloat16, enabled=x.is_cuda):
-            for each in self.layers:
-                x = each(x, src_key_padding_mask=pad)
-        x = x.float()
-        real = (~pad).unsqueeze(-1)
-        return self.head(torch.cat([x[:, 0], (x * real).sum(1) / real.sum(1)], -1)).squeeze(-1)
+# --- the fit -----------------------------------------------------------------------
 
 
 def ahead(jobs: Iterator[Any], make: Any, n: int = 6) -> Iterator[Any]:
@@ -177,9 +153,9 @@ def score(net: Any, heads: dict[str, nn.Module], c: Choices, size: int) -> dict[
     with torch.no_grad():
         for part, b in ahead(iter(taskread.cut(list(c.n_tok), size)), lambda p: (p, c.batch(np.asarray(p)).to("cuda"))):
             feats, _ = net.encode(b)
-            out["present"][part] = net.value(feats).double().cpu().numpy()
+            out["present"][part] = net.value(feats, b.pad).double().cpu().numpy()
             for k, h in heads.items():
-                out[k][part] = h(feats, b.pad).double().cpu().numpy()
+                out[k][part] = h(feats, b.pad, True).double().cpu().numpy()
     return out
 
 
@@ -213,7 +189,7 @@ def fit(args: argparse.Namespace) -> None:
     heads: dict[str, nn.Module] = {}
     for k in pull:
         torch.manual_seed(0)
-        heads[k] = Branch(net.d, net.cfg.n_heads, 0 if k == "both" else args.layers).cuda()
+        heads[k] = ValueBranch(net.d, net.cfg.n_heads, 0 if k == "both" else args.layers).cuda()
     opts = {k: torch.optim.AdamW(h.parameters(), lr=args.lr, weight_decay=0.01) for k, h in heads.items()}
     rates = [torch.optim.lr_scheduler.LambdaLR(o, lambda s: min(1.0, (s + 1) / 200) * (1 - s / args.steps)) for o in opts.values()]
     best = {k: (float("inf"), 0) for k in pull}
@@ -232,7 +208,7 @@ def fit(args: argparse.Namespace) -> None:
                 feats, _ = net.encode(b)
             t = y[idx.cuda()]
             for k, h in heads.items():
-                z = h(feats, b.pad)
+                z = h(feats, b.pad, True)
                 loss = nn.functional.binary_cross_entropy_with_logits(z, t)
                 ran[k] += float(loss.detach()) * len(z) / (2 * args.pairs_a_step) if s % 10 == 0 else 0.0
                 if pull[k]:
@@ -268,7 +244,7 @@ def read(args: argparse.Namespace, net: Any, heads: dict[str, nn.Module], kept: 
     for k, h in heads.items():
         h.load_state_dict(torch.load(out / f"{k}.pt"))
         h.eval()
-    was = Branch(net.d, net.cfg.n_heads, 0).cuda()
+    was = ValueBranch(net.d, net.cfg.n_heads, 0).cuda()
     was.head.load_state_dict(torch.load(args.both))
     res: dict[str, Any] = {"kept": kept}
     net.half_trunk = False                      # the reads are in full precision, as section 3c's were
@@ -300,6 +276,26 @@ def table(zs: dict[str, np.ndarray], c: Choices, decides: bool) -> dict[str, Any
     return out
 
 
+def graft(args: argparse.Namespace) -> None:
+    """A checkpoint to read: the network of `--state` with the branch of `--branch` as its value."""
+    out = Path(args.out)
+    if out.exists():
+        raise SystemExit(f"{out} exists")
+    state = Path(args.state)
+    old, rec = train.load_net(state)
+    weights = torch.load(args.branch, map_location="cpu")
+    layers = len({k.split(".")[1] for k in weights if k.startswith("layers.")})
+    cfg = {**rec["net"], "value_layers": layers}
+    model = {k: v for k, v in old.state_dict().items() if not k.startswith("value_head.")}
+    model |= {f"value_head.{k}": v for k, v in weights.items()}
+    V2Net(NetConfig.read({**cfg, "card_stem": "", "abil_stem": ""})).load_state_dict(model)      # every key and no other
+    fit_ = {**rec["fit"], "value": {**rec["fit"].get("value", {}), "source": "branch", "served": True}}
+    average.write(out, model, {**{k: rec[k] for k in ("recipe", "counters", "stores")}, "kind": "graft", "net": cfg, "fit": fit_,
+        "grafted_from": {"state": str(state.resolve()), "manifest": train.sha256(state / train.MANIFEST),
+                         "branch": str(Path(args.branch).resolve()), "branch_sha256": train.sha256(Path(args.branch))}})
+    print(train.sha256(out / train.MANIFEST), out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="do", required=True)
@@ -327,8 +323,12 @@ def main() -> int:
     b.add_argument("--lr", type=float, default=3e-4)
     b.add_argument("--read-only", action="store_true", help="read the heads a fit kept in --out")
     b.add_argument("--pull", type=float, default=0.3)
+    c = sub.add_parser("graft")
+    c.add_argument("--state", required=True)
+    c.add_argument("--branch", required=True, help="a branch `fit` kept")
+    c.add_argument("--out", required=True)
     args = ap.parse_args()
-    store_choices(args) if args.do == "store" else fit(args)
+    {"store": store_choices, "fit": fit, "graft": graft}[args.do](args)
     return 0
 
 

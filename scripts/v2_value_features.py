@@ -106,7 +106,7 @@ def main() -> int:
             real = (~b.pad).unsqueeze(-1)
             mean = (feats * real).sum(1) / real.sum(1)
             x[part] = torch.stack([feats[:, 0], mean], 1).float().cpu().numpy()
-            old[part] = net.value(feats).float().cpu().numpy()
+            old[part] = net.value(feats, b.pad).float().cpu().numpy()
         if not np.isfinite(x).all():
             raise SystemExit("a stored vector is not finite in half precision")
         xs.append(x)

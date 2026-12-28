@@ -125,7 +125,7 @@ def test_the_value_heads_gradient_is_clipped_apart():
         t.step()
         value = {id(p) for p in t.net.families()["value"]}
         got[name] = [torch.cat([p.grad.flatten() for p in t.net.parameters()
-                                if p.grad is not None and (id(p) in value) == own]) for own in (False, True)]
+                                if p.grad is not None and (id(p) in value) == own] or [torch.zeros(1)]) for own in (False, True)]
     norms = {k: [float(g.norm()) for g in v] for k, v in got.items()}
     assert norms["one"][0] < 0.9e-3 and norms["apart"] == pytest.approx([1e-3, 1e-3], rel=1e-3)
     assert torch.allclose(got["apart"][0], got["no value"][0], atol=1e-12), "the value loss moves nothing but its head"
@@ -233,7 +233,7 @@ def test_the_outcome_source_steps_on_whole_games_in_order():
     # a game cut for memory is the same step however it is cut
     grads = []
     for chunk in (3, 50):
-        rr = recipe(source="outcome", batch=2, steps=2, chunk=chunk)
+        rr = recipe(source="outcome", batch=2, steps=2, chunk=chunk, value_pull=0.3)
         tt = train.Trainer(small_net().double(), rr, c)
         tt.step()
         grads.append(torch.cat([p.grad.flatten() for p in tt.net.parameters() if p.grad is not None]))
@@ -247,6 +247,27 @@ def test_the_outcome_source_refuses_a_store_without_the_generators_probabilities
         e.mu_logp = None
     with pytest.raises(train.StateError, match="no probability"):
         train.Trainer(small_net(), r, c).step()
+
+
+def test_the_pull_moves_the_value_alone_and_only_over_whole_games():
+    with pytest.raises(ValueError, match="pulled over whole"):
+        recipe(value_pull=0.3)
+    moved = {}
+    for pull in (0.0, 0.3):
+        r = recipe(source="outcome", batch=2, value_pull=pull)
+        t = train.Trainer(small_net().double(), r, corpus(r, teacher=False))
+        assert ("pull" in t.step()) == bool(pull)
+        moved[pull] = {name: [p.grad for p in ps] for name, ps in t.net.families().items()}
+    same = {name: all((a is None and b is None) or (a is not None and b is not None and torch.equal(a, b))
+                      for a, b in zip(moved[0.0][name], moved[0.3][name])) for name in moved[0.0]}
+    assert same == {"leaves": True, "trunk": True, "scorer": True, "value": False, "alloc": True}
+
+
+def test_imitation_can_leave_the_value_to_a_fit_of_its_own():
+    r = recipe(value_coef=0.0, grad_rows_every=1)
+    t = train.Trainer(small_net(), r, corpus(r))
+    assert "value" not in t.step() and t.fit["value"]["served"] is False
+    assert all(p.grad is None for p in t.net.families()["value"])
 
 
 def test_a_recipe_names_a_source_the_trainer_has():

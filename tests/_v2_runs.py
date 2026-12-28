@@ -42,14 +42,14 @@ def tables() -> encode.Tables:
                          {"6263bd32bff0e2ec": 0, "71137e6fc3d17b5a": 1})
 
 
-def small_net(seed: int = 0) -> V2Net:
+def small_net(seed: int = 0, **kw) -> V2Net:
     """A small network. The text tables are not a checkpoint's, so they are
     the same for every seed; the seed makes the weights."""
     g = torch.Generator().manual_seed(99)
     card, abil = torch.randn(3, 12, generator=g), torch.randn(2, 12, generator=g)
     torch.manual_seed(seed)
     cfg = NetConfig(d_model=32, n_heads=4, n_layers=2, d_id=8, d_ptr=16, n_cards=3, d_card_text=12,
-                    n_abil=2, d_abil=12)
+                    n_abil=2, d_abil=12, **kw)
     return V2Net(cfg, card, abil)
 
 

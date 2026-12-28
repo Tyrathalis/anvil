@@ -408,6 +408,24 @@ def value_loss(logit: torch.Tensor, target: torch.Tensor, weight: torch.Tensor,
     return (loss * weight.double()).sum() / constant
 
 
+def value_pull(logit: torch.Tensor, near: torch.Tensor, constant: float) -> torch.Tensor:
+    """The pull that keeps the values of neighbouring choices together: the squared difference of their logits.
+    `near` (B, 2) are the logits of the choice before and the one after, held constant, and NaN where there is none.
+    Each pair is met from both its ends, so the gradient over a game is that of the sum over its pairs of the squared
+    difference, however the game is cut into parts; the figure is twice that sum."""
+    gap = logit.double().unsqueeze(1) - near.detach().double()
+    return torch.where(near.isnan(), 0.0, gap).square().sum() / constant
+
+
+def neighbours(logit: torch.Tensor, chosen: torch.Tensor) -> torch.Tensor:
+    """`value_pull`'s `near` for a seat-game's positions in order: the logits of the asks with more than one answer
+    just before and after each such ask. (T,) -> (T, 2)."""
+    near = torch.full((len(logit), 2), float("nan"), dtype=torch.float64, device=logit.device)
+    at = chosen.nonzero().squeeze(1)
+    near[at[1:], 0], near[at[:-1], 1] = logit.detach()[at[:-1]].double(), logit.detach()[at[1:]].double()
+    return near
+
+
 def entropy(scores: torch.Tensor, open_: torch.Tensor) -> torch.Tensor:
     """Each step's entropy over its open candidates. (S,)."""
     lp = log_policy(scores, open_)

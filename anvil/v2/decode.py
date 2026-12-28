@@ -56,7 +56,7 @@ def act(net: V2Net, encoded: Sequence[Encoded], asks: Sequence[dict[str, Any]], 
     state, ask_out = feats[:, 0], net._ask(feats, b)
     keys = net.key(vectors)
     first = b.opt_first.tolist()
-    value = torch.sigmoid(net.value(feats).double()).tolist()
+    value = torch.sigmoid(net.value(feats, b.pad).double()).tolist()
     alloc = torch.sigmoid(net.allocation(feats, b).double()).tolist()
     n = len(encoded)
     gens = [torch.Generator().manual_seed(int(s) & (2**63 - 1)) for s in seeds] if seeds else []

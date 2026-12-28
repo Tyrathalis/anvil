@@ -331,6 +331,21 @@ def test_the_families_name_every_parameter_once():
     assert set(fam) == {"leaves", "trunk", "scorer", "value", "alloc"}
 
 
+def test_a_state_from_before_the_branch_reads_with_its_old_head():
+    old = small_net(value_layers=0)
+    cfg = {k: v for k, v in old.cfg.to_json().items() if k != "value_layers"}
+    assert NetConfig.read(cfg).value_layers == 0 and NetConfig().value_layers == 2
+    V2Net.from_config(cfg).load_state_dict(old.state_dict())
+    pos = fixture_positions()
+    b = B.collate(encoded(pos), forced(pos))
+    new = small_net()
+    kept = {k: v for k, v in old.state_dict().items() if not k.startswith("value_head.")}
+    assert set(new.load_state_dict(kept, strict=False).missing_keys) == {f"value_head.{k}" for k in new.value_head.state_dict()}
+    new.card_text, new.abil_text = old.card_text, old.abil_text
+    a, z = old(b), new(b)
+    assert torch.equal(a["scores"], z["scores"]) and torch.equal(a["alloc"], z["alloc"]) and not torch.equal(a["value"], z["value"])
+
+
 def _grads(net: V2Net, loss: torch.Tensor) -> dict[str, float]:
     net.zero_grad()
     loss.backward()

@@ -30,7 +30,7 @@ The tokens of a position, in order, are the state's readout, the globals, the as
 - **A number is a candidate built after the trunk** from its value, its distance to each end of the range and the two end flags. A range wider than the registered span of 64 is answered coarse and then fine, and is never cut.
 - **The stop is a learned candidate** at place 0, open only where the contract's `open_picks` says the answer may end. `open_picks` opens an option only where some legal and not excluded answer still holds the picks so far, so a budget with excluded answers has no dead end; a test holds it to a brute force. The fork's `V2Ask.open` states the same rule.
 - **The memory of pick order** is the sum, over the picks taken, of the picked candidate's vector passed through a layer with its place. Two answers that differ only in order give different queries from the second pick on.
-- **Three outputs.** The value head and the allocation head read the state's readout after the trunk's output norm; the allocation head also reads the ask's token. `value_stopgrad` and `alloc_stopgrad` detach a head's input there.
+- **Three outputs.** All read the trunk after its output norm. The value has two transformer layers of its own over every token, and then a head on their readout and their mean (`ValueBranch`; a state from before 12-28 has a head on the readout alone). The allocation head reads the state's readout and the ask's token. `value_stopgrad` and `alloc_stopgrad` detach a head's input there.
 - **Parameter families** are `leaves`, `trunk`, `scorer`, `value` and `alloc`, and a test shows they cover the network. At full size the network has about 43 million parameters beside the frozen text tables.
 
 ## Training

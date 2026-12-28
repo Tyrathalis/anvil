@@ -98,7 +98,10 @@ class Recipe:
     # The constants are the recipe's and never a game's own length (4.4.10).
     constant: float = 64.0           # the policy loss's divisor
     value_constant: float = 64.0     # the value loss's divisor
-    value_coef: float = 1.0
+    value_coef: float = 1.0          # with 0 the value is not computed: its fit is then `scripts/v2_value_branch.py`'s
+    # The weight of the squared difference of the value's logits at neighbouring choices of a seat-game (`sources.
+    # value_pull`). Imitation draws single decisions, which have no neighbour in a batch.
+    value_pull: float = 0.0
     entropy_floor: float = 0.0       # the outcome recipe's hinge: entropy under it is pushed up
     entropy_coef: float = 0.0
     lam: float = 0.97                # the charter, 12-16
@@ -146,6 +149,8 @@ class Recipe:
             raise ValueError("the rate falls from a step to a later one")
         if self.any_order and self.source != "imitation":
             raise ValueError("only a teacher's set is learned in any order")
+        if self.value_pull and (self.source == "imitation" or not self.value_coef):
+            raise ValueError("the value is pulled over whole seat-games, and imitation draws single decisions")
         if self.block_games < 1:
             raise ValueError("a block holds at least one game")
 
@@ -384,7 +389,7 @@ class Trainer:
     def _forward(self, idx: Sequence[int]) -> tuple[B.Batch, dict[str, torch.Tensor]]:
         ex = [self.corpus.examples[i] for i in idx]
         b = B.collate([e.enc for e in ex], [e.steps for e in ex]).to(self.device)
-        return b, self.net(b)
+        return b, self.net(b, value=bool(self.recipe.value_coef))
 
     def _value_target(self, idx: Sequence[int]) -> tuple[torch.Tensor, torch.Tensor]:
         """The value head's own target under imitation: the seat's score, with
@@ -405,8 +410,8 @@ class Trainer:
         direction, weight = S.imitation(out["scores"], b.step_open, b.step_label,
                                         right=b.step_right if r.any_order else None)
         target, vweight = self._value_target(idx)
-        return {"policy": S.policy_loss(out["scores"], direction, weight, r.constant),
-                "value": r.value_coef * S.value_loss(out["value"], target, vweight, r.value_constant),
+        value = {"value": r.value_coef * S.value_loss(out["value"], target, vweight, r.value_constant)} if r.value_coef else {}
+        return {"policy": S.policy_loss(out["scores"], direction, weight, r.constant), **value,
                 "_picks": torch.tensor(float(b.step_label.shape[0])),
                 "_nll": self._nll(out["scores"], b, weight, r.any_order)}
 
@@ -419,8 +424,9 @@ class Trainer:
               else lp.gather(1, b.step_label.unsqueeze(1)).squeeze(1))
         return -(at * weight.gt(0)).sum()
 
-    def _trace(self, track: Track) -> tuple[S.Trace, list[int]]:
-        """V-trace over one seat-game from the current network, with no gradient."""
+    def _trace(self, track: Track) -> tuple[S.Trace, list[int], torch.Tensor]:
+        """V-trace over one seat-game from the current network, with no gradient, and the value's logits beside each
+        choice's (`sources.neighbours`)."""
         r = self.recipe
         idx = list(range(track.first, track.first + track.count))
         values, ratios = [], []
@@ -428,7 +434,7 @@ class Trainer:
             for at in range(0, len(idx), r.chunk):
                 part = idx[at:at + r.chunk]
                 b, out = self._forward(part)
-                values.append(torch.sigmoid(out["value"].double()))
+                values.append(out["value"].double())
                 mu = torch.tensor([m for i in part for m in self._mu(i)], dtype=torch.float64,
                                   device=self.device)
                 ratios.append(S.decision_log_ratio(out["scores"], b.step_open, b.step_label,
@@ -436,8 +442,9 @@ class Trainer:
         acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in idx], device=self.device)
         chosen = torch.tensor([self.corpus.examples[i].chosen for i in idx], device=self.device)
         assert track.score is not None
-        return S.vtrace(torch.cat(values), torch.cat(ratios), acted, track.score, r.lam,
-                        r.rho_clip, r.c_clip, chosen), idx
+        logits = torch.cat(values)
+        return S.vtrace(torch.sigmoid(logits), torch.cat(ratios), acted, track.score, r.lam,
+                        r.rho_clip, r.c_clip, chosen), idx, S.neighbours(logits, chosen)
 
     def _mu(self, i: int) -> list[float]:
         e = self.corpus.examples[i]
@@ -458,7 +465,7 @@ class Trainer:
         order however they are cut for memory."""
         r = self.recipe
         for t in track_idx:
-            trace, idx = self._trace(self.corpus.tracks[t])
+            trace, idx, near = self._trace(self.corpus.tracks[t])
             for at in range(0, len(idx), r.chunk):
                 part = idx[at:at + r.chunk]
                 where = torch.arange(at, at + len(part), device=self.device)
@@ -476,6 +483,8 @@ class Trainer:
                              r.value_constant),
                          "_picks": acted[b.step_pos].sum().float(),
                          "_nll": self._nll(out["scores"], b, acted[b.step_pos].double())}
+                if r.value_pull:
+                    terms["pull"] = r.value_pull * S.value_pull(out["value"], near[where], r.value_constant)
                 if r.entropy_coef:
                     h = S.entropy(out["scores"], b.step_open)
                     short = (r.entropy_floor - h).clamp(min=0.0) * acted[b.step_pos].double()
@@ -581,9 +590,9 @@ class Trainer:
             rec["iteration"] = c["iteration"] + 1
             rec["served"] = rec["decisions"] >= self.recipe.fit_min
         if examples:
-            self.fit.setdefault("value", {"source": self.recipe.source, "decisions": 0})
-            self.fit["value"]["decisions"] += len(examples)
-            self.fit["value"]["served"] = True
+            rec = self.fit.setdefault("value", {"source": self.recipe.source, "decisions": 0})
+            rec["decisions"] += len(examples) if self.recipe.value_coef else 0
+            rec["served"] = rec["decisions"] > 0
 
     # --- an iteration and its state --------------------------------------------------------
 
@@ -659,8 +668,8 @@ class Trainer:
         state = Path(state)
         check_manifest(state)
         rec = json.loads((state / "state.json").read_text())
-        if rec.get("kind") == "average":
-            raise StateError(f"{state} is a weight average: a checkpoint to read, not a state to train from")
+        if rec.get("kind"):
+            raise StateError(f"{state} is {KINDS.get(rec['kind'], rec['kind'])}: a checkpoint to read, not a state to train from")
         if rec["stores"] != json.loads(json.dumps(corpus.reference())):
             raise StateError("the corpus is not the stores this state was written on")
         if net is None:
@@ -690,6 +699,7 @@ class Trainer:
 
 # --- the manifest and the clone ------------------------------------------------------------
 
+KINDS = {"average": "a weight average", "graft": "a graft"}     # a record with a kind has no optimiser's state
 STATE_FILES = ("model.pt", "opt.pt", "state.json")     # what the next iteration reads
 
 
@@ -732,12 +742,12 @@ def check_texts(rec: dict[str, Any]) -> None:
 
 
 def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
-    """The network of a committed iteration or of a weight average, on the CPU, and its state record. The
+    """The network of a committed iteration, a weight average or a graft (`scripts/v2_value_branch.py`), on the CPU, and its state record. The
     files are checked against the manifest first."""
     state = Path(state)
     check_manifest(state, NET_FILES)
     rec = json.loads((state / "state.json").read_text())
-    if rec.get("kind") != "average":
+    if not rec.get("kind"):
         check_manifest(state)
     check_texts(rec)
     net = V2Net.from_config(rec["net"])

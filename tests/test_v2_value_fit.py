@@ -14,6 +14,8 @@ import v2_value_branch as X  # noqa: E402
 import v2_value_features as F  # noqa: E402
 import v2_value_fit as V  # noqa: E402
 
+from anvil.v2.net import ValueBranch  # noqa: E402
+
 
 def test_the_places_are_pairs_of_neighbours_one_from_each_part_and_none_twice():
     for n in (17, 18, 40, 263):
@@ -42,7 +44,7 @@ def test_the_error_takes_a_game_as_one_draw():
 
 def test_a_branch_with_silent_layers_is_the_head_on_both_vectors_and_padding_changes_nothing():
     torch.manual_seed(0)
-    b = X.Branch(32, 4, 2)
+    b = ValueBranch(32, 4, 2)
     feats, pad = torch.randn(3, 9, 32), torch.zeros(3, 9, dtype=torch.bool)
     pad[1, 6:] = True
     moved = feats.clone()
@@ -54,7 +56,7 @@ def test_a_branch_with_silent_layers_is_the_head_on_both_vectors_and_padding_cha
             each.self_attn.out_proj.bias.zero_()        # type: ignore[union-attr]
             each.linear2.weight.zero_()                 # type: ignore[union-attr]
             each.linear2.bias.zero_()                   # type: ignore[union-attr]
-    one = X.Branch(32, 4, 0)
+    one = ValueBranch(32, 4, 0)
     one.head = b.head
     assert torch.allclose(b(feats, pad), one(feats, pad), atol=1e-5)
 
