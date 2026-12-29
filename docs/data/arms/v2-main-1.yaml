@@ -8,15 +8,17 @@
 #   no pull; a batch is refused where the policy moves over 0.06; 512 held-out games are looked at each batch
 #   the cap is 15 loop hours (the user, 12-28), against a forecast of 12
 #   withheld from the network: ability_one, free_cast, name, pile, symbol_one, vote (its fit record)
+# Changed 12-29, before a game of either read was played: batches 16 and 20 were refused (more undone answers than twice
+# the first three batches), so the last five states are iter-0014 to iter-0018 and not 0016 to 0020.
 arm: v2-main-1
 adr: ADR-0144
-verdict_ckpt: v2-main-1/avg-0016-0020
+verdict_ckpt: v2-main-1/avg-0014-0018
 reference_ckpt: v2-rung-46080/iter-0024
 
 reads:
   - id: v2-main-1-block1
     kind: v2-paired
-    ckpt: v2-main-1/avg-0016-0020
+    ckpt: v2-main-1/avg-0014-0018
     ref: v2-rung-46080/iter-0024
     opponent: plain heuristic
     a: []
@@ -29,8 +31,8 @@ reads:
     note: the average of the last five states against v2-rung-floor's games, on the same seeds, every task served, the most likely answer taken
   - id: v2-main-1-block1-last
     kind: v2-paired
-    ckpt: v2-main-1/iter-0020
-    ref: v2-main-1/avg-0016-0020
+    ckpt: v2-main-1/iter-0018
+    ref: v2-main-1/avg-0014-0018
     opponent: plain heuristic
     a: []
     b: []
