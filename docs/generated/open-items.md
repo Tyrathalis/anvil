@@ -10,7 +10,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 | M14 Build 3, the first rung and the calibration | 0 | 19 | 0 |
 | M14 Build 4, the main run | 0 | 7 | 0 |
 | M14 Build 5, the engine source and the source test | 0 | 8 | 0 |
-| Deferred past M14 with a reason | 0 | 0 | 3 |
+| Deferred past M14 with a reason | 0 | 1 | 3 |
 | Housekeeping, in a gap | 0 | 5 | 0 |
 | Before a named arm or change | 0 | 15 | 2 |
 | The upstream worklist | 0 | 3 | 0 |
@@ -129,6 +129,7 @@ Every open, waiting or deferred item of the project, from [open-items.yaml](../d
 
 | Id | Item | Source | State | Note |
 |---|---|---|---|---|
+| `O-241` | Remove the value's pull (`Recipe.value_pull`) from the trainer. | The user, 12-28, on the calibration's third read | open | The pull is off by default and the main run goes without it ([calibration](../design/v2-calibration.md)): at the main run's rates it did no good or did harm. With the weight at 0 it computes no term, so nothing is gained by taking it out earlier. To take out when M14 closes: `sources.value_pull` and `sources.neighbours`, the recipe's field, the trainer's term, their tests, the calibration script's arms and the sentence in contracts 4.4.14. The value branch of `O-229` was itself fitted with the pull, in a script of its own, so that script keeps its copy or is retired with it. A saved state names every field of its recipe, so the removal must still read the states of M14. |
 | `O-018` | The hidden-card target for both players; the belief sampler; ponder-time search. | ADR-0139, v2-scoping table; m13-plan routed table (three rows) | deferred | With Tutor, and after v2's decision on search. **Routed 12-16** ([ADR-0143](../decisions/ADR-0143-m14-charter.md), accepted): deferred past M14, with Tutor; its one M14 decision is `O-075`. |
 | `O-019` | The four-player track. | ADR-0139, v2-scoping table; m13-plan routed table | deferred | It opens by re-measuring the rollout failure rate with ADR-0131's skips in the pin. **Routed 12-16** ([ADR-0143](../decisions/ADR-0143-m14-charter.md), accepted): deferred past M14 - v2 is proven two-player first. |
 | `O-184` | Astra's proposed redesign of v2's records, whole: a tree of procedures with seat-local ids in place of the flat call id; a restoration boundary or staged payment before any payment at resolution; a payment record of payer, units consumed and shards credited; successive target picks; the narrower close after a refusal. | the user, 12-19; Astra's review of version 5's design ([review](../ops/gpt-v5-design-review-2026-12-19.md), which holds the report unedited) | deferred | The user ruled 12-19 that the redesign does not hold version 5 up and is archived for deeper consideration after M14. Version 5 took its cheap parts (the parent link `par`, several asks a cost part, a row for every fault, the conservative merge of alike sources) and declined the rest by name in the review's table. The declined item with a cost to play is the undo beneath a resolving effect: a seat that says yes to a payment at resolution and cannot finish it keeps what it paid, which version 5 counts (`pay_rest_stock`, `pay_failed_unmarked`). It is routed by name at M14's closeout. |
