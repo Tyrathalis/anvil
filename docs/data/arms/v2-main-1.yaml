@@ -1,0 +1,57 @@
+# The main run's first block, 9,600 games (docs/design/m14-plan.md, Build 4). Written 12-28 before its launch, which
+# waits on v2-rung-floor's rule. The block's reads are run after it.
+#
+# The recipe, as the loop registers it (data/training/v2-main-1/loop.json):
+#   start data/training/v2-value-branch/net, the 46,080-game fit with the value's branch; seed base 20300101
+#   20 batches of 480 games: a quarter each as seat 0 and seat 1 against the heuristic, half self-play, answers drawn
+#   one pass a batch, --lr 1e-5 --value-lr 1e-5 --batch 16 --warmup 10 --chunk 256 --clip-apart true, lambda 0.97,
+#   no pull; a batch is refused where the policy moves over 0.06; 512 held-out games are looked at each batch
+#   the cap is 15 loop hours (the user, 12-28), against a forecast of 12
+#   withheld from the network: ability_one, free_cast, name, pile, symbol_one, vote (its fit record)
+arm: v2-main-1
+adr: ADR-0144
+verdict_ckpt: v2-main-1/avg-0016-0020
+reference_ckpt: v2-rung-46080/iter-0024
+
+reads:
+  - id: v2-main-1-block1
+    kind: v2-paired
+    ckpt: v2-main-1/avg-0016-0020
+    ref: v2-rung-46080/iter-0024
+    opponent: plain heuristic
+    a: []
+    b: []
+    expect:
+      games: 5000
+      a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      b_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      pool: cf2ca6ba
+    note: the average of the last five states against v2-rung-floor's games, on the same seeds, every task served, the most likely answer taken
+  - id: v2-main-1-block1-last
+    kind: v2-paired
+    ckpt: v2-main-1/iter-0020
+    ref: v2-main-1/avg-0016-0020
+    opponent: plain heuristic
+    a: []
+    b: []
+    expect:
+      games: 5000
+      a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      b_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
+      pool: cf2ca6ba
+    note: the last state beside the average, for the block's stability
+
+rules:
+  - id: no-gain-shown
+    source: the plan, Build 4 - at the first checkpoint, has the network gained on its own rung
+    read: v2-main-1-block1
+    stat: t
+    max: 2.0
+    then: the block is reported as showing no gain, or a loss at t of -2 or under, and the talk starts from that
+  - id: unstable
+    source: the plan, Build 4 - the last state and the average differ
+    read: v2-main-1-block1-last
+    stat: t
+    abs: true
+    min: 2.0
+    then: the block is reported as unstable, and neither state is chosen after the fact
