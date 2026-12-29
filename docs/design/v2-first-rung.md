@@ -208,6 +208,8 @@ Tasks inside one cast (mode, target, cost, payment) are served together or not a
 
 The whole-game reads are the plan's: 5,000 games against the heuristic, 5,000 on held-out precons, and the value head's calibration. The floor is 0.40. Copying the heuristic exactly would score 0.50.
 
+**The first is read, 12-28:** `v2-rung-46080/iter-0024` scores 0.424 ± 0.007 on fresh seeds, over the floor. The other two are not run.
+
 ## What the labels cannot teach
 
 - **About 1.3% of the heuristic's plays give no label,** because the replay did not match (2.0% in the pilot). The choice of the play itself is kept where the play was legal, made and on the menu (`O-221`).

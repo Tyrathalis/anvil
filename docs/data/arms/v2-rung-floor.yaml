@@ -12,7 +12,7 @@ reads:
     ckpt: v2-rung-46080/iter-0024
     ref: the heuristic
     opponent: plain heuristic
-    a: []
+    a: [data/runs/v2-rung-floor-s0-20261228-200122, data/runs/v2-rung-floor-s1-20261228-213245]
     expect:
       games: 5000
       a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f

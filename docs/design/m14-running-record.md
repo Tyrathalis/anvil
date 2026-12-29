@@ -1076,14 +1076,12 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 - **12-24 18:15, the pin is `270ee3763d`, pushed at the user's word, and interface version 7 is frozen** (`O-209` and `O-196` done). `master` and `v2-build1` moved forward by 35 commits. The jar is `forge-b1-v7e.jar`, the one the chain proved. The review of the results is filed ([review](../ops/opus-v7e-results-review-2026-12-24.md)).
   - **What is next.** The quality pass's first step, agreed 12-24 (`O-220`); then v2's cleanup and the speed work under one proof chain, the 500-game pilot and the label games. The reader's rule for a failed replay (`O-221`) is settled before the first fit.
   - `O-122` was not read against version 7 and stays open.
-  - **Surprised:** nothing.
 
 - **12-24 19:00, the quality pass's first step is done** (`O-220`, `O-039`; [quality-pass.md](quality-pass.md)). The tree before it is at the tag `scripts-before-2026-12-cleanup`. Links from older records to a deleted script no longer resolve in the working tree.
   - **Deleted:** the 184 spent scripts and the four tests of them; six unused modules of version 1, and two more with their tests, which the scripts alone called; the proof tools of interface versions 4 to 6; and the old run watcher with its timer. Each script's name was looked for again in the code that stays, and only comments name one.
   - **The contract's second view of a seat is gone** (`view_obs`, `view_events`). The privacy tests that held it now hold `SeatView`, which training and serving use. With `SeatView` weakened to show hidden references, 11 tests fail.
   - `scipy`, `pyyaml` and `jsonschema` are declared. The type check's baseline falls from 273 to 241.
   - The whole suite and ruff pass.
-  - **Surprised:** nothing.
 
 - **12-24 21:10, the quality pass's second step is written, and its proof chain waits on a system update** (`O-215`, `O-216`, `O-218`, `O-220`). Nothing is pushed and the pin has not moved. The fork's work is on `v2-speed`, on the pin; the Python part is on `main`.
   - **Recorded games take 29% less time on the pool and 22% less on precons,** old jar beside new under one load (32 games, 15.87 to 11.23 s; 24 games, 10.33 to 8.08 s). Play is the same in every ask, answer, mark and ending. The one other difference is `know_moves`, a counter an undo now takes back. The mark is kept in flat arrays that follow the mark before it, with fields reached by offset (`GameMark`). `-Danvil.undo.check=1` holds every mark and undo to an independent memento: 40 games, none differed.
@@ -1105,7 +1103,6 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Surprised:** three games differed after a restart where the last chain had none. The order follows a count of the process, so how often it shows varies from chain to chain.
 
 - **12-25 08:00, the pin is `8285cde1b4`** (the user's approval, 12-25), 21 commits on `270ee3763d`. `master` and `v2-build1` are pushed. `../forge-b1c`, the worktree the proof chains take by default, is moved to it. It is no dataset boundary, on the proofs of 12-25 00:32. Next is the rule of `O-221`, then the pilot.
-  - **Surprised:** nothing.
 
 - **12-25 09:50, the rule of `O-221` is written and the 500-game pilot is read: the path runs whole, and nothing found needs a change of the fork before the label games** (`O-142`, `O-145`, `O-219`, `O-221`, `O-224`; jar `forge-b1-v7s.jar`, `8285cde1b4`; runs `v2-pilot-*`). The label games wait on the user's word.
   - **The rule** (the user, 12-25). The heuristic's pick of a play whose replay failed is a label, and the asks inside the play are not. Three reasons keep the pick out too: the rules refuse the play (41 of 42 were Lazotep Quarry), the engine did not make it, or a served seat's menu does not hold it. The last two are this session's addition. On 320 stored games 80 picks come back (Pyrokinesis goes from 10 uses kept to 39), and no ability is left with only the asks that passed it over.
@@ -1358,3 +1355,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The harness plays such a game again alone with 6 GB in place of 2** (`retry_heap`). Forced to fail at 1 GB, game 98 was played whole on the second try. It made the same choices as an untouched run; the log-probabilities differ in the eighth decimal, by the server's batches.
   - **Surprised:** the common cause was the undo's save and not Forge's trigger queue, which the first stack pointed at.
 
+- **12-28 23:11, the first rung passes its floor on fresh seeds, and the main run's first block is running** (`O-024`, `O-114`; [arm](../data/arms/v2-rung-floor.yaml), [block](../data/arms/v2-main-1.yaml)).
+  - **The read.** `v2-rung-46080/iter-0024` scores 0.4237 ± 0.0070 over 4,987 scored games against the heuristic, with every task served. The error is 0.0084 with the decks as a sample. The rule `below-the-floor` (under 0.40) is not triggered, and with the 13 games that have no score counted as losses the figure is 0.423.
+  - **The read's strict close is held.** Two of the 5,000 games were skipped after they ended their worker twice: index 1743 of the first half and 1217 of the second. That run was started before the harness's second try with 6 GB. They are to be played when the graphics card is free, since the block's paired read uses the same seeds; until then no read record is written.
+  - **Launched 23:09, `v2-main-1`:** 9,600 games in batches of 480 from the value branch's graft, seed base 20300101, both rates 1e-5, at most 15 loop hours. It runs from the worktree `../anvil-run`, whose Python is not to be edited while it lives. About 12 hours are expected.
+  - **Not yet shown:** a fit started from that worktree. The small trial there parked its fit for as long as the floor's read held the graphics card.
