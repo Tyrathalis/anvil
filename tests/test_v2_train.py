@@ -240,6 +240,75 @@ def test_the_outcome_source_steps_on_whole_games_in_order():
     assert torch.allclose(grads[0], grads[1], atol=1e-10)
 
 
+def test_an_iteration_of_the_outcome_learns_from_each_game_once(tmp_path):
+    r = recipe(source="outcome", batch=3, steps=99)
+    c = corpus(r, teacher=False)
+    t = train.Trainer(small_net(), r, c)
+    want = train.deal(r.salt, 0, t._tracks, 3)
+    assert sorted(i for part in want for i in part) == t._tracks and [len(p) for p in want] == [3, 3]
+    assert want != train.deal(r.salt, 1, t._tracks, 3) and want != train.deal(r.salt + 1, 0, t._tracks, 3)
+    state = t.iterate(tmp_path)
+    met = [json.loads(ln) for ln in (state / train.MET).read_text().splitlines()]
+    order = [(c.tracks[i].key, c.tracks[i].seat) for part in want for i in part]
+    assert [(m["game"], m["seat"]) for m in met] == order and t.counters["step"] == 2
+    # the first step's games are read by the network the iteration began with
+    fresh = train.Trainer(small_net(), r, c)
+    fresh._trace(c.tracks[want[0][0]])
+    row = fresh.met[0]
+    assert {k: v for k, v in met[0].items() if k != "step"} == pytest.approx({k: v for k, v in row.items() if k != "step"})
+    assert row["against"] == "stock" and 0 < row["value"] < 1 and row["ratio_sq"] >= row["kl"] ** 2
+    for _ in range(2):
+        t.step()
+    with pytest.raises(train.StateError, match="each of its games once"):
+        t.step()
+
+
+def test_the_outcome_learns_from_an_answer_the_engine_undid():
+    r = recipe(source="outcome", batch=2)
+    c = corpus(r, n=1, teacher=False)
+    undone = [e for e in c.examples if not e.stood]
+    assert undone and all(e.by == "model" for e in undone) and any(r.learns(e.by, e.weightless, e.drawn) for e in undone)
+    t = train.Trainer(small_net(), r, c)
+    drew = sum(len(e.steps) for i in t._tracks for e in c.examples[c.tracks[i].first:c.tracks[i].first + c.tracks[i].count]
+               if t.learns(e))
+    assert t.step()["picks"] == drew
+
+
+def test_the_value_heads_rate_is_its_own(tmp_path):
+    r = recipe(source="outcome", batch=2, lr=1e-3, value_lr=1e-5, warmup=2)
+    c = corpus(r, teacher=False)
+    start = {k: v.clone() for k, v in small_net().state_dict().items()}
+    t = train.Trainer(small_net(), r, c)
+    t.step()                                                # Adam's first step moves a weight by about the rate
+    value = {id(p) for p in t.net.families()["value"]}
+    moved = {own: max(float((p.detach() - start[k]).abs().max()) for k, p in t.net.named_parameters() if (id(p) in value) == own)
+             for own in (True, False)}
+    assert moved[True] == pytest.approx(5e-6, rel=0.05) and moved[False] == pytest.approx(5e-4, rel=0.05)
+    held = [p for g in t.opt.param_groups for p in g["params"]]
+    assert len(held) == len({id(p) for p in held}) == len(list(t.net.parameters()))
+    state = t.iterate(tmp_path)
+    back = train.Trainer.load(state, c, net=small_net(1))
+    assert back.heights == [1e-3, 1e-5] and len(back.opt.param_groups) == 2
+
+
+def test_an_outcome_run_goes_on_to_games_it_has_not_read(tmp_path):
+    r = recipe(source="outcome", batch=6)
+    def games(name: str, tables_=None) -> train.Corpus:
+        return train.Corpus.from_frames(frames(teacher=False), tables_ or tables(), r, ref={"run": name})
+    a, b = games("a"), games("b")
+    one = train.Trainer(small_net(), r, a).iterate(tmp_path / "run")
+    two = train.Trainer.load(one, b, net=small_net()).iterate(tmp_path / "run")
+    assert [s["run"] for s in state_record(two)["stores"]] == ["a", "b"]
+    three = train.Trainer.load(two, b, net=small_net())          # the stores of its last iteration are still its own
+    assert [s["run"] for s in three.state_record()["stores"]] == ["a", "b"]
+    with pytest.raises(train.StateError, match="not the stores"):
+        train.Trainer.load(two, a, net=small_net())             # an old store is not learned from again
+    with pytest.raises(train.StateError, match="not the stores"):
+        train.Trainer.load(one, games("c", encode.Tables({}, {})), net=small_net())       # nor one encoded otherwise
+    mean = average.average([one, two], tmp_path / "mean")
+    assert [s["run"] for s in state_record(mean)["stores"]] == ["a", "b"]
+
+
 def test_the_outcome_source_refuses_a_store_without_the_generators_probabilities():
     r = recipe(source="outcome", batch=2)
     c = corpus(r, teacher=False)
@@ -385,9 +454,9 @@ def _clone_proof(tmp_path, device: str, source: str = "imitation"):
     new = train.clone(taken, tmp_path / "new", salt=r.salt + 1)
     assert same_state(new, taken) and state_record(new)["recipe"]["salt"] == r.salt + 1
     d = train.Trainer.load(new, c, device, net=small_net(1))
-    pool = d._decisions if source == "imitation" else d._tracks
-    drawn = [train.sample(tr.recipe.salt, 2, k, pool, tr.recipe.batch) for tr in (b, d) for k in range(r.steps)]
-    assert drawn[:r.steps] != drawn[r.steps:], "a new salt drew the same positions"
+    drawn = [[train.sample(tr.recipe.salt, 2, k, tr._decisions, tr.recipe.batch) for k in range(r.steps)] if source == "imitation"
+             else train.deal(tr.recipe.salt, 2, tr._tracks, tr.recipe.batch) for tr in (b, d)]
+    assert drawn[0] != drawn[1], "a new salt drew the same positions"
     d_on = d.iterate(tmp_path / "new")
     assert not same_state(d_on, went_on), "a clone with a new salt fitted the same network"
     assert state_record(d_on)["counters"]["step"] == state_record(went_on)["counters"]["step"]
@@ -547,7 +616,8 @@ def test_a_run_starts_from_a_network_with_its_own_optimiser_and_the_tasks_its_re
     mean = average.average(states, tmp_path / "mean")
     for s in (*states, mean):
         got = state_record(s)
-        assert {t for t, f in got["fit"].items() if not f["served"]} == {kept} and got["guards"] == t.guards
+        # a task met only in the main run, which no read has spoken for, is withheld as well
+        assert {t for t, f in got["fit"].items() if f["served"]} == {*others, "value"} and got["guards"] == t.guards
 
 
 def test_a_task_no_read_spoke_for_is_not_played_by_a_started_run():

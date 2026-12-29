@@ -1331,3 +1331,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The start step is built:** `Trainer.start`, `--start-from`, `--read`, `--own-approval`. It ran on the trial games.
   - **Drills are on the schedule** for Build 5 (`O-240`, the user), with the forks of M7 on the item.
   - **Surprised:** at a rate of 1e-4 the value goes from 0.438 to about 0.50 on new games in two passes, with the pull or without. The main run would have done the same to it. The first rerun of the noise read died on a shadowed name and was started again.
+
+- **12-28 17:15, the outcome's trainer learns from every answer drawn, reads each game once, and gives the value a rate of its own** (`O-237` done, part of `O-238`; the user approved both, the loop and a short trial of it). The 5 commits of the calibration are pushed (`7800928c`).
+  - **The record keeps the model's undone answers with their mark.** A teacher's are still no labels. Contracts 4.4 and interface point 16 say so.
+  - **An iteration is one pass over new games.** The next one refuses a store the run has read, and the state names them all.
+  - **A forced ask is out of the outcome's corpus,** and so is the heuristic's seat. On the fixture the policy's first step is the same to the last digit without them, and a third fewer positions are read.
+  - **The pull stays off** (the user asked about a smaller one or automatic scaling, 12-28): the value's harm came from its rate, the fix there was enough, and a weight between none and one that showed no gain has nothing to aim at. The switch stays, and the value on unseen games is watched each iteration.

@@ -84,10 +84,6 @@ def _game(row: store.Row, game: int) -> tuple[list[Seat], Counter]:
         if read.score is None or why:
             left[f"seat void: {why}"] += 1
             continue
-        unstood = [p.unstood for p in read.positions]
-        for p in read.positions:                    # the record leaves out what did not stand: here it is kept
-            if p.answered_by == S.MODEL:
-                p.unstood = None
         rec = S.game_record(frame, read, _ENC.limits.span)
         rows = []
         try:
@@ -100,7 +96,7 @@ def _game(row: store.Row, game: int) -> tuple[list[Seat], Counter]:
                     at = next((1 + i for i, o in enumerate(d.pos.ask["opts"]) if o["id"].get("lit") == "pass"), -1)
                     if at < 0:
                         left["priority without a pass"] += 1
-                rows.append(Choice(_ENC.encode(d.pos), d.steps, d.pos.task or "", mine, unstood[d.index] is None,
+                rows.append(Choice(_ENC.encode(d.pos), d.steps, d.pos.task or "", mine, d.stood,
                                    -1 if at < 0 else int(d.steps[0].label != at), at,
                                    float(sum(d.mu_logp)) if mine and d.mu_logp else float("nan")))
         except OverLimit:
@@ -344,10 +340,7 @@ def noise_read(a: argparse.Namespace) -> None:
 
 
 def pull(a: argparse.Namespace) -> None:
-    seats, net = [s for s in seats_of(a)], network(a.state, True)
-    for s in seats:
-        s.choices = [c for c in s.choices if c.stood]
-    seats = [s for s in seats if s.choices]
+    seats, net = [s for s in seats_of(a) if s.choices], network(a.state, True)
     arms = [tuple(float(x) for x in arm.split(",")) for arm in a.arms]
     heads = {(f, k): copy.deepcopy(net.value_head).train() for f in (0, 1) for k in range(len(arms))}
     opts = {k: torch.optim.AdamW(h.parameters(), lr=arms[k[1]][2]) for k, h in heads.items()}

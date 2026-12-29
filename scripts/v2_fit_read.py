@@ -42,8 +42,9 @@ def main() -> int:
     if seen:
         ap.error(f"the fit was trained on {sorted(seen)}")
     recipe = train.Recipe(**rec["recipe"])
-    # Every fit is read on the same steps: a set's in the view's order, whatever order it was learned in.
-    held = stream.Stream(a.store, Tables.load(net.cfg.card_stem, net.cfg.abil_stem), replace(recipe, any_order=False), games=a.games,
+    # Every state is read on the same steps, the teacher's answers with a set in the view's order, whatever it learned from.
+    held = stream.Stream(a.store, Tables.load(net.cfg.card_stem, net.cfg.abil_stem),
+                         replace(recipe, source="imitation", any_order=False, value_pull=0.0), games=a.games,
                          workers=a.workers, asks=True)
     reads, value, games = taskread.read(net.to(a.device), held.whole(), recipe.span, a.batch)
     held.close()

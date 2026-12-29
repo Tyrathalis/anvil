@@ -295,6 +295,7 @@ The teacher's labels for the new asks are Build 1's sixth item: a recorded heuri
    - **Built so** (`Position.paying`). Each payment on the chain gives its last step's `need`, nearest first, and the encoder writes them under `ask.paying.<depth>`.
 16. **The decision record is built from what stood** (`O-193`). It reads each action's, call's and attempt's outcome (point 10), leaves the answers of what did not stand out of imitation, policy, value, advantage and importance ratios while keeping the events they caused, counts `fault` rows before it drops answerless rows, reports a game's share of fallbacks and handovers, and states which games give an outcome (a `loop:probe` cap gives none, ADR-0147).
    - **Built so** (`Position.unstood`, `GameRecord.counts`). The first mark that closes an ask without its standing names it: `undo`, `rollback`, `redo` (the attempts before the re-ask, with the asks of the calls made inside them; a `dead_end` redo takes nothing back) or `drop:<why>`, and `open` names the asks of an action no mark closed before the frame ended. An answer that did not stand is no pending answer of a later ask.
+   - **The model's own undone answers are back in the record since 12-28** (`Decision.stood`, `O-237`): the outcome learns from every answer drawn ([contracts](v2-contracts.md), 4.4). A teacher's are left out as before.
 
 ### The bar, written before any of it is built
 

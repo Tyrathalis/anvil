@@ -28,12 +28,15 @@ The decision record (4.4.1) is what every source reads: a seat's game as
 open at each. A fault, a forced ask, a handover and a coverage answer have
 weight zero in every source (4.4.12).
 
-The record is built from what stood (interface version 6, point 16; `O-193`).
-An ask whose action was undone or rolled back, whose call a `redo` closed, or
-that a `drop` marks inside an action that stood is no decision of the record:
-its answer is in no source's imitation, policy, value, advantage or ratio,
-and the game the trace reads is the game as it stood. The events such an ask
-caused stay in the history the view gives later asks. The record counts the
+A teacher's answer is in the record only if it stood (interface version 6,
+point 16; `O-193`): one whose action was undone or rolled back, whose call a
+`redo` closed, or that a `drop` marks inside an action that stood is no label.
+**The model's own answers are all in it,** the undone ones with their mark
+(`Decision.stood`; `O-237`). Only plays and payments can fail, so a record
+without the failed ones would push the policy by what it leaves out. An
+undone answer has the advantage of what came of it, about the same position
+again, and no penalty. The events such an ask caused stay in the history the
+view gives later asks. The record counts the
 seat's rows by who answered them, the `fault` rows before an answerless one
 is dropped, and what did not stand by its mark (`GameRecord.counts`); it gives
 the seat's share of fallbacks (fault rows) and of handovers, and says whether
@@ -90,6 +93,10 @@ class Decision:
     def weightless(self) -> bool:
         return (self.by not in (MODEL,) + TEACHERS or not self.pos.decision
                 or self.pos.unlearned is not None)
+
+    @property
+    def stood(self) -> bool:
+        return self.pos.stood
 
     @property
     def on_policy_draw(self) -> bool:
@@ -178,9 +185,9 @@ def game_record(frame: Frame, game: SeatGame, span: int, salt: int | None = None
                 counts["choices"] += 1
                 counts[f"choice_by:{by}"] += 1
         if not pos.stood:
-            # An answer the engine did not keep: no decision of the record (point 16).
             counts[f"unstood:{pos.unstood}"] += 1
-            continue
+            if by != MODEL:                         # what the engine undid is no label (point 16)
+                continue
         if by is None or pos.answer is None or "ans" not in pos.answer:
             # A stopped game's open ask, or a fault that applied no answer the ask could hold:
             # neither is a row a source learns from.

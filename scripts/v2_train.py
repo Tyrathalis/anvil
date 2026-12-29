@@ -120,11 +120,8 @@ def fit(args: argparse.Namespace, run: Path, state: Path | None, recipe: train.R
     if recipe.source == "imitation":
         corpus = stream.Stream(args.store, tables, recipe, Limits(span=recipe.span), args.games, args.workers)
         print(f"corpus: {len(corpus.rows)} games, read from disk by {args.workers} workers", flush=True)
-    elif len(args.store) > 1:
-        print("the outcome source reads one store", file=sys.stderr)
-        return 2
     else:
-        corpus = train.Corpus.from_run(args.store[0], tables, recipe, Limits(span=recipe.span), args.games)
+        corpus = stream.gather(args.store, tables, recipe, Limits(span=recipe.span), args.games, args.workers)
         print(f"corpus: {len(corpus.tracks)} seat-games, {len(corpus.examples)} positions, "
               f"skipped {dict(corpus.skipped)}, {time.monotonic() - start:.0f} s", flush=True)
     if state is not None:

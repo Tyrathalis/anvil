@@ -424,7 +424,7 @@ def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
         rec = S.game_record(frame, game, span=64)
         assert rec.seat == seat and rec.end_kind == game.outcome.kind and rec.score == game.score
         answered = [p for p in game.positions if p.answer is not None and "ans" in p.answer]
-        assert [d.pos for d in rec.decisions] == [p for p in answered if p.stood]
+        assert [d.pos for d in rec.decisions] == [p for p in answered if p.stood or p.answered_by == "model"]
         assert len(answered) == len(game.positions) - (1 if seat == 0 else 0)     # the fault with no answer
         assert [d.index for d in rec.decisions] == sorted(d.index for d in rec.decisions)
         for key in ("source", "game", "seed", "fork_commit", "pool", "answerer", "interface", "store_schema"):
@@ -439,10 +439,10 @@ def test_the_decision_record_holds_each_ask_its_picks_and_its_provenance():
                 assert d.mu_logp is None
 
 
-def test_the_record_is_built_from_what_stood():
-    """Interface version 6, point 16 (`O-193`): an ask of an undone or rolled-back action, of a call a `redo`
-    closed, or of an attempt a `drop` marks is no decision of the record, and the record counts it by its
-    mark; the fault rows are counted before the answerless one is dropped."""
+def test_the_record_keeps_a_models_undone_answers_and_no_other_seats():
+    """Interface version 6, point 16 (`O-193`), as `O-237` left it: an ask of an undone or rolled-back action, of a
+    call a `redo` closed, or of an attempt a `drop` marks is counted by its mark. It is a decision only where the
+    model answered it, with its mark kept; the fault rows are counted before the answerless one is dropped."""
     frame = _frame()
     want = {0: {4: "undo", 5: "undo", 6: "undo", 7: "undo", 16: "redo", 17: "redo", 18: "redo", 19: "redo",
                 20: "redo", 31: "undo", 32: "undo", 36: "drop:activation_refused"},
@@ -451,7 +451,12 @@ def test_the_record_is_built_from_what_stood():
         game = store.read_seat(frame, seat)
         assert {p.s: p.unstood for p in game.positions if not p.stood} == want[seat]
         rec = S.game_record(frame, game, span=64)
-        assert not any(d.pos.s in want[seat] for d in rec.decisions)
+        by = {p.s: p.answered_by for p in game.positions}
+        undone = [d for d in rec.decisions if not d.stood]
+        assert {d.pos.s for d in undone} == {s for s in want[seat] if by[s] == "model"}
+        assert all(d.by == "model" and d.mu_logp for d in undone)
+        mine = any(by[s] == "model" for s in want[seat])
+        assert bool(undone) == mine and (seat == 1 or mine), "the fixture's first seat has a model's undone answers"
         unstood = {k[len("unstood:"):]: n for k, n in rec.counts.items() if k.startswith("unstood:")}
         assert unstood == dict(collections.Counter(want[seat].values()))
         assert rec.counts["rows"] == len(game.positions)
@@ -486,7 +491,7 @@ def test_a_redo_takes_back_the_asks_of_the_calls_made_inside_its_call():
     base = _unstood(frame)
     assert _unstood(refused) == {**base, 26: "redo", 27: "redo"}
     rec = S.game_record(refused, store.read_seat(refused, 0), span=64)
-    assert not any(d.pos.s in (26, 27) for d in rec.decisions)
+    assert not any(d.stood for d in rec.decisions if d.pos.s in (26, 27))
     # the ask after the redo is given neither answer as one that stands
     later = next(p for p in store.read_seat(refused, 0).positions if p.s == 28)
     assert len(later.pending) == len(next(p for p in store.read_seat(frame, 0).positions if p.s == 28).pending) - 2
@@ -512,7 +517,7 @@ def test_an_action_open_at_the_games_end_did_not_stand():
     assert 38 not in base       # the last ask is a pass of an action no mark closes
     assert _unstood(cut) == {**base, 33: "open", 34: "open", 35: "open", 37: "open"}
     rec = S.game_record(cut, store.read_seat(cut, 0), span=64)
-    assert rec.counts["unstood:open"] == 4 and not any(d.pos.s in (33, 34, 35, 37) for d in rec.decisions)
+    assert rec.counts["unstood:open"] == 4 and not any(d.stood for d in rec.decisions if d.pos.s in (33, 34, 35, 37))
 
 
 def test_a_cap_made_by_probes_gives_no_outcome_and_a_won_game_does():
@@ -545,6 +550,8 @@ def test_changing_what_did_not_stand_leaves_every_kept_target_unchanged():
             rec = S.game_record(fr, store.read_seat(fr, seat), span=64)
             enc = encode.Encoder(tables)
             for d in rec.decisions:
+                if not d.stood:
+                    continue
                 e = enc.encode(d.pos) if d.observed else None
                 out.append((seat, d.pos.s, d.by, json.dumps(d.applied, sort_keys=True), d.mu_logp,
                             json.dumps(d.pos.pending, sort_keys=True),

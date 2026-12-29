@@ -11,7 +11,7 @@ import sys
 import pytest
 
 from anvil.v2 import contract as C
-from anvil.v2 import encode, store, train
+from anvil.v2 import encode, store, stream, train
 from anvil.v2.check import (
     answers,
     bar,
@@ -505,8 +505,8 @@ def test_a_corpus_leaves_a_bad_game_out_whole_and_says_so(tmp_path):
     run = _v2_runs.write_worker(tmp_path / "run", "24", enumerate([_bad_game(), frame()]))
     with pytest.raises(C.Refusal):
         list(store.read_game(next(store.frames(run))))
-    recipe = train.Recipe()
-    c = train.Corpus.from_run(run, tables(), recipe)
+    recipe = train.Recipe(source="outcome")
+    c = stream.gather([run], tables(), recipe)
     alone = train.Corpus.from_frames(list(store.frames(run))[1:], tables(), recipe)
     assert [k for k, _ in c.refused] == ["run/24/0"] and len(c.examples) == len(alone.examples) and c.skipped == alone.skipped
     (run / "workers/24/v2.zst").write_bytes(b"x" * 10)

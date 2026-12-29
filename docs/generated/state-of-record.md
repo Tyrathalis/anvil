@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-237` The outcome source drops the model's answers that did not stand, and only plays and payments can fail, so the learning may lean towards passing. On 996 stored games 3.9% of plays and 7.7% of payment answers were undone and dropped, and no pass was. A play that is dropped takes its share of the policy's gradient with it, so even a constant advantage pushes that play down. To read on the calibration's sampled games before any update: the push on play against pass, and on payment, with a constant advantage over all the answers drawn and over those that stood, beside the real signal. A large shift reopens which answers the outcome learns from. No penalty for an undo is added meanwhile. **Read 12-28** ([calibration](docs/design/v2-calibration.md)): the filter's own part is +0.0063 ± 0.0026 a game towards playing, against a signal of +0.044. By the rule written before the read, the outcome is to learn from every answer drawn. It waits on the user's word. Source: Astra's review of the value branch, 12-28 ([review](../ops/gpt-value-branch-review-2026-12-28.md), finding 1).
+Nothing waits on the user.
 
 The registry holds 114 open and 8 deferred items beside these; they are in [open-items.md](open-items.md) by destination.

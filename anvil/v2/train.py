@@ -8,7 +8,9 @@ is changing the recipe.
 **Nothing here draws from a random stream that is not a function of the
 recipe's salt and the run's counters.** The positions of step `k` of iteration
 `i` are `sample(salt, i, k)`, or, where imitation reads its games from disk
-(`anvil.v2.stream`), the next ones from the place the state holds. A run's state is therefore its files and its
+(`anvil.v2.stream`), the next ones from the place the state holds, or, under
+the outcome, the `k`th part of `deal(salt, i)`: an iteration is one pass over
+its games. A run's state is therefore its files and its
 counters, and a clone with the same salt continues identically because it has
 nothing else to carry.
 
@@ -35,7 +37,7 @@ import os
 import shutil
 import time
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
 
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
 SOURCES = ("imitation", "outcome")
 MANIFEST = "manifest.json"
 LINEAGE = "lineage.json"
+MET = "met.jsonl"             # the outcome's games as the network read them before it learned from them
 
 
 class StateError(ValueError):
@@ -90,7 +93,8 @@ class Recipe:
     # The sampling unit and the batch's shape. Imitation samples decisions;
     # the outcome samples whole seat-games and reads each in order.
     batch: int = 64
-    steps: int = 100                 # steps an iteration
+    # Imitation's steps an iteration. An iteration of the outcome is one pass over its games, each learned from once.
+    steps: int = 100
     chunk: int = 64                  # positions a forward pass
     # Imitation runs the trunk in half precision on a GPU: the scorer and the loss are in full precision, and so is
     # every pass of the outcome source, which compares its probabilities with the served ones.
@@ -112,6 +116,7 @@ class Recipe:
     max_fallback_share: float = 0.05
     max_handover_share: float = 0.05
     lr: float = 3e-4
+    value_lr: float = 0.0            # the value head's own rate, on the same schedule; with 0 it is `lr`
     warmup: int = 100                # steps of linear warm-up
     # The rate falls in a line from its height at step `cool_from` to zero at step `cool_to`; with both 0 it is held.
     cool_from: int = 0
@@ -182,6 +187,7 @@ class Example:
     mu_logp: list[float] | None
     drawn: bool = True               # a model's answer was sampled at temperature 1, so its ratio is one
     chosen: bool = True              # the ask had more than one answer: the trace advances on it
+    stood: bool = True               # the engine kept the answer
     s: int = -1                      # the frame's count of the ask, which with the game and the seat names it
 
 
@@ -196,6 +202,7 @@ class Track:
     end: str
     first: int
     count: int
+    against: str = ""                # who answered for the other seat
 
 
 @dataclass
@@ -214,19 +221,27 @@ class Corpus:
         registered limit is counted and its seat-game is left out whole, since
         a trace with a hole is not the game's. With `learned_only` the asks
         the recipe's source learns from are encoded and no other, and a
-        position over a limit is left out alone: imitation reads no trace."""
+        position over a limit is left out alone: imitation reads no trace. The
+        outcome takes only the model's seats and only their asks with more than
+        one answer: the trace runs over those alone, and a forced ask's value
+        is nobody's baseline."""
         for game in store.read_game(frame, recipe.max_history):
             rec = S.game_record(frame, game, recipe.span, recipe.salt if recipe.any_order else None)
             for k, n in rec.counts.items():
                 if k.startswith(("unstood:", "unlearned:")):
-                    self.skipped[k] += n                # in no source: it did not stand, or it gives no label
+                    self.skipped[k] += n        # it gives no label; the outcome learns from a model's that did not stand
             void = rec.outcome_void(recipe.max_fallback_share, recipe.max_handover_share)
             if void is not None:
                 self.skipped[f"outcome_void:{void}"] += 1
+            if recipe.source == "outcome" and not any(recipe.learns(d.by, d.weightless, d.on_policy_draw) for d in rec.decisions):
+                self.skipped["seat_not_the_models"] += 1
+                continue
             rows: list[Example] = []
             try:
                 for d in rec.decisions:
                     if learned_only and not recipe.learns(d.by, d.weightless, d.on_policy_draw):
+                        continue
+                    if recipe.source == "outcome" and not d.pos.decision:
                         continue
                     if not d.observed:
                         self.skipped["no_observation"] += 1
@@ -241,14 +256,14 @@ class Corpus:
                         continue
                     rows.append(Example(enc, d.steps, ask, d.pos.task,
                                         len(self.tracks), d.by, d.weightless, d.mu_logp,
-                                        d.on_policy_draw, d.pos.decision, d.pos.s))
+                                        d.on_policy_draw, d.pos.decision, d.stood, d.pos.s))
                     if d.by == S.MODEL and not d.weightless and not d.on_policy_draw:
                         self.skipped["not_drawn_at_temperature_one"] += 1
             except OverLimit:
                 self.skipped["seat_game_over_limit"] += 1
                 continue
             self.tracks.append(Track(rec.key, rec.seat, rec.score if void is None else None, rec.end_kind,
-                                     len(self.examples), len(rows)))
+                                     len(self.examples), len(rows), str(rec.provenance["answerers"][1 - rec.seat])))
             self.examples.extend(rows)
 
     def take(self, frame: store.Frame, encoder: Encoder, recipe: Recipe, learned_only: bool = False) -> None:
@@ -277,14 +292,26 @@ class Corpus:
         return corpus
 
     @classmethod
-    def from_run(cls, run: str | Path, tables: Tables, recipe: Recipe,
-                 limits: Limits | None = None, games: int | None = None) -> "Corpus":
-        """The corpus of a run directory. A game that does not read is in `refused` and in no source."""
-        refused: list[tuple[str, str]] = []
-        corpus = cls.from_frames(store.frames(run, games, refused), tables, recipe, limits,
-                                 store_reference(run, games))
-        corpus.refused = refused + corpus.refused
-        return corpus
+    def of_row(cls, row: store.Row, encoder: Encoder, recipe: Recipe, learned_only: bool = False) -> "Corpus":
+        """One game of a store as a corpus of its own. One that does not read is in `refused`."""
+        game = cls()
+        try:
+            frame = store.read_row(row)
+        except store.UNREADABLE as e:
+            game.refused.append((row.key, f"{type(e).__name__}: {e}"))
+            return game
+        game.take(frame, encoder, recipe, learned_only)
+        return game
+
+    def join(self, game: "Corpus") -> None:
+        """Add another corpus's examples after this one's, and what it left out."""
+        at, first = len(self.tracks), len(self.examples)
+        self.tracks += [replace(t, first=t.first + first) for t in game.tracks]
+        for e in game.examples:
+            e.track += at
+        self.examples += game.examples
+        self.skipped += game.skipped
+        self.refused += game.refused
 
     def reference(self) -> list[dict[str, Any]]:
         return self.stores
@@ -338,6 +365,13 @@ def sample(salt: int, iteration: int, step: int, pool: Sequence[int], k: int) ->
     return [pool[i] for i in rng.choice(len(pool), size=k, replace=False)]
 
 
+def deal(salt: int, iteration: int, pool: Sequence[int], k: int) -> list[list[int]]:
+    """The members of `pool`, each once, in an order the salt and the iteration give, in parts of about `k` that differ
+    in size by one at most."""
+    order = np.random.default_rng([int(salt), int(iteration)]).permutation(np.asarray(pool, int))
+    return [part.tolist() for part in np.array_split(order, max(1, round(len(order) / k)))]
+
+
 class Trainer:
     def __init__(self, net: V2Net, recipe: Recipe, corpus: "Corpus | Stream", device: str | torch.device = "cpu"):
         self.net = net.to(device)
@@ -354,7 +388,14 @@ class Trainer:
         self.net.value_stopgrad = recipe.value_stopgrad
         self.net.alloc_stopgrad = recipe.alloc_stopgrad
         self.net.half_trunk = recipe.half_trunk and recipe.source == "imitation"
-        self.opt = torch.optim.AdamW(self.net.parameters(), lr=recipe.lr, weight_decay=recipe.weight_decay)
+        # one group for the network, or one for all but the value head and one for it, each with its height
+        params = list(self.net.parameters())
+        own = {id(p) for p in self.net.families()["value"]} if recipe.value_lr else set()
+        groups = [([p for p in params if id(p) not in own], recipe.lr)]
+        if own:
+            groups.append(([p for p in params if id(p) in own], recipe.value_lr))
+        self.heights = [height for _, height in groups]
+        self.opt = torch.optim.AdamW([{"params": ps} for ps, _ in groups], lr=recipe.lr, weight_decay=recipe.weight_decay)
         self.counters: dict[str, Any] = {"iteration": 0, "step": 0, "examples": 0, "picks": 0, "wall": 0.0}
         self.fit: dict[str, dict[str, Any]] = {}
         # What holds the run: `approval` is the held-out read that says what tasks it may play (`start`).
@@ -362,6 +403,9 @@ class Trainer:
         self.lineage: list[dict[str, Any]] = []     # the clones behind this run, oldest first
         self.rows: list[dict[str, Any]] = []       # gradient-norm rows since the last save
         self.log: list[dict[str, Any]] = []
+        self.met: list[dict[str, Any]] = []        # the outcome's games as the network met them, since the last save
+        self.past: list[dict[str, Any]] = []       # the stores of the iterations before this corpus's
+        self._dealt: list[list[int]] | None = None      # the outcome's seat-games of this iteration still to be read
         self._decisions: list[int] = []
         self._tracks: list[int] = []
         if not isinstance(corpus, Corpus):         # a stream encodes what imitation learns from and nothing else
@@ -379,11 +423,25 @@ class Trainer:
     # --- the schedule ------------------------------------------------------------------
 
     def lr_at(self, step: int) -> float:
+        return self.recipe.lr * self.height_at(step)
+
+    def height_at(self, step: int) -> float:
+        """The schedule: the share of its height a rate has at a step."""
         r = self.recipe
         height = min(1.0, (step + 1) / max(1, r.warmup))
         if r.cool_to:
             height *= min(1.0, max(0.0, (r.cool_to - step) / (r.cool_to - r.cool_from)))
-        return r.lr * height
+        return height
+
+    def steps(self) -> int:
+        """The steps of an iteration that begins now."""
+        return self.recipe.steps if self.recipe.source == "imitation" else len(self._deal())
+
+    def _deal(self) -> list[list[int]]:
+        r = self.recipe
+        if self._dealt is None:
+            self._dealt = deal(r.salt, self.counters["iteration"], self._tracks, r.batch)
+        return self._dealt
 
     # --- one step's terms ----------------------------------------------------------------
 
@@ -443,8 +501,23 @@ class Trainer:
         acted = torch.tensor([self.learns(self.corpus.examples[i]) for i in idx], device=self.device)
         chosen = torch.tensor([self.corpus.examples[i].chosen for i in idx], device=self.device)
         assert track.score is not None
-        return S.vtrace(torch.sigmoid(logits), ratios, acted, track.score, r.lam,
-                        r.rho_clip, r.c_clip, chosen), idx, S.neighbours(logits, chosen)
+        trace = S.vtrace(torch.sigmoid(logits), ratios, acted, track.score, r.lam, r.rho_clip, r.c_clip, chosen)
+        self._meet(track, idx, logits, ratios, trace.advantage, acted & chosen, chosen)
+        return trace, idx, S.neighbours(logits, chosen)
+
+    def _meet(self, track: Track, idx: list[int], logits: torch.Tensor, ratios: torch.Tensor, advantage: torch.Tensor,
+              drew: torch.Tensor, chosen: torch.Tensor) -> None:
+        """Note how the network reads a seat-game it has not yet learned from: the value over its choices against the
+        result, how far the policy has moved from the one that played it, by the draws themselves, and `gain`, the
+        advantages times the moves summed. To first order its mean is what the move adds to a game's score."""
+        v, moved = logits[chosen], ratios[drew]
+        self.met.append({
+            "iteration": self.counters["iteration"], "step": self.counters["step"], "game": track.key, "seat": track.seat,
+            "against": track.against, "score": track.score, "choices": int(chosen.sum()), "drawn": int(drew.sum()),
+            "value": float(torch.sigmoid(v).mean()),
+            "value_ce": float((torch.nn.functional.softplus(v) - track.score * v).mean()),
+            "undone": sum(not self.corpus.examples[i].stood for i in idx), "gain": float((advantage[drew] * moved).sum()),
+            "kl": float(-moved.mean()), "ratio_sq": float(moved.square().mean())})
 
     def _mu(self, i: int) -> list[float]:
         e = self.corpus.examples[i]
@@ -498,7 +571,10 @@ class Trainer:
             idx = (sample(r.salt, iteration, step, self._decisions, r.batch) if isinstance(self.corpus, Corpus)
                    else self.corpus.draw(r.batch))
             return idx, (self.imitation_terms(part) for part in self.by_length(idx))
-        idx = sample(r.salt, iteration, step, self._tracks, r.batch)
+        dealt = self._deal()
+        if not dealt:
+            raise StateError("the iteration has read each of its games once")
+        idx = dealt.pop(0)
         return idx, self.outcome_terms(idx)
 
     # --- a step --------------------------------------------------------------------------
@@ -506,8 +582,8 @@ class Trainer:
     def step(self) -> dict[str, float]:
         r, c = self.recipe, self.counters
         self.net.train()
-        for g in self.opt.param_groups:
-            g["lr"] = self.lr_at(c["step"])
+        for g, height in zip(self.opt.param_groups, self.heights):
+            g["lr"] = height * self.height_at(c["step"])
         self.opt.zero_grad(set_to_none=True)
         idx, parts = self.terms(c["iteration"], c["step"])
         want_rows = bool(r.grad_rows_every) and c["step"] % r.grad_rows_every == 0
@@ -603,11 +679,12 @@ class Trainer:
         seconds it held the fit up, which are no part of the wall time (`parking.Gate.wait`)."""
         start = time.monotonic()
         waited = 0.0
-        for _ in range(self.recipe.steps):
+        for _ in range(self.steps()):
             if wait is not None:
                 waited += wait(self)
             self.step()
         self.counters["iteration"] += 1
+        self._dealt = None
         self.counters["wall"] += time.monotonic() - start - waited
         return self.save(run)
 
@@ -635,7 +712,7 @@ class Trainer:
                 "counters": self.counters,
                 "schedule": {"kind": "linear_warmup", "step": self.counters["step"],
                              "lr_next": self.lr_at(self.counters["step"])},
-                "fit": self.fit, "guards": self.guards, "stores": self.corpus.reference()}
+                "fit": self.fit, "guards": self.guards, "stores": self.past + self.corpus.reference()}
 
     def save(self, run: str | Path) -> Path:
         """Write iteration `counters.iteration`'s whole state; the manifest goes last."""
@@ -654,12 +731,14 @@ class Trainer:
         with open(tmp / "steps.jsonl", "w") as f:
             for row in self.log:
                 f.write(json.dumps(row) + "\n")
+        if self.recipe.source != "imitation":
+            (tmp / MET).write_text("".join(json.dumps(row) + "\n" for row in self.met))
         (tmp / LINEAGE).write_text(json.dumps(self.lineage, indent=1))
         write_manifest(tmp)
         if final.exists():
             raise StateError(f"{final} is already written; a committed iteration is never rewritten")
         os.replace(tmp, final)
-        self.rows, self.log = [], []
+        self.rows, self.log, self.met = [], [], []
         return final
 
     @classmethod
@@ -683,14 +762,15 @@ class Trainer:
     def load(cls, state: str | Path, corpus: "Corpus | Stream", device: str | torch.device = "cpu",
              net: V2Net | None = None) -> "Trainer":
         """Restore a trainer from a committed iteration. The corpus must be the
-        stores the state names, in their order."""
+        stores the state names, in their order. The outcome may also go on to
+        stores the run has not read, encoded alike: the state then names the
+        old ones and the new."""
         state = Path(state)
         check_manifest(state)
         rec = json.loads((state / "state.json").read_text())
         if rec.get("kind"):
             raise StateError(f"{state} is {KINDS.get(rec['kind'], rec['kind'])}: a checkpoint to read, not a state to train from")
-        if rec["stores"] != json.loads(json.dumps(corpus.reference())):
-            raise StateError("the corpus is not the stores this state was written on")
+        past = stores_before(rec, json.loads(json.dumps(corpus.reference())))
         if net is None:
             net = V2Net.from_config(rec["net"])
         try:
@@ -706,6 +786,7 @@ class Trainer:
         # count lands there, and the next state's file differs from the
         # uninterrupted run's though every number in it is equal (`O-044`).
         self.opt.load_state_dict(opt_state)
+        self.past = past
         self.counters = rec["counters"]
         self.fit = rec["fit"]
         self.guards = rec["guards"]
@@ -714,6 +795,20 @@ class Trainer:
         if (state / LINEAGE).exists():
             self.lineage = json.loads((state / LINEAGE).read_text())
         return self
+
+
+def stores_before(rec: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stores of a state's record that come before the ones a trainer is given to go on with."""
+    have = rec["stores"]
+    if have == given:
+        return []
+    if rec["recipe"]["source"] != "imitation":
+        if have[-len(given):] == given:
+            return have[:-len(given)]
+        if not {s["run"] for s in have} & {s["run"] for s in given} \
+                and all(s["encoding"] == have[-1]["encoding"] for s in given):
+            return have
+    raise StateError("the corpus is not the stores this state was written on")
 
 
 # --- the manifest and the clone ------------------------------------------------------------

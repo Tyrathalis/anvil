@@ -65,19 +65,33 @@ def _read(row: store.Row) -> train.Corpus:
 
 
 def read(row: store.Row, encoder: Encoder, recipe: train.Recipe, asks: bool = False) -> train.Corpus:
-    """One game's examples for imitation, as a corpus of its own. Their asks are left out but where `asks` wants
+    """One game's examples, as a corpus of its own. Their asks are left out but where `asks` wants
     them: a step reads the arrays, and a menu in words is a large part of what a worker would send."""
-    game = train.Corpus()
-    try:
-        frame = store.read_row(row)
-    except store.UNREADABLE as e:
-        game.refused.append((row.key, f"{type(e).__name__}: {e}"))
-        return game
-    game.take(frame, encoder, recipe, learned_only=True)
+    game = train.Corpus.of_row(row, encoder, recipe, learned_only=recipe.source == "imitation")
     if not asks:
         for e in game.examples:
             e.ask = {}
     return game
+
+
+def gather(runs: Sequence[str | Path], tables: Tables, recipe: train.Recipe, limits: Limits | None = None,
+           games: int | None = None, workers: int = 0) -> train.Corpus:
+    """The runs' games in memory, whole and in order, as the outcome reads them; `games` is each run's first ones. A
+    game that does not read is in `refused` and in no source."""
+    limits = limits or Limits(span=recipe.span)
+    rows = [r for run in runs for r in store.rows(run)[:games]]
+    corpus = train.Corpus()
+    if workers:
+        with ProcessPoolExecutor(workers, multiprocessing.get_context("spawn"), _begin, (tables, limits, recipe, False)) as pool:
+            for game in pool.map(_read, rows, chunksize=2):
+                corpus.join(game)
+    else:
+        encoder = Encoder(tables, limits)
+        for row in rows:
+            corpus.join(read(row, encoder, recipe))
+    corpus.stores = [{**train.store_reference(run, games), "games": len(store.rows(run)[:games]),
+                      "encoding": train.encoding_reference(tables, limits, recipe)} for run in runs]
+    return corpus
 
 
 def budget(paths: Sequence[Path], games: int | None) -> list[store.Row]:
@@ -251,4 +265,4 @@ def company(games: Sequence[str]) -> float:
     return sum(m * (m - 1) for m in n.values()) / len(games)
 
 
-__all__ = ["Stream", "company", "read"]
+__all__ = ["Stream", "company", "gather", "read"]

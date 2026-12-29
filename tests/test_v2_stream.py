@@ -67,7 +67,7 @@ def losses(net, examples: list[train.Example]) -> list[float]:
 
 def test_a_pass_meets_every_example_once_with_the_loss_the_reader_in_memory_gives(run):
     r = recipe(block_games=3)
-    memory = train.Corpus.from_run(run, tables(), r)
+    memory = stream.gather([run], tables(), r)
     learned = [e for e in memory.examples if r.learns(e.by, e.weightless, e.drawn)]
     net = small_net().double().eval()
     want = {(memory.tracks[e.track].key, memory.tracks[e.track].seat, e.s): (x, memory.tracks[e.track].score, e.task)
@@ -81,12 +81,12 @@ def test_a_pass_meets_every_example_once_with_the_loss_the_reader_in_memory_give
         for key, e, got in zip(ident(s), examples, losses(net, examples)):
             (loss, score, task) = want[key]
             assert got == pytest.approx(loss, rel=1e-9) and s.tracks[e.track].score == score and e.task == task
-    assert len(s.met) == 7 and s.skipped == memory.skipped - Counter(no_observation=memory.skipped["no_observation"])
+    assert len(s.met) == 7 and s.skipped == memory.skipped
 
 
 def test_the_trainers_terms_are_the_same_on_a_streams_batch_and_on_the_same_examples_in_memory(run):
     r = recipe(block_games=3, chunk=8)
-    memory = train.Corpus.from_run(run, tables(), r)
+    memory = stream.gather([run], tables(), r)
     at = {(memory.tracks[e.track].key, memory.tracks[e.track].seat, e.s): i for i, e in enumerate(memory.examples)}
     s = stream.Stream(run, tables(), r, workers=0)
     a, b = (train.Trainer(small_net().double(), r, c) for c in (s, memory))
@@ -212,6 +212,17 @@ def test_a_bad_game_is_counted_once_and_passed_over(tmp_path):
         stream.Stream(empty, tables(), recipe(), workers=0).draw(1)
 
 
+def test_workers_gather_the_games_one_process_does_and_each_run_keeps_its_place(run):
+    r = recipe(source="outcome", batch=2)
+    alone, pooled = (stream.gather([run, run], tables(), r, workers=n) for n in (0, 2))
+    assert [(t.key, t.seat, t.first, t.count) for t in alone.tracks] == [(t.key, t.seat, t.first, t.count) for t in pooled.tracks]
+    assert alone.stores == pooled.stores and alone.skipped == pooled.skipped and alone.refused == pooled.refused
+    assert all((x.enc.leaf_tok == y.enc.leaf_tok).all() and x.mu_logp == y.mu_logp and x.track == y.track
+               for x, y in zip(alone.examples, pooled.examples, strict=True))
+    for i, t in enumerate(alone.tracks):
+        assert all(e.track == i for e in alone.examples[t.first:t.first + t.count])
+
+
 def test_the_outcome_source_is_not_streamed_and_draws_as_it_did(run):
     with pytest.raises(ValueError, match="in memory"):
         stream.Stream(run, tables(), recipe(source="outcome"), workers=0)
@@ -220,21 +231,21 @@ def test_the_outcome_source_is_not_streamed_and_draws_as_it_did(run):
     c = corpus(r, teacher=False)
     assert (len(c.examples), len(c.tracks), dict(c.skipped)) == PINNED["corpus"]
     t = train.Trainer(small_net(value_layers=0).double(), r, c)        # the figures are the old value head's
-    assert [train.sample(r.salt, 0, k, t._tracks, 2) for k in range(3)] == PINNED["tracks"]
+    assert train.deal(r.salt, 0, t._tracks, 2)[:3] == PINNED["tracks"]
     rows = [t.step() for _ in range(3)]
     assert [row["picks"] for row in rows] == PINNED["picks"]
     assert [row["nll"] for row in rows] == pytest.approx(PINNED["nll"], rel=1e-6)
     assert [row["value"] for row in rows] == pytest.approx(PINNED["value"], rel=1e-6)
 
 
-# computed by the code before the stream (main at 3865f98); the losses anew 12-26, when the trunk's start changed and nothing else
+# computed 12-28, when the model's undone answers came into the record, its forced asks left it and an iteration became one pass
 PINNED: dict[str, Any] = {
-    "corpus": (186, 12, {"unstood:undo": 36, "unstood:redo": 30, "unstood:drop:activation_refused": 6,
-                         "unlearned:trunc:closed_whole": 6, "no_observation": 24, "unstood:rollback": 6,
-                         "unlearned:replay_failed:illegal": 6, "unlearned:reads_hidden": 6}),
-    "tracks": [[8, 6], [4, 8], [6, 2]], "picks": [46.0, 46.0, 46.0],
-    "nll": [40.258567905800305, 40.73371440681787, 39.809551258590275],
-    "value": [4.113505177698638, 4.135840877516311, 4.153076074558696]}
+    "corpus": (192, 6, {"unstood:undo": 36, "unstood:redo": 30, "unstood:drop:activation_refused": 6,
+                         "unlearned:trunc:closed_whole": 6, "unstood:rollback": 6, "unlearned:replay_failed:illegal": 6,
+                         "unlearned:reads_hidden": 6, "seat_not_the_models": 6}),
+    "tracks": [[3, 2], [5, 4], [0, 1]], "picks": [72.0, 72.0, 72.0],
+    "nll": [65.47847902157048, 66.16713734267977, 64.94019919731895],
+    "value": [5.4840867716786255, 5.490587985446024, 5.534898738721349]}
 
 
 def test_company_counts_an_examples_own_game_beside_it():
