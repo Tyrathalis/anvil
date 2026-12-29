@@ -1360,3 +1360,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The read's strict close is held.** Two of the 5,000 games were skipped after they ended their worker twice: index 1743 of the first half and 1217 of the second. That run was started before the harness's second try with 6 GB. They are to be played when the graphics card is free, since the block's paired read uses the same seeds; until then no read record is written.
   - **Launched 23:09, `v2-main-1`:** 9,600 games in batches of 480 from the value branch's graft, seed base 20300101, both rates 1e-5, at most 15 loop hours. It runs from the worktree `../anvil-run`, whose Python is not to be edited while it lives. About 12 hours are expected.
   - **Not yet shown:** a fit started from that worktree. The small trial there parked its fit for as long as the floor's read held the graphics card.
+
+- **12-29 10:50, the main run's first block is played, and its refusals are traced to the option listing** (`O-243`, `O-098`; [block](../data/arms/v2-main-1.yaml)).
+  - **The run.** `v2-main-1` closed at 10:42, rc 0: 9,600 games in 20 batches and 11.6 loop hours, no game skipped. 18 batches were accepted. Batches 16 and 20 were refused by the guard on undone answers (0.042 and 0.047 against a limit of 0.041).
+  - **In its own play, answers drawn,** it scored 0.420 against the heuristic over batches 1 to 5 and 0.508 over 15 to 18, on about 240 games a batch and new seeds each. That is no verdict. The policy's `gain` was near zero from batch 10 on, but for batch 19.
+  - **The reads are running** (`v2-main-1-reads`, 10:42). The last five accepted states are `iter-0014` to `iter-0018`, so the average is `avg-0014-0018`; the arm's file was changed before a game was played. The chain first plays the floor's two skipped games.
+  - **The refusals are the old model's vetoes again,** and most are plays that cannot be paid, offered because the mana test had given up on the board. The counts are in `O-243`.
+  - **The user, 12-29:** no price on a refusal; make the mana test more accurate; the guard on undone answers reports and stops nothing. The guard is changed in `anvil/v2/loop.py`.
+  - **Surprised:** `undone` was first told to the user as the model taking its own plays back. It is the engine refusing them.

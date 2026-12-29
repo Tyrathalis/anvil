@@ -21,9 +21,10 @@ answers the engine undid. For the state the batch made: how far its policy moved
 A look at the held-out slice (`watch`) says task by task where it agrees less with the teacher than the first state
 did. The outcome is to move it away from the teacher, so the look is printed and stops nothing.
 
-**The guards** (`refusals`) are on the policy's move in one batch, on its entropy against the first batches', and on the
-share of answers undone against theirs. A state's score against the heuristic that falls four of its errors under the
-mean of the batches before it ends the loop, since the fault is then in a state already accepted.
+**The guards** (`refusals`) are on the policy's move in one batch and on its entropy against the first batches'. A
+state's score against the heuristic that falls four of its errors under the mean of the batches before it ends the
+loop, since the fault is then in a state already accepted. The share of answers undone is printed and stops nothing:
+a play the engine refuses costs the seat nothing, and most are plays its listing should not have offered (`O-243`).
 """
 
 from __future__ import annotations
@@ -139,10 +140,9 @@ def refusals(row: dict[str, Any], accepted: Sequence[dict[str, Any]], max_kl: fl
     """Why the state a batch made is not taken, or nothing."""
     why = [] if row["kl"] <= max_kl else [f"the policy moved {row['kl']:.4f} in one batch, over {max_kl}"]
     if len(accepted) >= FIRST:
-        for key, low, high in (("entropy", 0.5, 2.0), ("undone", 0.0, 2.0)):
-            base = statistics.median(r[key] for r in accepted[:FIRST])
-            if not low * base <= row[key] <= high * base:
-                why.append(f"{key} is {row[key]:.4f}, where the first batches had {base:.4f}")
+        base = statistics.median(r["entropy"] for r in accepted[:FIRST])
+        if not 0.5 * base <= row["entropy"] <= 2 * base:
+            why.append(f"entropy is {row['entropy']:.4f}, where the first batches had {base:.4f}")
     return why
 
 

@@ -122,7 +122,7 @@ def test_the_guards_read_the_first_batches_and_the_score_before():
     assert loop.refusals(row, before, 0.06) == [] and loop.refusals({**row, "entropy": 0.01}, before[:2], 0.06) == []
     assert "moved" in loop.refusals({**row, "kl": 0.07}, [], 0.06)[0]
     assert "entropy" in loop.refusals({**row, "entropy": 0.07}, before, 0.06)[0]
-    assert "undone" in loop.refusals({**row, "undone": 0.05}, before, 0.06)[0]
+    assert loop.refusals({**row, "undone": 0.5}, before, 0.06) == []      # it is printed and stops nothing (O-243)
     assert loop.collapsed(row, before) is None
     assert loop.collapsed({**row, "heuristic": {"score": [0.30, 0.03]}}, before) is not None
     assert loop.collapsed({**row, "heuristic": {"score": [0.30, 0.03]}}, before[:2]) is None
