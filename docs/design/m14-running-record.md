@@ -1337,3 +1337,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **An iteration is one pass over new games.** The next one refuses a store the run has read, and the state names them all.
   - **A forced ask is out of the outcome's corpus,** and so is the heuristic's seat. On the fixture the policy's first step is the same to the last digit without them, and a third fewer positions are read.
   - **The pull stays off** (the user asked about a smaller one or automatic scaling, 12-28): the value's harm came from its rate, the fix there was enough, and a weight between none and one that showed no gain has nothing to aim at. The switch stays, and the value on unseen games is watched each iteration.
+
+- **12-28 18:25, the policy's rate for the main run is 1e-5, and the loop is built and not yet run on the engine** (`O-098`, `O-238`; [v2-calibration.md](v2-calibration.md), the policy's rate, with its rule).
+  - **Three passes over the calibration's 1,000 games,** 17 minutes each. 3e-5 moves the policy 0.0535 in a pass, where the rule allows 0.02; 1e-4 loses 15 tasks.
+  - **The loop** is `anvil/v2/loop.py` and `scripts/v2_loop.py`: a batch of 480 games through one queue, one pass, a look at a held-out slice, a line in the ledger, guards that set a state aside, and a restart from the disk.
+  - **Left before the main run:** a small run of the loop on the engine, its supervised trial, supervision (`O-029` to `O-033`), and the 5,000-game reads. The box is free for a system update first (the user).
+  - **Surprised:** the figure meant to show learning on unseen games was biased by the value's own error, and its impossible size at 1e-4 gave it away.
+

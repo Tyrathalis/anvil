@@ -509,14 +509,15 @@ class Trainer:
               drew: torch.Tensor, chosen: torch.Tensor) -> None:
         """Note how the network reads a seat-game it has not yet learned from: the value over its choices against the
         result, how far the policy has moved from the one that played it, by the draws themselves, and `gain`, the
-        advantages times the moves summed. To first order its mean is what the move adds to a game's score."""
+        advantages times the ratios less one, summed. To first order its mean is what the move adds to a game's score,
+        and a ratio less one has mean zero over the draws, so a value that reads high or low adds nothing to it."""
         v, moved = logits[chosen], ratios[drew]
         self.met.append({
             "iteration": self.counters["iteration"], "step": self.counters["step"], "game": track.key, "seat": track.seat,
             "against": track.against, "score": track.score, "choices": int(chosen.sum()), "drawn": int(drew.sum()),
             "value": float(torch.sigmoid(v).mean()),
             "value_ce": float((torch.nn.functional.softplus(v) - track.score * v).mean()),
-            "undone": sum(not self.corpus.examples[i].stood for i in idx), "gain": float((advantage[drew] * moved).sum()),
+            "undone": sum(not self.corpus.examples[i].stood for i in idx), "gain": float((advantage[drew] * moved.expm1()).sum()),
             "kl": float(-moved.mean()), "ratio_sq": float(moved.square().mean())})
 
     def _mu(self, i: int) -> list[float]:

@@ -75,3 +75,15 @@ Three runs start from the same state and take one pass over the same 1,000 games
 - **`gain` is printed and decides nothing.** It is the advantages times the policy's moves, summed over a game. To first order it is what the move adds to a game's score, and on 750 games it will hardly leave its noise.
 - If 1e-5 fails, a smaller rate is tried.
 
+**Read 12-28: by the rule the policy's rate is 1e-5.**
+
+| Policy rate | Moved, last quarter | Tasks slipped | Priority, agreement (0.969 at the start) | Value's cross-entropy, heuristic and self-play |
+|---|---|---|---|---|
+| 1e-5 | 0.0050 | none | 0.967 | 0.456 and 0.427 |
+| 3e-5 | 0.0535 | none | 0.941 | 0.463 and 0.432 |
+| 1e-4 | 1.37 | 15 of those it plays | 0.744 | 0.619 and 0.572 |
+
+- **3e-5 fails on the move alone,** and 1e-4 fails on all three. At 1e-4 the network has lost much of what the first rung taught it in 94 steps.
+- **At 1e-5 the held-out value reads 0.399 against 0.397 at the start.**
+- **`gain` as printed in these passes is void.** It multiplied the advantages by the log of the ratio, whose mean under the draws is minus the divergence, so a value that reads high makes it positive by itself. It read 2.4 a game at 1e-4, more than a game is worth. It now uses the ratio less one, which has mean zero. Whether the move at 1e-5 is in the right direction is therefore not known from these passes.
+

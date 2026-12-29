@@ -263,6 +263,18 @@ def test_an_iteration_of_the_outcome_learns_from_each_game_once(tmp_path):
         t.step()
 
 
+def test_a_values_error_adds_no_gain():
+    """A ratio less one has mean zero over the draws of the policy that made them, whatever the policy is now."""
+    r = recipe(source="outcome", batch=2)
+    t = train.Trainer(small_net(), r, corpus(r, n=1, teacher=False))
+    g = torch.Generator().manual_seed(0)
+    old, new = (torch.log_softmax(torch.randn(6, generator=g, dtype=torch.float64), 0) for _ in range(2))
+    draws = torch.multinomial(old.exp(), 200000, replacement=True, generator=g)
+    ones = torch.ones(len(draws), dtype=torch.bool)
+    t._meet(t.corpus.tracks[0], [], torch.zeros(len(draws)), (new - old)[draws], torch.full((len(draws),), -0.2), ones, ones)
+    assert abs(t.met[0]["gain"]) / len(draws) < 0.005 and t.met[0]["kl"] > 0.1
+
+
 def test_the_outcome_learns_from_an_answer_the_engine_undid():
     r = recipe(source="outcome", batch=2)
     c = corpus(r, n=1, teacher=False)
