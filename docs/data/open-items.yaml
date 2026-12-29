@@ -1091,7 +1091,7 @@ items:
     source: "The first rung's two looks at play, 12-26 and 12-27 ([record](docs/design/m14-running-record.md), 12-27 06:00)"
     destination: m14-build3
     state: open
-    note: "One game in each 1,000, twice each on a fresh worker: seed -3787564161131504072 (seat 1, state `v2-rung-11520/iter-0024`) and seed -4956798247927264315 (seat 0, `v2-rung-11520-r2/iter-0024`). Neither is traced. A heap dump on the second tells whether the game, its frames or the undo's marks hold the memory. A third game of the kind, 12-28, out of memory twice: index 485 of `v2-loop-trial`, seed 4486893118356968841."
+    note: "One game in each 1,000, twice each on a fresh worker: seed -3787564161131504072 (seat 1, state `v2-rung-11520/iter-0024`) and seed -4956798247927264315 (seat 0, `v2-rung-11520-r2/iter-0024`). Neither is traced. A heap dump on the second tells whether the game, its frames or the undo's marks hold the memory. A third game of the kind, 12-28, out of memory twice: index 485 of `v2-loop-trial`, seed 4486893118356968841. **Traced 12-28, two causes** ([record](docs/design/m14-running-record.md), 12-28 21:00). (1) A turn with many sacrifices: each `CostSacrifice` keeps copies of the whole battlefield and graveyard until the turn ends, 21,000 card copies in game 98, and up to three undo marks each save them. It sits at the edge of 2 GB and plays whole in 6. (2) Counters by the million: the mark saves a multiset one entry a counter, and Bristly Bill doubles them each turn. **Handled 12-28:** the harness plays a game again, alone, with 6 GB, which cures the first cause. The second is still skipped after two tries. The engine's part is `O-242`."
   - id: O-235
     item: More learning signal per game for the main run, from two brainstorms.
     source: "The user, 12-27; [Astra](docs/ops/gpt-signal-brainstorm-2026-12-27.md), [Neon](docs/ops/neon-signal-brainstorm-2026-12-27.md)"
@@ -1134,3 +1134,9 @@ items:
     destination: after-m14
     state: open
     note: "The pull is off by default and the main run goes without it ([calibration](docs/design/v2-calibration.md)): at the main run's rates it did no good or did harm. With the weight at 0 it computes no term, so nothing is gained by taking it out earlier. To take out when M14 closes: `sources.value_pull` and `sources.neighbours`, the recipe's field, the trainer's term, their tests, the calibration script's arms and the sentence in contracts 4.4.14. The value branch of `O-229` was itself fitted with the pull, in a script of its own, so that script keeps its copy or is retired with it. A saved state names every field of its recipe, so the removal must still read the states of M14."
+  - id: O-242
+    item: "The undo's mark saves counters one by one, and a sacrifice cost keeps its copies of the board all turn: both fill a worker's memory."
+    source: "The out-of-memory games traced at the user's request, 12-28 (`O-234`)"
+    destination: m14-build3
+    state: open
+    note: "Two changes in the fork, for its next pin and not while a run plays on this one. (1) `GameMark` and `GameMemento` save a multiset as its elements and their counts; six million counters are then one entry. It changes no play. (2) A paid sacrifice cost drops its `CardZoneTable`, or the copies in it, once the payment is over; whether anything reads it later is to be found first. Forge also fires one trigger event a counter, so a game that doubles counters each turn slows by itself; that is upstream's. Repros: index 485 of `v2-loop-trial` (seed 4486893118356968841) and index 98 of `v2-rung-play-11520-r2-s0` (seed -4956798247927264315). Each pin move is proven by ADR-0025."

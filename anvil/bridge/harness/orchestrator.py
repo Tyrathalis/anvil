@@ -239,6 +239,16 @@ def _find_jar() -> Path:
     return jars[-1]
 
 
+RETRY_HEAP_GB = 6
+
+
+def retry_heap(heap: str) -> str:
+    """The memory of a worker that plays a game again after the game ended its first one. A turn in which many tokens
+    are sacrificed keeps a copy of the battlefield for each, and passes 2 GB in about one game in 1,000 (`O-234`)."""
+    gb = {"g": 1.0, "m": 1 / 1024}.get(heap[-1:].lower())
+    return heap if gb is None or float(heap[:-1]) * gb >= RETRY_HEAP_GB else f"{RETRY_HEAP_GB}g"
+
+
 class Run:
     def __init__(self, run_dir: Path):
         # Resolve: workers run with cwd=FORGE_GUI_DIR, so every path handed to
@@ -313,7 +323,8 @@ class Run:
             )
         return jar
 
-    def launch_worker(self, span: tuple[int, int], inv: int) -> subprocess.Popen:
+    def launch_worker(self, span: tuple[int, int], inv: int, heap: str | None = None) -> subprocess.Popen:
+        """`heap` raises the manifest's memory for this worker alone (a second try at a game, `retry_heap`)."""
         jar = self._verify_jar()
         m = self.manifest
         wdir = self.workers_dir / f"inv-{inv:04d}"
@@ -329,7 +340,7 @@ class Run:
         cmd += [
             "java",
             f"-Xms{m['heap']}",
-            f"-Xmx{m['heap']}",
+            f"-Xmx{heap or m['heap']}",
             *m["jvm_opts"],
             *extra,
             "-jar",
@@ -681,7 +692,9 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
                 break
             span = pending[j].pop(0)
             r = runs[j]
-            active.append((r.launch_worker(span, invs[j]), span, j))
+            again = span[0] in crash_counts[j]
+            heap = retry_heap(r.manifest["heap"]) if again else None
+            active.append((r.launch_worker(span, invs[j], heap), span, j))
             n_addr = len(bridge_addrs(r.manifest))
             print(
                 f"[harness]{_tag(j)} inv-{invs[j]:04d} <- games [{span[0]},{span[0] + span[1]})"
@@ -733,6 +746,10 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
                     f"twice -> SKIPPED (free engine-bug repro; see skips.json)"
                 )
                 todo = todo[1:]
+            elif first in crash_counts[j] and len(todo) > 1:
+                # the second try is the game's alone, so that its larger memory is held no longer than it plays
+                pending[j].insert(0, (todo[1], todo[-1] - todo[1] + 1))
+                todo = todo[:1]
             if todo:
                 pending[j].insert(0, (todo[0], todo[-1] - todo[0] + 1))
                 print(f"[harness]{_tag(j)} inv rc={rc}; re-queueing [{todo[0]},{todo[-1] + 1})")

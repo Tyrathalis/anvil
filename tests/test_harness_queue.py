@@ -38,7 +38,7 @@ def fake_workers(monkeypatch):
     high-water mark of live workers per run and overall."""
     seen = {"live": [], "by_run": {}, "peak": 0, "peak_by_run": {}, "order": []}
 
-    def launch_worker(self, span, inv):
+    def launch_worker(self, span, inv, heap=None):
         wdir = self.workers_dir / f"inv-{inv:04d}"
         wdir.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen([sys.executable, "-c", WORKER, str(wdir / "games.jsonl"),
@@ -234,7 +234,7 @@ def test_group_voids_a_clock_draw_under_a_gpu_yield_and_leaves_the_rest(tmp_path
     a = orc.Run(a.dir)
     worker = WORKER.replace('"status": "won", "ms": 1', '"status": "draw" if i % 2 else "won", "draw_clock": bool(i % 2), "ms": 1')
 
-    def launch_worker(self, span, inv):
+    def launch_worker(self, span, inv, heap=None):
         wdir = self.workers_dir / f"inv-{inv:04d}"
         wdir.mkdir(parents=True, exist_ok=True)
         return subprocess.Popen([sys.executable, "-c", worker, str(wdir / "games.jsonl"),
@@ -260,6 +260,32 @@ def test_group_voids_a_clock_draw_under_a_gpu_yield_and_leaves_the_rest(tmp_path
     assert [rows[i]["status"] for i in range(4)] == ["won", orc.YIELD_DRAW_STATUS, "won", orc.YIELD_DRAW_STATUS]
     assert rows[1]["yield_draw"] is True and "yield_draw" not in rows[0]
     assert json.loads((a.dir / "summary.json").read_text())["statuses"] == {"won": 2, orc.YIELD_DRAW_STATUS: 2}
+
+
+@pytest.mark.parametrize("cured", [True, False])
+def test_a_game_that_ends_its_worker_is_played_again_alone_with_more_memory(tmp_path, monkeypatch, cured):
+    a = _mk_run(tmp_path, "a", games=5, chunk=5)
+    calls = []
+
+    def launch_worker(self, span, inv, heap=None):
+        calls.append((*span, heap))
+        wdir = self.workers_dir / f"inv-{inv:04d}"
+        wdir.mkdir(parents=True, exist_ok=True)
+        dies = span[0] <= 2 < sum(span) and not (heap and cured)
+        code = WORKER + ("\nsys.exit(3)" if dies else "")
+        return subprocess.Popen([sys.executable, "-c", code, str(wdir / "games.jsonl"),
+                                 str(span[0]), str(2 - span[0] if dies else span[1]), "0.01"])
+
+    monkeypatch.setattr(orc.Run, "launch_worker", launch_worker)
+    monkeypatch.setattr(orc, "POLL_S", 0.02)
+    orc.schedule_group([a], slots=1)
+    assert calls == [(0, 5, None), (2, 1, "6g"), (3, 2, None)]
+    assert a.skipped() == (set() if cured else {2})
+    assert sorted(a.completed()) == ([0, 1, 2, 3, 4] if cured else [0, 1, 3, 4])
+
+
+def test_the_second_trys_memory_is_never_less_than_the_runs():
+    assert [orc.retry_heap(h) for h in ("2g", "2048m", "6g", "8g", "4G", "odd")] == ["6g", "6g", "6g", "8g", "6g", "odd"]
 
 
 def test_no_yield_no_void(tmp_path, fake_workers, monkeypatch):

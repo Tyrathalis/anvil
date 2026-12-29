@@ -1352,3 +1352,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Launched 20:01, `v2-rung-floor`:** the largest fit against the heuristic, 5,000 games on the new seed base 20281107, with every task served. Its rule is in `docs/data/arms/v2-rung-floor.yaml`: under 0.40 the main run does not start. The references are not yet read on the new base (`O-024`, `O-064`).
   - **Surprised:** the policy moved 0.001 to 0.0015 a batch, where 0.005 was expected from the longer calibration pass. A pass of 45 steps is half as long, and the move grows faster than the steps.
 
+- **12-28 21:00, the games that run a worker out of memory are traced, and most are now played** (`O-234`; the engine's part is `O-242`). Two of the skipped games were played again with a heap dump, and each failed again within 80 seconds.
+  - **Sacrifices.** In game 98 of `v2-rung-play-11520-r2-s0`, a turn of many Treasures, the reachable game held 4.0 million objects, where a late game holds about 240,000. 21,031 of them were cards, nearly all copies that sacrifice costs keep of the battlefield and graveyard until the turn ends. The undo's marks save all of it, and up to three stand at once.
+  - **Counters.** In index 485 of `v2-loop-trial`, Bristly Bill had 6.7 million counters and was doubling them. A mark saves a multiset one entry a counter, so its arrays held 1.2 GB. With 6 GB the game fails too.
+  - **The harness plays such a game again alone with 6 GB in place of 2** (`retry_heap`). Forced to fail at 1 GB, game 98 was played whole on the second try. It made the same choices as an untouched run; the log-probabilities differ in the eighth decimal, by the server's batches.
+  - **Surprised:** the common cause was the undo's save and not Forge's trigger queue, which the first stack pointed at.
+
