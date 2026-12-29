@@ -87,3 +87,22 @@ Three runs start from the same state and take one pass over the same 1,000 games
 - **At 1e-5 the held-out value reads 0.399 against 0.397 at the start.**
 - **`gain` as printed in these passes is void.** It multiplied the advantages by the log of the ratio, whose mean under the draws is minus the divergence, so a value that reads high makes it positive by itself. It read 2.4 a game at 1e-4, more than a game is worth. It now uses the ratio less one, which has mean zero. Whether the move at 1e-5 is in the right direction is therefore not known from these passes.
 
+## The loop's trial (12-28)
+
+`v2-loop-trial` played two batches of 480 games at these rates and learned from each once (`data/training/v2-loop-trial/ledger.jsonl`). It ran 1.2 hours with no refusal.
+
+| | Batch 1 | Batch 2 |
+|---|---|---|
+| Score against the heuristic, answers drawn | 0.379 ± 0.031 over 240 | 0.402 ± 0.032 over 239 |
+| The value's cross-entropy, heuristic and self-play, before learning | 0.427 and 0.415 | 0.374 and 0.426 |
+| The value reads high against the heuristic by | 6.6 ± 1.9pp | 5.3 ± 1.8pp |
+| Moved in the pass | 0.0015 | 0.0010 |
+| `gain` a game, on games not yet seen | +0.0165 ± 0.0059 | +0.0052 ± 0.0044 |
+| Hours: play, fit, look | 0.37, 0.16, 0.12 | 0.39, 0.15, 0.06 |
+
+- **No task slipped by the watch's rule.** Blocking fell from 0.886 to 0.879 and priority from 0.969 to 0.967. Leaving the teacher is what the run is for, so a slow fall is not a fault by itself.
+- **The held-out value reads 0.397, 0.398 and 0.403** at the start and after each batch. It is the value on the teacher's games, which this run no longer learns from.
+- **The moves point the right way, weakly.** The two gains average +0.0093 ± 0.0035 a game. This is a first-order figure that leans on the value, and no strength read.
+- **The two scores say nothing of learning.** The first batch was played by the starting state, and one batch's error is 3pp.
+- **A block of 9,600 games is 20 batches, about 12 hours.**
+

@@ -1344,3 +1344,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Left before the main run:** a small run of the loop on the engine, its supervised trial, supervision (`O-029` to `O-033`), and the 5,000-game reads. The box is free for a system update first (the user).
   - **Surprised:** the figure meant to show learning on unseen games was biased by the value's own error, and its impossible size at 1e-4 gave it away.
 
+- **12-28 20:10, the loop's trial is clean, and the rung's read against its floor is running** (`O-098`, `O-239`; [v2-calibration.md](v2-calibration.md), the loop's trial).
+  - **After the system update** (firmware and small packages) 64 stored games were played again on the pin's jar. Every record is the same but for the time taken.
+  - **The small run** (`v2-loop-smoke`, 32 games) was killed in its first batch's play and went on from the disk with no game lost or played twice.
+  - **The trial** (`v2-loop-trial`, rc 0 at 20:00, 960 games in 1.2 hours): two batches accepted, no task slipped, and `gain` +0.0093 ± 0.0035 a game over the two.
+  - **One game was skipped,** index 485, seed 4486893118356968841, after it ran its worker out of Java memory twice (`O-234`).
+  - **Launched 20:01, `v2-rung-floor`:** the largest fit against the heuristic, 5,000 games on the new seed base 20281107, with every task served. Its rule is in `docs/data/arms/v2-rung-floor.yaml`: under 0.40 the main run does not start. The references are not yet read on the new base (`O-024`, `O-064`).
+  - **Surprised:** the policy moved 0.001 to 0.0015 a batch, where 0.005 was expected from the longer calibration pass. A pass of 45 steps is half as long, and the move grows faster than the steps.
+

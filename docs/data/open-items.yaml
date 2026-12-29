@@ -102,7 +102,7 @@ items:
     source: ADR-0139, housekeeping table
     destination: m14-build3
     state: open
-    note: "The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 3 - the seed set and the state bank rotate at the first rung's read, and the two references are read again on the new bases (about 4 box hours)."
+    note: "The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 3 - the seed set and the state bank rotate at the first rung's read, and the two references are read again on the new bases (about 4 box hours). **12-28:** the rung's floor is read on the new seed base 20281107 (`v2-rung-floor`). The references wait to be read on it."
   - id: O-027
     item: The single-occurrence crashes (`getDividedValue`, `AttachAi.affectsAttached`, `checkRemoveCounterCost`, the `StackOverflowError`), the copier's token mapping (531 in one searched iteration), the copier's mana copy, the `OptionalDecider` ordering, the `SacrificeEffect` index and the charm null check.
     source: ADR-0139, housekeeping table; m13-plan routed table
@@ -445,7 +445,7 @@ items:
     source: the user's change to ADR-0144, 12-16
     destination: m14-build3
     state: open
-    note: "At the throughput hold's floor of half the old rate, the three blocks cost about 106 loop hours where they cost about 53 at the old rate. Neon proposed 12, 36 and 72 thousand games. **12-16** - the user agreed the counts; the caps are what is left."
+    note: "At the throughput hold's floor of half the old rate, the three blocks cost about 106 loop hours where they cost about 53 at the old rate. Neon proposed 12, 36 and 72 thousand games. **12-16** - the user agreed the counts; the caps are what is left. **The forecast, 12-28:** 0.6 loop hours a batch of 480 games, so about 12 hours for the first 9,600."
   - id: O-115
     item: One point of card naming waits on the user - whether the first rung imitates the blind teacher in place of a handover.
     source: the interface freeze, 12-16 ([v2-interface.md](docs/design/v2-interface.md), card naming)
@@ -1091,7 +1091,7 @@ items:
     source: "The first rung's two looks at play, 12-26 and 12-27 ([record](docs/design/m14-running-record.md), 12-27 06:00)"
     destination: m14-build3
     state: open
-    note: "One game in each 1,000, twice each on a fresh worker: seed -3787564161131504072 (seat 1, state `v2-rung-11520/iter-0024`) and seed -4956798247927264315 (seat 0, `v2-rung-11520-r2/iter-0024`). Neither is traced. A heap dump on the second tells whether the game, its frames or the undo's marks hold the memory."
+    note: "One game in each 1,000, twice each on a fresh worker: seed -3787564161131504072 (seat 1, state `v2-rung-11520/iter-0024`) and seed -4956798247927264315 (seat 0, `v2-rung-11520-r2/iter-0024`). Neither is traced. A heap dump on the second tells whether the game, its frames or the undo's marks hold the memory. A third game of the kind, 12-28, out of memory twice: index 485 of `v2-loop-trial`, seed 4486893118356968841."
   - id: O-235
     item: More learning signal per game for the main run, from two brainstorms.
     source: "The user, 12-27; [Astra](docs/ops/gpt-signal-brainstorm-2026-12-27.md), [Neon](docs/ops/neon-signal-brainstorm-2026-12-27.md)"
@@ -1121,7 +1121,7 @@ items:
     source: "Both reviews of the value branch, 12-28 ([Astra](docs/ops/gpt-value-branch-review-2026-12-28.md), finding 6; [Neon](docs/ops/neon-value-branch-review-2026-12-28.md), finding 2)"
     destination: m14-build3
     state: open
-    note: "One trunk serves 28 tasks, and priority and payment make up most of the outcome's updates. The watch, each iteration: the held-out read by task on a fixed slice, the share of casts refused, and the value on newly played games before they are fitted, against the heuristic and in self-play apart. An anchor to the first rung is the answer in reserve. The value does not know its opponent; whether it should is read there. **12-28:** on sampled games the value reads 5.1 ± 1.4pp high against the heuristic. **Built 12-28** in the loop's ledger: the value on each batch's games before they are learned from, against the heuristic and in self-play apart, the share undone, and the held-out agreement by task against the first state's. It stays open until the trial has shown it."
+    note: "One trunk serves 28 tasks, and priority and payment make up most of the outcome's updates. The watch, each iteration: the held-out read by task on a fixed slice, the share of casts refused, and the value on newly played games before they are fitted, against the heuristic and in self-play apart. An anchor to the first rung is the answer in reserve. The value does not know its opponent; whether it should is read there. **12-28:** on sampled games the value reads 5.1 ± 1.4pp high against the heuristic. **Built 12-28** in the loop's ledger: the value on each batch's games before they are learned from, against the heuristic and in self-play apart, the share undone, and the held-out agreement by task against the first state's. It stays open until the trial has shown it. **The trial, 12-28:** every part of the watch printed and no task slipped over two batches. It is read each batch of the main run."
   - id: O-240
     item: Generated drills for rare and difficult decisions and cards, on v2.
     source: "The user, 12-28, on the reviews of the value branch"

@@ -5,12 +5,12 @@
 # A second call resumes a run that is not whole at its game. Close with scripts/v2_arm_close.py.
 #   uv run python -m anvil.runs launch --name <NAME> --dir data/runs/<NAME> --watch 'data/runs/<NAME>-s?-2*' \
 #     --launched-by '<name> [<ref>]' --stall-min 30 -- env NAME=<NAME> STATE=<run>/iter-NNNN bash scripts/v2_rung_play.sh
-#   env: NAME, STATE (needed); GAMES, WORKERS, PORT, JAR, WT (its fork checkout), SERVE (default --serve-all)
+#   env: NAME, STATE (needed); GAMES, SEED (the reference reads' by default), WORKERS, PORT, JAR, WT (its fork checkout), SERVE (default --serve-all)
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO" || exit 1
 NAME=${NAME:?}; STATE=${STATE:?}; GAMES=${GAMES:-1000}; WORKERS=${WORKERS:-16}; PORT=${PORT:-50181}
 JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-v7s.jar}; WT=$(realpath "${WT:-../forge-b1c}")
-PAIRS=data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt; SEED=20261107
+PAIRS=data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt; SEED=${SEED:-20261107}
 OUT=$REPO/data/runs/$NAME; mkdir -p "$OUT"
 . scripts/b1_lib.sh
 jar_of_worktree
