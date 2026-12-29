@@ -66,3 +66,12 @@ The sure asks are 82% of the answers. Only the unsure priority asks and the whol
 - **By the rule, no fit of the value alone opens the main run,** since the arm it picks reads worse than the start.
 - **At 1e-4 the value forgets what it knew.** 500 games are few for 6.8 million weights. At 1e-5 or less it holds, and one pass gains no more than about one error (-0.0022 ± 0.0022). A second pass over the same games gains nothing. These rates were tried after the result at 1e-4 and have no rule behind them.
 - **What follows for the recipe:** the value needs a rate of its own, at 1e-5 or under, and each game is learned from once.
+
+## The policy's rate (rule written 12-28, before any pass was read)
+
+Three runs start from the same state and take one pass over the same 1,000 games, at a policy rate of 1e-5, 3e-5 and 1e-4. The value's rate is 1e-5 in all three, the batch is 16 seat-games and the warm-up is 10 steps. Each game is read by the network before it is learned from, so the figures of the later games are of games not seen.
+
+- **The rule:** the main run's rate is the largest that passes all three of these. Its policy has moved by a divergence of at most 0.02 a choice over the last quarter of the pass, a third of the guard M13 ran with. No task it plays agrees with the teacher less than the start does by over 5 points and twice the error, on 512 held-out games. The value's cross-entropy on the pass's games is not worse than at 1e-5 by over 0.01.
+- **`gain` is printed and decides nothing.** It is the advantages times the policy's moves, summed over a game. To first order it is what the move adds to a game's score, and on 750 games it will hardly leave its noise.
+- If 1e-5 fails, a smaller rate is tried.
+

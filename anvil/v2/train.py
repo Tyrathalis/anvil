@@ -751,8 +751,7 @@ class Trainer:
         net, rec = load_net(state)
         manifest = sha256(state / MANIFEST)
         self = cls(net, recipe, corpus, device)
-        # A graft changes the value alone, so the read of the state it was made from speaks for its policy.
-        read_of = rec["grafted_from"]["manifest"] if rec.get("kind") == "graft" else manifest
+        read_of = read_of_policy(state, rec)
         self.fit = approved(rec["fit"], read, read_of)
         self.guards = {"approval": {"read": str(Path(read).resolve()), "sha256": sha256(Path(read)), "of": read_of}}
         self.lineage = [{"state": str(state.resolve()), "manifest": manifest, "salt": None, "started": True}]
@@ -867,6 +866,12 @@ def load_net(state: str | Path) -> tuple[V2Net, dict[str, Any]]:
     net = V2Net.from_config(rec["net"])
     net.load_state_dict(torch.load(state / "model.pt", map_location="cpu", weights_only=True))
     return net, rec
+
+
+def read_of_policy(state: Path, rec: dict[str, Any]) -> str:
+    """The manifest of the state whose held-out read speaks for this one's policy: its own, or, for a graft, which
+    changes the value alone, that of the state it was made from."""
+    return rec["grafted_from"]["manifest"] if rec.get("kind") == "graft" else sha256(state / MANIFEST)
 
 
 def approved(fit: dict[str, Any], read: str | Path, manifest_sha256: str) -> dict[str, Any]:

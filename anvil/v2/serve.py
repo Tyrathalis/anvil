@@ -337,7 +337,7 @@ def load(state: str | Path, device: str | torch.device, read: str | Path | None 
     tables = Tables.load(rec["net"]["card_stem"], rec["net"]["abil_stem"])
     if own_approval and "approval" not in rec.get("guards", {}):
         raise train.StateError(f"{state} holds no approval of its own; name its held-out read")
-    fit = rec["fit"] if read is None else approved(rec["fit"], read, train.sha256(state / train.MANIFEST))
+    fit = rec["fit"] if read is None else approved(rec["fit"], read, train.read_of_policy(state, rec))
     return Server(net.to(device), tables, fit, Limits(span=rec["recipe"]["span"]), **kw)
 
 
