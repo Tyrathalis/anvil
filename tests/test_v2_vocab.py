@@ -87,7 +87,8 @@ def test_a_token_says_only_what_all_its_scripts_agree_on(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["Stomp's Effect", "Airbend Bonecrusher Giant", "Warped Bonecrusher Giant",
-                                  "Stomp's Adventure", "Stomp's Effect — No Spells", "Emblem — Bonecrusher Giant"])
+                                  "Stomp's Adventure", "Stomp's Heist Effect", "Stomp's Effect's Effect",
+                                  "Stomp's Effect — No Spells", "Emblem — Bonecrusher Giant"])
 def test_what_is_made_from_a_card_holds_the_cards_text(tmp_path, name):
     kind, text = _texts(tmp_path).of(name)
     assert kind == "made from a card" and text.startswith(f"Name: {name}\n") and "Name: Stomp\n" in text
@@ -170,3 +171,14 @@ def test_a_base_that_cannot_be_made_again_is_not_extended(base, monkeypatch):
 def test_a_table_is_never_written_over(base):
     with pytest.raises(SystemExit, match="exists"):
         X.extend(base / "p-qwen3", base / "p-qwen3", "names", {"c": "Name: c"}, [])
+
+
+def test_the_forks_own_files_give_every_kind_of_made_name_its_card():
+    from anvil.pool import CARDSFOLDER
+    if not CARDSFOLDER.exists():
+        pytest.skip("no Forge checkout")
+    texts = vocab.Texts.of_fork({})
+    for name, card in (("Arvinox, the Mind Flail's Effect", "Mind Flayer, the Shadow"), ("Prisoner Zero", "The Eleventh Hour"),
+                       ("Yuna, Grand Summoner's Effect's Effect", "Yuna, Grand Summoner")):
+        got = texts.of(name)
+        assert got and got[0] == "made from a card" and f"\nName: {card}\n" in got[1], name

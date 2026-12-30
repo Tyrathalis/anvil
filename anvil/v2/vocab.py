@@ -16,8 +16,9 @@ none that a seat was, which `tests/test_v2_vocab.py` holds against the encoder.
   scripts, so its size is left out; the observation gives a token's own size,
   types, colours and keywords beside its name;
 - something the engine makes from a card and names after it (`Stomp's Effect`,
-  `Airbend Tithe Taker`), or that a card's script gives a name of its own
-  (`ApproachingSuns`): its own name, and then that card's text;
+  `Airbend Tithe Taker`), by the card's name or by the other name it is printed
+  under (`Arvinox, the Mind Flail`), or that a card's script gives a name of its
+  own (`ApproachingSuns`, `Prisoner Zero`): its own name, and then that card's text;
 - one of the engine's own objects (`The Monarch`): its name and the words of
   the abilities the frames say it hosts;
 - empty: a token that copies a face-down creature has no name.
@@ -47,10 +48,11 @@ _KEY = re.compile(rb'"h": ?"[0-9a-f]{16}"|"([0-9a-f]{16})"')      # an `h` is a 
 
 # What the engine names after a card, with the card's name in it (`createEffect` and its callers in forge-game).
 MADE_FROM = (re.compile(r"^(?:Airbend|Warped|Emblem —) (?P<card>.+)$"),
-             re.compile(r"^(?P<card>.+)'s (?:Effect|Boon|Adventure|Prepared Spell|Regeneration)(?: — .+)?$"))
+             re.compile(r"^(?P<card>.+)'s (?:Effect|Heist Effect|Boon|Adventure|Prepared Spell|Regeneration)(?: — .+)?$"))
 # The engine's own objects, which no script file names.
 ENGINE = frozenset(("Commander Effect", "The Monarch", "The Initiative", "The Ring", "City's Blessing",
-                    "Keyword Effects", "Static Effect", "Reconfigure Effect", "Start Your Engines!", "Max Speed!", "Amass Effect"))
+                    "Keyword Effects", "Static Effect", "Reconfigure Effect", "Start Your Engines!", "Max Speed!", "Amass Effect",
+                    "Radiation", "Unearth Effect", "An Enduring Story", "Contraption Sprockets"))
 NAMELESS = "Text: It has no name."
 _PLAYER = re.compile(r"Player\.PlayerUID_\d+(?::[^|,\n]*)?")
 LAST_ASK = b'{"k":"dec"'
@@ -152,17 +154,17 @@ class Texts:
         """Over the engine checkout's own files (`FORGE_DIR`)."""
         from anvil.encoder.cardtext import _scan_files
         from anvil.pool import CARDSFOLDER
-        from anvil.pool.forge_db import normalize
+        from anvil.pool.forge_db import load_names, normalize
 
-        files = _scan_files()
+        files, printed = _scan_files(), load_names()
 
         def script(name: str) -> str | None:
-            path = files.get(normalize(name))
+            path = files.get(normalize(name)) or files.get(normalize(printed.get(normalize(name), "")))
             return None if path is None else Path(path).read_text(encoding="utf-8", errors="replace")
 
         def named_in(name: str) -> str | None:
             """The script that gives something this name of its own."""
-            line = re.compile(rf"\bName\$ {re.escape(name)}\s*(?:\||$)", re.M)
+            line = re.compile(rf"\b(?:New)?Name\$ {re.escape(name)}\s*(?:\||$)", re.M)
             texts = (Path(p).read_text(encoding="utf-8", errors="replace") for p in sorted(set(files.values())))
             return next((t for t in texts if line.search(t)), None)
 
@@ -177,6 +179,12 @@ class Texts:
             return render([common(self._tokens[name])])
         return None
 
+    def _made(self, name: str) -> str | None:
+        """The text of the card behind something made from a card, which can itself make something
+        (`Yuna, Grand Summoner's Effect's Effect`)."""
+        found = next((m["card"] for form in MADE_FROM if (m := form.match(name))), None)
+        return None if found is None else self._object(found) or self._made(found)
+
     def of(self, name: str) -> tuple[str, str] | None:
         """The kind of name it is and its text, or None."""
         if not name:
@@ -186,7 +194,7 @@ class Texts:
             return ("token" if self._script(name) is None else "card"), own
         for form in MADE_FROM:
             m = form.match(name)
-            made = m and self._object(m["card"])
+            made = m and (self._object(m["card"]) or self._made(m["card"]))
             if made:
                 return "made from a card", f"Name: {name}{MADE_FROM_TITLE}{made}"
         if name in ENGINE:
