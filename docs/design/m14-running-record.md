@@ -1368,3 +1368,12 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The refusals are the old model's vetoes again,** and most are plays that cannot be paid, offered because the mana test had given up on the board. The counts are in `O-243`.
   - **The user, 12-29:** no price on a refusal; make the mana test more accurate; the guard on undone answers reports and stops nothing. The guard is changed in `anvil/v2/loop.py`.
   - **Surprised:** `undone` was first told to the user as the model taking its own plays back. It is the engine refusing them.
+
+- **12-29 19:30, the main run's first block gains 10.5 points on its rung, and both arms are closed** (`O-024`, `O-098`; [block](../generated/arms/v2-main-1.md), [floor](../generated/arms/v2-rung-floor.md)).
+  - **The reads.** `v2-main-1-reads` closed at 18:54, rc 0. `avg-0014-0018` scores 0.5289 ± 0.0071 over 4,971 scored games against the heuristic. Paired with the rung on the same seeds it gains +10.48 ± 0.77 points over 4,960 pairs, and ± 0.99 with the decks as a sample. With every lost game counted against it the gain is +9.88 ± 0.76.
+  - **Stability.** `iter-0018` scores 0.5331 ± 0.0071, +0.38 ± 0.54 from the average. Neither rule (`no-gain-shown`, `unstable`) is triggered.
+  - **The two sides differ in one thing the arm's file had not said.** The block's states hand six rare tasks to the heuristic, as the run was registered, and the floor's read served every task. An exploratory split finds no sign that this makes the gain: +10.86 ± 1.60 on the 29 decks that never hand a choice over, and +10.92 ± 1.29 on the 39 that do so in a quarter of their games or more. The callbacks are now listed in the arm's file, with a dated note.
+  - **Game 1217 of the floor's seat 1 cannot be played** (its worker ran out of memory at 6 GB too). `scripts/v2_arm_close.py` takes a skipped game when the arm's file declares it and the run's `skips.json` holds the same count. The restated figure still counts it against the arm.
+  - **What the reads do not show.** The opponent and the decks are the ones the block trained on. The old model's 0.612 is on other seeds and another scoring of clock ends, so it is not a comparison. In-loop, `gain` was near zero from batch 10, and no read says whether a longer block would go on gaining.
+  - **The run took 8.2 hours, not 6.** It yielded the graphics card for 73 minutes to another program.
+  - **Surprised:** the strict close found the handover. The read's note, written by the session at the registration, said "every task served".

@@ -16,7 +16,9 @@ reference, joined on seed, decks and seat). Its keys:
   unit      the deck group of the variance split: `deck` (default), `matchup` or `opponent`
   expect    what the runs must be: `games` (the games a fit plays, counted before any is lost), `a_fork_commit`,
             `b_fork_commit` and `pool`; and `handover`, the callbacks that may be handed to the heuristic because
-            the checkpoint's fit record keeps their task from the network (none unless listed)
+            the checkpoint's fit record keeps their task from the network (none unless listed); and
+            `skipped`, a mapping of `a` or `b` to the games of that side the harness gave up on, which must
+            be the count its runs' `skips.json` hold (a skipped game still counts against the arm restated)
   omitted   a reason; the read was not run on purpose
 
 A rule's `stat` is one of STATS. `t` and `delta_pp` are the paired difference over the pairs both sides scored;
@@ -62,7 +64,7 @@ from anvil.v2 import reads, variance  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 KINDS = ("v2-score", "v2-paired")
 READ_KEYS = {"id", "kind", "ckpt", "ref", "opponent", "note", "a", "b", "answerer", "unit", "expect", "omitted"}
-EXPECT_KEYS = {"games", "a_fork_commit", "b_fork_commit", "pool", "handover"}
+EXPECT_KEYS = {"games", "a_fork_commit", "b_fork_commit", "pool", "handover", "skipped"}
 SCORE_STATS = ("score", "void_share", "cap_share", "fault_share")
 STATS = SCORE_STATS + ("t", "delta_pp", "t_matchup", "t_restated", "delta_restated_pp", "lost_share")
 SCORING_RULE = "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out"
@@ -154,6 +156,16 @@ def _handed(spec: dict, side: str, tally: dict) -> list[str]:
         if extra else []
 
 
+def _skipped(spec: dict, side: str, runs: list[str], repo: Path) -> tuple[int, list[str]]:
+    """The games a side is declared to have skipped, and what holds the close where its runs say another count."""
+    said = int(((spec.get("expect") or {}).get("skipped") or {}).get(side, 0))
+    files = [repo / r / "skips.json" for r in runs]
+    found = sum(len(json.loads(f.read_text())["indices"]) for f in files if f.exists())
+    if said and said != found:
+        return 0, [f"{spec['id']}: `expect: skipped` says {said} of side {side} and its runs' skips.json hold {found}"]
+    return said, []
+
+
 def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
     """A read's record and what holds its strict close. None when a run is not on disk."""
     answerer, unit = spec.get("answerer", "model"), spec.get("unit", "deck")
@@ -196,8 +208,12 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         held.append(f"{spec['id']}: no expect block (the games a fit plays, the fork commits and the pool)")
     if len(ident_a["fork_commit"]) > 1:
         held.append(f"{spec['id']}: side a was played on the fork commits {ident_a['fork_commit']}")
+    skip_a, wrong = _skipped(spec, "a", [r for runs in a_fits.values() for r in runs], repo)
+    held += wrong
+    if skip_a and len(a_fits) > 1:
+        held.append(f"{spec['id']}: `expect: skipped` is for a side of one fit")
     for fit, g in a_games.items():
-        if "games" in expect and len(g) != expect["games"]:
+        if "games" in expect and len(g) != expect["games"] - skip_a:
             held.append(f"{spec['id']}: fit {fit} holds {len(g)} games, not the {expect['games']} expected")
     if "a_fork_commit" in expect and ident_a["fork_commit"] != [str(expect["a_fork_commit"])[:10]]:
         held.append(f"{spec['id']}: side a's fork commit is {ident_a['fork_commit']}, not {expect['a_fork_commit']}")
@@ -270,11 +286,15 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
             held.append(f"{spec['id']}: side b's pool is {_stated(ident_b['pool'])}, not {expect['pool']}")
         if ident_a["fmt"] != ident_b["fmt"]:
             held.append(f"{spec['id']}: side a's format is {_stated(ident_a['fmt'])} and side b's {_stated(ident_b['fmt'])}")
-        if rec["only_a"] or rec["only_b"]:
+        skip_b, wrong = _skipped(spec, "b", [r for runs in b_fits.values() for r in runs], repo)
+        held += wrong
+        if skip_b and len(b_fits) > 1:
+            held.append(f"{spec['id']}: `expect: skipped` is for a side of one fit")
+        if rec["only_a"] > skip_b or rec["only_b"] > skip_a:
             held.append(f"{spec['id']}: {rec['only_a']} keys are on side a alone and {rec['only_b']} on side b alone; "
                         "the two sides did not play the same games")
         for fit, g in b_games.items():
-            if "games" in expect and len(g) != expect["games"]:
+            if "games" in expect and len(g) != expect["games"] - skip_b:
                 held.append(f"{spec['id']}: the reference{'' if shared else ' of fit ' + fit} holds {len(g)} games, "
                             f"not the {expect['games']} expected")
     elif expect and "a_fork_commit" not in expect:

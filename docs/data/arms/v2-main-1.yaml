@@ -10,6 +10,10 @@
 #   withheld from the network: ability_one, free_cast, name, pile, symbol_one, vote (its fit record)
 # Changed 12-29, before a game of either read was played: batches 16 and 20 were refused (more undone answers than twice
 # the first three batches), so the last five states are iter-0014 to iter-0018 and not 0016 to 0020.
+# Added 12-29 at the close, after the reads were scored: the callbacks of the six withheld tasks, and one skipped game.
+#   The arm hands those tasks to the heuristic, by its fit record as listed above; v2-rung-floor served every task. The
+#   read's note first said "every task served", which was wrong of the arm. The two sides so differ in who answers them.
+#   Game 1217 of v2-rung-floor's seat 1 ended its worker twice, at 6 GB too, and cannot be played.
 arm: v2-main-1
 adr: ADR-0144
 verdict_ckpt: v2-main-1/avg-0014-0018
@@ -21,26 +25,29 @@ reads:
     ckpt: v2-main-1/avg-0014-0018
     ref: v2-rung-46080/iter-0024
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/v2-main-1-block1-s0-20261229-105509, data/runs/v2-main-1-block1-s1-20261229-123349]
+    b: [data/runs/v2-rung-floor-s0-20261228-200122, data/runs/v2-rung-floor-s1-20261228-213245]
     expect:
       games: 5000
       a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
       b_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
       pool: cf2ca6ba
-    note: the average of the last five states against v2-rung-floor's games, on the same seeds, every task served, the most likely answer taken
+      skipped: {b: 1}
+      handover: &withheld ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseKeywordForPump(List,SpellAbility,String,Card)', 'chooseOptionalCosts(SpellAbility,List)', 'chooseProtectionType(SpellAbility,List)', 'chooseSingleCardFace(SpellAbility,List,String)', 'chooseSingleSpellForEffect(List,SpellAbility,String,Map)', 'chooseSomeType(String,SpellAbility,Collection,boolean)', 'getAbilityToPlay(Card,List,ITriggerEvent)', 'playSaFromPlayEffect(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
+    note: the average of the last five states against v2-rung-floor's games, on the same seeds, the most likely answer taken; the arm hands six rare tasks to the heuristic and the reference none
   - id: v2-main-1-block1-last
     kind: v2-paired
     ckpt: v2-main-1/iter-0018
     ref: v2-main-1/avg-0014-0018
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/v2-main-1-block1-last-s0-20261229-142100, data/runs/v2-main-1-block1-last-s1-20261229-171008]
+    b: [data/runs/v2-main-1-block1-s0-20261229-105509, data/runs/v2-main-1-block1-s1-20261229-123349]
     expect:
       games: 5000
       a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
       b_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
       pool: cf2ca6ba
+      handover: *withheld
     note: the last state beside the average, for the block's stability
 
 rules:

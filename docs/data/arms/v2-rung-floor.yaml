@@ -2,6 +2,7 @@
 # O-024). Written 12-28 at the launch, before a game was played. Its floor decides whether the main run may start.
 # The value branch's graft, which the main run starts from, makes the same choices as this state: the value is read
 # by nothing that plays.
+# Added 12-29 at the close: game 1217 of seat 1 ended its worker twice, at 6 GB too, and cannot be played (O-234, O-242).
 arm: v2-rung-floor
 adr: ADR-0143
 verdict_ckpt: v2-rung-46080/iter-0024
@@ -17,6 +18,7 @@ reads:
       games: 5000
       a_fork_commit: 8285cde1b4d84de5206ebe4d6375a3220071c88f
       pool: cf2ca6ba
+      skipped: {a: 1}
     note: every task served, the most likely answer taken; both seats on the same 2,500 seeds of base 20281107
 
 rules:

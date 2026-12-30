@@ -102,7 +102,7 @@ items:
     source: ADR-0139, housekeeping table
     destination: m14-build3
     state: open
-    note: "The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 3 - the seed set and the state bank rotate at the first rung's read, and the two references are read again on the new bases (about 4 box hours). **12-28:** the rung's floor is read on the new seed base 20281107 (`v2-rung-floor`). It reads 0.424 ± 0.007. The references wait to be read on it."
+    note: "The bank has carried six or more reads and the seed set eleven. Both rotate before v2's first read. **Routed 12-16** ([ADR-0143](docs/decisions/ADR-0143-m14-charter.md), accepted): M14 Build 3 - the seed set and the state bank rotate at the first rung's read, and the two references are read again on the new bases (about 4 box hours). **12-28:** the rung's floor is read on the new seed base 20281107 (`v2-rung-floor`). It reads 0.424 ± 0.007. The references wait to be read on it. **12-29:** the main run's first block reads 0.529 ± 0.007 on it. Until the references are read there, no figure sets v2 beside the old model on the same games."
   - id: O-027
     item: The single-occurrence crashes (`getDividedValue`, `AttachAi.affectsAttached`, `checkRemoveCounterCost`, the `StackOverflowError`), the copier's token mapping (531 in one searched iteration), the copier's mana copy, the `OptionalDecider` ordering, the `SacrificeEffect` index and the charm null check.
     source: ADR-0139, housekeeping table; m13-plan routed table

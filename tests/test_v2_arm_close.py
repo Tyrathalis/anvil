@@ -176,6 +176,24 @@ def test_the_close_holds_a_handover_the_read_does_not_list(tmp_path):
     assert close.read_one({**base, "expect": {**expect, "handover": ["x()"]}}, tmp_path)[1] == []
 
 
+def test_a_skipped_game_closes_only_when_declared_and_in_the_runs_own_file(tmp_path):
+    wins = {i: i % 2 == 0 for i in range(40)}
+    a = frames_run(tmp_path, "arm", wins)
+    b = frames_run(tmp_path, "ref", wins, skip=frozenset({17}))
+    expect = {"games": 40, "a_fork_commit": R.FORK, "b_fork_commit": R.FORK, "pool": "cf2ca6ba"}
+
+    def held(**kw) -> list[str]:
+        return close.read_one(spec([a], [b], expect={**expect, **kw}), tmp_path)[1]
+
+    assert any("holds 39 games" in h for h in held()) and any("1 keys are on side a alone" in h for h in held())
+    assert any("says 1 of side b and its runs' skips.json hold 0" in h for h in held(skipped={"b": 1}))
+    (tmp_path / b / "skips.json").write_text('{"indices": [17]}')
+    assert held(skipped={"b": 1}) == []
+    assert any("holds 39 games" in h for h in held()), "a skip that is not declared still holds"
+    rec = close.read_one(spec([a], [b], expect={**expect, "skipped": {"b": 1}}), tmp_path)[0]
+    assert rec is not None and rec["restated"]["counted_against"] == {"b_missing": 1}
+
+
 def test_the_strict_close_holds_what_is_missing_unexpected_or_mixed(tmp_path):
     a = frames_run(tmp_path, "arm", {i: True for i in range(40)})
     other = frames_run(tmp_path, "arm-otherpin", {i: True for i in range(40)}, fork="08a27b571b")

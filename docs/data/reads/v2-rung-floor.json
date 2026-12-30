@@ -1,0 +1,129 @@
+{
+ "id": "v2-rung-floor",
+ "arm": "v2-rung-floor",
+ "kind": "v2-score",
+ "ckpt": "v2-rung-46080/iter-0024",
+ "ref": "the heuristic",
+ "opponent": "plain heuristic",
+ "note": "every task served, the most likely answer taken; both seats on the same 2,500 seeds of base 20281107",
+ "answerer": "model",
+ "n_scored": 4987,
+ "score": 0.42370162422297974,
+ "se": 0.006998059410306992,
+ "se_matchup": 0.006556942249624588,
+ "matchups": 195,
+ "se_decks": 0.008390066343212725,
+ "se_rows": null,
+ "games": 4999,
+ "caps": 32,
+ "voids": 12,
+ "kinds": {
+  "win": 4955,
+  "rules_draw": 0,
+  "cap": 32,
+  "void": 12,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "turn": 29,
+  "windows": 3
+ },
+ "voids_by_cause": {
+  "draw_clock": 6,
+  "loop:probe:chooseCardsForConvokeOrImprovise": 5,
+  "loop:probe:chooseSingleStaticAbility": 1
+ },
+ "stops": {},
+ "faulted_games": 5,
+ "faults": {
+  "memory": 257,
+  "reask_exhausted": 4
+ },
+ "handed_games": 0,
+ "handed": {},
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 4999
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 4987,
+  "runs": 1,
+  "decks": 111,
+  "cells": 111,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 137787,
+   "same_run_other_deck": 12294804,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.217701960272014,
+   "seed": null,
+   "deck": 0.026822840611350904,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.007084554037037044,
+   "seed": null,
+   "deck": 0.005418580357145681,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.365389217405534e-05,
+   "seed": null,
+   "deck": 0.0003025891374023723,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.0003462430295764276,
+  "se_games": 0.006607109214630506,
+  "se_runs": null,
+  "se_all": 0.01860760676649277,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-rung-floor-s0-20261228-200122",
+    "data/runs/v2-rung-floor-s1-20261228-213245"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "8285cde1b4"
+   ],
+   "pool": [
+    "cf2ca6ba"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "rule_stats": {
+  "score": 0.42370162422297974,
+  "void_share": 0.002400480096019204,
+  "cap_share": 0.00640128025605121,
+  "fault_share": 0.0010002000400080016
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2026-12-29"
+}
