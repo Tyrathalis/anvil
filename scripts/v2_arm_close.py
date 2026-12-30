@@ -19,6 +19,9 @@ reference, joined on seed, decks and seat). Its keys:
             the checkpoint's fit record keeps their task from the network (none unless listed); and
             `skipped`, a mapping of `a` or `b` to the games of that side the harness gave up on, which must
             be the count its runs' `skips.json` hold (a skipped game still counts against the arm restated)
+  mirror    true where `b` is the heuristic on both seats of the arm's own games (scripts/v2_rung_play.sh,
+            STATE=heuristic): the difference is of the same deck in the same seat
+  by_deck   true prints the read's figure for each deck the read seat played
   omitted   a reason; the read was not run on purpose
 
 A rule's `stat` is one of STATS. `t` and `delta_pp` are the paired difference over the pairs both sides scored;
@@ -63,7 +66,7 @@ from anvil.v2 import reads, variance  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 KINDS = ("v2-score", "v2-paired")
-READ_KEYS = {"id", "kind", "ckpt", "ref", "opponent", "note", "a", "b", "answerer", "unit", "expect", "omitted"}
+READ_KEYS = {"id", "kind", "ckpt", "ref", "opponent", "note", "a", "b", "answerer", "unit", "expect", "mirror", "by_deck", "omitted"}
 EXPECT_KEYS = {"games", "a_fork_commit", "b_fork_commit", "pool", "handover", "skipped"}
 SCORE_STATS = ("score", "void_share", "cap_share", "fault_share")
 STATS = SCORE_STATS + ("t", "delta_pp", "t_matchup", "t_restated", "delta_restated_pp", "lost_share")
@@ -223,6 +226,8 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
     if no_seat:
         held.append(f"{spec['id']}: {no_seat} games of side a have no single {answerer} seat")
 
+    if spec.get("by_deck") and spec["kind"] == "v2-score":
+        rec["by_deck"] = reads.by_deck([r for rs in rows.values() for r in rs])
     if spec["kind"] == "v2-paired":
         b_fits = fits_of(spec["b"])
         shared = not isinstance(spec["b"], dict)
@@ -230,6 +235,9 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
         b_games = {fit: g for fit, g in b_loaded.items() if g is not None}
         if len(b_games) != len(b_loaded):
             return None, []
+        if spec.get("mirror"):
+            every = [g for gs in a_games.values() for g in gs]
+            b_games = {fit: reads.mirrored(g, every, answerer) for fit, g in b_games.items()}
         pairs, infos = {}, {}
         for fit, g in a_games.items():
             pairs[fit], infos[fit] = reads.paired_rows(g, b_games["fit" if shared else fit], answerer)
@@ -270,6 +278,8 @@ def read_one(spec: dict, repo: Path) -> tuple[dict | None, list[str]]:
                           "handed": tally_b["handed"]},
         })
         rec["source"]["b"] = b_fits
+        if spec.get("by_deck"):
+            rec["by_deck"] = reads.by_deck([r for rs in pairs.values() for r in rs])
         rec["identity"]["b"] = ident_b
         stats.update({
             "t": reads.t_of(pp), "delta_pp": 100 * pp["mean"], "t_matchup": reads.t_of(pp, "se_matchup"),
@@ -401,6 +411,10 @@ def packet(arm: dict, recs: dict[str, dict | None], rule_rows: list[str], why: d
         if paired:
             d += variance.lines(r["paired_split"], r["unit"], 100, "paired difference, in points")
         detail += d + ["```", ""]
+        if r.get("by_deck"):
+            detail += ["| the read seat's deck | games | " + ("difference, in points |" if paired else "score, in points |"),
+                       "|---|---|---|"] + [f"| {deck} | {f['n']} | {_pm(f['mean'], f['se'], 100, 1, paired)} |"
+                                           for deck, f in r["by_deck"].items()] + [""]
     lines += ["", "A read is restated with a void, unscored, missing or faulted game of the arm at 0 and such a game "
               "of the reference at 1 for the reference. It is the lowest the mean over every key can be, not a bound "
               "on the plain figure. A verdict that holds only without its lost games is reported as invalid.", ""] + detail

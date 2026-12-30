@@ -22,7 +22,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from anvil.v2.loop import REPO, Loop, Paths, Settings, Stop
+from anvil.v2.loop import POOLS, REPO, Loop, Paths, Settings, Stop
 
 
 def main(argv: list[str]) -> int:
@@ -42,6 +42,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--watch-store", default="", help="a held-out store of the teacher's games")
     ap.add_argument("--watch-games", type=int, default=512)
     ap.add_argument("--watch-every", type=int, default=1)
+    ap.add_argument("--pool", choices=list(POOLS), default="dc", help="the decks the batches are drawn from")
     ap.add_argument("--jar", default=str(REPO / "data/runs/m14-b1/forge-b1-pin8b.jar"))
     ap.add_argument("--fork", default=str((REPO / "../forge-b1c").resolve()))
     a = ap.parse_args(argv[:cut])

@@ -6,7 +6,7 @@
 # Exit codes: 0 both sets are whole, 1 a failure, 3 stopped by a STOP file.
 #   uv run python -m anvil.runs launch --name v2-labels --dir data/runs/v2-labels --watch 'data/runs/v2-labels-*-2*' \
 #     --launched-by '<name> [<ref>]' --stall-min 30 --resume-on-gone -- bash scripts/v2_label_games.sh
-#   env: NAME, HELD, TRAIN, WORKERS (a smoke's); JAR, WT (its fork checkout, which must stay at the jar's commit)
+#   env: POOL (scripts/v2_pool.sh); NAME, HELD, TRAIN, WORKERS (a smoke's), HELD_SEED, TRAIN_SEED; JAR, WT (its fork checkout, which must stay at the jar's commit)
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO" || exit 1
 NAME=${NAME:-v2-labels}; HELD=${HELD:-4608}; TRAIN=${TRAIN:-46080}; WORKERS=${WORKERS:-16}
@@ -14,6 +14,7 @@ JAR=${JAR:-data/runs/m14-b1/forge-b1-pin8b.jar}
 export FORGE_DIR; FORGE_DIR=$(realpath "${WT:-../forge-b1c}")
 export ANVIL_EXTRA_JVM_OPTS="-XX:+UseParallelGC" ANVIL_GEN_MEM_FLOOR_GB=${MEM_FLOOR:-10}
 export DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}
+. scripts/v2_pool.sh
 mkdir -p "data/runs/$NAME"
 
 play() { # the set, its games, its seed base
@@ -23,7 +24,7 @@ play() { # the set, its games, its seed base
   if [[ -n "$run" ]]; then
     uv run python -m anvil.bridge.harness resume "$run"; rc=$?
   else
-    uv run python -m anvil.bridge.harness launch --pool --pool-format dc --games "$2" --games-per-pair 1 --chunk 5 \
+    uv run python -m anvil.bridge.harness launch "${POOL_ARGS[@]}" --games "$2" --games-per-pair 1 --chunk 5 \
       --workers "$WORKERS" --bridge local-random --bridge-seats 2 --no-tape --yield-gpu --purpose "$NAME-$1" \
       --seed-base "$3" --jar "$JAR" --forge-args "-v2frame beside-results"; rc=$?
     run=$(ls -d "data/runs/$NAME-$1"-2* 2>/dev/null | head -1)

@@ -358,3 +358,28 @@ def test_five_fits_on_one_reference_are_read_on_the_error_that_counts_the_refere
     assert rec["paired_se"] > 1.3 * rec["paired_se_rows"]
     assert rec["t"] == pytest.approx(rec["paired_delta"] / rec["paired_se"])
     assert rec["restated"]["se"] == pytest.approx(rec["paired_se"]) and "it is short" in text
+
+
+def test_a_mirror_is_the_heuristic_with_the_arms_deck_in_the_arms_seat(tmp_path):
+    a = frames_run(tmp_path, "arm", {i: i % 4 != 3 for i in range(40)})                  # 30 of 40
+    games = []
+    for i, seed, decks, seat in plan():
+        head = R.header(i, seed, decks, seat)
+        head["players"] = [{**p, "ans": "stock", "ckpt": None} for p in head["players"]]
+        games.append([head, R.end("win", 0)])                                           # seat 0 wins every game
+    R.write_frames(tmp_path / "data/runs/mirror", games)
+    arm_file(tmp_path, [spec([a], ["data/runs/mirror"], mirror=True, by_deck=True)])
+    text, held, _, records = close.close("v2-test", tmp_path, strict=True)
+    rec = records[0][1]
+    assert not held and rec["paired_n"] == 40
+    # the arm sits in seat 0 in the even games, and its mirror wins those and no other
+    assert rec["paired_delta"] == pytest.approx(30 / 40 - 20 / 40)
+    assert {d: f["n"] for d, f in rec["by_deck"].items()} == {"d1": 10, "d4": 10, "d5": 10, "d8": 10}
+    assert rec["by_deck"]["d1"]["mean"] == 0 and "| d8 | 10 | +0.0" in text
+
+
+def test_a_mirror_the_model_played_in_is_refused(tmp_path):
+    a = frames_run(tmp_path, "arm", {})
+    arm_file(tmp_path, [spec([a], [a], mirror=True)])
+    with pytest.raises(ValueError, match="is no mirror"):
+        close.close("v2-test", tmp_path)

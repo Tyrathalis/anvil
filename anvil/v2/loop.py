@@ -43,6 +43,9 @@ from typing import Any, Callable, Sequence
 from anvil.v2 import train
 
 REPO = Path(__file__).resolve().parents[2]
+# The harness's arguments that draw a batch's decks, as scripts/v2_pool.sh gives them to the other scripts.
+POOLS = {"dc": ["--pool", "--pool-format", "dc"],
+         "precon": ["--pool", "--pool-format", "precon", "--pool-decks", "train"]}
 FIRST = 3                   # the accepted batches a guard's baseline is the median of
 
 
@@ -73,10 +76,13 @@ class Settings:
     watch_store: str = ""
     watch_games: int = 512
     watch_every: int = 1
+    pool: str = "dc"                    # of `POOLS`
 
     def __post_init__(self) -> None:
         if self.batch_games % 4:
             raise ValueError("a batch is split in quarters")
+        if self.pool not in POOLS:
+            raise ValueError(f"no pool named {self.pool}: one of {list(POOLS)}")
 
 
 @dataclass
@@ -179,7 +185,7 @@ class Loop:
         said = paths.root / "loop.json"
         mine = json.loads(json.dumps(asdict(settings)))
         if said.exists():
-            was = json.loads(said.read_text())
+            was = {"pool": "dc", **json.loads(said.read_text())}      # a loop registered before it named its pool
             if was != mine:
                 raise Stop(2, f"{said} is registered with other settings: "
                               f"{ {k: (was.get(k), mine.get(k)) for k in {*was, *mine} if was.get(k) != mine.get(k)} }")
@@ -275,7 +281,7 @@ class Loop:
             for part, games, at, seat in (("self", 2 * quarter, 0, None), ("s0", quarter, 2 * quarter, "0"),
                                           ("s1", quarter, 3 * quarter, "1")):
                 members.append({"max_active": None, "argv": [
-                    "--pool", "--games-per-pair", "1", "--games", str(games), "--start-index", str(first + at), "--chunk", "5",
+                    *POOLS[s.pool], "--games-per-pair", "1", "--games", str(games), "--start-index", str(first + at), "--chunk", "5",
                     "--workers", str(s.workers), "--bridge", "local-random", *(["--bridge-seats", seat] if seat else []),
                     "--no-tape", "--yield-gpu", "--purpose", f"{s.name}-{b:04d}-{part}", "--seed-base", str(s.seed_base),
                     "--jar", s.jar, "--forge-args", f"-v2frame beside-results -v2seat wire:127.0.0.1:{s.port} -v2ckpt {ckpt}"]})

@@ -177,3 +177,16 @@ def test_a_batch_is_one_group_on_its_own_stretch_of_the_seeds(tmp_path, monkeypa
     assert [(arg(m, "--games"), arg(m, "--start-index"), arg(m, "--bridge-seats")) for m in said[1]["members"]] == [
         ("240", "960", None), ("120", "1200", "0"), ("120", "1320", "1")]
     assert loop.Loop.play(a, 3, None, a.paths.batch(3)) == runs and len(said) == 2, "games that are whole are not played again"
+
+
+def test_a_loop_names_its_pool_and_one_registered_before_that_goes_on(tmp_path):
+    a = toy(tmp_path)
+    said = a.paths.root / "loop.json"
+    was = json.loads(said.read_text())
+    assert was.pop("pool") == "dc"
+    said.write_text(json.dumps(was))
+    toy(tmp_path)
+    with pytest.raises(loop.Stop, match="pool"):
+        toy(tmp_path, pool="precon")
+    with pytest.raises(ValueError, match="no pool"):
+        toy(tmp_path / "other", pool="modern")

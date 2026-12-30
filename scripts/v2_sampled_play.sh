@@ -6,7 +6,7 @@
 #   uv run python -m anvil.runs launch --name <NAME> --dir data/runs/<NAME> --watch 'data/runs/<NAME>-*-2*' \
 #     --launched-by '<name> [<ref>]' --stall-min 30 -- env NAME=<NAME> STATE=<run>/iter-NNNN READ=<fit read>.json \
 #     SEED=<base> bash scripts/v2_sampled_play.sh
-#   env: NAME, STATE, READ, SEED (needed); GAMES, WORKERS, PORT, SALT, JAR, WT (its fork checkout)
+#   env: NAME, STATE, READ, SEED (needed); POOL (scripts/v2_pool.sh), GAMES, WORKERS, PORT, SALT, JAR, WT (its fork checkout)
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO" || exit 1
 NAME=${NAME:?}; STATE=${STATE:?}; READ=${READ:?}; SEED=${SEED:?}
@@ -14,6 +14,7 @@ GAMES=${GAMES:-1000}; WORKERS=${WORKERS:-16}; PORT=${PORT:-50181}; SALT=${SALT:-
 JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-pin8b.jar}; WT=$(realpath "${WT:-../forge-b1c}")
 OUT=$REPO/data/runs/$NAME; mkdir -p "$OUT"
 . scripts/b1_lib.sh
+. scripts/v2_pool.sh
 jar_of_worktree
 export FORGE_DIR=$WT ANVIL_EXTRA_JVM_OPTS="-XX:+UseParallelGC"
 trap unserve EXIT
@@ -25,7 +26,7 @@ part() { # its name, its games, the first game's index in the seed stream, then 
   if [[ -n "$run" ]]; then
     uv run python -m anvil.bridge.harness resume "$run" || { log "$part did not resume"; exit 1; }
   else
-    uv run python -m anvil.bridge.harness launch --pool --games-per-pair 1 --games "$games" --start-index "$start" \
+    uv run python -m anvil.bridge.harness launch "${POOL_ARGS[@]}" --games-per-pair 1 --games "$games" --start-index "$start" \
       --chunk 5 --workers "$WORKERS" --bridge local-random "$@" --no-tape --yield-gpu \
       --purpose "$NAME-$part" --seed-base "$SEED" --jar "$JAR" \
       --forge-args "-v2frame beside-results -v2seat wire:127.0.0.1:$PORT -v2ckpt $(basename "$(dirname "$(dirname "$STATE")")")-$(basename "$STATE")" \

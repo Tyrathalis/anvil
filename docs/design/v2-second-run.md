@@ -55,9 +55,9 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 
 ### Before a game is played
 
-1. **The recipe as one document,** with its stages, the signal each trains on and every setting. Today it lies in four scripts and a one-off chain. The value branch's stage lives under `data/` and becomes a standing script.
-2. **The scripts take a pool.** `v2_label_games.sh`, `v2_rung_play.sh`, `extend_v2_tables.py` and `anvil/v2/loop.py` name the live pool or its schedule. They will take the precon pool and `--pool-decks train`, and `data/pool/CURRENT` does not move.
-3. **The benchmark's document (`O-070`),** with the rules of the two-player track written out and the held-out read below.
+1. **The recipe as one document: done 12-30,** as [v2-recipe.md](v2-recipe.md). The value branch's stage is a standing script, `scripts/v2_value_branch.sh`.
+2. **The scripts take a pool: done 12-30.** Each takes `POOL=precon` (the loop `--pool precon`), which draws the 160 training decks. `data/pool/CURRENT` does not move.
+3. **The benchmark's document (`O-070`): done 12-30,** as [precon-benchmark.md](precon-benchmark.md), with the held-out read below and the scripts that play and score it.
 4. **The repeat-launch null on precon games (`O-130`),** and a pilot of 500 label games through generation, the frame check, a short fit and serving. The pilot also gives the pool's own rate of games.
 
 The ability table waits for the label games, as in the first run: it is extended from them until nothing they hold is outside it.

@@ -3,14 +3,15 @@
 (docs/design/v2-first-rung.md, section 3d; `O-229`).
 
     uv run python scripts/v2_value_branch.py store --state STATE --store RUN... --out DIR [--pairs 8] [--games N] [--skip N]
-    uv run python scripts/v2_value_branch.py fit --state STATE --both both.pt --train DIR --choose DIR --read DIR... --out DIR
+    uv run python scripts/v2_value_branch.py fit --state STATE [--both both.pt] --train DIR --choose DIR --read DIR... --out DIR
     uv run python scripts/v2_value_branch.py graft --state STATE --branch branch+pull.pt --out DIR
 
 `store` writes the encoded choices of `scripts/v2_value_features.py`'s draw, with no trunk run: one flat file for each
 kind of leaf array, and `rows.npz` with `first` (where a choice's leaves start), `n_tok` and that script's columns.
 `fit` runs the frozen trunk on them once for all heads. Heads: `branch`, `branch+pull` and `both`, on the same draws.
 Each is kept at the step where the cross-entropy on `--choose` is lowest. The first `--read` decides the rule, and
-the others are only printed. `graft` writes the state's network with a branch as its value (`net.ValueBranch`).
+the others are only printed. The head they are read against is `--both`, or with none the
+`both` this fit learns beside them. `graft` writes the state's network with a branch as its value (`net.ValueBranch`).
 """
 from __future__ import annotations
 
@@ -239,18 +240,22 @@ def fit(args: argparse.Namespace) -> None:
 
 
 def read(args: argparse.Namespace, net: Any, heads: dict[str, nn.Module], kept: dict[str, int]) -> None:
-    """The kept heads beside section 3c's `both` on every `--read`."""
+    """The kept heads beside the reference on every `--read`."""
     out = Path(args.out)
     for k, h in heads.items():
         h.load_state_dict(torch.load(out / f"{k}.pt"))
         h.eval()
     was = ValueBranch(net.d, net.cfg.n_heads, 0).cuda()
-    was.head.load_state_dict(torch.load(args.both))
+    if args.both:
+        was.head.load_state_dict(torch.load(args.both))
+    else:
+        was.load_state_dict(heads["both"].state_dict())
+    was.eval()
     res: dict[str, Any] = {"kept": kept}
     net.half_trunk = False                      # the reads are in full precision, as section 3c's were
     for n, d in enumerate(args.read):
         c = Choices(Path(d))
-        zs = score(net, {"3c both": was, **heads}, c, args.micro * 2)
+        zs = score(net, {"reference": was, **heads}, c, args.micro * 2)
         for k, z in zs.items():
             np.save(out / f"{c.name}-{k.replace(' ', '-')}.npy", z)
         res[c.name] = table(zs, c, decides=n == 0)
@@ -259,9 +264,9 @@ def read(args: argparse.Namespace, net: Any, heads: dict[str, nn.Module], kept: 
 
 def table(zs: dict[str, np.ndarray], c: Choices, decides: bool) -> dict[str, Any]:
     y, game = c.y, c.rows["game"]
-    ref = V.ce(zs["3c both"], y)
+    ref = V.ce(zs["reference"], y)
     out: dict[str, Any] = {}
-    print(f"\n{c.name}: {len(y)} choices of {len(np.unique(game))} games\n{'head':12s} cross-entropy  less 3c's both, 95%   Brier  jitter  step")
+    print(f"\n{c.name}: {len(y)} choices of {len(np.unique(game))} games\n{'head':12s} cross-entropy  less reference, 95%   Brier  jitter  step")
     for k, z in zs.items():
         loss, v = V.ce(z, y), 1 / (1 + np.exp(-z))
         d, se = V.by_game(loss - ref, game)
@@ -310,7 +315,7 @@ def main() -> int:
     a.add_argument("--workers", type=int, default=14)
     b = sub.add_parser("fit")
     b.add_argument("--state", required=True)
-    b.add_argument("--both", required=True)
+    b.add_argument("--both", default=None, help="a head `both` of an earlier fit, the reference; default this fit's own")
     b.add_argument("--train", required=True)
     b.add_argument("--choose", required=True)
     b.add_argument("--read", required=True, nargs="+")

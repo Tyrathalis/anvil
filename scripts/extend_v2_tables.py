@@ -11,7 +11,8 @@ monarch included, is in the text tables before the first fit. Three commands, in
 the base tables its text and writes them. It uses no GPU. It exits 1 and lists them where a
 name has no text, or a key no frame describes. `embed` embeds the new texts and writes
 `cf2ca6ba-<tag>-qwen3` and `abil-cf2ca6ba-<tag>-qwen3` beside the bases, whose rows they
-keep (GPU; it makes a live game run yield). `check` sweeps the runs again against a pair of tables
+keep; another pool's bases go to `collect` as `--cards` and `--abilities`
+(`scripts/v2_pool.sh` names each pool's), and its tables are named after them (GPU; it makes a live game run yield). `check` sweeps the runs again against a pair of tables
 and exits 1 when any name or key is outside: it is the first rung's registered bar.
 """
 from __future__ import annotations

@@ -35,3 +35,23 @@ def pair_schedule(deck_files: list[str], n_pairs: int, seed: int) -> list[tuple[
 def write_pairs_file(path: Path, pairs: list[tuple[str, str]]) -> None:
     # Tab-separated: deck names contain spaces and brackets.
     path.write_text("".join(f"{a}\t{b}\n" for a, b in pairs))
+
+
+def heldout_schedule(held: list[str], train: list[str], n_pairs: int, seed: int) -> list[tuple[str, str]]:
+    """A held-out deck against a training deck: every held-out deck once a round, in a shuffled order, each meeting the
+    training decks in a shuffled order of its own, so no matchup comes twice before a deck has met them all. A pure
+    function of its arguments, and prefix-stable in `n_pairs`."""
+    if not held or not train or set(held) & set(train):
+        sys.exit("the held-out and the training decks must be two sets with no deck in both")
+    foes = {}
+    for h in sorted(held):
+        foes[h] = sorted(train)
+        random.Random(f"{seed}:{h}").shuffle(foes[h])
+    pairs: list[tuple[str, str]] = []
+    rng, turn = random.Random(seed), 0
+    while len(pairs) < n_pairs:
+        order = sorted(held)
+        rng.shuffle(order)
+        pairs.extend((h, foes[h][turn % len(train)]) for h in order)
+        turn += 1
+    return pairs[:n_pairs]

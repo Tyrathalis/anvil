@@ -332,6 +332,29 @@ def pair_key(g: GameEnd, answerer: str) -> tuple | None:
     return (g.seed, g.decks, seats[0]) if len(seats) == 1 else None
 
 
+def mirrored(games: Iterable[GameEnd], of: Iterable[GameEnd], answerer: str) -> list[GameEnd]:
+    """Games the heuristic played on both seats, as a reference for the seat `answerer` played in the same games of
+    `of`: that seat is named `answerer`'s, so that a paired read joins the two. The figure is then the difference two
+    players make with one deck from one seat. A game `of` does not hold is left as it is, and pairs with nothing."""
+    seat = {(g.seed, g.decks): s[0] for g in of if len(s := g.seats_of(answerer)) == 1}
+    out = []
+    for g in games:
+        if set(g.answerers) != {"stock"}:
+            raise ValueError(f"game {g.g} of run {g.run} is no mirror: {g.answerers} played it")
+        at = seat.get((g.seed, g.decks))
+        out.append(g if at is None else dataclasses.replace(
+            g, answerers=tuple(answerer if i == at else a for i, a in enumerate(g.answerers))))
+    return out
+
+
+def by_deck(rows: Iterable[tuple[float, GameEnd, int]]) -> dict[str, dict[str, Any]]:
+    """The figure of each deck the read seat played."""
+    decks: dict[str, list[float]] = {}
+    for v, g, seat in rows:
+        decks.setdefault(g.decks[seat], []).append(v)
+    return {d: {"n": len(v), "mean": sum(v) / len(v), "se": standard_error(v)} for d, v in sorted(decks.items())}
+
+
 def _keyed(games: Iterable[GameEnd], answerer: str) -> dict[tuple, GameEnd]:
     by: dict[tuple, GameEnd] = {}
     for g in games:
