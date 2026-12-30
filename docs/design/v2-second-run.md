@@ -1,6 +1,6 @@
 # The recipe's second run: two engine fixes, then the precon pool
 
-**Doc status:** living · **proposed 12-29, after the first block's talk.** The user agreed the order (the fixes, then the precon run) and asked for this plan. Three points in the last section wait on the user. It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
+**Doc status:** living · **agreed with the user 12-29.** The fixes come first and then the precon run. The pin and the label games each wait on their own word. It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
 
 The first run lifted a copy of the heuristic by 10.5 points in 9,600 games ([packet](../generated/arms/v2-main-1.md)). The second run asks whether the same recipe does it again, from an empty network, on 160 precon decks. The fork is fixed first, because the fixes change which plays are offered and so change every game the run learns from.
 
@@ -31,7 +31,7 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 1. Count, at each refusal, the reason its play had been left open. It is a counter in the game's end record, so the frame and interface version 7 stay as they are.
 2. Make the fixes above, each a commit of its own with a fork test on a board that shows the fault and one on a board where the play can be paid.
 3. Play 480 self-play games of `v2-main-1/avg-0014-0018`, answers drawn, on the old jar and on the new, and compare refusals a game.
-4. **Only if more than 2 a game are left,** keep a refused play closed until something it could be paid from changes. Today it opens again at the next window, and 66% of refusals are of a card refused at least five times in its game. This adds state to the controller, so it is built only if the plain fixes fall short.
+4. **Not built: keeping a refused play closed until something it could be paid from changes.** Refusals were 3.16 ± 0.35 a game after the first build, above the line of 2, and this step would remove 0.11 of them. A card's own discount is read at its most in its place.
 
 **The bar.** No play that can be paid is closed, in the audit of `O-197` on 200 games of the live pool and on 100 of the precon training decks. That bar comes before any gain in refusals. There is no price on a refusal in training (the user, 12-29).
 
@@ -94,10 +94,12 @@ The ability table waits for the label games, as in the first run: it is extended
 
 Five points is about half the first run's gain. One run gives no spread between runs, and the pool is another one, so the band is a judgement and not a computed interval.
 
-## What waits on the user
+## What the user decided, 12-29
 
-1. **The repeat's band:** 5 points or more, as above.
-2. **Cards no training deck holds (`O-180`).** 486 cards of the pool have a learned row that no game will train. Dropping that row now and then in training might help on held-out decks. The recommendation is to leave it out of this run, because it changes the recipe that is being repeated. The held-out read says whether it is wanted next.
-3. **The pin and the label games** each have their own word when they are reached.
+1. **The repeat's band is a gain of 5 points or more,** as above.
+2. **Held-out decks stay held out in full.** Nothing in training prepares the network for the 486 cards that no training deck holds (`O-180`).
+3. **The run starts from an empty network,** and not from either state of the first run.
+
+The fork's two fixes are approved to build. The pin's move and the label games are asked for when they are reached.
 
 After the block, the talk picks between a longer block on precons, the engine source's gate (`O-011`) and a first seat for people to play against (`O-148`).
