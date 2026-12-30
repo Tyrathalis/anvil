@@ -58,7 +58,8 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 1. **The recipe as one document: done 12-30,** as [v2-recipe.md](v2-recipe.md). The value branch's stage is a standing script, `scripts/v2_value_branch.sh`.
 2. **The scripts take a pool: done 12-30.** Each takes `POOL=precon` (the loop `--pool precon`), which draws the 160 training decks. `data/pool/CURRENT` does not move.
 3. **The benchmark's document (`O-070`): done 12-30,** as [precon-benchmark.md](precon-benchmark.md), with the held-out read below and the scripts that play and score it.
-4. **The repeat-launch null on precon games (`O-130`),** and a pilot of 500 label games through generation, the frame check, a short fit and serving. The pilot also gives the pool's own rate of games.
+4. **The repeat-launch null on precon games (`O-130`): done 12-30.** 478 of 480 games agree in every event between two launches, and the other two play the same.
+5. **The pilot: done 12-30** (`v2-precon-pilot`, 500 label games). Every stage of the recipe ran once at a small size, the held-out read and two batches of the loop among them. It found two faults, both mended ([record](m14-running-record.md), 12-30 11:20).
 
 The ability table waits for the label games, as in the first run: it is extended from them until nothing they hold is outside it.
 
@@ -75,7 +76,7 @@ The ability table waits for the label games, as in the first run: it is extended
 | The block's reads: the average and the last state | 10,000 games | 7 h without a pause |
 | The held-out reads: the rung and the block's average | 10,000 games, and 5,000 of the heuristic alone | about 8 h |
 
-**That is about 58 box hours, some three days with the looks between stages.** The times are the live pool's. Precon games were not timed on this path, and the pilot corrects them.
+**That is about 58 box hours, some three days with the looks between stages.** The times are the live pool's. The pilot's 400 training games were played at 2,800 an hour, which gives the label games 18 hours, so the table stands.
 
 ### The held-out read
 

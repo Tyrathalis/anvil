@@ -33,7 +33,7 @@ One transformer trunk of 10 layers, width 512 and 8 heads reads the position as 
 
 ### 2. Text tables
 
-`collect` finds every name and key outside the pool's base tables and gives it its text, `embed` makes the rows, and `check` sweeps all games again. The bar: nothing the games hold is outside the tables.
+The pool's card table needs its texts beside it (`anvil.encoder texts --format precon`), and `collect` refuses one without. `collect` finds every name and key outside the pool's base tables and gives it its text, `embed` makes the rows, and `check` sweeps all games again. The bar: nothing the games hold is outside the tables.
 
 ### 3. The rung
 
