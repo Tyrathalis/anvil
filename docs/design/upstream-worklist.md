@@ -528,6 +528,14 @@ new line count and base; it still names #9038 as related, not closed.
 | 0.20 | **The AI aims Lazotep Quarry at a card it may not target,** pays X and sacrifices a Desert, and the ability fizzles | 36 of 40 activations | `SpecialCardAi.TheScarabGod` adds the best creature card of the opponent's graveyard with no `canTarget`. Its own card may target any graveyard; Lazotep Quarry only its owner's, at mana value X | AI: filter both lists by `sa.canTarget`, and set X from the target. Test: a creature card in the opponent's graveyard alone gives no activation |
 | 0.21 | **The AI divides less damage than the spell deals.** Pyrokinesis with one target often deals 1 to 3 | 25 of 35 resolutions | `DamageDealAi` gives each target just enough to kill it and stops with damage left. Rule 601.2d has the whole amount divided | AI: give what is left to the last target. Test: one 2/2 target gets 4. The engine accepts the short division, so a check there is a second question for the PR |
 
+### 12-30 — a crash in the AI's reading of haste, not filed
+
+**Verdict: noted, not queued, and not reproduced on stock play. The lines are the same on upstream's master.**
+
+- **The bug.** `ComputerUtilCard.shouldPumpCard` weighs a grant of haste by whether the creature has a tap ability the AI could pay for. It calls `ComputerUtilMana.canPayManaCost` on the card's abilities as they lie, with no activating player set, and `CostAdjustment.adjust` then reads `activator.getGame()`: a `NullPointerException`.
+- **The evidence.** One play in the cut audit of the jar `3467b99915`: Reckless Charge, turn 17 of game 102 of `ck-pin8b-audit-20261229-214240`, where the audit asks the AI for targets (`PlayerControllerAi.chooseTargetsFor` to `PumpAi.doTriggerNoCost`). The game replays alone and throws again.
+- **The likely fix** is to set the ability's activating player before the call, as the AI's other callers do. In the research fork it can change play, so it waits for a dataset boundary.
+
 ### 12-18 — three candidates from v2's controller, not filed
 
 **Verdict: noted, not queued (`O-161`). One is a crash of the AI's target chooser; two are a play test's loose ends.**

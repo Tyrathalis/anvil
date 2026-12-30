@@ -31,7 +31,7 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 1. Count, at each refusal, the reason its play had been left open. It is a counter in the game's end record, so the frame and interface version 7 stay as they are.
 2. Make the fixes above, each a commit of its own with a fork test on a board that shows the fault and one on a board where the play can be paid.
 3. Play 480 self-play games of `v2-main-1/avg-0014-0018`, answers drawn, on the old jar and on the new, and compare refusals a game.
-4. **Not built: keeping a refused play closed until something it could be paid from changes.** Refusals were 3.16 ± 0.35 a game after the first build, above the line of 2, and this step would remove 0.11 of them. A card's own discount is read at its most in its place.
+4. **Not built: keeping a refused play closed until something it could be paid from changes.** Refusals were 3.16 ± 0.35 a game after the first build, above the line of 2, and this step would remove 0.11 of them. A card's own discount is read at its most in its place, and the final build refuses 2.79 ± 0.31 a game.
 
 **The bar.** No play that can be paid is closed, in the audit of `O-197` on 200 games of the live pool and on 100 of the precon training decks. That bar comes before any gain in refusals. There is no price on a refusal in training (the user, 12-29).
 
@@ -44,7 +44,7 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 
 ### The proof and the pin
 
-- The whole chain of `scripts/b1_v7_proofs.sh` runs on the new jar. Its last run took 3.3 hours.
+- The whole chain of `scripts/b1_v7_proofs.sh` ran on the new jar (`3467b99915`, 12-30). Twelve of its thirteen stages met the bar. The cut audit missed on one play that threw, a crash in Forge's own AI that the pin has too ([upstream worklist](upstream-worklist.md), 12-30).
 - **With the flags off nothing may change:** 500 forkcheck seeds and 200 served games of `iter-405`, identical. The old references then stand.
 - v2's own games do change, since fewer plays are offered. No v2 figure on the new pin is paired with one on the old, and `v2-main-1` is not read again unless a decision needs it.
 - The pin moves and is pushed on the user's word.
