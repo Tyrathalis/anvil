@@ -1419,3 +1419,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The rate** is 2,800 training label games an hour at 17 seconds a game, so 50,688 take about 18 hours, as on the live pool. The plan's cost of 58 box hours stands.
   - **The first try at the loop learned nothing, by design.** So small a fit passes no task's bar, so the heuristic answered everything and the trainer left out all 72 seats. The second try let every task through by a file made for it, `read-all-by-hand-TEST-ONLY.json`. The branch did not pass its rule either and was grafted by hand.
   - **Surprised:** the missing texts raised nothing where they first did harm. Only the next step's need of the same file showed it.
+
+- **12-30 11:45, the precon pool's label games are launched as `v2-precon-labels`,** on the user's word: 4,608 held out (seed base 20310101), then 46,080 to train (20311001), the heuristic on both seats, the 160 training decks, jar `3467b99915`, 16 workers. The seven commits up to `77b34f4e` were pushed first. A system update of the morning changed glibc and nothing else the run uses.
+  - **What it should show:** about 2,800 games an hour and 18 hours in all, no void and no crash but the odd one of Forge's own, and few draws by the clock (the pilot had none in 500 games, the null one in 240).
+  - **Next, after its close:** the tables extended from all 50,688 games, then the fit from an empty network.
