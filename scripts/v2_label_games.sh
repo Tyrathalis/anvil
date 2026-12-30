@@ -10,7 +10,7 @@
 set -u
 REPO=${REPO:-/home/tyrathalis/Everything/Projects/Anvil}; cd "$REPO" || exit 1
 NAME=${NAME:-v2-labels}; HELD=${HELD:-4608}; TRAIN=${TRAIN:-46080}; WORKERS=${WORKERS:-16}
-JAR=${JAR:-data/runs/m14-b1/forge-b1-v7s.jar}
+JAR=${JAR:-data/runs/m14-b1/forge-b1-pin8b.jar}
 export FORGE_DIR; FORGE_DIR=$(realpath "${WT:-../forge-b1c}")
 export ANVIL_EXTRA_JVM_OPTS="-XX:+UseParallelGC" ANVIL_GEN_MEM_FLOOR_GB=${MEM_FLOOR:-10}
 export DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)}

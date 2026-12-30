@@ -6,7 +6,7 @@ The first run lifted a copy of the heuristic by 10.5 points in 9,600 games ([pac
 
 ## Part 1: the fork's next pin
 
-Both fixes go on one branch from the pin `8285cde1b4` and move the pin once.
+**Done 12-30: the pin is `3467b99915`.** Both fixes went on one branch from `8285cde1b4` and moved the pin once.
 
 ### The mana test (`O-243`)
 

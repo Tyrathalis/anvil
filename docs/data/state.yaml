@@ -6,7 +6,7 @@
 # A read is named by its id under docs/data/reads/, and the views print its score, uncertainty and pairing
 # from that record: a figure that has a read record is not typed here. Links are written from the repository
 # root (`docs/...`); each view rewrites them for its own place.
-as_of: 2026-12-25
+as_of: 2026-12-30
 rows:
   - id: rl-ckpt
     thing: RL ckpt of record
@@ -63,18 +63,18 @@ rows:
       `data/pool/CURRENT`.
   - id: fork-pin
     thing: Research fork pin
-    value: "`8285cde1b4`"
+    value: "`3467b99915`"
     note: >-
-      `master` and `v2-build1`, pushed 12-25 08:00, on upstream `d39bff03e9`. Moved 12-25 by 21 commits on
-      `270ee3763d`, which carried interface version 7: the undo's mark in flat arrays (`GameMark`), which
-      plays a recorded game in 29% less time on the pool and 22% less on precons, and v2's classes cleaned
-      up ([lineage](docs/design/fork-lineage.md); [quality-pass.md](docs/design/quality-pass.md), step 2).
-      The interface does not change. It is not a boundary: flags off nothing of v2's runs, and the jar
+      `master` and `v2-build1`, pushed 12-30 09:45, on upstream `d39bff03e9`. Moved 12-30 by four commits on
+      `8285cde1b4` ([lineage](docs/design/fork-lineage.md)): a paid cost and the undo hold far less memory
+      (`O-242`), and v2's option listing offers fewer plays that cannot be paid (`O-243`), 2.8 refusals a
+      self-play game against 5.1. The interface does not change. It is not a boundary: flags off the jar
       matched the era's forkcheck baseline on 500 of 500 seeds and the served games of `iter-405` on 200 of
-      200. The figures in the checkpoint row above stand. The proof chain `b1-v7-proofs-v7s` met eleven of
-      its thirteen stages; the misses are the engine's order of equal permissions after a restart (`O-219`)
-      and a fault of the checker, mended ([record](docs/design/m14-running-record.md), 12-25 00:32).
-      The served jar is `data/runs/m14-b1/forge-b1-v7s.jar`, and the
+      200, and the figures in the checkpoint row above stand. **v2's own games do change:** no v2 figure on
+      this pin is paired with one on `8285cde1b4`, `v2-main-1`'s included. The proof chain met twelve of its
+      thirteen stages; the miss is a crash of Forge's own AI
+      ([record](docs/design/m14-running-record.md), 12-30 01:50).
+      The served jar is `data/runs/m14-b1/forge-b1-pin8b.jar`, and the
       jar names its commit: the harness refuses a jar that is not the commit of the checkout its workers
       run in (`--allow-jar-mismatch` overrides, on the record). The three pins of 12-17 are not a
       boundary for games without lookahead and without the Monte Carlo opponent, against `08a27b571b`.

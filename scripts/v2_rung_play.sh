@@ -9,7 +9,7 @@
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO" || exit 1
 NAME=${NAME:?}; STATE=${STATE:?}; GAMES=${GAMES:-1000}; WORKERS=${WORKERS:-16}; PORT=${PORT:-50181}
-JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-v7s.jar}; WT=$(realpath "${WT:-../forge-b1c}")
+JAR=${JAR:-$REPO/data/runs/m14-b1/forge-b1-pin8b.jar}; WT=$(realpath "${WT:-../forge-b1c}")
 PAIRS=data/runs/promo-e4-avg5arm-s0-20261216-012818/pairs.txt; SEED=${SEED:-20261107}
 OUT=$REPO/data/runs/$NAME; mkdir -p "$OUT"
 . scripts/b1_lib.sh
