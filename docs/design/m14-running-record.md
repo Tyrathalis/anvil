@@ -1377,3 +1377,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **What the reads do not show.** The opponent and the decks are the ones the block trained on. The old model's 0.612 is on other seeds and another scoring of clock ends, so it is not a comparison. In-loop, `gain` was near zero from batch 10, and no read says whether a longer block would go on gaining.
   - **The run took 8.2 hours, not 6.** It yielded the graphics card for 73 minutes to another program.
   - **Surprised:** the strict close found the handover. The read's note, written by the session at the registration, said "every task served".
+
+- **12-29 20:00, the second run is planned: two fork fixes and a new pin, then the recipe on the precon pool** ([v2-second-run.md](v2-second-run.md); `O-242`, `O-243`, `O-070`, `O-147`). The user agreed the order at the first block's talk and had the block's commits pushed (`df1b5ffb`).
+  - **Why so many plays that cannot be paid are offered is mostly found.** An either-or land is counted twice (Gemstone Caverns, River of Tears), exerting a land is taken for a cost that can raise a count (Arena of Glory), and an opponent's static that helps only the opponent switches the seat's test off (Party Thrasher, Helitrooper). None is fixed yet, and what each fix saves is not measured.
+  - **The sacrifice copies stay** because a payment's reset clears its table's moves and not its two copies of the board.
+  - **Proposed, waiting on the user:** the repeat's band (5 points or more), and no training change for cards that no training deck holds (`O-180`).
+  - **Surprised:** both of the cards named as untraced this morning were faults of the test itself, in the reading of one line of their scripts.
