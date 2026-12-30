@@ -182,3 +182,15 @@ def test_the_forks_own_files_give_every_kind_of_made_name_its_card():
                        ("Yuna, Grand Summoner's Effect's Effect", "Yuna, Grand Summoner")):
         got = texts.of(name)
         assert got and got[0] == "made from a card" and f"\nName: {card}\n" in got[1], name
+
+
+def test_a_collection_needs_the_texts_beside_its_tables(tmp_path):
+    import argparse
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("extend_v2_tables", Path(__file__).parents[1] / "scripts/extend_v2_tables.py")
+    assert spec and spec.loader
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    with pytest.raises(SystemExit, match="p-texts.json"):
+        tool.collect(argparse.Namespace(cards=str(tmp_path / "p-qwen3"), abilities="", runs=[]))

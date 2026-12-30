@@ -46,6 +46,12 @@ def sweep(runs: list[str], jobs: int, stride: int = 1) -> vocab.Found:
 
 
 def collect(a: argparse.Namespace) -> int:
+    from anvil.encoder.extend import texts_path
+
+    # without its texts a card table says nothing of a card's other face, and each face would count as a new name
+    for stem, index in ((a.cards, "names"), (a.abilities, "keys")):
+        if not texts_path(stem, index).exists():
+            raise SystemExit(f"{stem} has no {texts_path(stem, index).name} beside it (anvil.encoder texts)")
     tables = encode.Tables.load(a.cards, a.abilities)
     found = sweep(a.runs, a.jobs, a.stride)
     names, keys = vocab.outside(found, tables)
