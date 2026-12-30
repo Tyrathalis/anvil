@@ -190,3 +190,14 @@ def test_a_loop_names_its_pool_and_one_registered_before_that_goes_on(tmp_path):
         toy(tmp_path, pool="precon")
     with pytest.raises(ValueError, match="no pool"):
         toy(tmp_path / "other", pool="modern")
+
+
+def test_the_trainer_is_given_the_tables_of_the_network_the_loop_starts_from(tmp_path):
+    (tmp_path / "start").mkdir()
+    (tmp_path / "start/state.json").write_text(json.dumps({"net": {"card_stem": "c", "abil_stem": "a"}}))
+    a = toy(tmp_path, start=str(tmp_path / "start"))
+    said: list[list[str]] = []
+    a.call = lambda cmd, *_, **__: said.append(list(cmd))
+    loop.Loop.fit(a, [tmp_path], tmp_path)
+    at = said[0].index("--cards")
+    assert said[0][at:at + 4] == ["--cards", "c", "--abilities", "a"]

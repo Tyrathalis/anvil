@@ -301,9 +301,14 @@ class Loop:
         return Server([sys.executable, "scripts/v2_serve.py", "--port", str(s.port), "--sample", "--salt", str(s.salt),
                        "--counters", str(log / f"server.{int(time.time())}.json"), *which], log / "server.log", s.port)
 
+    def tables(self) -> list[str]:
+        """The text tables the starting network reads, as the trainer takes them: a pool's own, and not the default."""
+        net = json.loads((REPO / self.s.start / "state.json").read_text())["net"]
+        return ["--cards", net["card_stem"], "--abilities", net["abil_stem"]]
+
     def fit(self, runs: Sequence[Path], log: Path) -> None:
         self.call([sys.executable, "scripts/v2_train.py", "--store", *map(str, runs), "--run", str(self.paths.states),
-                   "--iterations", "1", "--source", "outcome", "--start-from", self.s.start, "--read", self.s.read,
+                   "--iterations", "1", "--source", "outcome", "--start-from", self.s.start, "--read", self.s.read, *self.tables(),
                    "--yield-gpu", "--stop-file", str(self.stop_file), *self.s.recipe], log / "fit.log", dict(os.environ),
                   refused=(1,))                 # it exits 1 where a game did not read, with its state written
 
