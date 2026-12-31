@@ -49,7 +49,10 @@ V2_NO_SESSION_RC = 4
 
 
 YIELD_DRAW_STATUS = "yield_clock"  # a game the wall game clock drew while a foreign job held the GPU
-YIELD_DRAW_SLACK_S = 70.0          # a finished game is first seen up to a progress tick after its end
+# What a worker writes a game's row to, and the row's name for the game: `Run.set_aside` takes a game out of these.
+GAME_ROWS = {"games.jsonl": "i", "obs.idx.jsonl": "g", "v2.idx.jsonl": "g"}
+# The run settings under which a worker writes other rows of a game, which `Run.set_aside` does not know.
+OTHER_ROWS = ("rollout_k", "drill_file", "fork_obs", "census", "labels", "certify_horizon")
 
 
 def yield_draws(run_dir: Path) -> set[int]:
@@ -74,12 +77,23 @@ def void_yield_draws(row: dict, voided: set[int]) -> dict:
     return row
 
 
-def overlaps_yield(ms: float, seen_at: float, windows: "list[tuple[float, float]]",
-                   slack_s: float = YIELD_DRAW_SLACK_S) -> bool:
-    """Did a game of `ms` milliseconds, first seen finished at `seen_at`, run
-    during any GPU-yield window ((start, end) epoch seconds)?"""
-    start = seen_at - ms / 1000.0 - slack_s
-    return any(w0 <= seen_at and w1 >= start for w0, w1 in windows)
+def overlaps_yield(ms: float, ended_at: float, windows: "list[tuple[float, float]]") -> bool:
+    """Did a game of `ms` milliseconds that ended at `ended_at` run during any
+    GPU-yield window ((start, end) epoch seconds)?"""
+    start = ended_at - ms / 1000.0
+    return any(w0 <= ended_at and w1 >= start for w0, w1 in windows)
+
+
+def slowed_games(rows: "list[dict]", exited_at: float, windows: "list[tuple[float, float]]") -> "list[dict]":
+    """The rows of one worker's games that the wall game clock ended while a
+    foreign job held the GPU. A worker plays its games one after another, so
+    each game's end is the worker's exit less the games after it."""
+    out, end = [], exited_at
+    for row in reversed(rows):
+        if row.get("draw_clock") and overlaps_yield(row.get("ms", 0), end, windows):
+            out.append(row)
+        end -= row.get("ms", 0) / 1000.0
+    return out[::-1]
 
 
 def progress_note(n_done: int, total: int, rate: float, yield_why: str, last: "tuple | None") -> "tuple[str | None, tuple]":
@@ -260,6 +274,7 @@ class Run:
         self.yield_state_file = self.dir / "gpu-yield.json"
         self.workers_dir = self.dir / "workers"
         self.skips_file = self.dir / "skips.json"
+        self.replays_file = self.dir / "yield-replays.jsonl"  # the games a yield slowed, played again
 
     # ---------- state scanning ----------
 
@@ -278,6 +293,46 @@ class Run:
         if self.skips_file.exists():
             return set(json.loads(self.skips_file.read_text())["indices"])
         return set()
+
+    def worker_rows(self, inv: int) -> list[dict]:
+        """One worker's game rows, in the order it played them."""
+        f = self.workers_dir / f"inv-{inv:04d}" / "games.jsonl"
+        rows = []
+        for line in f.read_text().splitlines() if f.exists() else []:
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        return [r for r in rows if "i" in r]
+
+    def replays(self) -> list[dict]:
+        """The ledger of games played again after a GPU yield: the game and the worker whose copy was set aside."""
+        return [json.loads(x) for x in self.replays_file.read_text().splitlines()] if self.replays_file.exists() else []
+
+    def set_aside(self, inv: int, game: int) -> None:
+        """Take a game out of an exited worker's rows, so that it reads as not played. The rows go to the
+        worker's `set-aside/`; the frame stays in its file, which no index names any more. Doing it twice is
+        doing it once."""
+        wdir = self.workers_dir / f"inv-{inv:04d}"
+        for name, key in GAME_ROWS.items():
+            f = wdir / name
+            if not f.exists():
+                continue
+            keep, out = [], []
+            for line in f.read_text().splitlines():
+                try:
+                    (out if json.loads(line).get(key) == game else keep).append(line)
+                except json.JSONDecodeError:
+                    keep.append(line)
+            if not out:
+                continue
+            aside = wdir / "set-aside" / name
+            aside.parent.mkdir(exist_ok=True)
+            with open(aside, "a") as h:
+                h.writelines(x + "\n" for x in out)
+            tmp = f.with_name(name + ".tmp")
+            tmp.write_text("".join(x + "\n" for x in keep))
+            tmp.replace(f)
 
     def remaining_chunks(self) -> list[tuple[int, int]]:
         """Contiguous (start, count) spans still to play, chunk-aligned."""
@@ -555,13 +610,16 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
     slots = slots or runs[0].manifest["workers"]
     caps = list(caps) if caps else [None] * n
     solo = n == 1
+    for r in runs:  # a harness that died between the ledger and the rows left the slowed copy in place
+        for row in r.replays():
+            r.set_aside(row["inv"], row["i"])
     pending = [r.remaining_chunks() for r in runs]
     totals = [r.manifest["games"] for r in runs]
     total = sum(totals)
     crash_counts: list[dict[int, int]] = [{} for _ in runs]
     zero_progress_exits = 0  # systemic-failure guard (vs per-game skip rule)
     invs = [max([int(p.name[4:]) for p in r.workers_dir.glob("inv-*")] or [-1]) + 1 for r in runs]
-    active: list[tuple[subprocess.Popen, tuple[int, int], int]] = []
+    active: list[tuple[subprocess.Popen, tuple[int, int], int, int]] = []
     t0 = time.monotonic()
     last_note: "tuple | None" = None
 
@@ -597,31 +655,37 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
     yield_state = {"on": False, "since": 0.0, "closed_s": 0.0, "why": ""}
     ledger = runs[0].yield_state_file
 
-    # the yield guard (11-25): a game that hits the wall game clock while a
-    # foreign job held the GPU was slowed, not stalled — it is voided, not
-    # recorded as a draw. Nothing here runs on a box that never yields.
+    # the yield guard: a game that hits the wall game clock while a foreign
+    # job held the GPU was slowed, not stalled. It is played again when the
+    # yield is over and its first copy is set aside; in a run whose workers
+    # write more rows of a game than `set_aside` knows, it is voided instead.
+    # Nothing here runs on a box that never yields.
     gpu_windows: "list[list[float]]" = []
     gpu_window = {"open": False}
-    checked = [set(r.completed()) for r in runs]  # a resumed run's earlier games: their spans are unknown
     # the generation tail (11-26): when each worker's games landed, so the
     # closing line can say how long the queue waited on its last games
-    on_file = sum(len(c) for c in checked)
+    on_file = sum(len(r.completed()) for r in runs)
     exits: "list[tuple[float, int]]" = [(0.0, on_file)] if on_file else []
 
-    def _void_yield_draws() -> None:
+    def _yield_guard(r: Run, inv: int) -> list[int]:
+        """Look at the games of a worker that has just exited. Returns those to be played again."""
+        again: list[int] = []
         if not gpu_windows:
-            return
+            return again
         now = time.time()
-        for r, seen in zip(runs, checked):
-            for i, g in r.completed().items():
-                if i in seen:
-                    continue
-                seen.add(i)
-                if g.get("draw_clock") and overlaps_yield(g.get("ms", 0), now, [(a, b) for a, b in gpu_windows]):
-                    with open(r.dir / "yield-draws.jsonl", "a") as f:
-                        f.write(json.dumps({"i": i, "ms": g.get("ms"), "at": round(now, 1)}) + "\n")
-                    print(f"[harness] game {i} hit the game clock during a GPU yield -> voided "
-                          f"(status {YIELD_DRAW_STATUS})", flush=True)
+        replayable = not any(r.manifest.get(k) for k in OTHER_ROWS)
+        for g in slowed_games(r.worker_rows(inv), now, [(a, b) for a, b in gpu_windows]):
+            row = {"i": g["i"], "ms": g.get("ms"), "at": round(now, 1)}
+            # the ledger first: a harness that dies here sets the game aside when it is resumed
+            with open(r.replays_file if replayable else r.dir / "yield-draws.jsonl", "a") as f:
+                f.write(json.dumps({**row, "inv": inv} if replayable else row) + "\n")
+            if replayable:
+                r.set_aside(inv, g["i"])
+                again.append(g["i"])
+            print(f"[harness] game {g['i']} hit the game clock during a GPU yield -> "
+                  + ("set aside, to be played again" if replayable else f"voided (status {YIELD_DRAW_STATUS})"),
+                  flush=True)
+        return again
 
     def _yielded_s() -> float:
         live = (time.monotonic() - yield_state["since"]) if yield_state["on"] else 0.0
@@ -677,7 +741,7 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
 
     def _next() -> "int | None":
         live = [0] * n
-        for _, _, j in active:
+        for _, _, j, _ in active:
             live[j] += 1
         return next_run([len(p) for p in pending], live, caps)
 
@@ -694,7 +758,7 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
             r = runs[j]
             again = span[0] in crash_counts[j]
             heap = retry_heap(r.manifest["heap"]) if again else None
-            active.append((r.launch_worker(span, invs[j], heap), span, j))
+            active.append((r.launch_worker(span, invs[j], heap), span, j, invs[j]))
             n_addr = len(bridge_addrs(r.manifest))
             print(
                 f"[harness]{_tag(j)} inv-{invs[j]:04d} <- games [{span[0]},{span[0] + span[1]})"
@@ -702,15 +766,17 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
             )
             invs[j] += 1
         still = []
-        for proc, span, j in active:
+        for proc, span, j, inv in active:
             rc = proc.poll()
             if rc is None:
-                still.append((proc, span, j))
+                still.append((proc, span, j, inv))
                 continue
             r = runs[j]
-            done = set(r.completed()) | r.skipped()
+            replay = _yield_guard(r, inv)
+            pending[j][:0] = [(i, 1) for i in replay]
+            done = set(r.completed()) | r.skipped() | set(replay)
             todo = [i for i in range(span[0], span[0] + span[1]) if i not in done]
-            exits.append((time.monotonic() - t0, span[1] - len(todo)))
+            exits.append((time.monotonic() - t0, span[1] - len(todo) - len(replay)))
             if not todo:
                 # a completed span resets the systemic-failure counter too: a
                 # reset on a PARTIAL exit alone is one a one-game span can never
@@ -758,7 +824,6 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
             print("[harness] paused (STOP present); `resume` to continue")
             return
         if int(time.monotonic() - t0) % 60 < POLL_S:
-            _void_yield_draws()
             n_done = _n_done()
             if n_done:
                 # the rate excludes yielded time; a live yield is marked on the
@@ -770,7 +835,6 @@ def schedule_group(runs: "list[Run]", slots: "int | None" = None, caps: "list[in
                 if yielding:  # the ledger keeps its minute cadence: yielded_s stays current for `status`
                     _write_yield_state(True, _manual(), yield_state["why"])
         time.sleep(POLL_S)
-    _void_yield_draws()  # the games that finished after the last progress tick
     tail = generation_tail(exits, total, time.monotonic() - t0)
     tail["resumed"] = bool(on_file)
     tail["yielded_s"] = round(_yielded_s(), 1)

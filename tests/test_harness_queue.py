@@ -215,51 +215,111 @@ def test_group_holds_new_workers_while_memory_is_low(tmp_path, fake_workers, mon
     assert ledger["yielding"] is False and ledger["yielded_s"] > 0  # the hold is on the yield ledger
 
 
-# ---- the yield guard (11-25): a clock draw during a GPU yield is voided
+# ---- the yield guard: a game the clock ended during a GPU yield is played again
 
 def test_overlaps_yield_reads_the_games_own_span():
     w = [(1000.0, 1600.0)]
     assert orc.overlaps_yield(1_200_000, 2000.0, w)            # ran 800..2000: inside the window
-    assert not orc.overlaps_yield(60_000, 2000.0, w)           # ran 1940..2000: after it, past the slack
-    assert orc.overlaps_yield(60_000, 1650.0, w)               # within the slack of the window's end
+    assert not orc.overlaps_yield(60_000, 2000.0, w)           # ran 1940..2000: after it
     assert not orc.overlaps_yield(1_200_000, 900.0, w)         # finished before the window opened
     assert orc.overlaps_yield(1_200_000, 5000.0, [(4000.0, float("inf"))])  # a window still open
     assert not orc.overlaps_yield(1_200_000, 5000.0, [])
 
 
-def test_group_voids_a_clock_draw_under_a_gpu_yield_and_leaves_the_rest(tmp_path, monkeypatch):
-    a = _mk_run(tmp_path, "a", games=4, chunk=4)
+def test_slowed_games_are_dated_by_the_games_after_them():
+    """The worker left at 2000; its games ran 1100..1400, 1400..1700 and 1700..2000."""
+    rows = [{"i": i, "ms": 300_000, "draw_clock": i != 1} for i in range(3)]
+    assert [g["i"] for g in orc.slowed_games(rows, 2000.0, [(1000.0, 1200.0)])] == [0]
+    assert [g["i"] for g in orc.slowed_games(rows, 2000.0, [(1500.0, 1600.0)])] == []  # game 1 was won
+    assert [g["i"] for g in orc.slowed_games(rows, 2000.0, [(1900.0, float("inf"))])] == [2]
+
+
+def _yielding_run(tmp_path, monkeypatch, busy, clock_games, games, chunk, **manifest):
+    """A run whose `clock_games` hit the clock on their first try, under a foreign job at the polls `busy` names."""
+    a = _mk_run(tmp_path, "a", games=games, chunk=chunk)
     m = json.loads((a.dir / "run.json").read_text())
-    (a.dir / "run.json").write_text(json.dumps(dict(m, yield_gpu=True)))
+    (a.dir / "run.json").write_text(json.dumps(dict(m, yield_gpu=True, **manifest)))
     a = orc.Run(a.dir)
-    worker = WORKER.replace('"status": "won", "ms": 1', '"status": "draw" if i % 2 else "won", "draw_clock": bool(i % 2), "ms": 1')
+    calls: list[tuple[int, int]] = []
+    polls = {"n": 0}
 
     def launch_worker(self, span, inv, heap=None):
         wdir = self.workers_dir / f"inv-{inv:04d}"
         wdir.mkdir(parents=True, exist_ok=True)
-        return subprocess.Popen([sys.executable, "-c", worker, str(wdir / "games.jsonl"),
-                                 str(span[0]), str(span[1]), "0.05"])
+        first = not any(s <= i < s + k for s, k in calls for i in range(span[0], sum(span)))
+        calls.append(tuple(span))
+        rows = [{"i": i, "status": "draw" if first and i in clock_games else "won",
+                 "draw_clock": first and i in clock_games, "ms": 100, "turns": 1} for i in range(span[0], sum(span))]
+        (wdir / "games.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (wdir / "v2.idx.jsonl").write_text("".join(json.dumps({"g": r["i"], "off": 0}) + "\n" for r in rows))
+        return subprocess.Popen([sys.executable, "-c", f"import time; time.sleep({1 if first else 0})"])
 
-    class Busy:  # quiet until the workers are out, then a foreign job for the rest of the run
-        n = 0
-
+    class Foreign:
         def poll(self):
-            Busy.n += 1
-            return Busy.n > 1
+            polls["n"] += 1
+            return busy(polls["n"], calls, a)
 
         def describe(self):
             return "python[1] 9000 MB sm 90%"
 
     monkeypatch.setattr(orc.Run, "launch_worker", launch_worker)
     monkeypatch.setattr(orc.Run, "_verify_jar", lambda self: Path("x.jar"), raising=False)
-    monkeypatch.setattr(orc, "GpuYield", Busy)
+    monkeypatch.setattr(orc, "GpuYield", Foreign)
     monkeypatch.setattr(orc, "heartbeat", lambda *_: None)
+    monkeypatch.setattr(orc, "POLL_S", 0.2)
+    return a, calls
+
+
+def _until_seen(slowed):
+    """A foreign job from the second poll until the guard has dealt with `slowed` games."""
+    return lambda n, calls, run: n > 1 and len(run.replays()) + len(orc.yield_draws(run.dir)) < slowed
+
+
+def _indexed(run):
+    return sorted(json.loads(x)["g"] for f in run.workers_dir.glob("inv-*/v2.idx.jsonl") for x in f.read_text().splitlines())
+
+
+def test_a_game_a_yield_slowed_is_played_again_and_is_on_file_once(tmp_path, monkeypatch):
+    """The replays are the slowed games alone: the finished games between them are not played twice."""
+    a, calls = _yielding_run(tmp_path, monkeypatch, _until_seen(2), {1, 3}, games=4, chunk=4)
     orc.schedule_group([a], slots=1)
-    assert orc.yield_draws(a.dir) == {1, 3}
+    assert calls[0] == (0, 4) and sorted(calls[1:]) == [(1, 1), (3, 1)]
+    assert _indexed(a) == [0, 1, 2, 3]
+    assert json.loads((a.dir / "summary.json").read_text())["statuses"] == {"won": 4}
+    assert [r["i"] for r in a.replays()] == [1, 3] and not orc.yield_draws(a.dir)
+    aside = (a.workers_dir / "inv-0000/set-aside/games.jsonl").read_text().splitlines()
+    assert [json.loads(x)["status"] for x in aside] == ["draw", "draw"]
+
+
+def test_slowed_one_game_spans_are_no_systemic_failure(tmp_path, monkeypatch):
+    a, calls = _yielding_run(tmp_path, monkeypatch, _until_seen(4), {0, 1, 2, 3}, games=4, chunk=1)
+    orc.schedule_group([a], slots=4)
+    assert len(calls) == 8 and _indexed(a) == [0, 1, 2, 3]
+
+
+def test_a_clock_draw_that_ended_before_the_yield_stands(tmp_path, monkeypatch):
+    """12-30: every clock draw since the run's start was voided when the first yield opened."""
+    a, calls = _yielding_run(tmp_path, monkeypatch, lambda n, c, a: len(c) == 2 and n < 12, {0}, games=2, chunk=1)
+    orc.schedule_group([a], slots=1)
+    assert calls == [(0, 1), (1, 1)] and not a.replays() and not orc.yield_draws(a.dir)
+    assert json.loads((a.dir / "summary.json").read_text())["statuses"] == {"draw": 1, "won": 1}
+
+
+def test_a_resume_finishes_what_the_ledger_began(tmp_path, monkeypatch):
+    a, calls = _yielding_run(tmp_path, monkeypatch, lambda n, c, a: False, set(), games=2, chunk=2)
+    a.launch_worker((0, 2), 0)
+    a.replays_file.write_text(json.dumps({"i": 1, "ms": 1, "at": 0, "inv": 0}) + "\n")  # and the harness died here
+    orc.schedule_group([a], slots=1)
+    assert calls == [(0, 2), (1, 1)] and _indexed(a) == [0, 1]
+
+
+def test_a_run_with_other_rows_of_a_game_voids_it(tmp_path, monkeypatch):
+    a, calls = _yielding_run(tmp_path, monkeypatch, _until_seen(2), {1, 3}, games=4, chunk=4, labels=True)
+    orc.schedule_group([a], slots=1)
+    assert calls == [(0, 4)] and orc.yield_draws(a.dir) == {1, 3}
     rows = {r["i"]: r for r in map(json.loads, (a.dir / "games.jsonl").read_text().splitlines())}
     assert [rows[i]["status"] for i in range(4)] == ["won", orc.YIELD_DRAW_STATUS, "won", orc.YIELD_DRAW_STATUS]
     assert rows[1]["yield_draw"] is True and "yield_draw" not in rows[0]
-    assert json.loads((a.dir / "summary.json").read_text())["statuses"] == {"won": 2, orc.YIELD_DRAW_STATUS: 2}
 
 
 @pytest.mark.parametrize("cured", [True, False])
@@ -292,7 +352,7 @@ def test_no_yield_no_void(tmp_path, fake_workers, monkeypatch):
     a = _mk_run(tmp_path, "a", games=3, chunk=1)
     monkeypatch.setattr(orc, "heartbeat", lambda *_: None)
     orc.schedule_group([a], slots=2)
-    assert not (a.dir / "yield-draws.jsonl").exists()
+    assert not (a.dir / "yield-draws.jsonl").exists() and not a.replays()
     assert all(json.loads(x)["status"] == "won" for x in (a.dir / "games.jsonl").read_text().splitlines())
 
 
