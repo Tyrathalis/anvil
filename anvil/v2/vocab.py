@@ -17,7 +17,7 @@ none that a seat was, which `tests/test_v2_vocab.py` holds against the encoder.
   types, colours and keywords beside its name;
 - something the engine makes from a card and names after it (`Stomp's Effect`,
   `Airbend Tithe Taker`), by the card's name or by the other name it is printed
-  under (`Arvinox, the Mind Flail`), or that a card's script gives a name of its
+  under (`Arvinox, the Mind Flail`, which a card's script or an edition's file gives), or that a card's script gives a name of its
   own (`ApproachingSuns`, `Prisoner Zero`): its own name, and then that card's text;
 - one of the engine's own objects (`The Monarch`): its name and the words of
   the abilities the frames say it hosts;
@@ -48,12 +48,15 @@ _KEY = re.compile(rb'"h": ?"[0-9a-f]{16}"|"([0-9a-f]{16})"')      # an `h` is a 
 
 # What the engine names after a card, with the card's name in it (`createEffect` and its callers in forge-game).
 MADE_FROM = (re.compile(r"^(?:Airbend|Warped|Emblem —) (?P<card>.+)$"),
-             re.compile(r"^(?P<card>.+)'s (?:Effect|Heist Effect|Boon|Adventure|Prepared Spell|Regeneration)(?: — .+)?$"))
+             re.compile(r"^(?P<card>.*)'s (?:Effect|Heist Effect|Boon|Adventure|Prepared Spell|Regeneration)(?: — .+)?$"))
 # The engine's own objects, which no script file names.
 ENGINE = frozenset(("Commander Effect", "The Monarch", "The Initiative", "The Ring", "City's Blessing",
                     "Keyword Effects", "Static Effect", "Reconfigure Effect", "Start Your Engines!", "Max Speed!", "Amass Effect",
                     "Radiation", "Unearth Effect", "An Enduring Story", "Contraption Sprockets"))
 NAMELESS = "Text: It has no name."
+# A printing's line in an edition file, where it gives the card another name: `284 U Containment Construct @Artist
+# ${"flavorName": "Awesome Android"}`.
+_PRINTED = re.compile(r'^\S+ (?:[A-Z] )?(?P<card>[^@$|]+?)\s*(?:@[^$]*)?\$\{.*"flavorName": ?(?P<name>"(?:[^"\\]|\\.)*")')
 _PLAYER = re.compile(r"Player\.PlayerUID_\d+(?::[^|,\n]*)?")
 LAST_ASK = b'{"k":"dec"'
 MADE_FROM_TITLE = "\nMade from this card:\n"
@@ -129,6 +132,21 @@ def common(faces: list[dict]) -> dict:
     return out
 
 
+def printed_names(edition: str) -> dict[str, str]:
+    """The other names an edition's file prints cards under, each with its card's own; a card of two faces gives
+    each face its name."""
+    out: dict[str, str] = {}
+    for line in edition.splitlines():
+        if (m := _PRINTED.match(line)) is None:
+            continue
+        name, card = json.loads(m["name"]), m["card"]
+        out[name] = card
+        faces = [x.strip() for x in name.split("//")], [x.strip() for x in card.split("//")]
+        if len(faces[0]) == len(faces[1]):
+            out.update(zip(*faces))
+    return out
+
+
 def _whole(script: str) -> str:
     return OTHER_HALF.join(render([f]) for f in parse_faces(script))
 
@@ -157,6 +175,9 @@ class Texts:
         from anvil.pool.forge_db import load_names, normalize
 
         files, printed = _scan_files(), load_names()
+        for path in sorted((CARDSFOLDER.parent / "editions").glob("*.txt")):
+            for name, card in printed_names(path.read_text(encoding="utf-8", errors="replace")).items():
+                printed.setdefault(normalize(name), card)
 
         def script(name: str) -> str | None:
             path = files.get(normalize(name)) or files.get(normalize(printed.get(normalize(name), "")))
@@ -179,11 +200,14 @@ class Texts:
             return render([common(self._tokens[name])])
         return None
 
-    def _made(self, name: str) -> str | None:
-        """The text of the card behind something made from a card, which can itself make something
-        (`Yuna, Grand Summoner's Effect's Effect`)."""
-        found = next((m["card"] for form in MADE_FROM if (m := form.match(name))), None)
-        return None if found is None else self._object(found) or self._made(found)
+    def _behind(self, card: str) -> str | None:
+        """The text of the card something is made from. The card can itself be made from one
+        (`Yuna, Grand Summoner's Effect's Effect`), and a face-down one has no name (`'s Effect`)."""
+        if not card:
+            return NAMELESS
+        own = self._object(card)
+        found = next((m["card"] for form in MADE_FROM if (m := form.match(card))), None)
+        return own if own is not None or found is None else self._behind(found)
 
     def of(self, name: str) -> tuple[str, str] | None:
         """The kind of name it is and its text, or None."""
@@ -194,7 +218,7 @@ class Texts:
             return ("token" if self._script(name) is None else "card"), own
         for form in MADE_FROM:
             m = form.match(name)
-            made = m and (self._object(m["card"]) or self._made(m["card"]))
+            made = m and self._behind(m["card"])
             if made:
                 return "made from a card", f"Name: {name}{MADE_FROM_TITLE}{made}"
         if name in ENGINE:

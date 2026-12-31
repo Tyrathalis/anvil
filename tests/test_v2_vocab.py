@@ -101,7 +101,17 @@ def test_a_name_a_script_gives_and_one_nothing_knows(tmp_path):
     assert texts.of("The Monarch") == ("engine", "Name: The Monarch\nText: Draw a card.")
     assert texts.of("Amass Effect") == ("engine", "Name: Amass Effect")
     assert texts.of("") == ("nameless", vocab.NAMELESS), "a token that copies a face-down creature"
+    assert texts.of("'s Effect") == ("made from a card", f"Name: 's Effect{vocab.MADE_FROM_TITLE}{vocab.NAMELESS}")
     assert texts.of("Nobody's Effect") is None and texts.of("Nothing") is None
+
+
+def test_an_edition_names_the_cards_it_prints_under_another_name():
+    lines = ("[cards]", "1 R Plain Card @An Artist", '365 R Night Card @A B ${"variant": "x"}',
+             '284 U Containment Construct @John Tyler ${"flavorName": "Awesome Android"}',
+             'F12 Fire // Ice @A B ${"flavorName": "Hot // Cold"}', '7 M Say "Hi" ${"flavorName": "The \\"One\\""}')
+    assert vocab.printed_names("\n".join(lines)) == {
+        "Awesome Android": "Containment Construct", "Hot // Cold": "Fire // Ice", "Hot": "Fire", "Cold": "Ice",
+        'The "One"': 'Say "Hi"'}
 
 
 def test_a_players_name_is_in_no_ability_text():
@@ -179,6 +189,7 @@ def test_the_forks_own_files_give_every_kind_of_made_name_its_card():
         pytest.skip("no Forge checkout")
     texts = vocab.Texts.of_fork({})
     for name, card in (("Arvinox, the Mind Flail's Effect", "Mind Flayer, the Shadow"), ("Prisoner Zero", "The Eleventh Hour"),
+                       ("Awesome Android's Effect", "Containment Construct"),
                        ("Yuna, Grand Summoner's Effect's Effect", "Yuna, Grand Summoner")):
         got = texts.of(name)
         assert got and got[0] == "made from a card" and f"\nName: {card}\n" in got[1], name
