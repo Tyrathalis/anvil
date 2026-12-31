@@ -543,8 +543,10 @@ generation or in-loop read stopped part-way (`pause --scope all`, a kill, a rebo
 loop's log stamps every phase line, and a yielding harness marks its progress line. The generation line and
 the monitor row (`gen_tail`) say how long the queue waited after 95% of its games had finished and name the
 slowest game (its batch, length, and whether a clock or cap ended it). A game that reaches the
-20-minute game clock while a foreign GPU job is detected is voided: its status reads `yield_clock`, the
-learner skips it, and `yield-draws.jsonl` in the run dir lists it (ADR-0135, addendum 11-25).
+game clock while a foreign GPU job is detected is played again when the yield is over: its first copy moves to
+`set-aside/` in the worker's dir, and `yield-replays.jsonl` in the run dir lists it. In a run with rollouts, drills,
+labels, a census or fork frames it is voided instead: its status reads `yield_clock`, the learner skips it, and
+`yield-draws.jsonl` lists it (ADR-0135, addendum 11-25).
 
 Two value-head instruments ride every loop
 ([ADR-0118](../decisions/ADR-0118-value-head-drift-under-the-loop.md)): each iteration's checkpoint
