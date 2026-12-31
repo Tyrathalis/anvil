@@ -1,6 +1,6 @@
 # The recipe's second run: two engine fixes, then the precon pool
 
-**Doc status:** living · **agreed with the user 12-29.** The fixes come first and then the precon run. The pin and the label games each wait on their own word. It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
+**Doc status:** living · **agreed with the user 12-29.** The fixes are in the pin, the label games are played, and the fit `v2-precon-rung` runs since 12-31. It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
 
 The first run lifted a copy of the heuristic by 10.5 points in 9,600 games ([packet](../generated/arms/v2-main-1.md)). The second run asks whether the same recipe does it again, from an empty network, on 160 precon decks. The fork is fixed first, because the fixes change which plays are offered and so change every game the run learns from.
 
@@ -61,7 +61,7 @@ Gemstone Caverns' figure is mixed up with the row on tapping other permanents, s
 4. **The repeat-launch null on precon games (`O-130`): done 12-30.** 478 of 480 games agree in every event between two launches, and the other two play the same.
 5. **The pilot: done 12-30** (`v2-precon-pilot`, 500 label games). Every stage of the recipe ran once at a small size, the held-out read and two batches of the loop among them. It found two faults, both mended ([record](m14-running-record.md), 12-30 11:20).
 
-The ability table waits for the label games, as in the first run: it is extended from them until nothing they hold is outside it.
+The text tables were extended from the label games on 12-31, and nothing those games hold is outside them.
 
 ### The stages and what they cost
 
