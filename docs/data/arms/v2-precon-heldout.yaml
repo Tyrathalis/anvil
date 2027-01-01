@@ -1,0 +1,59 @@
+# The held-out decks' reads of the recipe's second run (docs/design/precon-benchmark.md, "The held-out read";
+# docs/design/v2-second-run.md, part 2, rule 5). Written 01-01 after the block ended and before a game of any of its
+# reads was played. Each read is played once, and no setting is chosen by it.
+#
+# The 18 held-out decks against training decks, one game a matchup from each seat, seed base 20321001: the rung, the
+# block's average, and the heuristic holding the same decks (the mirror). The rule is on the gain of the average over
+# its rung. The two reads against the mirror say how well each plays a deck it never trained with, beside the heuristic.
+# They are for reading and hold no rule.
+arm: v2-precon-heldout
+adr: ADR-0144
+verdict_ckpt: v2-precon-main-1/avg-0016-0020
+reference_ckpt: v2-precon-rung/iter-0024
+
+reads:
+  - id: v2-precon-heldout-gain
+    kind: v2-paired
+    ckpt: v2-precon-main-1/avg-0016-0020
+    ref: v2-precon-rung/iter-0024
+    opponent: plain heuristic
+    a: []
+    b: []
+    by_deck: true
+    expect: &paired
+      games: 5000
+      a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      b_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      pool: 869c95f1
+      handover: ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)', 'chooseSingleReplacementEffect(List)', 'chooseSingleStaticAbility(List)', 'chooseTargetsFor(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
+    note: the block's average against its rung, both holding the held-out decks, on the same seeds
+  - id: v2-precon-heldout-avg
+    kind: v2-paired
+    ckpt: v2-precon-main-1/avg-0016-0020
+    ref: the heuristic with the same deck in the same seat
+    opponent: plain heuristic
+    a: []
+    b: []
+    mirror: true
+    by_deck: true
+    expect: *paired
+    note: the block's average less the heuristic, each holding the held-out deck
+  - id: v2-precon-heldout-rung
+    kind: v2-paired
+    ckpt: v2-precon-rung/iter-0024
+    ref: the heuristic with the same deck in the same seat
+    opponent: plain heuristic
+    a: []
+    b: []
+    mirror: true
+    by_deck: true
+    expect: *paired
+    note: the rung less the heuristic, each holding the held-out deck
+
+rules:
+  - id: does-not-carry
+    source: the second run's rule 5, unseen decks
+    read: v2-precon-heldout-gain
+    stat: t
+    max: 2.0
+    then: the gain is not said to carry to decks the network never trained with

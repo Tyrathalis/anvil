@@ -1478,3 +1478,13 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **`v2-precon-floor-2` reads 0.4013 ± 0.0069** on 4,994 scored games ([packet](../generated/arms/v2-precon-floor-2.md)), and its rule is not triggered. The two reads pooled are 0.3998 ± 0.0049 on 9,974. So the rung stands at its floor, and the stop line of 0.38 is far off.
   - **`v2-precon-main-1` launched 00:07** from `../anvil-run`, by the first block's recipe: 9,600 games in batches of 480, seed base 20330101, a cap of 15 hours. It starts from `data/training/v2-precon-value/net` with the five tasks under the bar left to the heuristic.
   - **What it should show,** from the first block: twenty batches in about 12 hours, no refused batch, and the training score rising from about 0.40.
+
+- **01-01 09:30, the precon block is trained whole, and its reads run** (`O-147`).
+  - **`v2-precon-main-1` closed rc 0 at 09:21 after 9.2 hours,** 9,600 games in 20 batches with none refused. The first block had two refused, by the guard that now only reports.
+  - **The loop's own scores** against the heuristic, answers drawn, rise from a mean of 0.406 over batches 1 to 5 to 0.525 over 16 to 20, and are about level from batch 12. They are noisy and decide nothing.
+  - **It agrees less with the heuristic on the held-out labels:** `priority` 95.4% to 88.0%, `attack` 88.6% to 81.3%, `block` 86.2% to 79.9%, `tuck` 85.9% to 69.2%.
+  - **2 to 4% of the seat-games are left out of each fit,** where the first block left out under 1%. In the first batch 13 of 15 were games where over 5% of the answers were handed to the heuristic.
+  - **Undone answers rise from 1.6% to 5.6%,** and the cause is `O-243`'s: plays offered that cannot be paid (`O-246`). In 240 self-play games they go from 2.1 a game in batch 1 to 6.0 in batch 20. Over half of the last are the third or later try of one play in one game, and a few dozen games hold most of them.
+  - **Faulted answers go from 14 to 747** in the same games, and two games hold 744 of them, of the kind `memory` on one `confirm` and one `block` asked again and again. They are not traced.
+  - **The reads launched 09:23** as `v2-precon-main-1-reads`: the average `avg-0016-0020` on the floor's seeds, then the held-out decks' three reads, then the last state. The held-out arm, [v2-precon-heldout.yaml](../data/arms/v2-precon-heldout.yaml), was written before a game of any was played.
+  - **Surprised:** the pin's listing fix had cut the refusals to 2.8 a self-play game on the live pool, and on this pool the block ends at the rate the first one did before the fix.
