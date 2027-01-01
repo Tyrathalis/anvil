@@ -1473,3 +1473,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
 - **12-31 22:00, the user lets the block start from the precon rung** (`O-245`).
   - **It starts when `v2-precon-floor-2` is scored,** unless the two reads pooled are under 0.38, in which case the cause is looked for first. That line was told to the user with the question and is this session's.
   - **Its rules are written,** [v2-precon-main-1.yaml](../data/arms/v2-precon-main-1.yaml), before the second read was known: the gain at t of 2, the repeat at 5 points, and stability. The gain is paired with the first floor read's games.
+
+- **01-01 00:10, the second read puts the precon rung at its floor, and the block runs** (`O-245`).
+  - **`v2-precon-floor-2` reads 0.4013 ± 0.0069** on 4,994 scored games ([packet](../generated/arms/v2-precon-floor-2.md)), and its rule is not triggered. The two reads pooled are 0.3998 ± 0.0049 on 9,974. So the rung stands at its floor, and the stop line of 0.38 is far off.
+  - **`v2-precon-main-1` launched 00:07** from `../anvil-run`, by the first block's recipe: 9,600 games in batches of 480, seed base 20330101, a cap of 15 hours. It starts from `data/training/v2-precon-value/net` with the five tasks under the bar left to the heuristic.
+  - **What it should show,** from the first block: twenty batches in about 12 hours, no refused batch, and the training score rising from about 0.40.

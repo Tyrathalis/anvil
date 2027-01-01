@@ -14,7 +14,7 @@ reads:
     ckpt: v2-precon-rung/iter-0024
     ref: the heuristic
     opponent: plain heuristic
-    a: [data/runs/v2-precon-floor-2-s0-20261231-214608]   # seat 1's run is added when it starts
+    a: [data/runs/v2-precon-floor-2-s0-20261231-214608, data/runs/v2-precon-floor-2-s1-20261231-225709]
     expect:
       games: 5000
       a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
