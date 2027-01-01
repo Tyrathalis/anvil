@@ -1469,3 +1469,7 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The rule is kept as registered:** the block waits on the user. The floor is there to catch a broken rung, and this read cannot tell 0.398 from 0.40.
   - **A second read runs,** `v2-precon-floor-2`, 5,000 games on seed base 20320201, launched 21:46. The [plan](m14-plan.md) asks for one where the first is within two standard errors of the floor; the second run's own rule had dropped that line. Both reads are reported and pooled, no third is played, and the block starts on the user's word whatever it says.
   - **Surprised:** the rung agrees with the heuristic less than the first did on every common choice, with the same games and steps. The precon pool has 6,586 names against 1,701 cards, which may be why, and that is not tested.
+
+- **12-31 22:00, the user lets the block start from the precon rung** (`O-245`).
+  - **It starts when `v2-precon-floor-2` is scored,** unless the two reads pooled are under 0.38, in which case the cause is looked for first. That line was told to the user with the question and is this session's.
+  - **Its rules are written,** [v2-precon-main-1.yaml](../data/arms/v2-precon-main-1.yaml), before the second read was known: the gain at t of 2, the repeat at 5 points, and stability. The gain is paired with the first floor read's games.

@@ -1,0 +1,72 @@
+# The block of the recipe's second run, 9,600 games on the precon pool (docs/design/v2-second-run.md, part 2). Written
+# 12-31 before its launch, while v2-precon-floor-2 was playing and unscored. The block's reads are run after it.
+#
+# The start, by the user's word of 12-31: the rung read 0.3984 +- 0.0069, a hair under the floor of 0.40, and the user
+# lets the block start from it all the same (O-245). One condition was told to them: where the two floor reads pooled
+# are under 0.38, it does not start and the cause is looked for.
+#
+# The recipe, which differs from v2-main-1's in the pool, the tables, the pin and the guard on undone answers alone:
+#   start data/training/v2-precon-value/net, the rung with the value's branch; seed base 20330101; --pool precon
+#   20 batches of 480 games: a quarter each as seat 0 and seat 1 against the heuristic, half self-play, answers drawn
+#   one pass a batch, --lr 1e-5 --value-lr 1e-5 --batch 16 --warmup 10 --chunk 256 --clip-apart true, lambda 0.97,
+#   no pull; a batch is refused where the policy moves over 0.06; 512 held-out games are looked at each batch
+#   the cap is 15 loop hours
+#   withheld from the network: divide, name, pile, replacement, vote, zone_one (the rung's bar)
+# The average is of the last five accepted states: iter-0016 to iter-0020 where no batch is refused, and the names
+# below change with it. The reference is v2-precon-floor's games and not v2-precon-floor-2's, chosen before the second
+# was scored. The held-out decks' reads have an arm of their own.
+arm: v2-precon-main-1
+adr: ADR-0144
+verdict_ckpt: v2-precon-main-1/avg-0016-0020
+reference_ckpt: v2-precon-rung/iter-0024
+
+reads:
+  - id: v2-precon-main-1-block
+    kind: v2-paired
+    ckpt: v2-precon-main-1/avg-0016-0020
+    ref: v2-precon-rung/iter-0024
+    opponent: plain heuristic
+    a: []
+    b: [data/runs/v2-precon-floor-s0-20261231-191226, data/runs/v2-precon-floor-s1-20261231-203016]
+    expect:
+      games: 5000
+      a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      b_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      pool: 869c95f1
+      handover: &withheld ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)', 'chooseSingleReplacementEffect(List)', 'chooseSingleStaticAbility(List)', 'chooseTargetsFor(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
+    note: the average of the last five accepted states against v2-precon-floor's games, on the same seeds of base 20320101, the most likely answer taken; both sides served by the rung's bar
+  - id: v2-precon-main-1-last
+    kind: v2-paired
+    ckpt: v2-precon-main-1/iter-0020
+    ref: v2-precon-main-1/avg-0016-0020
+    opponent: plain heuristic
+    a: []
+    b: []
+    expect:
+      games: 5000
+      a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      b_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
+      pool: 869c95f1
+      handover: *withheld
+    note: the last state beside the average, for the block's stability
+
+rules:
+  - id: no-gain-shown
+    source: the second run's rule 2, the gain
+    read: v2-precon-main-1-block
+    stat: t
+    max: 2.0
+    then: the block is reported as showing no gain, or a loss at t of -2 or under, and the talk starts from that
+  - id: not-repeated
+    source: the second run's rule 3, the repeat (the user, 12-29)
+    read: v2-precon-main-1-block
+    stat: delta_pp
+    max: 5.0
+    then: the recipe is not said to repeat; a gain that is shown and is smaller than 5 points is reported as weaker than the first run's
+  - id: unstable
+    source: the second run's rule 4, stability
+    read: v2-precon-main-1-last
+    stat: t
+    abs: true
+    min: 2.0
+    then: the block is reported as unstable, and neither state is chosen after the fact

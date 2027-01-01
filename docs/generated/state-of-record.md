@@ -17,6 +17,6 @@ Change a row in [state.yaml](../data/state.yaml) or an item in [open-items.yaml]
 
 ## Waits on the user
 
-- `O-245` Does the precon block start from a rung that reads at its floor? The rung reads 0.3984 ± 0.0069 on 4,980 games, where the floor asks for 0.40, so its rule holds the block ([packet](docs/generated/arms/v2-precon-floor.md)). The plan's second read on fresh seeds runs as `v2-precon-floor-2`, and the two are pooled. The choice is to start the block from this rung, or to strengthen the rung first with more label games or a longer fit. Source: `v2-precon-floor`, 12-31.
+Nothing waits on the user.
 
 The registry holds 112 open and 8 deferred items beside these; they are in [open-items.md](open-items.md) by destination.
