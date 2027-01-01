@@ -1447,3 +1447,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The choices are not touched by it.** The value is cut from the trunk (`value_stopgrad` true in the state's recipe), and its gradient is clipped apart. Stage 4 begins its branch from fresh layers, keeps the state best on held-out games, and replaces the value the rung carries. So nothing is fitted again.
   - The floor's arm is written, [v2-precon-floor.yaml](../data/arms/v2-precon-floor.yaml), before the held-out read was known and before a game was played. The held-out read is running.
   - **Surprised:** the recipe says "no setting changes" and its document says the value has its layers "from stage 4 on", and the fit did otherwise because the network's default had moved after the first run. The comparison of the two runs' weights found it, not a check.
+
+- **12-31 17:45, the precon rung passes 28 of its 33 tasks on held-out games, and the common card choice is not one of them** (`O-147`).
+  - **The read** is `data/runs/v2-precon-rung-reads/held.json`, on the 4,608 held-out games. Three did not read, by the reader's refusal the fit also meets, and that alone is its rc 1.
+  - **The common tasks pass,** a little under the first rung's on its own pool: `priority` agrees on 95.4% (96.9% there), `pay` 91.4% (92.5%), `attack` 88.4% (91.7%), `target` 87.6% (92.3%), `block` 86.9% (89.3%). The pools' games differ, so the gap is not one of skill alone.
+  - **Five are left to the heuristic by the bar:** `zone_one`, `replacement`, `pile`, `vote` and `divide`. `name` was never asked. `symbol_one` and `ability_one`, which the first rung failed, pass here.
+  - **`zone_one` is the one that matters,** the choice of a card from a library, graveyard or other zone, 3.4 times a game. It agrees on 39.9% (53.6% in the first rung), and its surprise is 1.447 where the bar asks for 1.040. It had 157,000 training examples drawn against 306,000. The cause is not read. In the block the heuristic answers it and the network does not learn it.
+  - **The value is sound on held-out games:** cross-entropy 0.478 (0.494 in the first rung, on its games). So what its layers learned by heart did not spoil it, and the entry of 17:08 reads too dark.
+  - **`v2-precon-value` launched 17:34,** the branch fitted afresh, by stage 4's script and rule.
