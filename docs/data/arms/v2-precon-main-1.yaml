@@ -26,7 +26,7 @@ reads:
     ckpt: v2-precon-main-1/avg-0016-0020
     ref: v2-precon-rung/iter-0024
     opponent: plain heuristic
-    a: []
+    a: [data/runs/v2-precon-block1-s0-20270101-092347, data/runs/v2-precon-block1-s1-20270101-103420]
     b: [data/runs/v2-precon-floor-s0-20261231-191226, data/runs/v2-precon-floor-s1-20261231-203016]
     expect:
       games: 5000
@@ -41,7 +41,7 @@ reads:
     ref: v2-precon-main-1/avg-0016-0020
     opponent: plain heuristic
     a: []
-    b: []
+    b: [data/runs/v2-precon-block1-s0-20270101-092347, data/runs/v2-precon-block1-s1-20270101-103420]
     expect:
       games: 5000
       a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4

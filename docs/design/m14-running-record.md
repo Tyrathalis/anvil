@@ -1488,3 +1488,8 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Faulted answers go from 14 to 747** in the same games, and two games hold 744 of them, of the kind `memory` on one `confirm` and one `block` asked again and again. They are not traced.
   - **The reads launched 09:23** as `v2-precon-main-1-reads`: the average `avg-0016-0020` on the floor's seeds, then the held-out decks' three reads, then the last state. The held-out arm, [v2-precon-heldout.yaml](../data/arms/v2-precon-heldout.yaml), was written before a game of any was played.
   - **Surprised:** the pin's listing fix had cut the refusals to 2.8 a self-play game on the live pool, and on this pool the block ends at the rate the first one did before the fix.
+
+- **01-01 11:50, the recipe repeats: the precon block gains +11.70 ± 0.72 points on its rung** (`O-147`).
+  - **The read.** `avg-0016-0020` scores 0.5148 ± 0.0071 against the heuristic on 4,992 scored games of training decks. Paired with the rung on the same seeds the gain is +11.70 ± 0.72 over 4,974 pairs (t 16.2), and ± 0.89 with the decks as a sample. With every lost game counted against it the gain is +10.88 ± 0.73.
+  - **Rules 2 and 3 are met:** a gain is shown, and it is over the 5 points the user set for a repeat. The first run gained +10.48 ± 0.77 on another pool, so the two sizes are not compared closely.
+  - **Not read yet:** stability (rule 4, the last state) and the held-out decks (rule 5). `v2-precon-heldout-avg` began at 11:45. The arm closes when the last state's games are in.
