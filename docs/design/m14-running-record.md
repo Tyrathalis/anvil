@@ -1462,3 +1462,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Each of the three heads was best at its last look,** step 5,600 of 5,600, where the first run's kept steps 4,400 to 5,200. So this fit had not begun to overfit.
   - The network the block starts from is `data/training/v2-precon-value/net`.
   - **`v2-precon-floor` launched 19:12** on seed base 20320101, both seats, the rung served by its bar. It should end about 22:30.
+
+- **12-31 21:50, the precon rung reads 0.3984 ± 0.0069, a hair under its floor of 0.40, and the block is not started** (`O-245`).
+  - **The read** is `v2-precon-floor`, 4,980 games scored of 5,000 ([packet](../generated/arms/v2-precon-floor.md)). The first run's rung read 0.424 ± 0.007 on the live pool. That is another pool, and every task was served there.
+  - **No fault explains it.** 20 games are void (13 at the clock), the games handed to the heuristic are the withheld tasks' alone, and seats 0 and 1 read alike (39.5 and 40.4 of their won games).
+  - **The rule is kept as registered:** the block waits on the user. The floor is there to catch a broken rung, and this read cannot tell 0.398 from 0.40.
+  - **A second read runs,** `v2-precon-floor-2`, 5,000 games on seed base 20320201, launched 21:46. The [plan](m14-plan.md) asks for one where the first is within two standard errors of the floor; the second run's own rule had dropped that line. Both reads are reported and pooled, no third is played, and the block starts on the user's word whatever it says.
+  - **Surprised:** the rung agrees with the heuristic less than the first did on every common choice, with the same games and steps. The precon pool has 6,586 names against 1,701 cards, which may be why, and that is not tested.

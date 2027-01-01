@@ -2,6 +2,8 @@
 # (docs/design/v2-second-run.md, part 2). Written 12-31 before a game of it was played, and before the fit's held-out
 # read was known. Its floor decides whether the block may start. The rung and the block's average are both served by
 # the rung's bar: a task that fails it is the heuristic's on both sides, where the first run's floor served every task.
+# Added 12-31 after the read was scored: the callbacks of the five tasks the bar withholds (divide, pile, replacement,
+# vote, zone_one) and of `name`, which the rung never met. They are the tasks the header above says are handed over.
 # The held-out decks' read and its mirror have an arm of their own.
 arm: v2-precon-floor
 adr: ADR-0144
@@ -13,11 +15,12 @@ reads:
     ckpt: v2-precon-rung/iter-0024
     ref: the heuristic
     opponent: plain heuristic
-    a: [data/runs/v2-precon-floor-s0-20261231-191226]   # seat 1's run is added when it starts
+    a: [data/runs/v2-precon-floor-s0-20261231-191226, data/runs/v2-precon-floor-s1-20261231-203016]
     expect:
       games: 5000
       a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
       pool: 869c95f1
+      handover: ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)', 'chooseSingleReplacementEffect(List)', 'chooseSingleStaticAbility(List)', 'chooseTargetsFor(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
     note: the tasks that pass the rung's bar are served, the most likely answer taken; both seats on the same 2,500 seeds of base 20320101, the 160 training decks, five games a matchup
 
 rules:
@@ -27,3 +30,10 @@ rules:
     stat: score
     max: 0.40
     then: the block does not start, and what the rung lacks is talked over with the user
+
+resolutions:
+  - rule: below-the-floor
+    action: acted
+    by: the launching session
+    date: 2026-12-31
+    note: the block was not started; the plan's second read on fresh seeds runs (v2-precon-floor-2), and the block waits on the user's word

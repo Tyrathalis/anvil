@@ -1,0 +1,140 @@
+{
+ "id": "v2-precon-floor",
+ "arm": "v2-precon-floor",
+ "kind": "v2-score",
+ "ckpt": "v2-precon-rung/iter-0024",
+ "ref": "the heuristic",
+ "opponent": "plain heuristic",
+ "note": "the tasks that pass the rung's bar are served, the most likely answer taken; both seats on the same 2,500 seeds of base 20320101, the 160 training decks, five games a matchup",
+ "answerer": "model",
+ "n_scored": 4980,
+ "score": 0.39839357429718875,
+ "se": 0.00693811241965424,
+ "se_matchup": 0.0053068863925911074,
+ "matchups": 493,
+ "se_decks": 0.006241560922386493,
+ "se_rows": null,
+ "games": 5000,
+ "caps": 10,
+ "voids": 20,
+ "kinds": {
+  "win": 4970,
+  "rules_draw": 0,
+  "cap": 10,
+  "void": 20,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "loop:chooseSingleEntityForEffect": 1,
+  "turn": 4,
+  "windows": 5
+ },
+ "voids_by_cause": {
+  "draw_clock": 13,
+  "loop:probe:chooseManaFromPool": 1,
+  "no_record": 3,
+  "undo_void": 3
+ },
+ "stops": {},
+ "faulted_games": 20,
+ "faults": {
+  "memory": 179,
+  "reask_exhausted": 17,
+  "record": 120
+ },
+ "handed_games": 3259,
+ "handed": {
+  "chooseCardName(SpellAbility,Predicate,String,String)": 48,
+  "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 140,
+  "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8081,
+  "chooseSingleReplacementEffect(List)": 418,
+  "chooseSingleStaticAbility(List)": 145,
+  "chooseTargetsFor(SpellAbility)": 27,
+  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 156
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 5000
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 4980,
+  "runs": 1,
+  "decks": 160,
+  "cells": 160,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 75387,
+   "same_run_other_deck": 12322323,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.21627070980407756,
+   "seed": null,
+   "deck": 0.023597048896939955,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.003867209686809914,
+   "seed": null,
+   "deck": 0.003245309097234664,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.3427853374312766e-05,
+   "seed": null,
+   "deck": 0.0001481965917442455,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00019162444511855827,
+  "se_games": 0.006589981287857559,
+  "se_runs": null,
+  "se_all": 0.013842848157751289,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-precon-floor-s0-20261231-191226",
+    "data/runs/v2-precon-floor-s1-20261231-203016"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "rule_stats": {
+  "score": 0.39839357429718875,
+  "void_share": 0.004,
+  "cap_share": 0.002,
+  "fault_share": 0.004
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2026-12-31"
+}
