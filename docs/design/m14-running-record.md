@@ -1440,3 +1440,11 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **`v2-precon-rung` launched 07:37:** 96,000 steps on the 46,080 games from an empty network, with the first run's settings, from `../anvil-run` at `ad04bfc0`. It should write a state about every 21 minutes and end about 16:00.
   - **Next, at its close:** its read on the 4,608 held-out games, the value's branch, and then the floor's 5,000 games, whose rules go into an arm's file first.
   - **Surprised:** the label games took 19.3 hours, not 18. The pause was 38 minutes of it, and the rate was 2,700 an hour and not 2,800.
+
+## 12-31 17:08: the precon rung's fit is whole, and its value was fitted with the wide head
+
+- **`v2-precon-rung` closed rc 0 at 17:07 after 9.5 hours,** 24 of 24 states, no try repeated and nothing in the log but one to six games a state that the reader refuses. Its last state's surprise a pick is 0.188 over the state's 4,000 steps, against 0.163 for the first run's rung on its own games. The two pools' games differ, so that is no comparison of strength.
+- **Its value behaved unlike the first run's.** The printed value error fell from 1.78 to 0.94 by state 18 and rose to 1.78 by state 24, where the first rung's stayed near 2.0 throughout. The cause is the network: since 12-28 it is built with the value's two layers (`net.value_layers` 2), and the fit trains them from its first step. The first rung had a plain head there. The likely reading is that the layers learned their training games' winners by heart (`O-229`); why the error rises as the rate falls is not traced.
+- **The choices are not touched by it.** The value is cut from the trunk (`value_stopgrad` true in the state's recipe), and its gradient is clipped apart. Stage 4 begins its branch from fresh layers, keeps the state best on held-out games, and replaces the value the rung carries. So nothing is fitted again.
+- The floor's arm is written, [v2-precon-floor.yaml](../data/arms/v2-precon-floor.yaml), before the held-out read was known and before a game was played. The held-out read is running.
+- **Surprised:** the recipe says "no setting changes" and its document says the value has its layers "from stage 4 on", and the fit did otherwise because the network's default had moved after the first run. The comparison of the two runs' weights found it, not a check.

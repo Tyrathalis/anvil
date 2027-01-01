@@ -21,7 +21,7 @@ The reads stand between the stages. `v2_rung_play.sh` plays them and `v2_arm_clo
 
 ## The network
 
-One transformer trunk of 10 layers, width 512 and 8 heads reads the position as a list of tokens, and every kind of choice is answered from it ([v2-network.md](v2-network.md)). A card and an ability enter as the embedding of their text (2,560 numbers) with a learned row of 48 beside it. The value has two layers of its own from stage 4 on. The heads and their form are in the [contracts](v2-contracts.md).
+One transformer trunk of 10 layers, width 512 and 8 heads reads the position as a list of tokens, and every kind of choice is answered from it ([v2-network.md](v2-network.md)). A card and an ability enter as the embedding of their text (2,560 numbers) with a learned row of 48 beside it. The value has two layers of its own. The rung's fit trains them in passing and cut from the trunk, and stage 4 replaces them with layers fitted afresh. The heads and their form are in the [contracts](v2-contracts.md).
 
 ## The settings
 
@@ -79,6 +79,7 @@ The network takes its most likely answer in every read, and the heuristic is the
 The first run found these settings as it went, so it was not one pass of the recipe.
 
 - **The value's branch was chosen in two fits.** Four plain heads were compared first (section 3c of [v2-first-rung.md](v2-first-rung.md)), and the branch was read against the best of them. The recipe fits the branch once and reads it against the `both` learned beside it, which is the weaker reference by 0.007 ± 0.002. The branch passed by 0.049.
+- **Its rung carried a plain value head,** since the layers entered the network after that fit. No choice depends on it, and stage 4 replaced it in both runs.
 - **Its rung was read with every task served,** while its block left six rare tasks to the heuristic. The recipe serves both by the rung's bar (`SERVE="--approved <read>"`), so the two sides differ in the weights alone.
 - **The guard on undone answers refused two of its batches.** It refuses none now (the user, 12-29).
 - **Smaller fits came first,** of 11,520 games, to find the rate's fall and the shares.
