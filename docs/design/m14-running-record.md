@@ -1455,3 +1455,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **`zone_one` is the one that matters,** the choice of a card from a library, graveyard or other zone, 3.4 times a game. It agrees on 39.9% (53.6% in the first rung), and its surprise is 1.447 where the bar asks for 1.040. It had 157,000 training examples drawn against 306,000. The cause is not read. In the block the heuristic answers it and the network does not learn it.
   - **The value is sound on held-out games:** cross-entropy 0.478 (0.494 in the first rung, on its games). So what its layers learned by heart did not spoil it, and the entry of 17:08 reads too dark.
   - **`v2-precon-value` launched 17:34,** the branch fitted afresh, by stage 4's script and rule.
+
+- **12-31 19:15, the precon value's branch passes its rule, and the floor's 5,000 games run** (`O-147`).
+  - **`v2-precon-value` closed rc 0 at 19:12 after 1.6 hours.** On 1,536 held-out games the branch with the pull is 0.0564 ± 0.0098 of cross-entropy under the head `both` fitted beside it, where the rule asks for 0.005. The first run's was 0.0486 ± 0.0094 under 3c's `both`, the stronger reference.
+  - **It reads 0.433 on those games,** where the first run's read 0.427 on its own. Its jitter's share is 0.45 (0.49 there). The two layers the rung carried read 0.479.
+  - **Each of the three heads was best at its last look,** step 5,600 of 5,600, where the first run's kept steps 4,400 to 5,200. So this fit had not begun to overfit.
+  - The network the block starts from is `data/training/v2-precon-value/net`.
+  - **`v2-precon-floor` launched 19:12** on seed base 20320101, both seats, the rung served by its bar. It should end about 22:30.
