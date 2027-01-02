@@ -1,0 +1,364 @@
+{
+ "id": "v2-precon-heldout-gain",
+ "arm": "v2-precon-heldout",
+ "kind": "v2-paired",
+ "ckpt": "v2-precon-main-1/avg-0016-0020",
+ "ref": "v2-precon-rung/iter-0024",
+ "opponent": "plain heuristic",
+ "note": "the block's average against its rung, both holding the held-out decks, on the same seeds",
+ "answerer": "model",
+ "n_scored": 4987,
+ "score": 0.42530579506717464,
+ "se": 0.00700152948377744,
+ "se_matchup": 0.007574895330799385,
+ "matchups": 2500,
+ "se_decks": 0.037210168636289134,
+ "se_rows": null,
+ "games": 5000,
+ "caps": 14,
+ "voids": 13,
+ "kinds": {
+  "win": 4973,
+  "rules_draw": 0,
+  "cap": 14,
+  "void": 13,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "loop:payManaCost": 1,
+  "turn": 1,
+  "windows": 12
+ },
+ "voids_by_cause": {
+  "draw_clock": 12,
+  "wire_void": 1
+ },
+ "stops": {},
+ "faulted_games": 31,
+ "faults": {
+  "memory": 1224,
+  "reask_exhausted": 33
+ },
+ "handed_games": 3720,
+ "handed": {
+  "chooseCardName(SpellAbility,Predicate,String,String)": 56,
+  "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 45,
+  "chooseSingleCardFace(SpellAbility,List,String)": 408,
+  "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8732,
+  "chooseSingleReplacementEffect(List)": 505,
+  "chooseSingleStaticAbility(List)": 216,
+  "chooseTargetsFor(SpellAbility)": 29,
+  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 96
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 5000
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 4987,
+  "runs": 1,
+  "decks": 18,
+  "cells": 18,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 688369,
+   "same_run_other_deck": 11744222,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.22230373535124326,
+   "seed": null,
+   "deck": 0.023465290472689446,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.0072736286476997375,
+   "seed": null,
+   "deck": 0.0066454523446407045,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.457664635076063e-05,
+   "seed": null,
+   "deck": 0.0013036734281289693,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00134825007447973,
+  "se_games": 0.006676574447331553,
+  "se_runs": null,
+  "se_all": 0.03671852494967261,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-precon-heldout-avg-s0-20270101-114536",
+    "data/runs/v2-precon-heldout-avg-s1-20270101-130454"
+   ]
+  },
+  "b": {
+   "fit": [
+    "data/runs/v2-precon-heldout-rung-s0-20270101-142739",
+    "data/runs/v2-precon-heldout-rung-s1-20270101-154902"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  },
+  "b": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "paired_n": 4961,
+ "paired_delta": 0.11630719612981254,
+ "paired_se": 0.006965572895748541,
+ "paired_se_matchup": 0.007065294009506013,
+ "paired_se_decks": 0.011872320744109145,
+ "paired_se_rows": null,
+ "t": 16.697434348982405,
+ "t_matchup": 16.461763087753575,
+ "paired_by_fit": null,
+ "paired_split": {
+  "unit": "deck",
+  "n": 4961,
+  "runs": 1,
+  "decks": 18,
+  "cells": 18,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 681329,
+   "same_run_other_deck": 11621951,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.23895669346233606,
+   "seed": null,
+   "deck": 0.0018495080953885362,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.009044345231529112,
+   "seed": null,
+   "deck": 0.000852298468542124,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.8167041617080436e-05,
+   "seed": null,
+   "deck": 0.00010277391681347831,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00015094095843055876,
+  "se_games": 0.006940247950691707,
+  "se_runs": null,
+  "se_all": 0.012285803125174957,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "shared_reference": false,
+ "joined": 5000,
+ "lost": 39,
+ "unscored_in": {
+  "a": 12,
+  "b": 26,
+  "both": 1
+ },
+ "only_a": 0,
+ "only_b": 0,
+ "restated": {
+  "n": 5000,
+  "delta": 0.1064,
+  "se": 0.007013247830287035,
+  "t": 15.171287622334788,
+  "counted_against": {
+   "a_faulted": 31,
+   "a_unscored": 13,
+   "b_faulted": 26,
+   "b_unscored": 27
+  }
+ },
+ "reference": {
+  "games": 5000,
+  "kinds": {
+   "win": 4952,
+   "rules_draw": 4,
+   "cap": 17,
+   "void": 27,
+   "stop": 0
+  },
+  "caps_by_reason": {
+   "turn": 4,
+   "windows": 13
+  },
+  "voids_by_cause": {
+   "crash_or_hang:IndexOutOfBoundsException": 1,
+   "crash_or_hang:TimeoutException": 1,
+   "draw_clock": 23,
+   "no_record": 1,
+   "undo_void": 1
+  },
+  "handed_games": 3704,
+  "handed": {
+   "chooseCardName(SpellAbility,Predicate,String,String)": 80,
+   "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 53,
+   "chooseSingleCardFace(SpellAbility,List,String)": 308,
+   "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8637,
+   "chooseSingleReplacementEffect(List)": 675,
+   "chooseSingleStaticAbility(List)": 78,
+   "chooseTargetsFor(SpellAbility)": 22,
+   "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 110
+  }
+ },
+ "by_deck": {
+  "Ahoy Mateys [LCC] [2023]": {
+   "n": 278,
+   "mean": 0.17625899280575538,
+   "se": 0.030228099708810532
+  },
+  "Arcane Wizardry [C17] [2017]": {
+   "n": 277,
+   "mean": 0.10469314079422383,
+   "se": 0.02800596270461131
+  },
+  "Arm for Battle [CMR] [2020]": {
+   "n": 278,
+   "mean": 0.07913669064748201,
+   "se": 0.03146902228796895
+  },
+  "Built from Scratch [C14] [2014]": {
+   "n": 278,
+   "mean": 0.12589928057553956,
+   "se": 0.026626144623988355
+  },
+  "Cabaretti Cacophony [NCC] [2022]": {
+   "n": 272,
+   "mean": 0.14154411764705882,
+   "se": 0.028482853561712613
+  },
+  "Dungeons of Death [AFC] [2021]": {
+   "n": 278,
+   "mean": 0.1079136690647482,
+   "se": 0.030739145599332156
+  },
+  "Evasive Maneuvers [C13] [2013]": {
+   "n": 278,
+   "mean": 0.039568345323741004,
+   "se": 0.025112982163006493
+  },
+  "Landing Party [TRC] [2026]": {
+   "n": 270,
+   "mean": 0.19074074074074074,
+   "se": 0.03469480077430899
+  },
+  "Living Energy [DRC] [2025]": {
+   "n": 277,
+   "mean": 0.06859205776173286,
+   "se": 0.031047722287790434
+  },
+  "Mishra's Burnished Banner [BRC] [2022]": {
+   "n": 277,
+   "mean": 0.07942238267148015,
+   "se": 0.028073325309933474
+  },
+  "Paradox Power [WHO] [2023]": {
+   "n": 275,
+   "mean": 0.06909090909090909,
+   "se": 0.027669312946450912
+  },
+  "Ruthless Regiment [C20] [2020]": {
+   "n": 278,
+   "mean": 0.22661870503597123,
+   "se": 0.028081118647794574
+  },
+  "Scions & Spellcraft [FIC] [2025]": {
+   "n": 278,
+   "mean": 0.1223021582733813,
+   "se": 0.028338608457878604
+  },
+  "Squirreled Away [BLC] [2024]": {
+   "n": 276,
+   "mean": 0.15942028985507245,
+   "se": 0.033853421007602885
+  },
+  "Symbiotic Swarm [C20] [2020]": {
+   "n": 277,
+   "mean": 0.05776173285198556,
+   "se": 0.029175302876635098
+  },
+  "Tricky Terrain [M3C] [2024]": {
+   "n": 261,
+   "mean": 0.13218390804597702,
+   "se": 0.030394220712214787
+  },
+  "Tyranid Swarm [40K] [2022]": {
+   "n": 278,
+   "mean": 0.07014388489208633,
+   "se": 0.02857600817213356
+  },
+  "We Are the Borg [TRC] [2026]": {
+   "n": 275,
+   "mean": 0.14545454545454545,
+   "se": 0.028261227676892448
+  }
+ },
+ "rule_stats": {
+  "score": 0.42530579506717464,
+  "void_share": 0.0026,
+  "cap_share": 0.0028,
+  "fault_share": 0.0062,
+  "t": 16.697434348982405,
+  "delta_pp": 11.630719612981254,
+  "t_matchup": 16.461763087753575,
+  "t_restated": 15.171287622334788,
+  "delta_restated_pp": 10.639999999999999,
+  "lost_share": 0.0078
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2027-01-01"
+}

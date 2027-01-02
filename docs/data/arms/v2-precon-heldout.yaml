@@ -35,7 +35,7 @@ reads:
     ref: the heuristic with the same deck in the same seat
     opponent: plain heuristic
     a: [data/runs/v2-precon-heldout-avg-s0-20270101-114536, data/runs/v2-precon-heldout-avg-s1-20270101-130454]
-    b: []
+    b: [data/runs/v2-precon-heldout-mirror-s0-20270101-171202, data/runs/v2-precon-heldout-mirror-s1-20270101-181003]
     mirror: true
     by_deck: true
     expect: *paired
@@ -46,7 +46,7 @@ reads:
     ref: the heuristic with the same deck in the same seat
     opponent: plain heuristic
     a: [data/runs/v2-precon-heldout-rung-s0-20270101-142739, data/runs/v2-precon-heldout-rung-s1-20270101-154902]
-    b: []
+    b: [data/runs/v2-precon-heldout-mirror-s0-20270101-171202, data/runs/v2-precon-heldout-mirror-s1-20270101-181003]
     mirror: true
     by_deck: true
     expect: *paired

@@ -1499,3 +1499,10 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Rule 5 is met,** and the gain is the training decks' own (+11.70 ± 0.72), so none of it is seen to be lost on unseen cards.
   - **Every one of the 18 gains,** from +4.0 ± 2.5 (Evasive Maneuvers) to +22.7 ± 2.8 (Ruthless Regiment). Single decks decide nothing.
   - **The level is not read yet.** 0.425 against 0.515 on training decks may be the decks' strength or the model's play with them. The mirror, the heuristic holding the same decks, separates the two; it began at 17:12.
+
+- **01-01 20:20, the block's average plays unseen decks as well as the heuristic does, and the held-out arm closes** (`O-147`; [packet](../generated/arms/v2-precon-heldout.md)).
+  - **Against the heuristic with the same deck in the same seat,** `avg-0016-0020` reads −0.28 ± 0.75 points over 4,972 pairs, and ± 1.48 with the 18 decks as a sample. Its rung reads −11.91 ± 0.73. So the block closed the whole gap.
+  - **The low level is the decks'.** The heuristic scores about 0.43 with these 18 against training decks, as the average does (0.4253).
+  - **Training decks against unseen ones:** the average is 1.5 points over even on its training decks and 0.3 under the heuristic here. The gap of about 1.8 is inside the error with decks as a sample, so no cost of unseen cards is shown and a small one is not ruled out.
+  - **Decks differ:** Ahoy Mateys reads +14.7 ± 3.1 and Arm for Battle −14.4 ± 3.5. They are for looking and decide nothing.
+  - **Left:** the last state's read, for stability, which began at 19:12.

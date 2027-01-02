@@ -1,0 +1,353 @@
+{
+ "id": "v2-precon-heldout-avg",
+ "arm": "v2-precon-heldout",
+ "kind": "v2-paired",
+ "ckpt": "v2-precon-main-1/avg-0016-0020",
+ "ref": "the heuristic with the same deck in the same seat",
+ "opponent": "plain heuristic",
+ "note": "the block's average less the heuristic, each holding the held-out deck",
+ "answerer": "model",
+ "n_scored": 4987,
+ "score": 0.42530579506717464,
+ "se": 0.00700152948377744,
+ "se_matchup": 0.007574895330799385,
+ "matchups": 2500,
+ "se_decks": 0.037210168636289134,
+ "se_rows": null,
+ "games": 5000,
+ "caps": 14,
+ "voids": 13,
+ "kinds": {
+  "win": 4973,
+  "rules_draw": 0,
+  "cap": 14,
+  "void": 13,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "loop:payManaCost": 1,
+  "turn": 1,
+  "windows": 12
+ },
+ "voids_by_cause": {
+  "draw_clock": 12,
+  "wire_void": 1
+ },
+ "stops": {},
+ "faulted_games": 31,
+ "faults": {
+  "memory": 1224,
+  "reask_exhausted": 33
+ },
+ "handed_games": 3720,
+ "handed": {
+  "chooseCardName(SpellAbility,Predicate,String,String)": 56,
+  "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 45,
+  "chooseSingleCardFace(SpellAbility,List,String)": 408,
+  "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8732,
+  "chooseSingleReplacementEffect(List)": 505,
+  "chooseSingleStaticAbility(List)": 216,
+  "chooseTargetsFor(SpellAbility)": 29,
+  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 96
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 5000
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 4987,
+  "runs": 1,
+  "decks": 18,
+  "cells": 18,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 688369,
+   "same_run_other_deck": 11744222,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.22230373535124326,
+   "seed": null,
+   "deck": 0.023465290472689446,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.0072736286476997375,
+   "seed": null,
+   "deck": 0.0066454523446407045,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.457664635076063e-05,
+   "seed": null,
+   "deck": 0.0013036734281289693,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00134825007447973,
+  "se_games": 0.006676574447331553,
+  "se_runs": null,
+  "se_all": 0.03671852494967261,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-precon-heldout-avg-s0-20270101-114536",
+    "data/runs/v2-precon-heldout-avg-s1-20270101-130454"
+   ]
+  },
+  "b": {
+   "fit": [
+    "data/runs/v2-precon-heldout-mirror-s0-20270101-171202",
+    "data/runs/v2-precon-heldout-mirror-s1-20270101-181003"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  },
+  "b": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "paired_n": 4972,
+ "paired_delta": -0.0028157683024939663,
+ "paired_se": 0.007547581410306778,
+ "paired_se_matchup": 0.00752138830072308,
+ "paired_se_decks": 0.014769457880815491,
+ "paired_se_rows": null,
+ "t": -0.37306895406902496,
+ "t_matchup": -0.3743681604928266,
+ "paired_by_fit": null,
+ "paired_split": {
+  "unit": "deck",
+  "n": 4972,
+  "runs": 1,
+  "decks": 18,
+  "cells": 18,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 684287,
+   "same_run_other_deck": 11673619,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.2802464463010403,
+   "seed": null,
+   "deck": 0.0031636084557577827,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.011125802759924988,
+   "seed": null,
+   "deck": 0.001755809464020461,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 5.636493288436047e-05,
+   "seed": null,
+   "deck": 0.0001757776670825763,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00023214259996693677,
+  "se_games": 0.00750765828233814,
+  "se_runs": null,
+  "se_all": 0.015236226565883587,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "shared_reference": false,
+ "joined": 5000,
+ "lost": 28,
+ "unscored_in": {
+  "a": 13,
+  "b": 15,
+  "both": 0
+ },
+ "only_a": 0,
+ "only_b": 0,
+ "restated": {
+  "n": 5000,
+  "delta": -0.0072,
+  "se": 0.007547252758775274,
+  "t": -0.9539895151422456,
+  "counted_against": {
+   "a_faulted": 31,
+   "a_unscored": 13,
+   "b_unscored": 15
+  }
+ },
+ "reference": {
+  "games": 5000,
+  "kinds": {
+   "win": 4976,
+   "rules_draw": 0,
+   "cap": 9,
+   "void": 15,
+   "stop": 0
+  },
+  "caps_by_reason": {
+   "loop:payManaCost": 6,
+   "turn": 2,
+   "windows": 1
+  },
+  "voids_by_cause": {
+   "crash_or_hang:TimeoutException": 2,
+   "draw_clock": 11,
+   "no_record": 2
+  },
+  "handed_games": 0,
+  "handed": {}
+ },
+ "by_deck": {
+  "Ahoy Mateys [LCC] [2023]": {
+   "n": 278,
+   "mean": 0.1474820143884892,
+   "se": 0.030779389542132624
+  },
+  "Arcane Wizardry [C17] [2017]": {
+   "n": 278,
+   "mean": -0.050359712230215826,
+   "se": 0.029561672420292222
+  },
+  "Arm for Battle [CMR] [2020]": {
+   "n": 278,
+   "mean": -0.14388489208633093,
+   "se": 0.0349837181337113
+  },
+  "Built from Scratch [C14] [2014]": {
+   "n": 278,
+   "mean": 0.08633093525179857,
+   "se": 0.028812667789185172
+  },
+  "Cabaretti Cacophony [NCC] [2022]": {
+   "n": 274,
+   "mean": -0.040145985401459854,
+   "se": 0.033621861780558385
+  },
+  "Dungeons of Death [AFC] [2021]": {
+   "n": 277,
+   "mean": -0.06498194945848375,
+   "se": 0.03370088358034547
+  },
+  "Evasive Maneuvers [C13] [2013]": {
+   "n": 278,
+   "mean": -0.02158273381294964,
+   "se": 0.02595362048527768
+  },
+  "Landing Party [TRC] [2026]": {
+   "n": 273,
+   "mean": 0.05128205128205128,
+   "se": 0.03348959775441104
+  },
+  "Living Energy [DRC] [2025]": {
+   "n": 276,
+   "mean": -0.025362318840579712,
+   "se": 0.03382167912004889
+  },
+  "Mishra's Burnished Banner [BRC] [2022]": {
+   "n": 278,
+   "mean": -0.03237410071942446,
+   "se": 0.030727746234711823
+  },
+  "Paradox Power [WHO] [2023]": {
+   "n": 276,
+   "mean": 0.007246376811594203,
+   "se": 0.02992866073104249
+  },
+  "Ruthless Regiment [C20] [2020]": {
+   "n": 278,
+   "mean": 0.025179856115107913,
+   "se": 0.029013810012315223
+  },
+  "Scions & Spellcraft [FIC] [2025]": {
+   "n": 277,
+   "mean": 0.010830324909747292,
+   "se": 0.029151015082478953
+  },
+  "Squirreled Away [BLC] [2024]": {
+   "n": 277,
+   "mean": 0.018050541516245487,
+   "se": 0.036330563478674596
+  },
+  "Symbiotic Swarm [C20] [2020]": {
+   "n": 278,
+   "mean": -0.01079136690647482,
+   "se": 0.03437012786065445
+  },
+  "Tricky Terrain [M3C] [2024]": {
+   "n": 265,
+   "mean": -0.04905660377358491,
+   "se": 0.033038056990457795
+  },
+  "Tyranid Swarm [40K] [2022]": {
+   "n": 277,
+   "mean": -0.010830324909747292,
+   "se": 0.03372749525824595
+  },
+  "We Are the Borg [TRC] [2026]": {
+   "n": 276,
+   "mean": 0.050724637681159424,
+   "se": 0.030647353517629684
+  }
+ },
+ "rule_stats": {
+  "score": 0.42530579506717464,
+  "void_share": 0.0026,
+  "cap_share": 0.0028,
+  "fault_share": 0.0062,
+  "t": -0.37306895406902496,
+  "delta_pp": -0.2815768302493966,
+  "t_matchup": -0.3743681604928266,
+  "t_restated": -0.9539895151422456,
+  "delta_restated_pp": -0.72,
+  "lost_share": 0.0056
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2027-01-01"
+}
