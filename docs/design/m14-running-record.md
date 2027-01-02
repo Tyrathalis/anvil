@@ -1506,3 +1506,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **Training decks against unseen ones:** the average is 1.5 points over even on its training decks and 0.3 under the heuristic here. The gap of about 1.8 is inside the error with decks as a sample, so no cost of unseen cards is shown and a small one is not ruled out.
   - **Decks differ:** Ahoy Mateys reads +14.7 ± 3.1 and Arm for Battle −14.4 ± 3.5. They are for looking and decide nothing.
   - **Left:** the last state's read, for stability, which began at 19:12.
+
+- **01-01 21:38, the precon block is stable, and the recipe's second run closes with every rule met** (`O-147`; [packet](../generated/arms/v2-precon-main-1.md)).
+  - **The read.** The last state, `iter-0020`, scores 0.5199 ± 0.0071 against the heuristic, and +0.48 ± 0.41 points beside the average over 4,990 pairs (t 1.17). With every lost game counted against it the difference is +0.10 ± 0.42. Rule 4 asks for t under 2, so the block is stable, and the average stays its result.
+  - **The reads' chain closed rc 0 at 21:37** after 12.2 hours, and the arm closed strict with no rule triggered.
+  - **The five rules:** the floor was taken on the user's word, at 0.3998 ± 0.0049 on two reads pooled. The gain, the repeat, stability and the unseen decks are met as registered.
+  - **Left:** the talk on what comes next, as the [plan](v2-second-run.md) sets it, and the unpayable plays (`O-246`).

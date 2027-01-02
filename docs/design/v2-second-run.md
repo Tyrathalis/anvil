@@ -1,6 +1,6 @@
 # The recipe's second run: two engine fixes, then the precon pool
 
-**Doc status:** living · **agreed with the user 12-29.** The fixes are in the pin, the label games are played, and the fit `v2-precon-rung` runs since 12-31. It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
+**Doc status:** living · **agreed with the user 12-29.** Done 01-01: the recipe repeats, with a gain of 11.7 points on training decks ([packet](../generated/arms/v2-precon-main-1.md)) and 11.6 on unseen ones ([packet](../generated/arms/v2-precon-heldout.md)). It fills in what [m14-plan.md](m14-plan.md), Build 4, says of the second run.
 
 The first run lifted a copy of the heuristic by 10.5 points in 9,600 games ([packet](../generated/arms/v2-main-1.md)). The second run asks whether the same recipe does it again, from an empty network, on 160 precon decks. The fork is fixed first, because the fixes change which plays are offered and so change every game the run learns from.
 

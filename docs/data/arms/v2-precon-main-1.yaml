@@ -40,7 +40,7 @@ reads:
     ckpt: v2-precon-main-1/iter-0020
     ref: v2-precon-main-1/avg-0016-0020
     opponent: plain heuristic
-    a: []
+    a: [data/runs/v2-precon-block1-last-s0-20270101-191212, data/runs/v2-precon-block1-last-s1-20270101-202249]
     b: [data/runs/v2-precon-block1-s0-20270101-092347, data/runs/v2-precon-block1-s1-20270101-103420]
     expect:
       games: 5000

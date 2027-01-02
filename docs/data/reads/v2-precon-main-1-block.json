@@ -1,0 +1,274 @@
+{
+ "id": "v2-precon-main-1-block",
+ "arm": "v2-precon-main-1",
+ "kind": "v2-paired",
+ "ckpt": "v2-precon-main-1/avg-0016-0020",
+ "ref": "v2-precon-rung/iter-0024",
+ "opponent": "plain heuristic",
+ "note": "the average of the last five accepted states against v2-precon-floor's games, on the same seeds of base 20320101, the most likely answer taken; both sides served by the rung's bar",
+ "answerer": "model",
+ "n_scored": 4992,
+ "score": 0.514823717948718,
+ "se": 0.007072910740662221,
+ "se_matchup": 0.0059306484129752046,
+ "matchups": 493,
+ "se_decks": 0.007999365870237078,
+ "se_rows": null,
+ "games": 5000,
+ "caps": 19,
+ "voids": 8,
+ "kinds": {
+  "win": 4971,
+  "rules_draw": 2,
+  "cap": 19,
+  "void": 8,
+  "stop": 0
+ },
+ "caps_by_reason": {
+  "loop:confirmAction": 3,
+  "loop:payManaCost": 1,
+  "turn": 5,
+  "windows": 10
+ },
+ "voids_by_cause": {
+  "crash_or_hang:NullPointerException": 1,
+  "draw_clock": 3,
+  "undo_void": 3,
+  "wire_void": 1
+ },
+ "stops": {},
+ "faulted_games": 17,
+ "faults": {
+  "memory": 697,
+  "reask_exhausted": 20,
+  "record": 193
+ },
+ "handed_games": 3313,
+ "handed": {
+  "chooseCardName(SpellAbility,Predicate,String,String)": 57,
+  "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 155,
+  "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8316,
+  "chooseSingleReplacementEffect(List)": 496,
+  "chooseSingleStaticAbility(List)": 288,
+  "chooseTargetsFor(SpellAbility)": 44,
+  "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 195
+ },
+ "no_single_seat": 0,
+ "fits": {
+  "fit": 5000
+ },
+ "by_fit": null,
+ "split": {
+  "unit": "deck",
+  "n": 4992,
+  "runs": 1,
+  "decks": 160,
+  "cells": 160,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 75753,
+   "same_run_other_deck": 12381783,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.2242534949110926,
+   "seed": null,
+   "deck": 0.025632496872158544,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.0030926586509760078,
+   "seed": null,
+   "deck": 0.0031923281734484834,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 4.492257510238233e-05,
+   "seed": null,
+   "deck": 0.0001609720783822653,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 0.00020589465348464764,
+  "se_games": 0.006702430536930788,
+  "se_runs": null,
+  "se_all": 0.01434902970533714,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "unit": "deck",
+ "scoring_rule": "anvil.outcome: win 1, rules draw 0.5 each, cap 0 for every seat, void and stop out",
+ "source": {
+  "a": {
+   "fit": [
+    "data/runs/v2-precon-block1-s0-20270101-092347",
+    "data/runs/v2-precon-block1-s1-20270101-103420"
+   ]
+  },
+  "b": {
+   "fit": [
+    "data/runs/v2-precon-floor-s0-20261231-191226",
+    "data/runs/v2-precon-floor-s1-20261231-203016"
+   ]
+  }
+ },
+ "identity": {
+  "a": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  },
+  "b": {
+   "fork_commit": [
+    "3467b99915"
+   ],
+   "pool": [
+    "869c95f1"
+   ],
+   "fmt": [
+    "Commander"
+   ]
+  }
+ },
+ "paired_n": 4974,
+ "paired_delta": 0.11700844390832328,
+ "paired_se": 0.007236690653607027,
+ "paired_se_matchup": 0.007382873154337252,
+ "paired_se_decks": 0.008942089921708078,
+ "paired_se_rows": null,
+ "t": 16.168777899881913,
+ "t_matchup": 15.848632566521038,
+ "paired_by_fit": null,
+ "paired_split": {
+  "unit": "deck",
+  "n": 4974,
+  "runs": 1,
+  "decks": 160,
+  "cells": 160,
+  "seeds": null,
+  "pairs": {
+   "same_run_same_deck": 75199,
+   "same_run_other_deck": 12292652,
+   "other_run_same_deck": 0,
+   "other_run_same_seed": 0,
+   "other_run_other_deck": 0
+  },
+  "components": {
+   "game": 0.25869858641737253,
+   "seed": null,
+   "deck": 0.0017991991703101215,
+   "run": null,
+   "run_x_deck": null
+  },
+  "se": {
+   "game": 0.006766630122010629,
+   "seed": null,
+   "deck": 0.0012521861965278016,
+   "run": null,
+   "run_x_deck": null
+  },
+  "holds": {
+   "deck": "deck + run_x_deck"
+  },
+  "of_the_mean": {
+   "game": 5.201017016834992e-05,
+   "seed": null,
+   "deck": 1.1299011130068726e-05,
+   "run": null,
+   "run_x_deck": null
+  },
+  "mean_variance": 6.330918129841865e-05,
+  "se_games": 0.007211807690749242,
+  "se_runs": null,
+  "se_all": 0.007956706686715217,
+  "not_estimable": [
+   "run"
+  ],
+  "run_df": null,
+  "run_range95": null
+ },
+ "shared_reference": false,
+ "joined": 5000,
+ "lost": 26,
+ "unscored_in": {
+  "a": 6,
+  "b": 18,
+  "both": 2
+ },
+ "only_a": 0,
+ "only_b": 0,
+ "restated": {
+  "n": 5000,
+  "delta": 0.1088,
+  "se": 0.007256930798135103,
+  "t": 14.992564077910124,
+  "counted_against": {
+   "a_faulted": 16,
+   "a_unscored": 8,
+   "b_faulted": 19,
+   "b_unscored": 20
+  }
+ },
+ "reference": {
+  "games": 5000,
+  "kinds": {
+   "win": 4970,
+   "rules_draw": 0,
+   "cap": 10,
+   "void": 20,
+   "stop": 0
+  },
+  "caps_by_reason": {
+   "loop:chooseSingleEntityForEffect": 1,
+   "turn": 4,
+   "windows": 5
+  },
+  "voids_by_cause": {
+   "draw_clock": 13,
+   "loop:probe:chooseManaFromPool": 1,
+   "no_record": 3,
+   "undo_void": 3
+  },
+  "handed_games": 3259,
+  "handed": {
+   "chooseCardName(SpellAbility,Predicate,String,String)": 48,
+   "chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)": 140,
+   "chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)": 8081,
+   "chooseSingleReplacementEffect(List)": 418,
+   "chooseSingleStaticAbility(List)": 145,
+   "chooseTargetsFor(SpellAbility)": 27,
+   "vote(SpellAbility,String,List,ListMultimap,Player,boolean)": 156
+  }
+ },
+ "rule_stats": {
+  "score": 0.514823717948718,
+  "void_share": 0.0016,
+  "cap_share": 0.0038,
+  "fault_share": 0.0034,
+  "t": 16.168777899881913,
+  "delta_pp": 11.700844390832328,
+  "t_matchup": 15.848632566521038,
+  "t_restated": 14.992564077910124,
+  "delta_restated_pp": 10.879999999999999,
+  "lost_share": 0.0052
+ },
+ "problems": [],
+ "generated_by": "scripts/v2_arm_close.py",
+ "date": "2027-01-01"
+}
