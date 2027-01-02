@@ -1493,3 +1493,9 @@ Entries are appended and never rewritten. Each is dated, leads with its verdict,
   - **The read.** `avg-0016-0020` scores 0.5148 ± 0.0071 against the heuristic on 4,992 scored games of training decks. Paired with the rung on the same seeds the gain is +11.70 ± 0.72 over 4,974 pairs (t 16.2), and ± 0.89 with the decks as a sample. With every lost game counted against it the gain is +10.88 ± 0.73.
   - **Rules 2 and 3 are met:** a gain is shown, and it is over the 5 points the user set for a repeat. The first run gained +10.48 ± 0.77 on another pool, so the two sizes are not compared closely.
   - **Not read yet:** stability (rule 4, the last state) and the held-out decks (rule 5). `v2-precon-heldout-avg` began at 11:45. The arm closes when the last state's games are in.
+
+- **01-01 17:15, the gain carries to the 18 decks no training game held: +11.63 ± 0.70 points** (`O-147`).
+  - **The read.** Holding the held-out decks against training decks, `avg-0016-0020` scores 0.4253 ± 0.0070 and its rung on the same seeds is 11.63 ± 0.70 points lower, over 4,961 pairs (t 16.7). With the 18 decks as a sample the error is ± 1.19. With every lost game counted against the average the gain is +10.64 ± 0.70.
+  - **Rule 5 is met,** and the gain is the training decks' own (+11.70 ± 0.72), so none of it is seen to be lost on unseen cards.
+  - **Every one of the 18 gains,** from +4.0 ± 2.5 (Evasive Maneuvers) to +22.7 ± 2.8 (Ruthless Regiment). Single decks decide nothing.
+  - **The level is not read yet.** 0.425 against 0.515 on training decks may be the decks' strength or the model's play with them. The mirror, the heuristic holding the same decks, separates the two; it began at 17:12.

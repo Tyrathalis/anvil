@@ -6,6 +6,8 @@
 # block's average, and the heuristic holding the same decks (the mirror). The rule is on the gain of the average over
 # its rung. The two reads against the mirror say how well each plays a deck it never trained with, beside the heuristic.
 # They are for reading and hold no rule.
+# Added 01-01 after the first read was scored: `chooseSingleCardFace` among the callbacks handed to the heuristic. It
+# asks one of the withheld tasks, and no training deck's read had met it.
 arm: v2-precon-heldout
 adr: ADR-0144
 verdict_ckpt: v2-precon-main-1/avg-0016-0020
@@ -17,22 +19,22 @@ reads:
     ckpt: v2-precon-main-1/avg-0016-0020
     ref: v2-precon-rung/iter-0024
     opponent: plain heuristic
-    a: []
-    b: []
+    a: [data/runs/v2-precon-heldout-avg-s0-20270101-114536, data/runs/v2-precon-heldout-avg-s1-20270101-130454]
+    b: [data/runs/v2-precon-heldout-rung-s0-20270101-142739, data/runs/v2-precon-heldout-rung-s1-20270101-154902]
     by_deck: true
     expect: &paired
       games: 5000
       a_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
       b_fork_commit: 3467b99915bf1dd605e2a7eb5b0d626730ec7de4
       pool: 869c95f1
-      handover: ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)', 'chooseSingleReplacementEffect(List)', 'chooseSingleStaticAbility(List)', 'chooseTargetsFor(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
+      handover: ['chooseCardName(SpellAbility,Predicate,String,String)', 'chooseCardsPile(SpellAbility,CardCollectionView,CardCollectionView,String)', 'chooseSingleCardFace(SpellAbility,List,String)', 'chooseSingleCardForZoneChange(ZoneType,List,SpellAbility,CardCollection,DelayedReveal,String,boolean,Player)', 'chooseSingleReplacementEffect(List)', 'chooseSingleStaticAbility(List)', 'chooseTargetsFor(SpellAbility)', 'vote(SpellAbility,String,List,ListMultimap,Player,boolean)']
     note: the block's average against its rung, both holding the held-out decks, on the same seeds
   - id: v2-precon-heldout-avg
     kind: v2-paired
     ckpt: v2-precon-main-1/avg-0016-0020
     ref: the heuristic with the same deck in the same seat
     opponent: plain heuristic
-    a: []
+    a: [data/runs/v2-precon-heldout-avg-s0-20270101-114536, data/runs/v2-precon-heldout-avg-s1-20270101-130454]
     b: []
     mirror: true
     by_deck: true
@@ -43,7 +45,7 @@ reads:
     ckpt: v2-precon-rung/iter-0024
     ref: the heuristic with the same deck in the same seat
     opponent: plain heuristic
-    a: []
+    a: [data/runs/v2-precon-heldout-rung-s0-20270101-142739, data/runs/v2-precon-heldout-rung-s1-20270101-154902]
     b: []
     mirror: true
     by_deck: true
